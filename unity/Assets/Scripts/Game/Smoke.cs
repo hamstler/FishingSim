@@ -844,6 +844,20 @@ namespace FishingSim.Game
             }
             Rod.SmokeReelPose(0f, false);
             Destroy(close.gameObject);
+            // a fast turn of the view (the user's recording): the line inside the rod must stay in its guides
+            for (int i = 0; i < 24; i++)
+            {
+                Player.Look(180f + i * 9f, 4f);
+                yield return null;
+                if (i == 14)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var turn = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(turn, "turn_fast");
+                    Destroy(turn);
+                }
+            }
+            Player.Look(180f, 0f);
             Player.Look(180f, 0f);
         
             if (!reeling)
