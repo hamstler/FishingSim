@@ -618,7 +618,7 @@ namespace FishingSim.Game
                 GripLeft.localPosition = new Vector3(0f, -0.2f, 0.02f);
                 foreach (Transform c in _reelModel)
                     Destroy(c.gameObject);
-                _rotor = _crank = _bail = _spoolLine = _lineExit = null;
+                _rotor = _crank = _bail = _spoolLine = _lineExit = _spoolMover = null;
                 _spoolRenderer = null;
                 var model = ModelLibrary.Spawn(reelId, _reelModel);
                 _modelledReel = false;
@@ -650,6 +650,10 @@ namespace FishingSim.Game
                         var rotorAt = M(frames.rotor);
                         float shellRadius;
                         (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, _spoolColour, _spoolPitch);
+                        _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
+                        if (_spoolMover != null && _spoolMover.name != "SpoolMove") _spoolMover = null;
+                        _rotorLocal = rotorAt;
+                        _spoolBand = SpoolShells.TryGetValue(reelId, out var band) ? new Vector2(band.Y0, band.Y1) : Vector2.zero;
                         _lineExit = new GameObject("LineExit").transform;
                         _lineExit.SetParent(model.transform, false);
                         _lineExit.localPosition = rotorAt + new Vector3(0f, 0.045f, shellRadius > 0f ? shellRadius : 0.028f);
@@ -738,6 +742,13 @@ namespace FishingSim.Game
         }
 
         private MeshRenderer? _spoolRenderer;
+        private Transform? _spoolMover;
+        private Vector3 _rotorLocal;
+        private Vector2 _spoolBand;
+
+        /// <summary>The spool's stroke: in and out once per crank turn over most of the wound band, so the roller lays
+        /// the line over the spool's whole width (a real spinning reel's oscillation).</summary>
+        private float SpoolStroke => Mathf.Max(0f, _spoolBand.y - _spoolBand.x) * 0.5f;
         private Color _spoolColour = new(0.75f, 0.76f, 0.74f);
         private float _spoolPitch = 0.0004f;
 
@@ -754,9 +765,24 @@ namespace FishingSim.Game
             var (rest, shell, radius, y0, y1) = SpoolShell(reelId, mf.sharedMesh, rotorAt);
             if (shell == null)
                 return (null, null, 0f);
-            mf.sharedMesh = rest;
+            var (body, spoolPart) = SplitSpool(reelId, rest, rotorAt, radius, y0);
+            mf.sharedMesh = body;
+            var mover = new GameObject("SpoolMove").transform;
+            mover.SetParent(bodyNode.parent, false);
+            mover.localPosition = bodyNode.localPosition;
+            mover.localRotation = bodyNode.localRotation;
+            mover.localScale = bodyNode.localScale;
+            if (spoolPart != null)
+            {
+                var part = new GameObject("Spool");
+                part.transform.SetParent(mover, false);
+                part.AddComponent<MeshFilter>().sharedMesh = spoolPart;
+                var pr = part.AddComponent<MeshRenderer>();
+                pr.sharedMaterials = bodyNode.GetComponent<MeshRenderer>().sharedMaterials;
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             var spool = new GameObject("SpoolLine").transform;
-            spool.SetParent(bodyNode.parent, false);
+            spool.SetParent(mover, false);
             spool.localPosition = new Vector3(rotorAt.x, 0f, rotorAt.z);
             var go = new GameObject("Shell");
             go.transform.SetParent(spool, false);
@@ -770,6 +796,48 @@ namespace FishingSim.Game
         /// <summary>The wound line's material for a line of this colour (linear) and turn pitch.</summary>
         internal static Material SpoolMaterial(Color colour, float pitch) =>
             TackleLook.Proc(10, colour, 0.78f, 0f, 0.3f, pitch: pitch);
+
+        private static readonly Dictionary<string, (Mesh Body, Mesh? Spool)> SpoolSplits = new();
+
+        /// <summary>
+        /// The spool cut off the reel's body (it moves along its axis as the crank turns): every triangle in front of the
+        /// wound line's rear edge (less 3 mm) within the spool's lips' radius (the line's radius + 12 mm) about the rotor's
+        /// axis; the gearbox, the stem and the foot lie behind it or further out.
+        /// </summary>
+        private static (Mesh Body, Mesh? Spool) SplitSpool(string id, Mesh body, Vector3 rotor, float radius, float y0)
+        {
+            if (SpoolSplits.TryGetValue(id, out var done))
+                return done;
+            var verts = body.vertices;
+            var rest = Instantiate(body);
+            var spool = Instantiate(body);
+            int count = 0;
+            for (int si = 0; si < body.subMeshCount; si++)
+            {
+                var index = body.GetTriangles(si);
+                var keep = new List<int>(index.Length);
+                var cut = new List<int>();
+                for (int t = 0; t + 2 < index.Length; t += 3)
+                {
+                    var c = (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3f;
+                    float r = new Vector2(c.x - rotor.x, c.z - rotor.z).magnitude;
+                    bool part = c.y > y0 - 0.003f && r < radius + 0.012f;
+                    var into = part ? cut : keep;
+                    into.Add(index[t]); into.Add(index[t + 1]); into.Add(index[t + 2]);
+                    if (part) count++;
+                }
+                rest.SetTriangles(keep, si);
+                spool.SetTriangles(cut, si);
+            }
+            Debug.Log($"REEL {id}: spool cut off the body, {count} triangles");
+            var result = count > 50 ? (rest, (Mesh?)spool) : (body, null);
+            if (count <= 50)
+            {
+                Destroy(rest);
+                Destroy(spool);
+            }
+            return SpoolSplits[id] = result;
+        }
 
         private static readonly Dictionary<string, Mesh> WoundMeshes = new();
 
@@ -941,6 +1009,8 @@ namespace FishingSim.Game
             var rotor = Quaternion.Euler(0f, -angle * 5.2f * Mathf.Rad2Deg, 0f);
             if (_crank != null) _crank.localRotation = crank;
             if (_rotor != null) _rotor.localRotation = rotor;
+            if (_spoolMover != null)
+                _spoolMover.localPosition = new Vector3(0f, SpoolStroke * Mathf.Sin(angle), 0f);
             _builtCrank.localRotation = Quaternion.Euler(angle * Mathf.Rad2Deg, 0f, 0f);
             _builtRotor.localRotation = Quaternion.Euler(0f, angle * 5.2f * Mathf.Rad2Deg, 0f);
         }
@@ -1001,9 +1071,21 @@ namespace FishingSim.Game
                 Vector3 radial = Vector3.ProjectOnPlane(roller - axis, forward).normalized;
                 if (radial == Vector3.zero)
                     radial = rotor.right;
-                float traverse = 0.5f - 0.5f * Mathf.Cos(_crankAngle);
-                into[n++] = axis + forward * (lipHeight - Mathf.Lerp(0.024f, 0.010f, traverse) * rotor.lossyScale.y)
-                    + radial * (lipRadius * WoundRadius(_spoolFill));
+                float height;
+                if (modelled && _spoolMover != null && _spoolBand.y > _spoolBand.x)
+                {
+                    // the line goes onto the spool at the roller's height, within the band now under it (the spool moves)
+                    var parent = _spoolMover.parent;
+                    float lo = Vector3.Dot(_spoolMover.TransformPoint(new Vector3(_rotorLocal.x, _spoolBand.x + 0.001f, _rotorLocal.z)) - axis, forward);
+                    float hi = Vector3.Dot(_spoolMover.TransformPoint(new Vector3(_rotorLocal.x, _spoolBand.y - 0.001f, _rotorLocal.z)) - axis, forward);
+                    height = Mathf.Clamp(Vector3.Dot(roller - axis, forward), Mathf.Min(lo, hi), Mathf.Max(lo, hi));
+                }
+                else
+                {
+                    float traverse = 0.5f - 0.5f * Mathf.Cos(_crankAngle);
+                    height = lipHeight - Mathf.Lerp(0.024f, 0.010f, traverse) * rotor.lossyScale.y;
+                }
+                into[n++] = axis + forward * height + radial * (lipRadius * WoundRadius(_spoolFill));
                 into[n++] = roller;
             }
             else
@@ -1378,8 +1460,35 @@ namespace FishingSim.Game
                     TickFight(dt, lmb, rmb);
                     break;
             }
-            UpdateVisuals(dt);
+            // F: open or close the bail by hand (between casts, or with the line out to let it run free)
+            if (canAct && Input.GetKeyDown(KeyCode.F) && State is RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
+            {
+                _bailManual = !_bailManual;
+                Cue?.Invoke(Core.Audio.OneShot.Click, 0.5f);
+            }
+            _visualDt = dt;
         }
+
+        private float _visualDt;
+
+        /// <summary>For the smoke test: the crank at an angle (the spool where it puts it) and the bail held open or shut.</summary>
+        internal void SmokeReelPose(float crank, bool bailOpen)
+        {
+            SetCrank(crank);
+            _bailManual = bailOpen;
+            Debug.Log($"SMOKE reel pose: crank {crank:0.00}, spool offset {(_spoolMover != null ? _spoolMover.localPosition.y * 1000f : float.NaN):0.0} mm, stroke {SpoolStroke * 1000f:0.0} mm");
+        }
+
+        /// <summary>The bail held open by hand (F): the line runs off freely; a turn of the crank (LMB) flips it shut.</summary>
+        private bool _bailManual;
+        public bool BailOpen => _bailOpen > 0.5f;
+
+        /// <summary>The rod, the reel and the line drawn after the camera turned this frame (Player turns it in Update):
+        /// the line inside the rod then stays in its guides and the line leaves the very tip.</summary>
+        private void LateUpdate() => UpdateVisuals(_visualDt);
+
+        /// <summary>How far the rod goes up while RMB is held without a fish (degrees).</summary>
+        private const float RaisedLift = 24f;
 
         private float TipDistance() => _tip != null && _bobber != null ? Vector3.Distance(_tip.position, _bobber.position) : 0f;
 
@@ -1397,9 +1506,10 @@ namespace FishingSim.Game
             }
             if (slack > 0.03f && amount > 0f)
             {
-                float take = Mathf.Min(slack - 0.02f, amount * 2f);
+                // a slack line offers nothing to the reel: it comes in four times as fast as the end tackle would
+                float take = Mathf.Min(slack - 0.02f, amount * 4f);
                 _lineLength -= take;
-                amount -= take / 2f;
+                amount -= take / 4f;
             }
             return Mathf.Max(amount, 0f);
         }
@@ -1713,7 +1823,9 @@ namespace FishingSim.Game
             var p = _bobber.position;
             if (Lure != null && State == RodState.Waiting && TickLure(dt, lmb, rmbDown, ref p))
                 return;
-            // retrieve: the float/feeder comes in, the lure works
+            // retrieve: the float/feeder comes in, the lure works (the first turn of the crank closes an open bail)
+            if (lmb && _bailManual)
+                lmb = false;
             if (lmb && State == RodState.Waiting && !Snagged)
             {
                 float speed = RetrieveRate;
@@ -2174,7 +2286,11 @@ namespace FishingSim.Game
         {
             bool lineOut = State is RodState.Waiting or RodState.Nibble or RodState.Bite or RodState.Fight;
             // the bail opens for the cast and snaps shut when the line lands
-            SetBail(Mathf.MoveTowards(_bailOpen, State is RodState.Charging or RodState.Flying ? 1f : 0f, dt * 7f));
+            if (_bailManual && (Reeling || State is RodState.Fight or RodState.Landed))
+                _bailManual = false;                                    // the crank flips the bail shut
+            bool open = State is RodState.Charging or RodState.Flying || _bailManual;
+            // opened by the finger (about a third of a second), snapped shut by the crank's turn or after the cast
+            SetBail(Mathf.MoveTowards(_bailOpen, open ? 1f : 0f, dt * (open ? (_bailManual ? 3.2f : 7f) : 9f)));
             _bitePull = Mathf.MoveTowards(_bitePull, State == RodState.Bite && Method == FishingMethod.Bottom ? 1f : 0f, dt * 3f);
 
             // the blank: every joint bends by the line's moment about it (RodBendModel), in the plane of the line
@@ -2197,7 +2313,8 @@ namespace FishingSim.Game
             // the rod lifts while charging and in the fight when lifting
             // charging: up to 60 degrees over half a second; the release swings it back fast (the cast's snap)
             float lift = State == RodState.Charging && _swing < 0f ? -CastLift * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_stateTime / 0.5f))
-                : State == RodState.Fight && Input.GetMouseButton(1) ? -18f : 0f;
+                : Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed)
+                    ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
             _rodRoot.localRotation = Quaternion.Slerp(_rodRoot.localRotation, RestTurn(lift), 1f - Mathf.Exp(-dt * rate));
 
@@ -2308,8 +2425,8 @@ namespace FishingSim.Game
         {
             var a = _tip.position;
             var b = Method == FishingMethod.Float ? _bobber.TransformPoint(Vector3.down * .07f) : _bobber.position;
-            bool drawing = Reeling && State is RodState.Waiting or RodState.Nibble or RodState.Bite && Slack < 0.08f;
-            _drawTight = Mathf.MoveTowards(_drawTight, drawing ? 1f : 0f, dt * (drawing ? 6f : 1.5f));
+            bool drawing = Reeling && !_bailManual && State is RodState.Waiting or RodState.Nibble or RodState.Bite;
+            _drawTight = Mathf.MoveTowards(_drawTight, drawing ? 1f : 0f, dt * (drawing ? 8f : 0.6f));
             float ratio = State == RodState.Fight && Fight != null ? Mathf.Clamp01(Fight.Tension / Mathf.Max(EffectiveLimit, 0.1f)) : 0f;
             _rope.LoadedSag = float.PositiveInfinity;
             if (State == RodState.Fight && Fight is { } fight)

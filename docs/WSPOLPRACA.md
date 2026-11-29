@@ -88,3 +88,10 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - UI: zakładka „Kariera” w dzienniku, przycisk „Sprzedaj używany” w ekwipunku, informacja o popycie w skupie. Smoke: gui_career i log „SMOKE career”.
 - Do kalibracji (krok 1 projektu): kompetencje są na początku kariery, więc poziom 2 przychodzi po kilku minutach, a nie po 3 h. Stawki trzeba ustawić po pomiarach z zakładki Kariera. Brak jeszcze: wynajmu łodzi i sprzętu, zleceń wielosesyjnych, kondycji ryby w cenie (Unity nie ma jeszcze kondycji).
 - Spowolnione (prośba użytkownika): kompetencje 10–300 XP na pierwszym etapie, nowe łowisko 15, nowy gatunek 8, mnożone przez tempo etapu z dokumentu (Career.Scaled: XP/h etapu / 90). Symulacja nowego gracza (3,5 ryby/h): poziom 2 po ~2,6 h (dokument: 3 h), poziom 3 po ~8 h bez XP ze zleceń.
+
+## 2026-11-29 Claude: żyłka, kołowrotek, kabłąk, PPM, nocne odbicia
+- Fishing.UpdateVisuals przeniesione do LateUpdate (Player obraca kamerę w Update, wcześniej żyłka i blank rozjeżdżały się o klatkę). Zwijanie napina żyłkę od razu, TakeUpSlack zbiera luz cztery razy szybciej.
+- Szpula wycięta z modelu kołowrotka (Fishing.SplitSpool, część „Spool” pod „SpoolMove”, razem z nawojem) i przesuwana korbką o pół szerokości nawoju. Żyłka wchodzi na nawój na wysokości rolki.
+- Klawisz F: _bailManual (animacja 0,3 s; LPM, hol i wyjęcie ryby go zamykają). PPM bez ryby: RaisedLift 24°.
+- DayCycle: RenderSettings.reflectionIntensity zależne od światła dnia (domyślna kostka odbić to dzienne niebo).
+- Smoke: reel_spool_out/in, reel_bail_open i log „SMOKE reel pose”.

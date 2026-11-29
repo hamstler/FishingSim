@@ -1,6 +1,10 @@
 # Zmiany
 
 ## Następna wersja (Unity 6)
+- Żyłka w przelotkach nie zostaje w tyle za wędką przy ruchu (rysowana po obrocie kamery) i nie przechodzi przez blank. Żyłka wychodzi z samej szczytówki, a przy zwijaniu napina się od razu (luz zbierany cztery razy szybciej).
+- Kołowrotek: szpula wysuwa się i wsuwa przy każdym obrocie korbki, więc żyłka nawija się na całą szerokość szpuli. Klawisz F otwiera i zamyka kabłąk (z animacją; przy otwartym żyłka schodzi swobodnie, LPM go zamyka). Przy rzucie kabłąk otwiera się i zamyka płynnie.
+- PPM podnosi wędkę także bez ryby, na stałą wysokość, dopóki trzymasz przycisk.
+- W nocy liście i lakierowane wędki nie mają już białej poświaty (odbicie nieba przygasa z dziennym światłem).
 - Kariera według projektu Codexa (docs/PROGRESJA_5000H.md): 100 poziomów na około 5000 godzin gry (poziom 2 = 257 XP, 18 = 10 200 XP, 100 = 771 700 XP). Zapisy przechodzą na nową krzywą z tym samym poziomem i tym samym postępem do następnego, więc nikt nie traci łowisk ani sprzętu.
 - Wypuszczona ryba daje tyle samo XP co zatrzymana. Jednorazowe kompetencje dają XP: pierwsza ryba, każda metoda, połów z łodzi, nocą, z głębokości ponad 5 m, przy zawadach, długi hol, trofeum, 5/10/20/40 gatunków. Pierwsza ryba na każdym łowisku i każdy nowy gatunek w dzienniku też dają XP. Kompetencje dają na początku mało XP i rosną z etapem kariery (×1 do ×1,8), więc poziom 2 przychodzi po około 2–3 godzinach gry.
 - Skup ryb z popytem: za gatunek sprzedany niedawno na tym samym łowisku skup płaci mniej (o połowę po trzech największych okazach), a popyt wraca w ciągu doby gry.

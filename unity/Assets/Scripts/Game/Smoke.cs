@@ -74,6 +74,11 @@ namespace FishingSim.Game
                 yield return null;
             }
             Debug.Log($"SMOKE map loaded in {Time.realtimeSinceStartup - started:0.0} s");
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FISHERIES") == "1")
+            {
+                yield return Fisheries();
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_BELLCLIFF") == "1")
             {
                 var lake = Player.World.Lake;
@@ -503,9 +508,63 @@ namespace FishingSim.Game
 
         /// <summary>
         /// FISHSIM_SMOKE_PICTURES=1: each fishery's loading-screen picture, rendered by the game itself (the view of
-        /// the Godot menu pictures: 7 m over the pier, clear sky, no rod or HUD) at 17:20 and 10:00 into
-        /// FISHSIM_SMOKE_DIR/menu/&lt;id&gt;_17.jpg and _10.jpg (copied to StreamingAssets/Menu for the build).
+        /// Check that each fishery loads its terrain and has dry access to the pier and water for the boat and casts.
         /// </summary>
+        private IEnumerator Fisheries()
+        {
+            Settings.Quality = 3;
+            Settings.View = 2;
+            Settings.Apply(Player.Camera);
+            for (int index = 0; index < Locations; index++)
+            {
+                if (index > 0)
+                {
+                    LoadMap(index);
+                    yield return null;
+                }
+                float started = Time.realtimeSinceStartup;
+                while (!Ready() && Time.realtimeSinceStartup - started < 90f)
+                    yield return null;
+                var lake = Player.World.Lake;
+                string id = System.IO.Path.GetFileNameWithoutExtension(lake.Location.ResourcePath);
+                float mooring = lake.DepthAt(Boat.Mooring.x, Boat.Mooring.z - 2f);
+                if (!Ready() || id != System.IO.Path.GetFileNameWithoutExtension(Lake.LocationPaths[index])
+                    || !lake.HasBakedTerrain || (index > 0 && !lake.HasAuthoredHabitats)
+                    || !lake.IsWalkable(0f, 4.5f) || lake.HeightAt(0f, 7f) < 0f
+                    || mooring < 0.55f || lake.DepthAt(0f, -13f) < 1f)
+                {
+                    Debug.LogError($"SMOKE fisheries failed on {index} ({id}), mooring {mooring:F2} m");
+                    Application.Quit(1);
+                    yield break;
+                }
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = 10.4f;
+                Day.Apply();
+                GameRoot.HideHud = true;
+                Rod.ShowRod(false);
+                Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
+                Player.Look(180f, 1f);
+                for (int frame = 0; frame < 24; frame++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, id + "_fpp");
+                Destroy(shot);
+                GameRoot.HideHud = false;
+                GameRoot.ShowMapForShot = true;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, id + "_map");
+                Destroy(shot);
+                GameRoot.ShowMapForShot = false;
+                Debug.Log($"SMOKE fishery {id} ready, mooring {mooring:F2} m");
+            }
+            Debug.Log($"SMOKE OK ({Locations} fisheries)");
+            Application.Quit(0);
+        }
+
+        /// <summary>Render the menu pictures at 17:20 and 10:00, 7 m above each pier.</summary>
         private IEnumerator Pictures()
         {
             string dir = System.IO.Path.Combine(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR") ?? ".", "menu");
@@ -771,6 +830,19 @@ namespace FishingSim.Game
                 SaveFull(c, shotName);
                 Destroy(c);
             }
+            // the reel from the left: the spool out and in with the crank, then the bail opened by hand (F)
+            close.transform.SetPositionAndRotation(left - eye.right * 0.3f + eye.up * 0.08f + eye.forward * 0.06f,
+                Quaternion.LookRotation(left - (left - eye.right * 0.3f + eye.up * 0.08f + eye.forward * 0.06f), eye.up));
+            foreach (var (reelShot, crank, bail) in new[] { ("reel_spool_out", Mathf.PI * 0.5f, false), ("reel_spool_in", Mathf.PI * 1.5f, false), ("reel_bail_open", Mathf.PI * 1.5f, true) })
+            {
+                Rod.SmokeReelPose(crank, bail);
+                yield return new WaitForSecondsRealtime(0.8f);
+                yield return new WaitForEndOfFrame();
+                var c = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(c, reelShot);
+                Destroy(c);
+            }
+            Rod.SmokeReelPose(0f, false);
             Destroy(close.gameObject);
             Player.Look(180f, 0f);
         

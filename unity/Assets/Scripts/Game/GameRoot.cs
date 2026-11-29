@@ -1701,6 +1701,7 @@ namespace FishingSim.Game
                 "<b>LPM (przytrzymaj)</b> – siła rzutu, puść, żeby zarzucić\n" +
                 "<b>LPM</b> w wodzie – zwijanie zestawu (przynęta pracuje, spławik płynie do brzegu)\n" +
                 "<b>PPM</b> – zacięcie, gdy spławik zanurkuje / szczytówka się ugnie\n" +
+                "<b>PPM (przytrzymaj)</b> – podniesienie wędki, <b>F</b> – otwarcie/zamknięcie kabłąka (żyłka schodzi swobodnie; LPM zamyka)\n" +
                 "W holu: <b>LPM</b> – zwijanie, <b>PPM</b> – podnoszenie wędki, <b>kółko</b> – hamulec\n" +
                 "Spinning: <b>PPM</b> – podszarpnięcie przynęty, <b>Shift+LPM</b> – szybciej; zaczep: <b>PPM</b> szarpnij, <b>LPM</b> ciągnij\n" +
                 "<b>Ctrl+kółko</b> – grunt spławika (przed rzutem), <b>V</b> – garść zanęty przy spławiku, <b>B</b> – ostrzenie haczyka (osełka)\n" +
