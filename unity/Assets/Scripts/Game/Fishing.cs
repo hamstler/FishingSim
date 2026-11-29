@@ -76,6 +76,7 @@ namespace FishingSim.Game
         private LineRibbon _inRodLine = null!;
         private Transform? _bail, _spoolLine, _lineExit;
         private Transform _builtReel = null!, _builtRotor = null!, _builtCrank = null!, _builtBail = null!, _builtSpoolLine = null!, _builtLineExit = null!;
+        private MeshRenderer _builtSpoolRenderer = null!;
         private Vector3 _bailAxis = Vector3.right;
         private bool _modelledReel;
 
@@ -360,6 +361,11 @@ namespace FishingSim.Game
         // (laid in that frame by tools/assets/meshy_rod_split.py) fit as they are. _frame turns it into the camera's
         // rod root: +Y along the rod (+Z), the reel side down.
         internal const float ButtY = -0.33f, BlankStart = 0.25f, SegmentLength = 0.3f;
+        internal const float DefaultRodLength = BlankStart - ButtY + 10f * SegmentLength;
+        internal static float SectionLength(RodData? rod) =>
+            rod != null && float.IsFinite(rod.Length) && rod.Length > BlankStart - ButtY
+                ? (rod.Length - BlankStart + ButtY) / 10f
+                : SegmentLength;
         private Transform _frame = null!, _procHandle = null!, _rodModel = null!, _reelModel = null!;
         private readonly List<GameObject> _procBlank = new();
         private Transform? _rotor, _crank;
@@ -493,10 +499,9 @@ namespace FishingSim.Game
             _builtSpoolLine = new GameObject("SpoolLine").transform;
             _builtSpoolLine.SetParent(_builtReel, false);
             _builtSpoolLine.localPosition = new Vector3(0f, 0f, -0.088f);
-            var line = new MeshKit();
-            var lineCol = Col.Lin(0.85f, 0.85f, 0.8f);
-            line.Tube(new Vector3(0, 0.128f, 0f), new Vector3(0, 0.155f, 0f), 0.023f, 0.023f, 16, lineCol, lineCol, false);
-            Part(_builtSpoolLine, "Line", line.ToMesh("SpoolLine"), mat);
+            _builtSpoolLine.gameObject.AddComponent<MeshFilter>().sharedMesh = WoundLine(0.023f, 0.128f, 0.155f);
+            _builtSpoolRenderer = _builtSpoolLine.gameObject.AddComponent<MeshRenderer>();
+            _builtSpoolRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // the rotor turns about the spool's axis; the bail (a half ring on two pivots) on it
             _builtRotor = new GameObject("Rotor").transform;
             _builtRotor.SetParent(_builtReel, false);
@@ -541,8 +546,8 @@ namespace FishingSim.Game
         {
             string rodId = rod != null && rod.Model.Length > 0 ? rod.Model : "rods/float_ostoja";
             string reelId = reel != null && reel.Model.Length > 0 ? reel.Model : "reels/small_hokuto";
-            float length = rod != null && rod.Length > 1f ? Mathf.Clamp(rod.Length, 1.6f, 4.6f) : 3.58f;
-            float section = (length - BlankStart + ButtY) / 10f;
+            float section = SectionLength(rod);
+            float k = section / SegmentLength;
             for (int i = 0; i < _segments.Count; i++)
                 if (i > 0)
                     _segments[i].localPosition = new Vector3(0f, section, 0f);
@@ -551,9 +556,9 @@ namespace FishingSim.Game
             for (int i = 0; i < _guides.Count; i++)
             {
                 var g = _guides[i].localPosition;
-                _guides[i].localPosition = new Vector3(g.x, section - 0.01f, g.z);
+                _guides[i].localPosition = new Vector3(g.x, (SegmentLength - 0.01f) * k, g.z);
+                _procBlank[i].transform.localScale = new Vector3(1f, k, 1f);
             }
-            float k = section / SegmentLength;
             // a new item on the same model has its own finish: the model is made again
             if (rodId != _shownRod || (rod?.ItemId ?? "") != _shownRodItem)
             {
@@ -607,8 +612,7 @@ namespace FishingSim.Game
                 foreach (Transform c in _segments[i])
                     if (c.name.StartsWith("Model"))
                     {
-                        c.localScale = new Vector3(1f, k, 1f);
-                        TackleLook.FitLength(c, k);
+                        TackleLook.FitLength(c, section, i == _segments.Count - 1);
                     }
             if (reelId != _shownReel || (reel?.ItemId ?? "") != _shownReelItem)
             {
@@ -620,6 +624,8 @@ namespace FishingSim.Game
                     Destroy(c.gameObject);
                 _rotor = _crank = _bail = _spoolLine = _lineExit = _spoolMover = null;
                 _spoolRenderer = null;
+                _spoolStroke = 0f;
+                _spoolBand = Vector2.zero;
                 var model = ModelLibrary.Spawn(reelId, _reelModel);
                 _modelledReel = false;
                 if (model == null && !ModelLibrary.Settled(reelId))
@@ -653,7 +659,13 @@ namespace FishingSim.Game
                         _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
                         if (_spoolMover != null && _spoolMover.name != "SpoolMove") _spoolMover = null;
                         _rotorLocal = rotorAt;
-                        _spoolBand = SpoolShells.TryGetValue(reelId, out var band) ? new Vector2(band.Y0, band.Y1) : Vector2.zero;
+                        if (_spoolRenderer != null)
+                        {
+                            var bounds = _spoolRenderer.GetComponent<MeshFilter>().sharedMesh.bounds;
+                            _spoolBand = new Vector2(bounds.min.y, bounds.max.y);
+                            var band = SpoolShells[reelId];
+                            _spoolStroke = Mathf.Max(0f, band.Y1 - band.Y0) * 0.5f;
+                        }
                         _lineExit = new GameObject("LineExit").transform;
                         _lineExit.SetParent(model.transform, false);
                         _lineExit.localPosition = rotorAt + new Vector3(0f, 0.045f, shellRadius > 0f ? shellRadius : 0.028f);
@@ -745,10 +757,11 @@ namespace FishingSim.Game
         private Transform? _spoolMover;
         private Vector3 _rotorLocal;
         private Vector2 _spoolBand;
+        private float _spoolStroke;
 
         /// <summary>The spool's stroke: in and out once per crank turn over most of the wound band, so the roller lays
         /// the line over the spool's whole width (a real spinning reel's oscillation).</summary>
-        private float SpoolStroke => Mathf.Max(0f, _spoolBand.y - _spoolBand.x) * 0.5f;
+        private float SpoolStroke => _spoolStroke;
         private Color _spoolColour = new(0.75f, 0.76f, 0.74f);
         private float _spoolPitch = 0.0004f;
 
@@ -765,6 +778,7 @@ namespace FishingSim.Game
             var (rest, shell, radius, y0, y1) = SpoolShell(reelId, mf.sharedMesh, rotorAt);
             if (shell == null)
                 return (null, null, 0f);
+            float rear = TrimRotorWinding(model, reelId, radius, y0 - rotorAt.y, y1 - rotorAt.y);
             var (body, spoolPart) = SplitSpool(reelId, rest, rotorAt, radius, y0);
             mf.sharedMesh = body;
             var mover = new GameObject("SpoolMove").transform;
@@ -786,7 +800,7 @@ namespace FishingSim.Game
             spool.localPosition = new Vector3(rotorAt.x, 0f, rotorAt.z);
             var go = new GameObject("Shell");
             go.transform.SetParent(spool, false);
-            go.AddComponent<MeshFilter>().sharedMesh = WoundLine(radius, y0 + 0.0006f, y1 - 0.0006f);
+            go.AddComponent<MeshFilter>().sharedMesh = WoundLine(radius, rotorAt.y + rear + 0.0006f, y1 - 0.0006f);
             var sr = go.AddComponent<MeshRenderer>();
             sr.sharedMaterial = SpoolMaterial(colour, pitch);
             sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -796,6 +810,56 @@ namespace FishingSim.Game
         /// <summary>The wound line's material for a line of this colour (linear) and turn pitch.</summary>
         internal static Material SpoolMaterial(Color colour, float pitch) =>
             TackleLook.Proc(10, colour, 0.6f, 0f, 0.12f, pitch: pitch);
+
+        private static readonly Dictionary<string, Mesh> TrimmedRotors = new();
+
+        /// <summary>The rear of the painted winding ended up in the rotor during the source asset split.
+        /// The limits below are the rear lip measured along each rotor model's local axis, in metres.</summary>
+        private static float TrimRotorWinding(Transform model, string id, float radius, float rearOnBody, float frontOnBody)
+        {
+            float rear = id switch
+            {
+                "reels/small_hokuto" or "reels/small_fjordline" => 0.018f,
+                "reels/baitrunner_fjordline" => 0.038f,
+                "reels/baitrunner_kaminari" => 0.021f,
+                "reels/big_ironwood" => 0.022f,
+                "reels/medium_hokuto" => 0.030f,
+                _ => rearOnBody,
+            };
+            // This model also has an outer copy of the front of the winding in its rotor mesh.
+            bool overlapsBand = id == "reels/medium_hokuto";
+            if (rear >= rearOnBody && !overlapsBand || ModelLibrary.Find(model, "Rotor") is not { } rotor ||
+                rotor.GetComponent<MeshFilter>() is not { } filter || filter.sharedMesh == null)
+                return rearOnBody;
+            float end = overlapsBand ? frontOnBody + 0.001f : rearOnBody + 0.002f;
+            if (!TrimmedRotors.TryGetValue(id, out var trimmed))
+            {
+                var mesh = filter.sharedMesh;
+                trimmed = Instantiate(mesh);
+                var vertices = mesh.vertices;
+                float outer = overlapsBand ? 0.036f : radius + 0.0017f;
+                float cutoff = outer * outer;
+                for (int i = 0; i < mesh.subMeshCount; i++)
+                {
+                    int[] triangles = mesh.GetTriangles(i);
+                    var kept = new List<int>(triangles.Length);
+                    for (int t = 0; t < triangles.Length; t += 3)
+                    {
+                        var c = (vertices[triangles[t]] + vertices[triangles[t + 1]] + vertices[triangles[t + 2]]) / 3f;
+                        float radial = c.x * c.x + c.z * c.z;
+                        if (c.y >= rear && c.y < end && radial > 0.000144f && radial < cutoff)
+                            continue;
+                        kept.Add(triangles[t]);
+                        kept.Add(triangles[t + 1]);
+                        kept.Add(triangles[t + 2]);
+                    }
+                    trimmed.SetTriangles(kept, i);
+                }
+                TrimmedRotors.Add(id, trimmed);
+            }
+            filter.sharedMesh = trimmed;
+            return rear;
+        }
 
         private static readonly Dictionary<string, (Mesh Body, Mesh? Spool)> SpoolSplits = new();
 
@@ -887,8 +951,8 @@ namespace FishingSim.Game
         private static readonly Dictionary<string, (Mesh Body, Mesh? Shell, float Radius, float Y0, float Y1)> SpoolShells = new();
 
         /// <summary>
-        /// RodRig.SpoolShellOf: the body's triangles in front of the rotor, 14-31.5 mm off the spool's axis and facing
-        /// outwards, are the wound line; they go into their own mesh (cached per model), the rest stays the body.
+        /// Finds the axial band of painted winding and cuts it out of the body. The replacement follows the outside
+        /// of the winding; its median radius would leave the taller painted turns showing through.
         /// </summary>
         private static (Mesh Body, Mesh? Shell, float Radius, float Y0, float Y1) SpoolShell(string id, Mesh body, Vector3 rotor)
         {
@@ -902,9 +966,9 @@ namespace FishingSim.Game
             bool any = false;
             // the painted line is a cylinder: among the outward-facing triangles of the band in front of the rotor, the
             // run of 1 mm slices whose radius stays near the band's commonest one (the spool's lips stand further out)
-            var slices = new List<float>[30];
+            var slices = new List<float>[46];
             for (int b = 0; b < slices.Length; b++) slices[b] = new List<float>();
-            bool Candidate(int si, int t, int[] index, out float r, out int slice)
+            bool Candidate(int t, int[] index, out float r, out int slice)
             {
                 var c = (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3f;
                 var n = normals[index[t]] + normals[index[t + 1]] + normals[index[t + 2]];
@@ -920,7 +984,7 @@ namespace FishingSim.Game
                 {
                     var index = body.GetTriangles(si);
                     for (int t = 0; t + 2 < index.Length; t += 3)
-                        if (Candidate(si, t, index, out float r, out int slice))
+                        if (Candidate(t, index, out float r, out int slice))
                             slices[slice].Add(r);
                 }
             var all = new List<float>();
@@ -949,7 +1013,14 @@ namespace FishingSim.Game
                 }
                 if (to - from >= 5)
                 {
-                    radius = common;
+                    var outer = new List<float>(to - from);
+                    for (int b = from; b < to; b++)
+                    {
+                        var band = slices[b];
+                        outer.Add(band[(int)((band.Count - 1) * 0.95f)]);
+                    }
+                    outer.Sort();
+                    radius = outer[outer.Count / 2];
                     y0 = rotor.y + 0.028f + from * 0.001f;
                     y1 = rotor.y + 0.028f + to * 0.001f;
                     any = true;
@@ -962,7 +1033,7 @@ namespace FishingSim.Game
                 var cut = new List<int>();
                 for (int t = 0; t + 2 < index.Length; t += 3)
                 {
-                    bool line = any && normals.Length == verts.Length && Candidate(si, t, index, out float r, out int slice)
+                    bool line = any && normals.Length == verts.Length && Candidate(t, index, out float r, out int slice)
                         && slice >= from && slice < to && r < radius + 0.0012f;
                     var into = line ? cut : keep;
                     into.Add(index[t]); into.Add(index[t + 1]); into.Add(index[t + 2]);
@@ -982,7 +1053,7 @@ namespace FishingSim.Game
                     {
                         var c = (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3f;
                         float r = new Vector2(c.x - rotor.x, c.z - rotor.z).magnitude;
-                        bool line = c.y > y0 + 0.0005f && c.y < y1 - 0.0005f && r > 0.012f && r < radius + 0.0004f;
+                        bool line = c.y >= y0 && c.y < y1 && r > 0.012f && r < radius + 0.0009f;
                         var into = line ? cut : keep;
                         into.Add(index[t]); into.Add(index[t + 1]); into.Add(index[t + 2]);
                     }
@@ -1024,14 +1095,10 @@ namespace FishingSim.Game
             _builtBail.localRotation = Quaternion.Euler(_bailOpen * 2.7f * Mathf.Rad2Deg, 0f, 0f);
         }
 
-        /// <summary>A line's colour as it looks wound up (linear): a clear line shows silvery grey, colours a shade deeper.</summary>
-        internal static Color SpoolColour(Compat.Color c)
-        {
-            var col = new Color(c.R, c.G, c.B);
-            if (col.grayscale > 0.8f)
-                col = Color.Lerp(col, new Color(0.62f, 0.66f, 0.68f), 0.55f);
-            return (col * 0.88f).linear;
-        }
+        /// <summary>Shared linear base colour of the selected line, drawn and wound.</summary>
+        internal static Color LineColour(Compat.Color c) => new Color(c.R, c.G, c.B).linear;
+
+        internal static readonly Compat.Color DefaultLineColour = new(0.9f, 0.9f, 0.86f);
 
         /// <summary>How far apart the turns look: the line's diameter (mm), at least 0.3 mm so it stays readable.</summary>
         internal static float SpoolPitch(float diameterMm) => Mathf.Max(diameterMm * 0.0012f, 0.0003f);
@@ -1302,25 +1369,25 @@ namespace FishingSim.Game
         public void ApplyTackle()
         {
             var rod = Rod;
-            if (_frame != null)
-                ShowModels(rod, Reel);
             var line = LineItem;
+            _spoolColour = LineColour(line?.LineColor ?? DefaultLineColour);
+            _spoolPitch = SpoolPitch(line?.Diameter ?? 0.25f);
+            _line.Color = _inRodLine.Color = _spoolColour;
+            _line.Diameter = _inRodLine.Diameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
+            if (_frame != null)
+            {
+                ShowModels(rod, Reel);
+                var winding = SpoolMaterial(_spoolColour, _spoolPitch);
+                _builtSpoolRenderer.sharedMaterial = winding;
+                if (_spoolRenderer != null)
+                    _spoolRenderer.sharedMaterial = winding;
+            }
             var hook = Hook;
             // a worn line holds less (LineWear.Strength)
             float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
             EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hook?.Strength ?? 1f));
             LineLimit = Mathf.Min(lineHold, hook?.Strength ?? 1f);
             RodLimit = rod?.MaxLoad ?? 1f;
-            if (line != null)
-            {
-                var c = line.LineColor;
-                _line.Color = _inRodLine.Color = new Color(c.R, c.G, c.B);
-                _spoolColour = SpoolColour(c);
-                _spoolPitch = SpoolPitch(line.Diameter);
-                if (_spoolRenderer != null)
-                    _spoolRenderer.sharedMaterial = SpoolMaterial(_spoolColour, _spoolPitch);
-                _line.Diameter = _inRodLine.Diameter = Mathf.Max(line.Diameter, 0.05f) * 0.001f;   // LineData: millimetres
-            }
             if (rod != null && bait() is { } b)
                 Method = FishingSim.Core.Methods.Method.For(rod.Kind, b.Kind);
             // the blank: ten springy joints, stiffer the more power, the whole blank working on a slow rod
@@ -1747,6 +1814,14 @@ namespace FishingSim.Game
 
         /// <summary>Whether the rod, reel and line are all there (the smoke test stops fishing when one was lost).</summary>
         public bool SmokeTackleReady => Reel != null && LineItem != null && Rod != null;
+
+        internal bool SmokeLineMatchesSpool =>
+            (_spoolRenderer != null || !_modelledReel)
+            && (_spoolRenderer ?? _builtSpoolRenderer).sharedMaterial.GetColor("_Color") == _line.Color
+            && _line.Color == _inRodLine.Color;
+
+        internal float SmokeRodLength => TipRestLocal.y - ButtY;
+        internal Vector3 SmokeSpoolCentre => (_spoolRenderer ?? _builtSpoolRenderer).bounds.center;
 
         private void NewBiteTimer()
         {
@@ -2430,7 +2505,6 @@ namespace FishingSim.Game
             var b = Method == FishingMethod.Float ? _bobber.TransformPoint(Vector3.down * .07f) : _bobber.position;
             bool drawing = Reeling && !_bailManual && State is RodState.Waiting or RodState.Nibble or RodState.Bite;
             _drawTight = Mathf.MoveTowards(_drawTight, drawing ? 1f : 0f, dt * (drawing ? 8f : 0.6f));
-            float ratio = State == RodState.Fight && Fight != null ? Mathf.Clamp01(Fight.Tension / Mathf.Max(EffectiveLimit, 0.1f)) : 0f;
             _rope.LoadedSag = float.PositiveInfinity;
             if (State == RodState.Fight && Fight is { } fight)
             {
@@ -2477,8 +2551,6 @@ namespace FishingSim.Game
                     remaining -= segment;
                 }
             }
-            var c = LineItem?.LineColor ?? new Compat.Color(0.9f, 0.9f, 0.86f);
-            _line.Color = Color.Lerp(new Color(c.R, c.G, c.B), new Color(1f, 0.2f, 0.15f), Mathf.Clamp01((ratio - 0.5f) * 2f));
             _line.SetPositions(_ropePts, pts.Length);
         }
     }

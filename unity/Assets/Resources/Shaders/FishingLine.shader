@@ -3,7 +3,7 @@
 // of the pixel it really covers), unshaded colour dimmed by the daylight, and a sun glint along the line (the ribbon's
 // normal is the line's own tangent: Kajiya-Kay, sin of the tangent to the half vector).
 // Vertices: POSITION = the point on the line (twice), NORMAL = the line's tangent there, TEXCOORD0.x = side (-1 / +1),
-// TEXCOORD0.y = metres along the line (braid bands), COLOR = the line's colour (tension tint included).
+// TEXCOORD0.y = metres along the line (braid bands), COLOR = the equipped line's linear colour.
 Shader "FS/FishingLine"
 {
     Properties
@@ -84,7 +84,7 @@ Shader "FS/FishingLine"
                 float3 h = normalize(normalize(_SunDirection.xyz) + normalize(i.view));
                 float th = dot(t, h);
                 float glint = pow(saturate(sqrt(saturate(1.0 - th * th))), 90.0) * _Daylight;
-                col += _SunTint.rgb * glint * 0.8;
+                col += _SunTint.rgb * glint * lerp(0.025, 0.19, saturate(col));
                 // the profile across the strip: solid over the line's own width, a one-pixel soft edge
                 float d = abs(i.across.x) * i.across.y * 0.5;                 // pixels from the middle
                 float core = max(0.5 * (i.across.y - 1.5), 0.5);

@@ -1470,7 +1470,7 @@ namespace FishingSim.Game
             Say($"Witaj, {user}!");
         }
 
-        /// <summary>The rod framed for its length (the user's framing: upright, right of the middle, tip on the line of sight).</summary>
+        /// <summary>The reel seat stays low and right of centre while the blank extends towards the aim.</summary>
         private void FrameRod()
         {
             GripArms.FrameOnly(_player.Camera, _rod);
@@ -2106,7 +2106,7 @@ namespace FishingSim.Game
             }
             var display = new Rect(detail.x + pad, top + pad, detail.width - 2f * pad, height * .36f);
             _tacklePreview ??= new TacklePreview();
-            bool model = _tacklePreview.Draw(display, chosen);
+            bool model = _tacklePreview.Draw(display, chosen, PreviewLine(chosen));
             if (!model)
             {
                 GUI.Box(display, GUIContent.none, _inventoryHero);
@@ -2253,6 +2253,9 @@ namespace FishingSim.Game
         private Texture2D[]? _gearGlyphs;
         private TackleItem? _inventoryInspect;
         private TacklePreview? _tacklePreview;
+
+        private LineData? PreviewLine(Resource item) =>
+            item is ReelData reel && reel.ItemId == _profile.Reel ? Tackle.Line(_profile.Line) : null;
 
         private static Texture2D InventorySkin(Color bottom, Color top, Color border)
         {
@@ -2659,7 +2662,7 @@ namespace FishingSim.Game
                 if (selectedItem is RodData or ReelData)
                 {
                     _tacklePreview ??= new TacklePreview();
-                    hasPreview = _tacklePreview.Draw(preview, selectedItem);
+                    hasPreview = _tacklePreview.Draw(preview, selectedItem, PreviewLine(selectedItem));
                 }
                 if (!hasPreview)
                 {
@@ -2830,7 +2833,7 @@ namespace FishingSim.Game
             if (selected is RodData or ReelData)
             {
                 _tacklePreview ??= new TacklePreview();
-                model = _tacklePreview.Draw(display, selected);
+                model = _tacklePreview.Draw(display, selected, PreviewLine(selected));
             }
             if (!model)
             {

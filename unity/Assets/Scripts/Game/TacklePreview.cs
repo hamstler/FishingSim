@@ -20,6 +20,7 @@ namespace FishingSim.Game
         private Bounds _bounds;
         private float _zoom;
         private bool _dirty;
+        private LineData? _previewLine;
         private static readonly int ControlHint = "TacklePreview".GetHashCode();
         private static readonly string[] TintProperties = { "baseColorFactor", "_BaseColor", "_Color" };
 
@@ -53,10 +54,13 @@ namespace FishingSim.Game
 
         public bool Loading => _modelId.Length != 0 && !ModelLibrary.Settled(_modelId);
 
-        public bool Draw(Rect area, Resource item)
+        public bool Draw(Rect area, Resource item, LineData? mountedLine = null)
         {
-            if (!ReferenceEquals(_item, item))
+            if (!ReferenceEquals(_item, item) || !ReferenceEquals(_previewLine, mountedLine))
+            {
                 Select(item);
+                _previewLine = mountedLine;
+            }
             if (_model == null)
             {
                 if (_modelId.Length == 0 || !ModelLibrary.Has(_modelId) || !PrepareModel(item))
@@ -125,8 +129,7 @@ namespace FishingSim.Game
             Color tint = Color.white;
             if (item is RodData rod)
             {
-                float length = rod.Length > 0f ? rod.Length : 3.58f;
-                float section = (length - Fishing.BlankStart + Fishing.ButtY) / 10f;
+                float section = Fishing.SectionLength(rod);
                 bool dressed = TackleLook.DressRod(model, _modelId, rod) != null;
                 for (int i = 0; i < 10; i++)
                     if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } segment)
@@ -134,8 +137,7 @@ namespace FishingSim.Game
                         segment.SetParent(model.transform, false);
                         segment.localPosition = new Vector3(0f, Fishing.BlankStart + i * section, 0f);
                         segment.localRotation = Quaternion.identity;
-                        segment.localScale = new Vector3(1f, section / Fishing.SegmentLength, 1f);
-                        TackleLook.FitLength(segment, section / Fishing.SegmentLength);
+                        TackleLook.FitLength(segment, section, i == 9);
                     }
                 if (!dressed)
                     tint = new Color(rod.ModelTint.R, rod.ModelTint.G, rod.ModelTint.B);
@@ -148,7 +150,8 @@ namespace FishingSim.Game
                     Fishing.AssembleReel(model.transform, frames);
                     if (frames.rotor is { Length: 3 } r)
                         Fishing.DressSpool(model.transform, _modelId, new Vector3(-r[0], r[1], r[2]),
-                            Fishing.SpoolColour(new Compat.Color(0.85f, 0.86f, 0.84f)), Fishing.SpoolPitch(0.25f));
+                            Fishing.LineColour(_previewLine?.LineColor ?? Fishing.DefaultLineColour),
+                            Fishing.SpoolPitch(_previewLine?.Diameter ?? 0.25f));
                 }
             }
 

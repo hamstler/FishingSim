@@ -74,6 +74,11 @@ namespace FishingSim.Game
                 yield return null;
             }
             Debug.Log($"SMOKE map loaded in {Time.realtimeSinceStartup - started:0.0} s");
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_TACKLE_FIT") == "1")
+            {
+                yield return TackleFit();
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FISHERIES") == "1")
             {
                 yield return Fisheries();
@@ -616,6 +621,79 @@ namespace FishingSim.Game
             Application.Quit(0);
         }
 
+        private IEnumerator TackleFit()
+        {
+            EnterPlay();
+            Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
+            Player.Look(180f, 1f);
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 10.4f;
+            Day.Apply();
+            bool ok = true;
+            float shortTip = 0f;
+            var close = new GameObject("Spool close-up").AddComponent<Camera>();
+            close.enabled = false;
+            close.depth = Player.Camera.depth + 1f;
+            close.cullingMask = Player.Camera.cullingMask;
+            close.nearClipPlane = 0.01f;
+            close.fieldOfView = 36f;
+            close.allowHDR = true;
+            close.depthTextureMode = DepthTextureMode.Depth;
+            close.gameObject.AddComponent<PostFx>();
+            foreach (var (rod, reel, line, length) in new[]
+            {
+                ("s_hikari_180", "mlynek1000", "g_plecionka_012_pomaranczowa_fluo", 1.8f),
+                ("s_hikari_220", "mlynek1000", "g_plecionka_010_zielona", 2.2f),
+                ("s_sztorm_600", "mlynek1000", "g_plecionka_010_zolta_fluo", 6f),
+                ("s_sztorm_600", "r_fjordline_fjell_1500", "g_plecionka_010_zolta_fluo", 6f),
+                ("s_sztorm_600", "r_hokuto_kaiten_3000hs", "g_plecionka_010_zielona", 6f),
+                ("s_sztorm_600", "fjordline_freespool6000", "g_plecionka_012_pomaranczowa_fluo", 6f),
+                ("s_sztorm_600", "r_kaminari_longcast5000", "g_plecionka_010_zolta_fluo", 6f),
+                ("s_sztorm_600", "beben_sumowy", "g_plecionka_010_zielona", 6f),
+            })
+            {
+                Rod.Profile.Rod = rod;
+                Rod.Profile.Reel = reel;
+                Rod.Profile.Line = line;
+                Rod.ApplyTackle();
+                float end = Time.realtimeSinceStartup + 20f;
+                while ((Rod.ShownRodId == "" || Rod.ShownReelId == "") && Time.realtimeSinceStartup < end)
+                    yield return null;
+                for (int i = 0; i < 12; i++)
+                    yield return null;
+                var tip = Player.Camera.WorldToViewportPoint(Rod.Frame!.TransformPoint(Rod.TipRestLocal));
+                if (length == 1.8f)
+                    shortTip = tip.y;
+                bool visibleFit = length == 1.8f || tip.y > shortTip + (length >= 6f ? 0.035f : 0.009f);
+                bool fits = Rod.ShownRodId != "" && Rod.ShownReelId != "" && Rod.SmokeTackleReady
+                    && Mathf.Abs(Rod.SmokeRodLength - length) < 0.002f && Rod.SmokeLineMatchesSpool && visibleFit;
+                ok &= fits;
+                Debug.Log($"SMOKE tackle fit {rod} {reel} {line}: {Rod.SmokeRodLength:0.00} m, tip y {tip.y:0.000}, colour match {Rod.SmokeLineMatchesSpool}, ok {fits}");
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, rod + "_" + reel);
+                Destroy(shot);
+                if (reel == "mlynek1000" || length == 6f)
+                {
+                    var frame = Rod.Frame!;
+                    Vector3 target = Rod.SmokeSpoolCentre;
+                    Vector3 from = target - frame.right * 0.29f + frame.up * 0.07f - frame.forward * 0.03f;
+                    close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(target - from, Player.Camera.transform.up));
+                    close.enabled = true;
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, "spool_" + rod + "_" + reel);
+                    Destroy(shot);
+                    close.enabled = false;
+                    yield return null;
+                }
+            }
+            Destroy(close.gameObject);
+            Debug.Log(ok ? "SMOKE OK (tackle fit)" : "SMOKE FAIL (tackle fit)");
+            Application.Quit(ok ? 0 : 1);
+        }
+
         private bool TryShoreView(Lake lake, out Vector3 bank, out float yaw)
         {
             bank = default;
@@ -934,16 +1012,14 @@ namespace FishingSim.Game
                 if (isRod)
                 {
                     rings = TackleLook.DressRod(model, id, rodItem);
-                    float length = rodItem != null && rodItem.Length > 1f ? rodItem.Length : 3.58f;
-                    float section = (length - Fishing.BlankStart + Fishing.ButtY) / 10f;
+                    float section = Fishing.SectionLength(rodItem);
                     for (int i = 0; i < 10; i++)
                         if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } segment)
                         {
                             segment.SetParent(model.transform, false);
                             segment.localPosition = new Vector3(0f, Fishing.BlankStart + i * section, 0f);
                             segment.localRotation = Quaternion.identity;
-                            segment.localScale = new Vector3(1f, section / Fishing.SegmentLength, 1f);
-                            TackleLook.FitLength(segment, section / Fishing.SegmentLength);
+                            TackleLook.FitLength(segment, section, i == 9);
                         }
                 }
                 else
@@ -954,7 +1030,7 @@ namespace FishingSim.Game
                         Fishing.AssembleReel(model.transform, frames);
                         if (frames.rotor is { Length: 3 } r)
                             Fishing.DressSpool(model.transform, id, new Vector3(-r[0], r[1], r[2]),
-                                Fishing.SpoolColour(new FishingSim.Compat.Color(0.85f, 0.86f, 0.84f)), Fishing.SpoolPitch(0.25f));
+                                Fishing.LineColour(Fishing.DefaultLineColour), Fishing.SpoolPitch(0.25f));
                     }
                 }
                 yield return null;

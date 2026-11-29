@@ -259,14 +259,14 @@ namespace FishingSim.Game
 
         /// <summary>
         /// The rod where the user wants it: upright on the screen, ShiftRight of the width right of the middle, the reel
-        /// seat low (SeatOnScreen) and the tip on the line of sight, the reel hanging under the blank.
+        /// seat low (SeatOnScreen) and a fixed aim for the standard rod. Different lengths move the tip in the view.
         /// </summary>
         private static void FrameRod(Camera camera, Fishing rod)
         {
             var frame = rod.Frame!;
             float k = 2f * ShiftRight * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * camera.aspect;
             var seat = new Vector3(k * SeatOnScreen.z, SeatOnScreen.y, SeatOnScreen.z);
-            float reach = rod.TipRestLocal.y - 0.1f;
+            float reach = Fishing.DefaultRodLength + Fishing.ButtY - 0.1f;
             float zt = seat.z + Mathf.Sqrt(Mathf.Max(reach * reach - seat.x * seat.x - seat.y * seat.y, 0.01f));
             var along = (new Vector3(0f, 0f, zt) - seat).normalized;
             var down = Vector3.ProjectOnPlane(Vector3.down, along).normalized;
@@ -275,7 +275,7 @@ namespace FishingSim.Game
             var rootTurn = frameTurn * Quaternion.Inverse(frame.localRotation);
             var pos = seat - rootTurn * (frame.localRotation * new Vector3(0f, 0.1f, 0f));
             rod.SetFraming(pos, rootTurn);
-            Debug.Log($"GRIPARMS the reel seat at {seat}, the tip {zt:0.00} m ahead on the line of sight");
+            Debug.Log($"GRIPARMS the reel seat at {seat}, the standard tip {zt:0.00} m ahead on the line of sight");
         }
 
         private void LateUpdate()

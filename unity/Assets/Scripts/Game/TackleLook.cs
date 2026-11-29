@@ -290,9 +290,12 @@ namespace FishingSim.Game
         }
 
         /// <summary>Keeps a section's guides at real size when the section is stretched along the blank by k.</summary>
-        public static void FitLength(Transform segModel, float k)
+        public static void FitLength(Transform segModel, float section, bool tip)
         {
             var mount = segModel.GetComponentInChildren<GuideMount>(true);
+            float source = tip && mount != null && mount.Y.Length > 0 ? mount.Y[^1] : Fishing.SegmentLength;
+            float k = section / Mathf.Max(source, 0.001f);
+            segModel.localScale = new Vector3(1f, k, 1f);
             if (mount == null || k < 1e-4f)
                 return;
             var t = mount.transform;
