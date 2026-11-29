@@ -81,6 +81,7 @@ internal sealed class HookedFishPose : MonoBehaviour
             skin.rootBone = transform;
             skin.sharedMaterials = original.sharedMaterials;
             if (containsLip) _lipSkin = skin;
+            FishSwim.FrameOnly(skin, transform);      // the skin's mesh is in the fish's frame; the spine bends it
             skin.localBounds = new Bounds(Vector3.zero, new Vector3(1.4f, 1.4f, 1.6f));
             original.enabled = false;
             _originals.Add(original);

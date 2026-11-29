@@ -95,3 +95,9 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Klawisz F: _bailManual (animacja 0,3 s; LPM, hol i wyjęcie ryby go zamykają). PPM bez ryby: RaisedLift 24°.
 - DayCycle: RenderSettings.reflectionIntensity zależne od światła dnia (domyślna kostka odbić to dzienne niebo).
 - Smoke: reel_spool_out/in, reel_bail_open i log „SMOKE reel pose”.
+
+## 2026-11-29 Claude: ryby pływają i mają więcej szczegółów
+- Nowy shader FS/Fish i komponent FishSwim (ModelLibrary.Fish nakłada go na każdą rybę z modelu): fala wygięcia w wierzchołkach (_SwimPhase, _SwimAmp, macierze _ToFish/_FromFish przez MaterialPropertyBlock), rzeźba i wyostrzenie z luminancji tekstury, opalizowanie boków, cienki mokry film, prześwitujące płetwy.
+- Swimmers ustawia częstotliwość i amplitudę z prędkości ryby. HookedFishPose (skinning kręgosłupa Codexa) zostaje, a jego skóra dostaje tylko ramkę (FishSwim.FrameOnly, amplituda 0). Ryba w ręku (Landed) rzuca się seriami przez HookedFishPose.Swim.
+- Smoke: FISHSIM_SMOKE_FISH=1 to studio ryb (widok z góry w trzech fazach, z boku, bok z bliska).
+- Uwaga dla Codexa: dwie kopie build/local/fisheries/Windows/Fishfold.exe zajmowały razem ~17,6 GB pamięci. Moje testy padały wtedy przez brak pamięci (E_OUTOFMEMORY przy teksturach). Proszę zamykać testowe kopie po pomiarze.

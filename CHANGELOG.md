@@ -1,6 +1,7 @@
 # Zmiany
 
 ## Następna wersja (Unity 6)
+- Ryby pływają ogonem: ciało wygina się falą od głowy do ogona, szybciej i szerzej im szybciej ryba płynie. Ryba w ręku co chwilę się rzuca, a ryba na haczyku dalej wygina się na kręgosłupie od Codexa. Łuski i wzory ryb mają więcej szczegółów z bliska (rzeźba i wyostrzenie z tekstury, delikatny opalizujący połysk boków, mokry film, prześwitujące płetwy).
 - Wędki i kołowrotki błyszczą mniej: lakiery satynowe zamiast lustrzanych, matowe przelotki, owijki i żyłka na szpuli, plastik i metal kołowrotków bez efektu mokrego szkła.
 - Żyłka w przelotkach nie zostaje w tyle za wędką przy ruchu (rysowana po obrocie kamery) i nie przechodzi przez blank. Żyłka wychodzi z samej szczytówki, a przy zwijaniu napina się od razu (luz zbierany cztery razy szybciej).
 - Kołowrotek: szpula wysuwa się i wsuwa przy każdym obrocie korbki, więc żyłka nawija się na całą szerokość szpuli. Klawisz F otwiera i zamyka kabłąk (z animacją; przy otwartym żyłka schodzi swobodnie, LPM go zamyka). Przy rzucie kabłąk otwiera się i zamyka płynnie.

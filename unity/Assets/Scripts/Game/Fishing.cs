@@ -2343,6 +2343,9 @@ namespace FishingSim.Game
                 _fish.position = cam.position + cam.forward * 0.85f + cam.up * 0.13f;
                 _fish.rotation = Quaternion.LookRotation(cam.right, cam.up) * Quaternion.Euler(0f, Mathf.Sin(_stateTime * 0.6f) * 35f, 0f);
                 _fish.localScale = Vector3.one * shown;
+                // the fish out of the water: still for a moment, then a burst of flapping, again and again
+                bool flapping = Mathf.Sin(_stateTime * 1.4f + 0.6f) > 0.45f;
+                _fishPose?.Swim(dt, flapping ? 3f : 0.1f, flapping ? 1f : 0.2f, flapping, _tip.position);
             }
             if (!_line.gameObject.activeSelf)
             {

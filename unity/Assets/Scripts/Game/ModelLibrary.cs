@@ -268,7 +268,7 @@ namespace FishingSim.Game
             model.transform.SetParent(holder.transform, false);
             model.transform.localScale = Vector3.one / length;
             model.transform.localPosition = -b.center / length;
-            FishLook(model);
+            FishSwim.Dress(holder);
             return holder;
         }
     }

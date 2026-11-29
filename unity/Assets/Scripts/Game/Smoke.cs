@@ -128,6 +128,12 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FISH") == "1")
+            {
+                yield return FishShots();
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_TACKLE") == "1")
             {
                 yield return TackleShots();
@@ -614,6 +620,85 @@ namespace FishingSim.Game
         /// handle with the reel seat and its tip; a reel from the front-left, the crank side and behind. Saved as
         /// tackle_rod_&lt;name&gt;_full / _handle / _tip and tackle_reel_&lt;name&gt;_front / _side / _back.
         /// </summary>
+        /// <summary>
+        /// FISHSIM_SMOKE_FISH=1: a few species in the studio (layer 30, own camera and lights): from the side and from above
+        /// at three moments of the tail beat (FS/Fish's swimming wave), and the flank close up (the scales' detail).
+        /// </summary>
+        private IEnumerator FishShots()
+        {
+            string[] species = { "okon", "szczupak", "karp", "leszcz", "pstrag_potokowy", "sum" };
+            var ids = new System.Collections.Generic.List<string>();
+            foreach (var sp in species) ids.Add("fish/" + sp);
+            yield return ModelLibrary.Preload(ids);
+            const int layer = 30;
+            var root = new GameObject("FishStudio").transform;
+            root.position = new Vector3(0f, 400f, 0f);
+            var cam = new GameObject("StudioCamera").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.5f, 0.55f, 0.58f);
+            cam.cullingMask = 1 << layer;
+            cam.nearClipPlane = 0.005f;
+            cam.fieldOfView = 30f;
+            cam.enabled = false;
+            foreach (var (angles, intensity) in new[] { (new Vector3(40f, -30f, 0f), 1.2f), (new Vector3(15f, 160f, 0f), 0.5f) })
+            {
+                var l = new GameObject("StudioLight").AddComponent<Light>();
+                l.type = LightType.Directional;
+                l.cullingMask = 1 << layer;
+                l.intensity = intensity;
+                l.transform.rotation = Quaternion.Euler(angles);
+            }
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+            cam.targetTexture = rt;
+            var shot = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+            bool fog = RenderSettings.fog;
+            RenderSettings.fog = false;
+            void Snap(string name, Vector3 from, Vector3 at)
+            {
+                cam.transform.position = from;
+                cam.transform.LookAt(at);
+                cam.Render();
+                RenderTexture.active = rt;
+                shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
+                shot.Apply(false);
+                RenderTexture.active = null;
+                SaveFull(shot, name);
+            }
+            foreach (var sp in species)
+            {
+                var fish = ModelLibrary.Fish(sp);
+                if (fish == null)
+                {
+                    Debug.Log($"SMOKE fish {sp}: no model");
+                    continue;
+                }
+                fish.transform.SetParent(root, false);
+                foreach (var t in fish.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.layer = layer;
+                var swim = fish.GetComponent<FishSwim>();
+                swim.Frequency = 0f;
+                swim.Amplitude = 0.08f;
+                var c = root.position;
+                for (int k = 0; k < 3; k++)
+                {
+                    swim.SetPhase(k * 2.1f);
+                    yield return null;
+                    Snap($"fish_{sp}_top{k}", c + new Vector3(0f, 1.9f, 0.01f), c);
+                    if (k == 0)
+                        Snap($"fish_{sp}_side", c + new Vector3(1.9f, 0.15f, 0f), c);
+                }
+                swim.Amplitude = 0f;
+                yield return null;
+                Snap($"fish_{sp}_flank", c + new Vector3(0.45f, 0.06f, 0.02f), c + new Vector3(0f, 0.02f, 0.02f));
+                Debug.Log($"SMOKE fish {sp}: shots taken");
+                Destroy(fish);
+                yield return null;
+            }
+            RenderSettings.fog = fog;
+            Destroy(shot);
+            rt.Release();
+        }
+
         private IEnumerator TackleShots()
         {
             var ids = new System.Collections.Generic.List<string>(ModelLibrary.IdsIn("rods"));

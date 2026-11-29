@@ -271,8 +271,15 @@ namespace FishingSim.Game
                     madeOne = true;
                 }
                 go.SetActive(true);
-                // a gentle swimming sway of the body round its heading
-                float sway = Mathf.Sin(_clock * (4f + Mathf.Min(a.Speed, 2f) * 4f) + a.Id) * (4f + a.Speed * 6f);
+                // the tail beats faster and wider the faster the fish goes (FS/Fish bends the body); the whole body only
+                // yaws a little with each beat
+                if (go.TryGetComponent<FishSwim>(out var swim))
+                {
+                    float effort = Mathf.Clamp01(a.Speed / 1.5f);
+                    swim.Frequency = 0.9f + 4.5f * effort;
+                    swim.Amplitude = 0.03f + 0.06f * effort;
+                }
+                float sway = Mathf.Sin(_clock * (4f + Mathf.Min(a.Speed, 2f) * 4f) + a.Id) * (1.5f + a.Speed * 2f);
                 go.transform.SetPositionAndRotation(new Vector3(a.Position.X, -a.Depth, a.Position.Y), Quaternion.Euler(0f, a.Heading * Mathf.Rad2Deg + sway, 0f));
                 _seen[a.Id] = _clock;
             }
