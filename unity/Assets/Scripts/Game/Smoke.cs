@@ -80,6 +80,12 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_TACKLE") == "1")
+            {
+                yield return TackleShots();
+                Application.Quit(0);
+                yield break;
+            }
             // the interface: the login screen, the loading screen, the fisheries' panel, the play view
             Settings.Quality = 3;
             Settings.Apply(Player.Camera);
@@ -499,6 +505,132 @@ namespace FishingSim.Game
         public static bool HandsOnly => Environment.GetEnvironmentVariable("FISHSIM_SMOKE_HANDS") == "1";
 
         /// <summary>
+        /// FISHSIM_SMOKE_TACKLE=1: every rod and reel model in a studio high above the map (its own layer, camera and
+        /// lights, a plain grey backdrop, no fog), as the model's own textures look (no series tint): a rod whole, its
+        /// handle with the reel seat and its tip; a reel from the front-left, the crank side and behind. Saved as
+        /// tackle_rod_&lt;name&gt;_full / _handle / _tip and tackle_reel_&lt;name&gt;_front / _side / _back.
+        /// </summary>
+        private IEnumerator TackleShots()
+        {
+            var ids = new System.Collections.Generic.List<string>(ModelLibrary.IdsIn("rods"));
+            ids.AddRange(ModelLibrary.IdsIn("reels"));
+            yield return ModelLibrary.Preload(ids);
+            const int layer = 30;
+            var root = new GameObject("TackleStudio").transform;
+            root.position = new Vector3(0f, 400f, 0f);
+            var cam = new GameObject("StudioCamera").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.56f, 0.58f, 0.6f);
+            cam.cullingMask = 1 << layer;
+            cam.nearClipPlane = 0.005f;
+            cam.farClipPlane = 50f;
+            cam.fieldOfView = 30f;
+            cam.allowHDR = false;
+            cam.enabled = false;
+            var key = new GameObject("StudioKey").AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.cullingMask = 1 << layer;
+            key.intensity = 1.25f;
+            key.color = new Color(1f, 0.97f, 0.92f);
+            key.transform.rotation = Quaternion.Euler(38f, -35f, 0f);
+            var fill = new GameObject("StudioFill").AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.cullingMask = 1 << layer;
+            fill.intensity = 0.55f;
+            fill.color = new Color(0.85f, 0.9f, 1f);
+            fill.transform.rotation = Quaternion.Euler(20f, 150f, 0f);
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+            cam.targetTexture = rt;
+            var shot = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+            bool fog = RenderSettings.fog;
+            RenderSettings.fog = false;
+
+            void Snap(string name, Vector3 target, Vector3 from, float distance)
+            {
+                cam.transform.position = target + from.normalized * distance;
+                cam.transform.LookAt(target);
+                cam.Render();
+                RenderTexture.active = rt;
+                shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
+                shot.Apply(false);
+                RenderTexture.active = null;
+                SaveFull(shot, name);
+            }
+
+            foreach (var id in ids)
+            {
+                bool isRod = id.StartsWith("rods/");
+                string name = id.Substring(id.IndexOf('/') + 1);
+                // assembled as the shop's preview does (rod sections on their joints at the default length, reel parts
+                // on their pivots), at the rig's real size; a rod lies along x (blank along the model's +Y, butt to -x)
+                var holder = new GameObject("Shot").transform;
+                holder.SetParent(root, false);
+                holder.localRotation = isRod ? Quaternion.Euler(0f, 0f, -90f) : Quaternion.identity;
+                var model = ModelLibrary.Spawn(id, holder);
+                if (model == null)
+                {
+                    Debug.Log($"SMOKE tackle {id}: not loaded");
+                    Destroy(holder.gameObject);
+                    continue;
+                }
+                if (isRod)
+                {
+                    float section = (3.58f - Fishing.BlankStart + Fishing.ButtY) / 10f;
+                    for (int i = 0; i < 10; i++)
+                        if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } segment)
+                        {
+                            segment.SetParent(model.transform, false);
+                            segment.localPosition = new Vector3(0f, Fishing.BlankStart + i * section, 0f);
+                            segment.localRotation = Quaternion.identity;
+                            segment.localScale = new Vector3(1f, section / Fishing.SegmentLength, 1f);
+                        }
+                }
+                else if (ModelLibrary.Json(id) is { } json && JsonUtility.FromJson<Fishing.ReelFrame>(json) is { } frames)
+                    Fishing.AssembleReel(model.transform, frames);
+                foreach (var t in holder.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.layer = layer;
+                foreach (var r in holder.GetComponentsInChildren<Renderer>(true))
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                yield return null;
+                var b = new Bounds(holder.position, Vector3.zero);
+                foreach (var r in holder.GetComponentsInChildren<Renderer>())
+                    b.Encapsulate(r.bounds);
+                if (isRod)
+                {
+                    Snap($"tackle_rod_{name}_full", b.center, new Vector3(0f, 0.12f, -1f), b.size.x * 1.12f);
+                    // the butt end is where the model's Handle part lies (else the thicker end)
+                    bool buttLow = true;
+                    foreach (var r in holder.GetComponentsInChildren<Renderer>())
+                        if (r.name.StartsWith("Handle") || r.transform.parent != null && r.transform.parent.name.StartsWith("Handle"))
+                        {
+                            buttLow = r.bounds.center.x < b.center.x;
+                            break;
+                        }
+                    float sx = buttLow ? 1f : -1f;
+                    var butt = new Vector3((buttLow ? b.min.x : b.max.x) + sx * 0.42f, b.center.y, b.center.z);
+                    Snap($"tackle_rod_{name}_handle", butt, new Vector3(0.15f * sx, 0.3f, -1f), 0.95f);
+                    var tip = new Vector3((buttLow ? b.max.x : b.min.x) - sx * 0.28f, b.center.y, b.center.z);
+                    Snap($"tackle_rod_{name}_tip", tip, new Vector3(-0.1f * sx, 0.25f, -1f), 0.62f);
+                }
+                else
+                {
+                    float d = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) * 2.6f;
+                    Snap($"tackle_reel_{name}_front", b.center, new Vector3(-0.8f, 0.35f, -1f), d);
+                    Snap($"tackle_reel_{name}_side", b.center, new Vector3(-1f, 0.15f, 0.05f), d);
+                    Snap($"tackle_reel_{name}_back", b.center, new Vector3(0.7f, 0.3f, 1f), d);
+                }
+                Debug.Log($"SMOKE tackle {id}: size {b.size}");
+                Destroy(holder.gameObject);
+                yield return null;
+            }
+            RenderSettings.fog = fog;
+            RenderTexture.active = null;
+            Destroy(shot);
+            rt.Release();
+            Debug.Log($"SMOKE tackle shots: {ids.Count} models");
+        }
+
+        /// <summary>
         /// The hands on the rod and the reel's crank, looking a little down (FirstPersonBody's grips), close-ups of the
         /// grips, and with <paramref name="reeling"/> a cast and a few frames of the left hand turning the crank.
         /// </summary>
@@ -507,8 +639,9 @@ namespace FishingSim.Game
             // the rod's, the reel's and the angler's models first (the hands-only run skips the village, so the map is
             // ready before them and the first shots showed the built rod with no arms)
             float since = Time.realtimeSinceStartup;
-            while ((!ModelLibrary.Has("characters/player_angler") || !ModelLibrary.Has("rods/float_ostoja") || !ModelLibrary.Has("reels/small_hokuto")
-                    || GameObject.Find("AnglerArms") == null) && Time.realtimeSinceStartup - since < 60f)
+            while ((!ModelLibrary.Has("rods/float_ostoja") || !ModelLibrary.Has("reels/small_hokuto")
+                    || GripArms.ShowAngler && (!ModelLibrary.Has("characters/player_angler") || GameObject.Find("AnglerArms") == null))
+                   && Time.realtimeSinceStartup - since < 60f)
                 yield return null;
             Rod.ApplyTackle();
             Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);

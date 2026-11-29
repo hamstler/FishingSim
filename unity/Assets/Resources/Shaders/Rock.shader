@@ -47,6 +47,9 @@ Shader "FS/Rock"
             float3 tilt = float3(qy.r * 2 - 1, 0, qy.g * 2 - 1) * tw.y + float3(0, qx.g * 2 - 1, qx.r * 2 - 1) * tw.x + float3(qz.r * 2 - 1, qz.g * 2 - 1, 0) * tw.z;
             float3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Tint).rgb;
             float3 col = a.rgb * tint / max(_RockMean.rgb, 0.01);
+            // real rock reflects at most about a third of the light: a missing or too bright tint (the texture's colour
+            // normalised to its mean, i.e. about 1) lit the boulders' tops snow white in the sun
+            col = min(col, float3(0.3, 0.3, 0.29));
             float nz = tex2D(_Noise, IN.wp.xz * 0.35 + IN.wp.y * 0.21).r;
             float m = smoothstep(0.45, 0.8, n.y + (nz - 0.5) * 0.7 + (0.5 - a.a) * 0.4) * _Moss;
             float3 mossc = _MossTint.rgb * (0.7 + 0.6 * nz) * lerp(0.8, 1.2, a.a);

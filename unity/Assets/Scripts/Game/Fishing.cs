@@ -1106,7 +1106,9 @@ namespace FishingSim.Game
                 _rope.Floats = floats;
             }
             _rope.WaterY = 0f;
-            _rope.BottomY = (x, z) => World.Lake.HeightAt(x, z);
+            // the bottom, the bank, and the pier's deck: a slack line lies on the planks and hangs over their edge
+            // (it fell through the deck to the water)
+            _rope.BottomY = (x, z) => Lake.OnPier(x, z) ? Mathf.Max(World.Lake.HeightAt(x, z), WorldView.PierDeck + 0.005f) : World.Lake.HeightAt(x, z);
             BaitData? bait() => Bait;
         }
 

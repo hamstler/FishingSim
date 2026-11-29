@@ -160,6 +160,9 @@ Shader "FS/Terrain"
                     t3 = float3(nm.r * 2 - 1, 0, nm.g * 2 - 1);
                 }
                 float3 tint = j == 0 ? grassTint : _LayerTint[j].rgb;
+                // the lake bed's pebbles also make the shore's gravel (_ShoreMix): above the waterline they keep the
+                // photograph's own colours, not the dark underwater bed tint (dry shores and paths read as flat asphalt)
+                if (j == 4) tint = lerp(tint, float3(1.05, 1.03, 1.0), smoothstep(0.12, 0.7, wpos.y));
                 base += alb[j].rgb * tint * b;
                 hgt += alb[j].a * b;
                 tilt += t3 * b;

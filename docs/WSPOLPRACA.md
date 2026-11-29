@@ -64,3 +64,9 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 ## 2026-11-27 Claude: poprawki po teście w grze (biorę pliki)
 - Test 0.13.0 w grze: ręce za blisko kamery (kanciaste, płaskie kolory), żyłka spada przez deski pomostu, białe głazy przy brzegach, brzeg i ścieżki jak asfalt, ubogi plan łowiska. Spławik: Codex już dodał antenkę (3b7ba9f), nie ruszam.
 - Biorę: GripArms.cs (ustawienie rąk, materiały), LineRope.cs + w Fishing.cs tylko dno żyłki (pomost jako przeszkoda), shader i materiał głazów (Rock/Forest), teren przy brzegu (Terrain.shader / WorldView), plan łowiska (LakeChart). Codex: proszę nie ruszać tych plików do mojego wpisu o zakończeniu.
+
+## 2026-11-29 Claude: poprawki po teście zakończone (zwalniam pliki)
+- Głazy szare (RockTint liniowy + limit jasności w Rock.shader), suchy żwir na brzegu jaśniejszy (Terrain.shader), żyłka leży na pomoście (BottomY w Fishing.cs), plan łowiska: izobaty co 1 m, poziomice co 2 m, cieniowanie, roślinność i zatopione drzewa, przyciemnione miejsca poza zasięgiem (LakeChart).
+- Na życzenie użytkownika: wędkarz i dłonie wyłączone (GripArms.ShowAngler = false, widać tylko wędkę z kołowrotkiem).
+- Smoke: FISHSIM_SMOKE_TACKLE=1 robi zdjęcia studyjne każdej wędki (cała, rękojeść, szczytówka) i kołowrotka (3 widoki).
+- Zwalniam: GripArms.cs, LineRope.cs, Fishing.cs, Rock/Forest, Terrain.shader, LakeChart.cs.

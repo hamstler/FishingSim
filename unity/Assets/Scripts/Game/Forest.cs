@@ -255,6 +255,17 @@ namespace FishingSim.Game
 
         private static Vector4 Tint(Color c, float t) => new(c.r + t, c.g + t, c.b + t, 1f);
 
+        /// <summary>
+        /// A boulder's colour: the grey is meant in sRGB (0.38-0.56 is an ordinary weathered rock), the shader multiplies
+        /// it in linear light, so it goes in linearised (passed as linear, 0.45 read as a 70 % white: the boulders by the
+        /// shores and on the hilltops shone white in the sun).
+        /// </summary>
+        private static Vector4 RockTint(float grey, float blue)
+        {
+            var c = new Color(grey, grey * 0.98f, grey * blue).linear;
+            return new Vector4(c.r, c.g, c.b, 1f);
+        }
+
         /// <summary>A leaf colour given in sRGB (like TreeFactory's vertex colours, which foliage.gdshader turns linear):
         /// passed on raw, the crowns came out about three times too light, pale mint instead of green.</summary>
         private static Vector4 LeafTint(Color c, float t)
@@ -664,7 +675,7 @@ namespace FishingSim.Game
                     continue;
                 var scale = new Vector3(R(rng, 0.3f, 1.1f), R(rng, 0.2f, 0.6f), R(rng, 0.3f, 1f)) * size;
                 float gr = R(rng, 0.38f, 0.55f);
-                items.Add(new Item(12 + rocks % 3, Matrix4x4.TRS(new Vector3(x, h, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), new Vector4(gr, gr * 0.98f, gr * 0.93f, 1f)));
+                items.Add(new Item(12 + rocks % 3, Matrix4x4.TRS(new Vector3(x, h, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.93f)));
                 solids.Add((new Vector3(x, h, z), (scale.x + scale.z) * 0.5f * 0.85f));
                 rocks++;
             }
@@ -681,7 +692,7 @@ namespace FishingSim.Game
                 float sz = R(rng, 1.2f, 3.6f) * (0.8f + 0.4f * loc.RockDensity);
                 var scale = new Vector3(R(rng, 0.8f, 1.3f), R(rng, 0.45f, 0.8f), R(rng, 0.8f, 1.2f)) * sz;
                 float gr = R(rng, 0.4f, 0.56f);
-                items.Add(new Item(12 + (rocks + mountain) % 3, Matrix4x4.TRS(new Vector3(x, h - sz * 0.15f, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), new Vector4(gr, gr * 0.98f, gr * 0.94f, 1f)));
+                items.Add(new Item(12 + (rocks + mountain) % 3, Matrix4x4.TRS(new Vector3(x, h - sz * 0.15f, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.94f)));
                 mountain++;
             }
             return (items, solids);

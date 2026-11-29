@@ -30,13 +30,17 @@ namespace FishingSim.Game
         /// middle of the screen, within the arm's reach.</summary>
         public static Vector3 SeatOnScreen = new(0f, -0.197f, 0.45f);
 
-        /// <summary>The new fisherman's arms are shorter: the seat closer, 18 degrees under the eyes, the hands in view.</summary>
-        public static readonly Vector3 UntexSeat = new(0f, -0.115f, 0.36f);
+        /// <summary>The new fisherman's arms: the seat lower and further out than first set (0.36 m ahead, 0.115 m down put
+        /// the forearms a hand's breadth from the eyes: huge, low in detail, the bottom-right quarter of the screen
+        /// filled), the hands at the bottom of the view with the rod rising up its middle.</summary>
+        public static readonly Vector3 UntexSeat = new(0f, -0.15f, 0.415f);
 
         /// <summary>How far right of the screen's middle the rod stands, as a share of the screen's width (the user: 15 %).</summary>
         public const float ShiftRight = 0.15f;
 
-        public static bool ShowAngler = true;
+        /// <summary>The angler's arms and hands are not shown (the user, 2026-11-29): only the rod with its reel,
+        /// framed in the view as before (FrameOnly); the arms' model is not even loaded.</summary>
+        public static bool ShowAngler = false;
 
         private sealed class Arm
         {
@@ -83,7 +87,13 @@ namespace FishingSim.Game
                 r.gameObject.layer = ArmsLayer;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (r is SkinnedMeshRenderer s)
+                {
                     s.updateWhenOffscreen = true;
+                    if (arms._rigid && s.sharedMesh != null && s.sharedMesh.isReadable)
+                        s.sharedMesh = SmoothNormals(s.sharedMesh);
+                }
+                if (arms._rigid)
+                    r.sharedMaterials = ArmMaterials(r.sharedMaterials);
             }
             // the grip as posed (the model still lies on the rod as in the file), then the arms onto the body
             arms._right = arms.Bind("r");
@@ -99,6 +109,95 @@ namespace FishingSim.Game
                     }
             FrameRod(camera, rod);
             return arms;
+        }
+
+        /// <summary>
+        /// The scan's arms came out faceted (flat normals: every polygon its own shade, the sleeves broken into big flat
+        /// plates up close): a copy whose normals are averaged over every vertex at the same place (seams included).
+        /// </summary>
+        private static Mesh SmoothNormals(Mesh source)
+        {
+            var mesh = Instantiate(source);
+            mesh.name = source.name + " (smooth)";
+            var v = mesh.vertices;
+            var n0 = mesh.normals;
+            var tris = mesh.triangles;
+            var sum = new Vector3[v.Length];
+            var group = new int[v.Length];
+            // same place AND roughly the same facing: the sleeve's outer cloth and its lining share places with opposite
+            // normals, and averaged together they cancelled to black streaks along the folds
+            var first = new Dictionary<(Vector3Int, Vector3Int), int>(v.Length);
+            for (int i = 0; i < v.Length; i++)
+            {
+                var place = new Vector3Int(Mathf.RoundToInt(v[i].x * 1e5f), Mathf.RoundToInt(v[i].y * 1e5f), Mathf.RoundToInt(v[i].z * 1e5f));
+                var nn = n0.Length == v.Length ? n0[i] : Vector3.up;
+                var facing = new Vector3Int(Mathf.RoundToInt(nn.x * 1.4f), Mathf.RoundToInt(nn.y * 1.4f), Mathf.RoundToInt(nn.z * 1.4f));
+                if (!first.TryGetValue((place, facing), out int g))
+                    first[(place, facing)] = g = i;
+                group[i] = g;
+            }
+            for (int t = 0; t < tris.Length; t += 3)
+            {
+                int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+                var n = Vector3.Cross(v[b] - v[a], v[c] - v[a]);     // area-weighted
+                sum[group[a]] += n;
+                sum[group[b]] += n;
+                sum[group[c]] += n;
+            }
+            var normals = new Vector3[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                var n = sum[group[i]];
+                // a vertex whose smoothed normal turned against its own keeps its own
+                var own = n0.Length == v.Length ? n0[i] : Vector3.up;
+                normals[i] = n.sqrMagnitude > 1e-20f && Vector3.Dot(n, own) > 0f ? n.normalized : own;
+            }
+            mesh.normals = normals;
+            mesh.RecalculateTangents();     // the sleeve's linen normal map needs them (glTF had none: black streaks)
+            return mesh;
+        }
+
+        /// <summary>
+        /// The scan has no pictures (two flat colours read as clay up close): the sleeves get the photographed rough linen
+        /// (CC0, Poly Haven) with its relief, tinted to the dark olive shirt; the hands a warm skin with a soft sheen and
+        /// rim. Materials are matched by their names in the file (skora, rekaw).
+        /// </summary>
+        private static Material[] ArmMaterials(Material[] current)
+        {
+            var result = new Material[current.Length];
+            var shader = Materials.Find("FS/LitTex");
+            for (int i = 0; i < current.Length; i++)
+            {
+                string name = current[i] != null ? current[i].name.ToLowerInvariant() : "";
+                if (shader == null)
+                {
+                    result[i] = current[i];
+                    continue;
+                }
+                var m = new Material(shader);
+                if (name.Contains("rekaw"))
+                {
+                    m.name = "Sleeve linen";
+                    var diff = Photos.Picture("rough_linen", "diff", false);
+                    if (diff != null) m.SetTexture("_MainTex", diff);
+                    // (no normal map: across the scan's UV seams its tangents broke into black streaks along the folds)
+                    m.mainTextureScale = new Vector2(4f, 4f);
+                    m.SetColor("_Color", new Color(0.42f, 0.47f, 0.34f));
+                    m.SetFloat("_Glossiness", 0.12f);
+                    m.SetFloat("_Rim", 0.12f);
+                }
+                else
+                {
+                    m.name = "Hand skin";
+                    m.SetColor("_Color", new Color(0.5f, 0.34f, 0.26f));
+                    m.SetFloat("_Glossiness", 0.42f);
+                    m.SetFloat("_Spec", 0.42f);
+                    m.SetFloat("_Rim", 0.1f);
+                    m.SetFloat("_RimTint", 0.8f);
+                }
+                result[i] = m;
+            }
+            return result;
         }
 
         /// <summary>Only the rod's framing (the angler hidden: GameRoot does not even load the arms' model).</summary>
