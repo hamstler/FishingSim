@@ -1,6 +1,7 @@
 # Zmiany
 
 ## Następna wersja (Unity 6)
+- Wędki i kołowrotki błyszczą mniej: lakiery satynowe zamiast lustrzanych, matowe przelotki, owijki i żyłka na szpuli, plastik i metal kołowrotków bez efektu mokrego szkła.
 - Żyłka w przelotkach nie zostaje w tyle za wędką przy ruchu (rysowana po obrocie kamery) i nie przechodzi przez blank. Żyłka wychodzi z samej szczytówki, a przy zwijaniu napina się od razu (luz zbierany cztery razy szybciej).
 - Kołowrotek: szpula wysuwa się i wsuwa przy każdym obrocie korbki, więc żyłka nawija się na całą szerokość szpuli. Klawisz F otwiera i zamyka kabłąk (z animacją; przy otwartym żyłka schodzi swobodnie, LPM go zamyka). Przy rzucie kabłąk otwiera się i zamyka płynnie.
 - PPM podnosi wędkę także bez ryby, na stałą wysokość, dopóki trzymasz przycisk.

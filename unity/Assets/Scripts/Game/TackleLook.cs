@@ -74,13 +74,14 @@ namespace FishingSim.Game
         /// <summary>The finish of a blank: mode, smoothness, metallic, clear coat.</summary>
         public static (int Mode, float Smooth, float Metal, float Coat) Finish(int finish) => finish switch
         {
-            1 => (1, 0.32f, 0f, 0f),          // matt carbon
-            2 => (2, 0.6f, 0.25f, 1f),        // metallic flake under lacquer
-            3 => (3, 0.6f, 0f, 0f),           // unsanded carbon
-            4 => (4, 0.55f, 0f, 0.9f),        // varnished ash
-            5 => (5, 0.62f, 0f, 0.8f),        // fibreglass
-            6 => (6, 0.62f, 0f, 0.7f),        // woven 3K carbon, satin
-            _ => (0, 0.7f, 0f, 1f),           // gloss lacquer
+            // toned down at the user's request (too glossy): satin rather than mirror lacquers
+            1 => (1, 0.24f, 0f, 0f),          // matt carbon
+            2 => (2, 0.46f, 0.2f, 0.4f),      // metallic flake under lacquer
+            3 => (3, 0.42f, 0f, 0f),          // unsanded carbon
+            4 => (4, 0.42f, 0f, 0.3f),        // varnished ash
+            5 => (5, 0.46f, 0f, 0.3f),        // fibreglass
+            6 => (6, 0.46f, 0f, 0.3f),        // woven 3K carbon, satin
+            _ => (0, 0.52f, 0f, 0.4f),        // gloss lacquer
         };
 
         /// <summary>Swaps a model's glTF materials for FS/TackleTex on the same pictures, multiplied by the tint.</summary>
@@ -170,9 +171,9 @@ namespace FishingSim.Game
             var tipColour = tip ? Lin(rod!.TipColor) : Color.white;
             // the guides' metal: dark gunsmoke on dark blanks, polished steel on light ones (wood, glass)
             bool light = finishId is 4 or 5 || blankColour.grayscale > 0.12f;
-            var frame = Proc(7, light ? new Color(0.66f, 0.66f, 0.68f) : new Color(0.36f, 0.365f, 0.38f), light ? 0.86f : 0.82f, 1f, 0f);
-            var insert = Proc(8, new Color(0.075f, 0.075f, 0.08f), 0.92f, 0.4f, 0f, pitch: -1f);
-            var thread = Proc(9, whip, 0.55f, 0f, 1f);
+            var frame = Proc(7, light ? new Color(0.62f, 0.62f, 0.64f) : new Color(0.34f, 0.345f, 0.36f), 0.66f, 1f, 0f);
+            var insert = Proc(8, new Color(0.075f, 0.075f, 0.08f), 0.78f, 0.3f, 0f, pitch: -1f);
+            var thread = Proc(9, whip, 0.4f, 0f, 0.45f);
 
             var shapes = new List<SegmentShape>();
             var nodes = new List<Transform>();
@@ -214,7 +215,7 @@ namespace FishingSim.Game
                 var shape = shapes[i];
                 // the blank: the model's own surface without its guides, in the rod's finish
                 Material blank;
-                if (tip && i == 9) blank = Proc(mode, tipColour, Mathf.Max(smooth, 0.6f), 0f, coat);
+                if (tip && i == 9) blank = Proc(mode, tipColour, Mathf.Max(smooth, 0.45f), 0f, coat);
                 else if (tip && i == 8) blank = Proc(mode, blankColour, smooth, metal, coat, tipColour, shape.BinMin + (shape.TopY - shape.BinMin) * 0.5f);
                 else blank = Proc(mode, blankColour, smooth, metal, coat);
                 foreach (var mf in seg.GetComponentsInChildren<MeshFilter>(true))

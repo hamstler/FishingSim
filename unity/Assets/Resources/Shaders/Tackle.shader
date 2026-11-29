@@ -70,7 +70,7 @@ Shader "FS/Tackle"
             }
             if (mode == 0)
             {
-                smooth = max(smooth, 0.55);
+                smooth = max(smooth, 0.45);
             }
             else if (mode == 1)
             {
@@ -88,9 +88,9 @@ Shader "FS/Tackle"
                 float3 t = tk_hash33(cell + 3.1) - 0.5;
                 float on = step(0.55, rnd) * fade;
                 flakeTilt = t * 0.9 * on;
-                metal = lerp(metal, 0.85, on);
-                col = lerp(col, col * 3.5 + 0.004, on * 0.7);       // the flakes take the lacquer's colour
-                smooth = lerp(smooth, 0.82, on);
+                metal = lerp(metal, 0.7, on);
+                col = lerp(col, col * 3.0 + 0.004, on * 0.6);       // the flakes take the lacquer's colour
+                smooth = lerp(smooth, 0.66, on);
             }
             else if (mode == 3)
             {
@@ -98,7 +98,7 @@ Shader "FS/Tackle"
                 float s = stripe((v + u * 0.22) / 0.0025, 0.32);
                 h += s * 0.00003 * fade;
                 col *= 1.0 + (s - 0.5) * 0.18 * fade;
-                smooth = lerp(0.42, 0.72, s);
+                smooth = lerp(0.32, 0.55, s);
                 coat = 0.0;
             }
             else if (mode == 4)
@@ -146,8 +146,8 @@ Shader "FS/Tackle"
                 // SiC insert: dark glassy ceramic with a lighter, polished inner edge
                 float edge = saturate(1.0 - (r - _Pitch) / 0.0006);
                 col = lerp(col, col * 2.4 + 0.04, edge);
-                smooth = 0.93;
-                metal = 0.35;
+                smooth = 0.78;
+                metal = 0.3;
                 coat = 0.0;
             }
             else if (mode == 9)
@@ -156,7 +156,7 @@ Shader "FS/Tackle"
                 float t = stripe(v / 0.00022, 0.6);
                 col *= 0.82 + 0.3 * t;
                 h += t * 0.00002 * fade;
-                coat = 1.0;
+                coat = 0.45;
             }
             else if (mode == 10)
             {
@@ -170,8 +170,8 @@ Shader "FS/Tackle"
                 float t = lerp(a1, a2, layer);
                 col *= 0.9 + 0.16 * (lerp(0.5, t, lf) - 0.5) * 2.0;
                 h += t * pitch * 0.2 * lf;
-                smooth = 0.86;
-                coat = 0.35;
+                smooth = 0.6;
+                coat = 0.12;
             }
 
             float3 n = normalize(IN.wn);

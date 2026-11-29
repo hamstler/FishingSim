@@ -87,16 +87,16 @@ half4 LightingCoat(SurfaceOutputCoat s, half3 viewDir, UnityGI gi)
         // reflection on it (Fresnel 4 %), the light under it dimmed by what the film reflects
         half3 h = normalize(L + viewDir);
         half nh = saturate(dot(cn, h)), nl = saturate(dot(cn, L)), nv = saturate(dot(cn, viewDir));
-        half a2 = 0.035 * 0.035;
+        half a2 = 0.07 * 0.07;                          // a satin film, not a mirror
         half d = nh * nh * (a2 - 1.0) + 1.0;
         half ggx = a2 / (3.14159 * d * d + 1e-5);
         half fl = 0.04 + 0.96 * pow(1.0 - saturate(dot(h, viewDir)), 5.0);
         half fv = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
         c.rgb *= 1.0 - fv * s.Coat;
-        c.rgb += gi.light.color * ggx * fl * nl * s.Coat * 0.5;
+        c.rgb += gi.light.color * ggx * fl * nl * s.Coat * 0.3;
         half3 refl = reflect(-viewDir, cn);
-        half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, refl, 0.6);
-        c.rgb += DecodeHDR(env, unity_SpecCube0_HDR) * fv * s.Coat * s.Occlusion;
+        half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, refl, 2.0);
+        c.rgb += DecodeHDR(env, unity_SpecCube0_HDR) * fv * s.Coat * s.Occlusion * 0.6;
     }
     if (s.Wrap > 0)
     {

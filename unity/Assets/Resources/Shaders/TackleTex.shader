@@ -44,7 +44,8 @@ Shader "FS/TackleTex"
             fixed4 c = tex2D(_MainTex, IN.tc) * _Color;
             float4 mr = tex2D(_MRMap, IN.tc);
             float metal = saturate(mr.b * _MetalF);
-            float rough = saturate(mr.g * _RoughF);
+            // Meshy's roughness maps read glossy (painted plastic like wet glass): never below 0.34 (the user: too glossy)
+            float rough = max(saturate(mr.g * _RoughF), 0.34);
             float3 tn = UnpackNormal(tex2D(_BumpMap, IN.tc));
             tn.xy *= _BumpScale;
             tn = normalize(float3(tn.xy, max(tn.z, 0.2)));
@@ -86,14 +87,14 @@ Shader "FS/TackleTex"
             if (isMetal > 0.01)
             {
                 h += isMetal * tk_noise(p / 0.00006) * 0.000004;
-                rough = lerp(rough, clamp(rough, 0.18, 0.5), isMetal);
+                rough = lerp(rough, clamp(rough, 0.34, 0.62), isMetal);
             }
             // paint and moulded plastic: a faint orange peel; glossy ones get a clear coat
             float coat = 0;
             if (isPaint > 0.01)
             {
                 h += isPaint * tk_noise(p / 0.0008) * 0.000008;
-                coat = isPaint * smoothstep(0.45, 0.25, rough);
+                coat = isPaint * smoothstep(0.5, 0.34, rough) * 0.35;
             }
 
             float3 n = normalize(IN.wn);

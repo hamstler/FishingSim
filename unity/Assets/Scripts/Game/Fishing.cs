@@ -795,7 +795,7 @@ namespace FishingSim.Game
 
         /// <summary>The wound line's material for a line of this colour (linear) and turn pitch.</summary>
         internal static Material SpoolMaterial(Color colour, float pitch) =>
-            TackleLook.Proc(10, colour, 0.78f, 0f, 0.3f, pitch: pitch);
+            TackleLook.Proc(10, colour, 0.6f, 0f, 0.12f, pitch: pitch);
 
         private static readonly Dictionary<string, (Mesh Body, Mesh? Spool)> SpoolSplits = new();
 
