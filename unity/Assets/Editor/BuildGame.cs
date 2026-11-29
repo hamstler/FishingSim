@@ -69,7 +69,7 @@ namespace FishingSim.EditorTools
         private static void InstancedMaterials()
         {
             Directory.CreateDirectory("Assets/Resources/Instanced");
-            foreach (var name in new[] { "FS/Foliage", "FS/Bark", "FS/Rock", "FS/GrassCard", "FS/Plant" })
+            foreach (var name in new[] { "FS/Foliage", "FS/Bark", "FS/Rock", "FS/GrassCard", "FS/Plant", "FS/PlantLeaf", "FS/PlantBark" })
             {
                 var shader = Shader.Find(name);
                 if (shader == null)

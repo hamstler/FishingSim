@@ -24,6 +24,78 @@ namespace FishingSim.Game
         private static readonly string[] Kinds = { "spruce", "oak", "birch", "pine", "willow" };
         private static readonly string[] TreeIds = Array.ConvertAll(Kinds, kind => "trees/" + kind);
 
+        /// <summary>
+        /// The user's Meshy plant set (tools/assets/plants_export.py: one unit high, wood + leaf cards, GPU wind): the
+        /// models for each forest kind (a tree picks one by its place) and the shrubs near the angler. Missing files
+        /// leave the older models (trees/) and the built crowns.
+        /// </summary>
+        private static readonly string[][] PlantVariants =
+        {
+            new[] { "spruce" }, new[] { "oak", "maple" }, new[] { "birch", "rowan" }, new[] { "pine" }, new[] { "willow" },
+        };
+        private static readonly string[] BushVariants = { "rose", "elder", "dogwood", "juniper" };
+        private static readonly string[] PlantIds =
+            { "plants/spruce", "plants/oak", "plants/maple", "plants/birch", "plants/rowan", "plants/pine", "plants/willow",
+              "plants/rose", "plants/elder", "plants/dogwood", "plants/juniper", "plants/hazel" };
+        private static readonly Dictionary<string, List<(Mesh Mesh, Material Material)>?> PlantModels = new();
+
+        /// <summary>A plant model's parts (its wood on FS/PlantBark, its leaves on FS/PlantLeaf), or null.</summary>
+        internal static List<(Mesh Mesh, Material Material)>? Plant(string id)
+        {
+            if (PlantModels.TryGetValue(id, out var done))
+                return done;
+            if (Environment.GetEnvironmentVariable("FISHSIM_NO_PLANTS") == "1")
+                return PlantModels[id] = null;
+            var model = ModelLibrary.Spawn("plants/" + id);
+            if (model == null)
+                return PlantModels[id] = null;
+            var parts = new List<(Mesh, Material)>();
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null || !mf.TryGetComponent<MeshRenderer>(out var r) || r.sharedMaterial == null)
+                    continue;
+                bool leaves = mf.name.StartsWith("Leaves") || r.sharedMaterial.name.StartsWith("Leaf");
+                var src = r.sharedMaterial;
+                var m = new Material(Materials.Find(leaves ? "FS/PlantLeaf" : "FS/PlantBark")) { enableInstancing = true, name = id + (leaves ? " leaves" : " wood") };
+                foreach (var n in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
+                    if (src.HasProperty(n) && src.GetTexture(n) is { } t)
+                    {
+                        m.SetTexture("_MainTex", t);
+                        break;
+                    }
+                // a wood without a bark picture keeps its colour
+                if (!leaves)
+                    foreach (var n in new[] { "baseColorFactor", "_BaseColor", "_Color" })
+                        if (src.HasProperty(n))
+                        {
+                            m.SetColor("_Color", src.GetColor(n));
+                            break;
+                        }
+                // the mesh in the plant's own frame (the node's transform baked in: glTFast may keep it on the node)
+                var mesh = Instantiate(mf.sharedMesh);
+                var toRoot = model.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                if (toRoot != Matrix4x4.identity)
+                {
+                    var v = mesh.vertices;
+                    var nrm = mesh.normals;
+                    for (int i = 0; i < v.Length; i++) v[i] = toRoot.MultiplyPoint3x4(v[i]);
+                    for (int i = 0; i < nrm.Length; i++) nrm[i] = toRoot.MultiplyVector(nrm[i]).normalized;
+                    mesh.vertices = v;
+                    if (nrm.Length > 0) mesh.normals = nrm;
+                    mesh.RecalculateBounds();
+                }
+                parts.Add((mesh, m));
+            }
+            model.SetActive(false);
+            Destroy(model);
+            Debug.Log($"PLANT {id}: {parts.Count} parts");
+            return PlantModels[id] = parts.Count > 0 ? parts : null;
+        }
+
+        /// <summary>A stable pick from a list by place.</summary>
+        private static int PickAt(Vector3 p, int count) =>
+            count <= 1 ? 0 : (int)((uint)(Mathf.FloorToInt(p.x * 1.7f) * 73856093 ^ Mathf.FloorToInt(p.z * 1.3f) * 19349663) % (uint)count);
+
         /// <summary>The small plants: mesh, drawn up to (m, x FoliageRange), floating on the water.</summary>
         private static readonly (string Kind, float Range, bool Floating)[] SmallKinds =
         {
@@ -53,6 +125,12 @@ namespace FishingSim.Game
 
         private readonly List<Batch> _batches = new();
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
+
+        /// <summary>Batches of close models drawn since the last read (the smoke test checks the plant models show).</summary>
+        internal static int CloseDrawn;
+
+        /// <summary>For the smoke test: only the close plant models drawn (the built trees and crowns hidden).</summary>
+        internal static bool OnlyModels;
         private readonly Plane[] _planes = new Plane[6];
         private Lake _lake = null!;
         private Material? _foliage, _needles, _rock, _grassMat;
@@ -94,6 +172,7 @@ namespace FishingSim.Game
             foreach (var kind in Kinds)
                 Plants.Get(kind);   // meshes are made on the main thread; the worker only reads their lifts
             yield return ModelLibrary.Preload(TreeIds);
+            yield return ModelLibrary.Preload(PlantIds);
             WeedBeds.Clear();
             SunkenWood.Clear();
             foreach (var (kind, _, _) in SmallKinds)
@@ -120,7 +199,12 @@ namespace FishingSim.Game
                 var trunks = groups[k];
                 var crowns = groups[5 + k];
                 var crownMat = near.Needles ? NeedleMaterial() : LeafMaterial();
-                if (near.Trunk != null && trunks.Count == crowns.Count && TryTreeModel(Kinds[k], out var tree))
+                var variants = new List<List<(Mesh Mesh, Material Material)>>();
+                foreach (var v in PlantVariants[k])
+                    if (Plant(v) is { } parts)
+                        variants.Add(parts);
+                (Mesh Mesh, Material Material) tree = default;
+                if (near.Trunk != null && trunks.Count == crowns.Count && (variants.Count > 0 || TryTreeModel(Kinds[k], out tree)))
                 {
                     var models = new List<Item>();
                     var modelTrunks = new List<Item>();
@@ -153,18 +237,69 @@ namespace FishingSim.Game
                     trunks = remainingTrunks;
                     crowns = remainingCrowns;
                     float cutoff = (Kinds[k] == "willow" ? 22f : 28f) * Mathf.Clamp(ViewFactor, .7f, 1.25f);
-                    AddCells(models, tree.Mesh, null, tree.Material, cutoff, cutoff, true, TreeModelCell, cutoff, true);
+                    if (variants.Count > 0)
+                    {
+                        // each tree one of the kind's plant models (by its place), wood and leaves drawn as two batches
+                        var byVariant = new List<Item>[variants.Count];
+                        for (int v = 0; v < variants.Count; v++) byVariant[v] = new List<Item>();
+                        foreach (var it in models)
+                            byVariant[PickAt(it.M.GetColumn(3), variants.Count)].Add(it);
+                        for (int v = 0; v < variants.Count; v++)
+                            foreach (var (mesh, mat) in variants[v])
+                                AddCells(byVariant[v], mesh, null, mat, cutoff, cutoff, true, TreeModelCell, cutoff, true);
+                    }
+                    else
+                        AddCells(models, tree.Mesh, null, tree.Material, cutoff, cutoff, true, TreeModelCell, cutoff, true);
                     AddCells(modelTrunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, float.MaxValue, true, TreeModelCell, cutoff);
                     AddCells(modelCrowns, near.Crown, far.Crown, crownMat, range, float.MaxValue, true, TreeModelCell, cutoff);
-                    Debug.Log($"TREE {Kinds[k]}: {models.Count} close-range placements");
+                    Debug.Log($"TREE {Kinds[k]}: {models.Count} close-range placements, first scale {(models.Count > 0 ? models[0].M.lossyScale : Vector3.zero)}, near trunk lift {near.TrunkLift}");
                 }
                 if (near.Trunk != null)
                     AddCells(trunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, float.MaxValue, true);
                 AddCells(crowns, near.Crown, far.Crown, crownMat, range, float.MaxValue, true);
                 yield return null;
             }
-            AddCells(groups[10], Plants.Get("bush").Crown, null, LeafMaterial(), 220f * FoliageRange, 0f, true);
-            AddCells(groups[11], Plants.Get("hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, 0f, true);
+            // shrubs: near the angler every other one is a plant model (wild rose, elder, dogwood, juniper; hazel), the rest
+            // and everything further off the built crowns
+            float shrubCut = 24f * Mathf.Clamp(ViewFactor, .7f, 1.25f);
+            var bushModels = new List<List<(Mesh Mesh, Material Material)>>();
+            foreach (var v in BushVariants)
+                if (Plant(v) is { } parts)
+                    bushModels.Add(parts);
+            var hazelModel = Plant("hazel");
+            foreach (var (g, models, crownLift, height) in new[] { (10, bushModels, 0f, 2.1f), (11, hazelModel != null ? new List<List<(Mesh, Material)>> { hazelModel } : new List<List<(Mesh, Material)>>(), 0.55f, 2.6f) })
+            {
+                var rest = groups[g];
+                if (models.Count > 0)
+                {
+                    var keep = new List<Item>();
+                    var placed = new List<Item>[models.Count];
+                    for (int v = 0; v < models.Count; v++) placed[v] = new List<Item>();
+                    for (int i = 0; i < rest.Count; i++)
+                    {
+                        var it = rest[i];
+                        var p = (Vector3)it.M.GetColumn(3);
+                        if (i % 2 == 0)
+                        {
+                            float sc = it.M.lossyScale.y;
+                            p.y -= crownLift * sc;                     // the crown's middle -> the shrub's foot
+                            var rot = Quaternion.Euler(0f, (p.x * 37f + p.z * 53f) % 360f, 0f);
+                            placed[PickAt(p, models.Count)].Add(new Item(g, Matrix4x4.TRS(p, rot, Vector3.one * height * Mathf.Clamp(sc, 0.7f, 1.4f)), Vector4.one));
+                        }
+                        keep.Add(it);
+                    }
+                    for (int v = 0; v < models.Count; v++)
+                        foreach (var (mesh, mat) in models[v])
+                            AddCells(placed[v], mesh, null, mat, shrubCut, shrubCut, true, TreeModelCell, shrubCut, true);
+                    // the built crowns stay for the other half everywhere, and for the modelled half beyond shrubCut
+                    var modelled = new List<Item>();
+                    var others = new List<Item>();
+                    for (int i = 0; i < keep.Count; i++) (i % 2 == 0 ? modelled : others).Add(keep[i]);
+                    AddCells(modelled, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, float.MaxValue, true, TreeModelCell, shrubCut);
+                    rest = others;
+                }
+                AddCells(rest, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, 0f, true);
+            }
             for (int v = 0; v < 3; v++)
                 AddCells(groups[12 + v], Plants.Boulder(v), null, RockMaterial(), 900f, 0f, true);
             for (int k = 0; k < SmallKinds.Length; k++)
@@ -1031,7 +1166,10 @@ namespace FishingSim.Game
             bool near = d < b.Range;
             if (!near && (b.Far == null || d > b.MaxRange))
                 return;
+            if (OnlyModels && !b.CloseModel)
+                return;
             var mesh = near ? b.Near : b.Far!;
+            if (b.CloseModel) CloseDrawn++;
             var shadows = near && b.Shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             for (int i = 0; i < b.Chunks.Count; i++)
                 Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true, 0);

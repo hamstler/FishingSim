@@ -128,6 +128,12 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_PLANTS") == "1")
+            {
+                yield return PlantShots();
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FISH") == "1")
             {
                 yield return FishShots();
@@ -212,6 +218,17 @@ namespace FishingSim.Game
                     yield return new WaitForEndOfFrame();
                     var shot = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(shot, "tree_" + kind);
+                    Debug.Log($"SMOKE tree {kind} at {tree}: close-model batches drawn {Forest.CloseDrawn}");
+                    Forest.CloseDrawn = 0;
+                    // the same view with only the plant models (the built trees hidden)
+                    Forest.OnlyModels = true;
+                    for (int i = 0; i < 3; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var only = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(only, "tree_" + kind + "_models");
+                    Destroy(only);
+                    Forest.OnlyModels = false;
                     Destroy(shot);
                 }
                 Rod.ShowRod(true);
@@ -755,6 +772,75 @@ namespace FishingSim.Game
                 Snap($"fish_{sp}_flank", c + new Vector3(0.45f, 0.06f, 0.02f), c + new Vector3(0f, 0.02f, 0.02f));
                 Debug.Log($"SMOKE fish {sp}: shots taken");
                 Destroy(fish);
+                yield return null;
+            }
+            RenderSettings.fog = fog;
+            Destroy(shot);
+            rt.Release();
+        }
+
+        /// <summary>FISHSIM_SMOKE_PLANTS=1: every plant model of the Meshy set alone in the studio (layer 30), 8 m (trees) or
+        /// 2.5 m (shrubs) high, from the side and from below into the crown.</summary>
+        private IEnumerator PlantShots()
+        {
+            string[] ids = { "oak", "maple", "rowan", "birch", "pine", "spruce", "willow", "hazel", "rose", "elder", "dogwood", "juniper" };
+            var paths = new System.Collections.Generic.List<string>();
+            foreach (var id in ids) paths.Add("plants/" + id);
+            yield return ModelLibrary.Preload(paths);
+            const int layer = 30;
+            var root = new GameObject("PlantStudio").transform;
+            root.position = new Vector3(0f, 400f, 0f);
+            var cam = new GameObject("StudioCamera").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.62f, 0.7f, 0.78f);
+            cam.cullingMask = 1 << layer;
+            cam.fieldOfView = 40f;
+            cam.enabled = false;
+            foreach (var (angles, intensity) in new[] { (new Vector3(45f, -40f, 0f), 1.15f), (new Vector3(20f, 150f, 0f), 0.4f) })
+            {
+                var l = new GameObject("StudioLight").AddComponent<Light>();
+                l.type = LightType.Directional;
+                l.cullingMask = 1 << layer;
+                l.intensity = intensity;
+                l.transform.rotation = Quaternion.Euler(angles);
+            }
+            var rt = new RenderTexture(1200, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+            cam.targetTexture = rt;
+            var shot = new Texture2D(1200, 900, TextureFormat.RGB24, false);
+            bool fog = RenderSettings.fog;
+            RenderSettings.fog = false;
+            foreach (var id in ids)
+            {
+                var parts = Forest.Plant(id);
+                if (parts == null)
+                {
+                    Debug.Log($"SMOKE plant {id}: no model");
+                    continue;
+                }
+                float height = id is "hazel" or "rose" or "elder" or "dogwood" or "juniper" ? 2.5f : 8f;
+                var holder = new GameObject("Plant " + id).transform;
+                holder.SetParent(root, false);
+                holder.localScale = Vector3.one * height;
+                foreach (var (mesh, mat) in parts)
+                {
+                    var go = new GameObject("part");
+                    go.layer = layer;
+                    go.transform.SetParent(holder, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                }
+                yield return null;
+                var c = root.position + Vector3.up * height * 0.5f;
+                cam.transform.position = c + new Vector3(0f, height * 0.05f, -height * 1.45f);
+                cam.transform.LookAt(c);
+                cam.Render();
+                RenderTexture.active = rt;
+                shot.ReadPixels(new Rect(0, 0, 1200, 900), 0, 0);
+                shot.Apply(false);
+                RenderTexture.active = null;
+                SaveFull(shot, $"plant_{id}");
+                Debug.Log($"SMOKE plant {id}: shot");
+                Destroy(holder.gameObject);
                 yield return null;
             }
             RenderSettings.fog = fog;

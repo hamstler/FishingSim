@@ -104,3 +104,9 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 
 ## 2026-11-29 Claude: kupno i sprzedaż tylko przy ladzie
 - GameRoot._atShop i _atBuyer ustawia UseDoor (Tackle, Bait i General to sklep; FishBuyer i Market to skup; General jest też skupem, gdy na mapie nie ma FishBuyer ani Market, czyli na 6 z 10 map). ClosePanel je czyści. Przycisk Kup, „Sprzedaj używany” i sprzedaż siatki działają tylko przy ladzie. Z każdego innego miejsca widać katalog i ceny. Smoke: gui_shop_browse i gui_shop_counter.
+
+## 2026-11-29 Claude: rośliny Meshy (drzewa, krzewy, wierzba)
+- tools/assets/plants_export.py (w Blenderze): z plików Meshy (C:\Users\naskr\Documents\Meshy\Projects\...\Zestaw-roslin\*-v2.blend, Wierzba-Wiatr.blend) robi lekkie modele unity/Assets/StreamingAssets/Models/plants/*.glb: pień uproszczony do 5–18 tys. trójkątów z teksturą kory; liście jako karty z teksturą wyrysowaną z wzoru liścia (iglaki: dwie skrzyżowane, pogrubione igły); przy gęstych koronach liście przerzedzone i powiększone; owoce i kwiaty uproszczone; wysokość 1.
+- Shadery FS/PlantBark i FS/PlantLeaf (instancing, wiatr z _FoliageWind/_FoliageTime, drganie liści z kolorów wierzchołków). Forest.Plant ładuje modele. Drzewa z bliska wybierają wariant po miejscu (dąb/klon, brzoza/jarząb, świerk, sosna, wierzba). Co drugi krzak w promieniu 24 m to model (róża, bez, dereń, jałowiec; leszczyna).
+- Naprawione: BuildGame.InstancedMaterials nie miał shadera modeli drzew, więc wariant instancjonowany był wycinany i modele z bliska (także trees/ od Codexa) nigdy się nie rysowały. Doszły FS/PlantLeaf i FS/PlantBark.
+- Smoke: FISHSIM_SMOKE_PLANTS=1 (studio roślin), tree_<kind>_models (tylko modele), log „close-model batches drawn”. FISHSIM_NO_PLANTS=1 wyłącza nowe modele.
