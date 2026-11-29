@@ -2001,7 +2001,7 @@ namespace FishingSim.Game
                 GUI.Box(row, GUIContent.none, done ? _inventorySelected : _inventoryCard);
                 GUI.Label(new Rect(row.x + S(12), row.y + S(5), row.width - S(130), S(27)), (done ? "✓ " : "") + c.Name, _text);
                 GUI.Label(new Rect(row.x + S(12), row.y + S(31), row.width - S(130), S(24)), c.What, _small);
-                GUI.Label(new Rect(row.xMax - S(110), row.y + S(17), S(100), S(28)), $"+{c.Xp} XP", done ? _small : _text);
+                GUI.Label(new Rect(row.xMax - S(110), row.y + S(17), S(100), S(28)), $"+{Career.Scaled(c.Xp, level)} XP", done ? _small : _text);
             }
             GUI.EndScrollView();
         }

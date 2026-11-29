@@ -83,7 +83,7 @@ public sealed class Profile
     /// </summary>
     public List<Career.Competence> Complete(in Career.CatchFacts facts)
     {
-        var got = Career.Completed(facts, Competences);
+        var got = Career.Completed(facts, Competences, Level);
         foreach (var c in got)
         {
             Competences.Add(c.Id);

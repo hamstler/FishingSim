@@ -77,30 +77,52 @@ public static class Career
 
     public static readonly Competence[] All =
     {
-        new("first_fish", "Pierwsza ryba", "Wyholuj swoją pierwszą rybę.", 40),
-        new("method_float", "Spławik", "Złów rybę metodą spławikową.", 60),
-        new("method_bottom", "Grunt", "Złów rybę na grunt z koszykiem.", 60),
-        new("method_spinning", "Spinning", "Złów rybę na przynętę sztuczną.", 60),
-        new("boat", "Z łodzi", "Złów rybę z łodzi.", 80),
-        new("night", "Nocny połów", "Złów rybę po zmroku.", 80),
-        new("deep", "Głęboka woda", "Złów rybę z miejsca głębszego niż 5 m.", 80),
-        new("cover", "Przy zawadach", "Złów rybę w roślinności albo przy zatopionym drzewie.", 80),
-        new("long_fight", "Cierpliwy hol", "Wyholuj rybę po holu dłuższym niż minuta.", 100),
-        new("trophy", "Trofeum", "Złów rybę o masie co najmniej 60% największej spotykanej masy gatunku.", 150),
-        new("species_5", "Pięć gatunków", "Złów pięć różnych gatunków.", 120),
-        new("species_10", "Dziesięć gatunków", "Złów dziesięć różnych gatunków.", 250),
-        new("species_20", "Dwadzieścia gatunków", "Złów dwadzieścia różnych gatunków.", 500),
-        new("species_40", "Czterdzieści gatunków", "Złów czterdzieści różnych gatunków.", 1200),
+        new("first_fish", "Pierwsza ryba", "Wyholuj swoją pierwszą rybę.", 10),
+        new("method_float", "Spławik", "Złów rybę metodą spławikową.", 15),
+        new("method_bottom", "Grunt", "Złów rybę na grunt z koszykiem.", 15),
+        new("method_spinning", "Spinning", "Złów rybę na przynętę sztuczną.", 15),
+        new("boat", "Z łodzi", "Złów rybę z łodzi.", 25),
+        new("night", "Nocny połów", "Złów rybę po zmroku.", 25),
+        new("deep", "Głęboka woda", "Złów rybę z miejsca głębszego niż 5 m.", 25),
+        new("cover", "Przy zawadach", "Złów rybę w roślinności albo przy zatopionym drzewie.", 25),
+        new("long_fight", "Cierpliwy hol", "Wyholuj rybę po holu dłuższym niż minuta.", 25),
+        new("trophy", "Trofeum", "Złów rybę o masie co najmniej 60% największej spotykanej masy gatunku.", 50),
+        new("species_5", "Pięć gatunków", "Złów pięć różnych gatunków.", 30),
+        new("species_10", "Dziesięć gatunków", "Złów dziesięć różnych gatunków.", 60),
+        new("species_20", "Dwadzieścia gatunków", "Złów dwadzieścia różnych gatunków.", 120),
+        new("species_40", "Czterdzieści gatunków", "Złów czterdzieści różnych gatunków.", 300),
     };
 
-    /// <summary>XP for a species entered in the journal for the first time (documentation).</summary>
-    public const int NewSpeciesXp = 25;
+    /// <summary>XP for a species entered in the journal for the first time (documentation), at the first stage.</summary>
+    public const int NewSpeciesXp = 8;
 
-    /// <summary>XP for the first fish on each fishery (exploration), by its id "lake_&lt;index&gt;".</summary>
-    public const int NewFisheryXp = 50;
+    /// <summary>XP for the first fish on each fishery (exploration), by its id "lake_&lt;index&gt;", at the first stage.</summary>
+    public const int NewFisheryXp = 15;
 
-    /// <summary>The competences this catch completes that are not in <paramref name="done"/> yet.</summary>
-    public static List<Competence> Completed(in CatchFacts f, ICollection<string> done)
+    /// <summary>The design's XP per hour by stage (up to level, XP/h): docs/PROGRESJA_5000H.md's table.</summary>
+    private static readonly (int Upto, int XpPerHour)[] Pace =
+        { (8, 90), (18, 105), (32, 120), (48, 135), (63, 145), (76, 155), (89, 160), (100, 165) };
+
+    /// <summary>The design's XP per hour at <paramref name="level"/> (90 at the start .. 165 at the end).</summary>
+    public static int PaceAt(int level)
+    {
+        foreach (var (upto, xp) in Pace)
+            if (level < upto)
+                return xp;
+        return Pace[^1].XpPerHour;
+    }
+
+    /// <summary>
+    /// A competence's XP at the angler's level: its base (the first stage's) grown with the design's pace, so it stays
+    /// the same share of an hour's play (slowed down at the user's request: the first fish no longer lifts a new angler
+    /// a level in minutes; level 2 now comes after about two to three hours, as the design plans).
+    /// </summary>
+    public static int Scaled(int baseXp, int level) =>
+        (int)Math.Round(baseXp * PaceAt(level) / 90.0, MidpointRounding.AwayFromZero);
+
+    /// <summary>The competences this catch completes that are not in <paramref name="done"/> yet, their XP scaled to
+    /// <paramref name="level"/>.</summary>
+    public static List<Competence> Completed(in CatchFacts f, ICollection<string> done, int level = 1)
     {
         var got = new List<Competence>();
         void Check(string id, bool ok)
@@ -129,6 +151,8 @@ public static class Career
             got.Add(new Competence(lake, "Nowe łowisko: " + f.LocationName, "Pierwsza ryba na tym łowisku.", NewFisheryXp));
         if (f.NewSpecies)
             got.Add(new Competence("species:" + f.Species, "Nowy gatunek: " + f.Species, "Wpis w dzienniku.", NewSpeciesXp));
+        for (int i = 0; i < got.Count; i++)
+            got[i] = got[i] with { Xp = Scaled(got[i].Xp, level) };
         return got;
     }
 

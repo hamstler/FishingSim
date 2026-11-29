@@ -2,7 +2,7 @@
 
 ## Następna wersja (Unity 6)
 - Kariera według projektu Codexa (docs/PROGRESJA_5000H.md): 100 poziomów na około 5000 godzin gry (poziom 2 = 257 XP, 18 = 10 200 XP, 100 = 771 700 XP). Zapisy przechodzą na nową krzywą z tym samym poziomem i tym samym postępem do następnego, więc nikt nie traci łowisk ani sprzętu.
-- Wypuszczona ryba daje tyle samo XP co zatrzymana. Jednorazowe kompetencje dają XP: pierwsza ryba, każda metoda, połów z łodzi, nocą, z głębokości ponad 5 m, przy zawadach, długi hol, trofeum, 5/10/20/40 gatunków. Pierwsza ryba na każdym łowisku i każdy nowy gatunek w dzienniku też dają XP.
+- Wypuszczona ryba daje tyle samo XP co zatrzymana. Jednorazowe kompetencje dają XP: pierwsza ryba, każda metoda, połów z łodzi, nocą, z głębokości ponad 5 m, przy zawadach, długi hol, trofeum, 5/10/20/40 gatunków. Pierwsza ryba na każdym łowisku i każdy nowy gatunek w dzienniku też dają XP. Kompetencje dają na początku mało XP i rosną z etapem kariery (×1 do ×1,8), więc poziom 2 przychodzi po około 2–3 godzinach gry.
 - Skup ryb z popytem: za gatunek sprzedany niedawno na tym samym łowisku skup płaci mniej (o połowę po trzech największych okazach), a popyt wraca w ciągu doby gry.
 - Sklep odkupuje używany sprzęt z ekwipunku (poza częściami w zestawie) za 40% ceny, mniej o zużycie żyłki lub stępienie haczyka.
 - Dziennik ma zakładkę „Kariera”: poziom, czas łowienia, XP, przychód, wydatki i netto na godzinę obok założeń etapu, następne łowisko i lista kompetencji.
