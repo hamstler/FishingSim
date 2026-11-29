@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Fjordline Frispole 8000 HS · z wolnym biegiem",
+ "DragMax": 11.8,
+ "ReelSpeed": 4.41,
+ "LineCapacity": 305.0,
+ "Price": 740,
+ "RequiredLevel": 6,
+ "Description": "Fjordline Frispole w rozmiarze 8000: 305 m żyłki 0,25 mm, hamulec do 11.8 kg, szybkie przełożenie.",
+ "BodyColor": {
+  "R": 0.138,
+  "G": 0.15,
+  "B": 0.17,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/baitrunner_fjordline",
+ "ModelTint": {
+  "R": 0.55,
+  "G": 0.6,
+  "B": 0.68,
+  "A": 1.0
+ },
+ "ModelScale": 1.0
+}

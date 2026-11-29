@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Ironwood Titan 14000 · sumowy, mocny hamulec",
+ "DragMax": 19.9,
+ "ReelSpeed": 4.4,
+ "LineCapacity": 515.0,
+ "Price": 1165,
+ "RequiredLevel": 9,
+ "Description": "Ironwood Titan w rozmiarze 14000: 515 m żyłki 0,25 mm, hamulec do 19.9 kg.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.25,
+  "B": 0.25,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/big_ironwood",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.053
+}

@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Kaminari Long Cast 6000 HS · dalekorzutowy z wolnym biegiem",
+ "DragMax": 9.4,
+ "ReelSpeed": 4.17,
+ "LineCapacity": 235.0,
+ "Price": 615,
+ "RequiredLevel": 5,
+ "Description": "Kaminari Long Cast w rozmiarze 6000: 235 m żyłki 0,25 mm, hamulec do 9.4 kg, szybkie przełożenie.",
+ "BodyColor": {
+  "R": 0.138,
+  "G": 0.15,
+  "B": 0.17,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/baitrunner_kaminari",
+ "ModelTint": {
+  "R": 0.55,
+  "G": 0.6,
+  "B": 0.68,
+  "A": 1.0
+ },
+ "ModelScale": 0.909
+}

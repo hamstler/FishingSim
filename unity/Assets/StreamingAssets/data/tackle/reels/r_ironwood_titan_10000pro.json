@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Ironwood Titan 10000 Pro · sumowy, mocny hamulec",
+ "DragMax": 17.1,
+ "ReelSpeed": 4.4,
+ "LineCapacity": 375.0,
+ "Price": 1285,
+ "RequiredLevel": 8,
+ "Description": "Ironwood Titan w rozmiarze 10000: 375 m żyłki 0,25 mm, hamulec do 17.1 kg, wzmocniona przekładnia i hamulec.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.205,
+  "B": 0.138,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/big_ironwood",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 0.82,
+  "B": 0.55,
+  "A": 1.0
+ },
+ "ModelScale": 0.941
+}

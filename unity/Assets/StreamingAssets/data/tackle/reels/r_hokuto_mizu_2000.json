@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Hokuto Mizu 2000 · lekki spinningowy",
+ "DragMax": 4.9,
+ "ReelSpeed": 3.24,
+ "LineCapacity": 95.0,
+ "Price": 150,
+ "RequiredLevel": 2,
+ "Description": "Hokuto Mizu w rozmiarze 2000: 95 m żyłki 0,25 mm, hamulec do 4.9 kg.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.25,
+  "B": 0.25,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/small_hokuto",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.0
+}

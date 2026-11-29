@@ -1,6 +1,7 @@
 # Zmiany
 
-## Następna wersja (Unity 6)
+## 0.15.0 (Unity 6) · Fishfold
+- Codex: dziewięć łowisk Fishfold z wypalonym terenem i odrębnymi siedliskami przy brzegu, wąwozy i półki skalne na wysokich brzegach, głazy osadzone na brzegach.
 - Nowe drzewa i krzewy z zestawu Meshy: dąb, klon, brzoza, jarząb, sosna, świerk i wierzba płacząca oraz leszczyna, dzika róża, bez czarny, dereń i jałowiec. Każdy liść jest osobną kartą w kształcie liścia gatunku, kora ma własne tekstury, a całe rośliny kołyszą się na wietrze, a liście drgają, liczone na karcie graficznej. Rosną w pobliżu gracza, a w oddali zostaje lżejszy las. Przy okazji naprawiony błąd: modele drzew z bliska nie były wcześniej w ogóle rysowane.
 - Kupowanie tylko w sklepie: z ekwipunku, menu i klawiszem T można przeglądać katalog i ceny, ale kupić, sprzedać używany sprzęt albo sprzedać ryby da się tylko przy ladzie odpowiedniego budynku (podejdź i wciśnij E). Tam, gdzie wieś nie ma skupu ryb, ryby skupuje kram.
 - Ryby pływają ogonem: ciało wygina się falą od głowy do ogona, szybciej i szerzej im szybciej ryba płynie. Ryba w ręku co chwilę się rzuca, a ryba na haczyku dalej wygina się na kręgosłupie od Codexa. Łuski i wzory ryb mają więcej szczegółów z bliska (rzeźba i wyostrzenie z tekstury, delikatny opalizujący połysk boków, mokry film, prześwitujące płetwy).

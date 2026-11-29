@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Fjordline Frispole 10000 · z wolnym biegiem",
+ "DragMax": 14.9,
+ "ReelSpeed": 4.2,
+ "LineCapacity": 375.0,
+ "Price": 750,
+ "RequiredLevel": 6,
+ "Description": "Fjordline Frispole w rozmiarze 10000: 375 m żyłki 0,25 mm, hamulec do 14.9 kg.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.25,
+  "B": 0.25,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/baitrunner_fjordline",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.077
+}

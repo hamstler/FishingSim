@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Fjordline Fjell 1000 Pro · lekki uniwersalny",
+ "DragMax": 4.2,
+ "ReelSpeed": 3.32,
+ "LineCapacity": 60.0,
+ "Price": 140,
+ "RequiredLevel": 4,
+ "Description": "Fjordline Fjell w rozmiarze 1000: 60 m żyłki 0,25 mm, hamulec do 4.2 kg, wzmocniona przekładnia i hamulec.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.205,
+  "B": 0.138,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/small_fjordline",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 0.82,
+  "B": 0.55,
+  "A": 1.0
+ },
+ "ModelScale": 0.794
+}

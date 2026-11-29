@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Fjordline Fjell 2500 · lekki uniwersalny",
+ "DragMax": 5.5,
+ "ReelSpeed": 3.3,
+ "LineCapacity": 112.0,
+ "Price": 160,
+ "RequiredLevel": 2,
+ "Description": "Fjordline Fjell w rozmiarze 2500: 112 m żyłki 0,25 mm, hamulec do 5.5 kg.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.25,
+  "B": 0.25,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/small_fjordline",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.077
+}

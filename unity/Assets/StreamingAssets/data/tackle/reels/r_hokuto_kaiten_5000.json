@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Hokuto Kaiten 5000 · średni z przednim hamulcem",
+ "DragMax": 8.7,
+ "ReelSpeed": 3.6,
+ "LineCapacity": 200.0,
+ "Price": 355,
+ "RequiredLevel": 4,
+ "Description": "Hokuto Kaiten w rozmiarze 5000: 200 m żyłki 0,25 mm, hamulec do 8.7 kg.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.25,
+  "B": 0.25,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/medium_hokuto",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.077
+}

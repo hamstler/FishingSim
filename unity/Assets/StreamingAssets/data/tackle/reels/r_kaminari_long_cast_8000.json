@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Kaminari Long Cast 8000 · dalekorzutowy z wolnym biegiem",
+ "DragMax": 12.4,
+ "ReelSpeed": 3.96,
+ "LineCapacity": 305.0,
+ "Price": 660,
+ "RequiredLevel": 5,
+ "Description": "Kaminari Long Cast w rozmiarze 8000: 305 m żyłki 0,25 mm, hamulec do 12.4 kg.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.25,
+  "B": 0.25,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/baitrunner_kaminari",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.0
+}

@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Hokuto Kaiten 4500 Pro · średni z przednim hamulcem",
+ "DragMax": 9.2,
+ "ReelSpeed": 3.74,
+ "LineCapacity": 182.0,
+ "Price": 490,
+ "RequiredLevel": 5,
+ "Description": "Hokuto Kaiten w rozmiarze 4500: 182 m żyłki 0,25 mm, hamulec do 9.2 kg, wzmocniona przekładnia i hamulec.",
+ "BodyColor": {
+  "R": 0.25,
+  "G": 0.205,
+  "B": 0.138,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "Model": "reels/medium_hokuto",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 0.82,
+  "B": 0.55,
+  "A": 1.0
+ },
+ "ModelScale": 1.04
+}
