@@ -8,17 +8,18 @@
  "Action": 0.25,
  "Price": 300,
  "RequiredLevel": 3,
- "Description": "Szybki, uniwersalny spinning na okonie, sandacze i średnie szczupaki. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Szybki, uniwersalny spinning na okonie, sandacze i średnie szczupaki. Blank: czarny lakierowany karbon, srebrne owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.06,
-  "G": 0.08,
-  "B": 0.18,
+  "R": 0.035,
+  "G": 0.04,
+  "B": 0.05,
   "A": 1.0
  },
+ "BlankFinish": 0,
  "WhipColor": {
-  "R": 0.8,
-  "G": 0.82,
-  "B": 0.86,
+  "R": 0.72,
+  "G": 0.74,
+  "B": 0.78,
   "A": 1.0
  },
  "FoamGrip": true,

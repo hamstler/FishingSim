@@ -8,17 +8,18 @@
  "Action": 0.9,
  "Price": 1210,
  "RequiredLevel": 7,
- "Description": "Gruby kij z mocnymi przelotkami na sumy i największe karpie. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Gruby kij z mocnymi przelotkami na sumy i największe karpie. Blank: matowy grafit, czarne owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.3,
-  "G": 0.3,
-  "B": 0.32,
+  "R": 0.13,
+  "G": 0.13,
+  "B": 0.14,
   "A": 1.0
  },
+ "BlankFinish": 1,
  "WhipColor": {
-  "R": 0.06,
-  "G": 0.06,
-  "B": 0.06,
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
   "A": 1.0
  },
  "FoamGrip": true,

@@ -557,12 +557,31 @@ namespace FishingSim.Game
                 SaveFull(shot, name);
             }
 
-            foreach (var id in ids)
+            // one rod of each series (its middle length, its own finish), then each reel model
+            var shots = new System.Collections.Generic.List<(string Id, string Name, FishingSim.Data.RodData? Rod)>();
+            var seen = new System.Collections.Generic.HashSet<string>();
+            foreach (var rodItem in Tackle.Rods)
+            {
+                string series = rodItem.ItemId.Substring(0, rodItem.ItemId.LastIndexOf('_'));
+                if (!seen.Add(series) || rodItem.Model.Length == 0)
+                    continue;
+                FishingSim.Data.RodData pick = rodItem;
+                foreach (var other in Tackle.Rods)
+                    if (other.ItemId.StartsWith(series + "_") && other.Length > pick.Length && other.Length < 9f)
+                    {
+                        // the middle of the three lengths
+                        int shorter = 0;
+                        foreach (var o in Tackle.Rods)
+                            if (o.ItemId.StartsWith(series + "_") && o.Length < other.Length) shorter++;
+                        if (shorter == 1) pick = other;
+                    }
+                shots.Add((pick.Model, series.Substring(2), pick));
+            }
+            foreach (var id in ModelLibrary.IdsIn("reels"))
+                shots.Add((id, id.Substring(id.IndexOf('/') + 1), null));
+            foreach (var (id, name, rodItem) in shots)
             {
                 bool isRod = id.StartsWith("rods/");
-                string name = id.Substring(id.IndexOf('/') + 1);
-                // assembled as the shop's preview does (rod sections on their joints at the default length, reel parts
-                // on their pivots), at the rig's real size; a rod lies along x (blank along the model's +Y, butt to -x)
                 var holder = new GameObject("Shot").transform;
                 holder.SetParent(root, false);
                 holder.localRotation = isRod ? Quaternion.Euler(0f, 0f, -90f) : Quaternion.identity;
@@ -573,9 +592,12 @@ namespace FishingSim.Game
                     Destroy(holder.gameObject);
                     continue;
                 }
+                System.Collections.Generic.List<Transform>? rings = null;
                 if (isRod)
                 {
-                    float section = (3.58f - Fishing.BlankStart + Fishing.ButtY) / 10f;
+                    rings = TackleLook.DressRod(model, id, rodItem);
+                    float length = rodItem != null && rodItem.Length > 1f ? rodItem.Length : 3.58f;
+                    float section = (length - Fishing.BlankStart + Fishing.ButtY) / 10f;
                     for (int i = 0; i < 10; i++)
                         if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } segment)
                         {
@@ -583,34 +605,40 @@ namespace FishingSim.Game
                             segment.localPosition = new Vector3(0f, Fishing.BlankStart + i * section, 0f);
                             segment.localRotation = Quaternion.identity;
                             segment.localScale = new Vector3(1f, section / Fishing.SegmentLength, 1f);
+                            TackleLook.FitLength(segment, section / Fishing.SegmentLength);
                         }
                 }
-                else if (ModelLibrary.Json(id) is { } json && JsonUtility.FromJson<Fishing.ReelFrame>(json) is { } frames)
-                    Fishing.AssembleReel(model.transform, frames);
+                else
+                {
+                    TackleLook.DressTextured(model, Color.white);
+                    if (ModelLibrary.Json(id) is { } json && JsonUtility.FromJson<Fishing.ReelFrame>(json) is { } frames)
+                    {
+                        Fishing.AssembleReel(model.transform, frames);
+                        if (frames.rotor is { Length: 3 } r)
+                            Fishing.DressSpool(model.transform, id, new Vector3(-r[0], r[1], r[2]),
+                                Fishing.SpoolColour(new FishingSim.Compat.Color(0.85f, 0.86f, 0.84f)), Fishing.SpoolPitch(0.25f));
+                    }
+                }
+                yield return null;
                 foreach (var t in holder.GetComponentsInChildren<Transform>(true))
                     t.gameObject.layer = layer;
                 foreach (var r in holder.GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                yield return null;
                 var b = new Bounds(holder.position, Vector3.zero);
                 foreach (var r in holder.GetComponentsInChildren<Renderer>())
                     b.Encapsulate(r.bounds);
                 if (isRod)
                 {
                     Snap($"tackle_rod_{name}_full", b.center, new Vector3(0f, 0.12f, -1f), b.size.x * 1.12f);
-                    // the butt end is where the model's Handle part lies (else the thicker end)
-                    bool buttLow = true;
-                    foreach (var r in holder.GetComponentsInChildren<Renderer>())
-                        if (r.name.StartsWith("Handle") || r.transform.parent != null && r.transform.parent.name.StartsWith("Handle"))
-                        {
-                            buttLow = r.bounds.center.x < b.center.x;
-                            break;
-                        }
-                    float sx = buttLow ? 1f : -1f;
-                    var butt = new Vector3((buttLow ? b.min.x : b.max.x) + sx * 0.42f, b.center.y, b.center.z);
-                    Snap($"tackle_rod_{name}_handle", butt, new Vector3(0.15f * sx, 0.3f, -1f), 0.95f);
-                    var tip = new Vector3((buttLow ? b.max.x : b.min.x) - sx * 0.28f, b.center.y, b.center.z);
-                    Snap($"tackle_rod_{name}_tip", tip, new Vector3(-0.1f * sx, 0.25f, -1f), 0.62f);
+                    var butt = new Vector3(b.min.x + 0.42f, b.center.y, b.center.z);
+                    Snap($"tackle_rod_{name}_handle", butt, new Vector3(0.15f, 0.3f, -1f), 0.95f);
+                    if (rings != null && rings.Count > 1)
+                    {
+                        Snap($"tackle_rod_{name}_guide", rings[0].position, new Vector3(0.6f, 0.45f, -1f), 0.16f);
+                        Snap($"tackle_rod_{name}_guide2", rings[rings.Count / 2].position, new Vector3(-0.5f, 0.35f, -1f), 0.1f);
+                    }
+                    var tip = new Vector3(b.max.x - 0.12f, b.center.y, b.center.z);
+                    Snap($"tackle_rod_{name}_tip", tip, new Vector3(-0.3f, 0.3f, -1f), 0.32f);
                 }
                 else
                 {
@@ -618,8 +646,9 @@ namespace FishingSim.Game
                     Snap($"tackle_reel_{name}_front", b.center, new Vector3(-0.8f, 0.35f, -1f), d);
                     Snap($"tackle_reel_{name}_side", b.center, new Vector3(-1f, 0.15f, 0.05f), d);
                     Snap($"tackle_reel_{name}_back", b.center, new Vector3(0.7f, 0.3f, 1f), d);
+                    Snap($"tackle_reel_{name}_spool", b.center + Vector3.up * b.size.y * 0.2f, new Vector3(-0.3f, 0.6f, -1f), d * 0.55f);
                 }
-                Debug.Log($"SMOKE tackle {id}: size {b.size}");
+                Debug.Log($"SMOKE tackle {name} ({id}): size {b.size}, rings {rings?.Count ?? 0}");
                 Destroy(holder.gameObject);
                 yield return null;
             }
@@ -627,7 +656,7 @@ namespace FishingSim.Game
             RenderTexture.active = null;
             Destroy(shot);
             rt.Release();
-            Debug.Log($"SMOKE tackle shots: {ids.Count} models");
+            Debug.Log($"SMOKE tackle shots: {shots.Count} models");
         }
 
         /// <summary>

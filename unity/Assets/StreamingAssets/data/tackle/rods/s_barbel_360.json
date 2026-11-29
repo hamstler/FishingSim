@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ironwood Barbel Specimen 3,6 m · specimen (średnia)",
+ "Kind": 2,
+ "CastMult": 1.15,
+ "MaxLoad": 16,
+ "ShockAbsorb": 0.14,
+ "Action": 0.8,
+ "Price": 780,
+ "RequiredLevel": 6,
+ "Description": "Specjalistyczny kij na duże brzany i liny. Blank: matowy brąz, czarne owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.2,
+  "G": 0.14,
+  "B": 0.09,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.6,
+ "Model": "rods/feeder_ironwood",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 0.85,
+  "B": 0.65,
+  "A": 1.0
+ }
+}

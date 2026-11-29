@@ -1,0 +1,40 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Method Feeder 3 m · method feeder (krótka)",
+ "Kind": 2,
+ "CastMult": 1.11,
+ "MaxLoad": 9.22,
+ "ShockAbsorb": 0.206,
+ "Action": 0.65,
+ "Price": 370,
+ "RequiredLevel": 4,
+ "Description": "Feeder do koszyczków method: krótkie rzuty, pewne zacięcia. Blank: brązowy lakier, czerwone owijki, pomarańczowa szczytówka. Wędka ma akcję średnią: pracują górne dwie trzecie, hol jest miękki. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.17,
+  "G": 0.1,
+  "B": 0.055,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.55,
+  "G": 0.07,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3,
+ "Model": "rods/feeder_borealis",
+ "ModelTint": {
+  "R": 0.95,
+  "G": 0.75,
+  "B": 0.5,
+  "A": 1.0
+ },
+ "TipColor": {
+  "R": 0.95,
+  "G": 0.52,
+  "B": 0.14,
+  "A": 1.0
+ }
+}

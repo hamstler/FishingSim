@@ -576,8 +576,9 @@ namespace FishingSim.Game
                 }
                 if (model != null)
                 {
-                    // the series' finish (generate_tackle.py: series on one model look apart)
-                    if (rod != null)
+                    // the rod's own finish and real guides (TackleLook); the series' tint only if the model can't be read
+                    var rings = TackleLook.DressRod(model, rodId, rod);
+                    if (rings == null && rod != null)
                         Finish(model, new Color(rod.ModelTint.R, rod.ModelTint.G, rod.ModelTint.B));
                     for (int i = 0; i < _segments.Count; i++)
                         if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } seg)
@@ -589,7 +590,10 @@ namespace FishingSim.Game
                         }
                     foreach (var r in model.GetComponentsInChildren<Renderer>())
                         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    FindModelGuides();
+                    if (rings != null)
+                        _modelGuides.AddRange(rings);
+                    else
+                        FindModelGuides();
                 }
                 _procHandle.gameObject.SetActive(!ok);
                 foreach (var p in _procBlank)
@@ -602,7 +606,10 @@ namespace FishingSim.Game
             for (int i = 0; i < _segments.Count; i++)
                 foreach (Transform c in _segments[i])
                     if (c.name.StartsWith("Model"))
+                    {
                         c.localScale = new Vector3(1f, k, 1f);
+                        TackleLook.FitLength(c, k);
+                    }
             if (reelId != _shownReel || (reel?.ItemId ?? "") != _shownReelItem)
             {
                 _shownReel = reelId;
@@ -612,6 +619,7 @@ namespace FishingSim.Game
                 foreach (Transform c in _reelModel)
                     Destroy(c.gameObject);
                 _rotor = _crank = _bail = _spoolLine = _lineExit = null;
+                _spoolRenderer = null;
                 var model = ModelLibrary.Spawn(reelId, _reelModel);
                 _modelledReel = false;
                 if (model == null && !ModelLibrary.Settled(reelId))
@@ -625,8 +633,8 @@ namespace FishingSim.Game
                 float reelScale = reel != null && reel.ModelScale > 0.1f ? reel.ModelScale : 1f;
                 _reelModel.localScale = Vector3.one * reelScale;
                 _reelModel.localPosition = new Vector3(0f, 0.1f, 0f) * (1f - reelScale);
-                if (model != null && reel != null)
-                    Finish(model, new Color(reel.ModelTint.R, reel.ModelTint.G, reel.ModelTint.B));
+                if (model != null)
+                    TackleLook.DressTextured(model, reel != null ? new Color(reel.ModelTint.R, reel.ModelTint.G, reel.ModelTint.B) : Color.white);
                 if (model != null)
                 {
                     foreach (var r in model.GetComponentsInChildren<Renderer>())
@@ -640,26 +648,8 @@ namespace FishingSim.Game
                         _bailAxis = frames.bail_axis is { Length: 3 } ? M(frames.bail_axis).normalized : Vector3.right;
                         // the wound line cut out of the body, shrinking towards the spool's axis as line goes out
                         var rotorAt = M(frames.rotor);
-                        float shellRadius = 0f;
-                        if (ModelLibrary.Find(model.transform, "Body") is { } bodyNode && bodyNode.GetComponent<MeshFilter>() is { } mf && mf.sharedMesh != null)
-                        {
-                            var (rest, shell, radius) = SpoolShell(reelId, mf.sharedMesh, rotorAt);
-                            if (shell != null)
-                            {
-                                mf.sharedMesh = rest;
-                                shellRadius = radius;
-                                _spoolLine = new GameObject("SpoolLine").transform;
-                                _spoolLine.SetParent(bodyNode.parent, false);
-                                _spoolLine.localPosition = new Vector3(rotorAt.x, 0f, rotorAt.z);
-                                var go = new GameObject("Shell");
-                                go.transform.SetParent(_spoolLine, false);
-                                go.transform.localPosition = new Vector3(-rotorAt.x, 0f, -rotorAt.z);
-                                go.AddComponent<MeshFilter>().sharedMesh = shell;
-                                var sr = go.AddComponent<MeshRenderer>();
-                                sr.sharedMaterials = bodyNode.GetComponent<MeshRenderer>().sharedMaterials;
-                                sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                            }
-                        }
+                        float shellRadius;
+                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, _spoolColour, _spoolPitch);
                         _lineExit = new GameObject("LineExit").transform;
                         _lineExit.SetParent(model.transform, false);
                         _lineExit.localPosition = rotorAt + new Vector3(0f, 0.045f, shellRadius > 0f ? shellRadius : 0.028f);
@@ -747,13 +737,92 @@ namespace FishingSim.Game
             return pivot;
         }
 
-        private static readonly Dictionary<string, (Mesh Body, Mesh? Shell, float Radius)> SpoolShells = new();
+        private MeshRenderer? _spoolRenderer;
+        private Color _spoolColour = new(0.75f, 0.76f, 0.74f);
+        private float _spoolPitch = 0.0004f;
+
+        /// <summary>
+        /// The reel's wound line: Meshy's painted line cut out of the body (SpoolShell) and in its place a clean
+        /// cylinder of line turns (FS/Tackle mode 10) in the line's colour, slightly rounded at the spool's lips,
+        /// under a node that shrinks towards the spool's axis as line goes out. Returns that node, its renderer and the
+        /// wound line's radius (0 when the model has no line to cut).
+        /// </summary>
+        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, Color colour, float pitch)
+        {
+            if (ModelLibrary.Find(model, "Body") is not { } bodyNode || bodyNode.GetComponent<MeshFilter>() is not { } mf || mf.sharedMesh == null)
+                return (null, null, 0f);
+            var (rest, shell, radius, y0, y1) = SpoolShell(reelId, mf.sharedMesh, rotorAt);
+            if (shell == null)
+                return (null, null, 0f);
+            mf.sharedMesh = rest;
+            var spool = new GameObject("SpoolLine").transform;
+            spool.SetParent(bodyNode.parent, false);
+            spool.localPosition = new Vector3(rotorAt.x, 0f, rotorAt.z);
+            var go = new GameObject("Shell");
+            go.transform.SetParent(spool, false);
+            go.AddComponent<MeshFilter>().sharedMesh = WoundLine(radius, y0 + 0.0006f, y1 - 0.0006f);
+            var sr = go.AddComponent<MeshRenderer>();
+            sr.sharedMaterial = SpoolMaterial(colour, pitch);
+            sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return (spool, sr, radius);
+        }
+
+        /// <summary>The wound line's material for a line of this colour (linear) and turn pitch.</summary>
+        internal static Material SpoolMaterial(Color colour, float pitch) =>
+            TackleLook.Proc(10, colour, 0.78f, 0f, 0.3f, pitch: pitch);
+
+        private static readonly Dictionary<string, Mesh> WoundMeshes = new();
+
+        /// <summary>A cylinder of wound line round the y axis, rounded off over the last millimetre at each lip.</summary>
+        private static Mesh WoundLine(float radius, float y0, float y1)
+        {
+            string key = $"{radius:0.00000}|{y0:0.00000}|{y1:0.00000}";
+            if (WoundMeshes.TryGetValue(key, out var m))
+                return m;
+            const int sides = 64, rows = 12;
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var t = new List<int>();
+            for (int i = 0; i <= rows; i++)
+            {
+                float f = i / (float)rows;
+                float y = Mathf.Lerp(y0, y1, f);
+                float edge = Mathf.Min(y - y0, y1 - y);
+                float drop = edge < 0.0012f ? (0.0012f - edge) * 0.9f : 0f;
+                float r = radius - drop;
+                float slope = edge < 0.0012f ? (y - y0 < y1 - y ? -0.9f : 0.9f) : 0f;
+                for (int j = 0; j <= sides; j++)
+                {
+                    float a = j / (float)sides * Mathf.PI * 2f;
+                    var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    v.Add(dir * r + Vector3.up * y);
+                    n.Add((dir + Vector3.up * slope).normalized);
+                }
+            }
+            int w = sides + 1;
+            for (int i = 0; i < rows; i++)
+                for (int j = 0; j < sides; j++)
+                {
+                    int a = i * w + j, b = a + 1, c = a + w, d = c + 1;
+                    t.Add(a); t.Add(c); t.Add(b);
+                    t.Add(b); t.Add(c); t.Add(d);
+                }
+            TackleLook.FaceOut(v, n, t);
+            m = new Mesh { name = "WoundLine" };
+            m.SetVertices(v);
+            m.SetNormals(n);
+            m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            return WoundMeshes[key] = m;
+        }
+
+        private static readonly Dictionary<string, (Mesh Body, Mesh? Shell, float Radius, float Y0, float Y1)> SpoolShells = new();
 
         /// <summary>
         /// RodRig.SpoolShellOf: the body's triangles in front of the rotor, 14-31.5 mm off the spool's axis and facing
         /// outwards, are the wound line; they go into their own mesh (cached per model), the rest stays the body.
         /// </summary>
-        private static (Mesh Body, Mesh? Shell, float Radius) SpoolShell(string id, Mesh body, Vector3 rotor)
+        private static (Mesh Body, Mesh? Shell, float Radius, float Y0, float Y1) SpoolShell(string id, Mesh body, Vector3 rotor)
         {
             if (SpoolShells.TryGetValue(id, out var done))
                 return done;
@@ -761,36 +830,99 @@ namespace FishingSim.Game
             var normals = body.normals;
             var rest = Instantiate(body);
             var shell = Instantiate(body);
-            float radius = 0f;
+            float radius = 0f, y0 = float.MaxValue, y1 = float.MinValue;
             bool any = false;
+            // the painted line is a cylinder: among the outward-facing triangles of the band in front of the rotor, the
+            // run of 1 mm slices whose radius stays near the band's commonest one (the spool's lips stand further out)
+            var slices = new List<float>[30];
+            for (int b = 0; b < slices.Length; b++) slices[b] = new List<float>();
+            bool Candidate(int si, int t, int[] index, out float r, out int slice)
+            {
+                var c = (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3f;
+                var n = normals[index[t]] + normals[index[t + 1]] + normals[index[t + 2]];
+                var radial = new Vector3(c.x - rotor.x, 0f, c.z - rotor.z);
+                r = radial.magnitude;
+                float dy = c.y - rotor.y;
+                slice = Mathf.FloorToInt((dy - 0.028f) / 0.001f);
+                return slice >= 0 && slice < slices.Length && r > 0.012f && r < 0.034f
+                    && n.sqrMagnitude > 1e-8f && Vector3.Dot(radial.normalized, n.normalized) > 0.6f;
+            }
+            if (normals.Length == verts.Length)
+                for (int si = 0; si < body.subMeshCount; si++)
+                {
+                    var index = body.GetTriangles(si);
+                    for (int t = 0; t + 2 < index.Length; t += 3)
+                        if (Candidate(si, t, index, out float r, out int slice))
+                            slices[slice].Add(r);
+                }
+            var all = new List<float>();
+            foreach (var l in slices) all.AddRange(l);
+            int from = -1, to = -1;
+            if (all.Count > 50)
+            {
+                all.Sort();
+                float common = all[all.Count / 2];
+                // the longest run of slices whose median radius is within 1.2 mm of the commonest
+                int runStart = -1;
+                for (int b = 0; b <= slices.Length; b++)
+                {
+                    bool ok = false;
+                    if (b < slices.Length && slices[b].Count >= 3)
+                    {
+                        slices[b].Sort();
+                        ok = Mathf.Abs(slices[b][slices[b].Count / 2] - common) < 0.0012f;
+                    }
+                    if (ok && runStart < 0) runStart = b;
+                    if (!ok && runStart >= 0)
+                    {
+                        if (b - runStart > to - from) { from = runStart; to = b; }
+                        runStart = -1;
+                    }
+                }
+                if (to - from >= 5)
+                {
+                    radius = common;
+                    y0 = rotor.y + 0.028f + from * 0.001f;
+                    y1 = rotor.y + 0.028f + to * 0.001f;
+                    any = true;
+                }
+            }
             for (int si = 0; si < body.subMeshCount; si++)
             {
                 var index = body.GetTriangles(si);
                 var keep = new List<int>(index.Length);
                 var cut = new List<int>();
-                if (normals.Length == verts.Length)
-                    for (int t = 0; t + 2 < index.Length; t += 3)
-                    {
-                        var c = (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3f;
-                        var n = normals[index[t]] + normals[index[t + 1]] + normals[index[t + 2]];
-                        var radial = new Vector3(c.x - rotor.x, 0f, c.z - rotor.z);
-                        float r = radial.magnitude, dy = c.y - rotor.y;
-                        bool line = dy > 0.033f && dy < 0.056f && r > 0.014f && r < 0.0315f
-                            && n.sqrMagnitude > 1e-8f && Vector3.Dot(radial.normalized, n.normalized) > 0.6f;
-                        var into = line ? cut : keep;
-                        into.Add(index[t]); into.Add(index[t + 1]); into.Add(index[t + 2]);
-                        if (line)
-                        {
-                            radius = Mathf.Max(radius, r);
-                            any = true;
-                        }
-                    }
-                else
-                    keep.AddRange(index);
+                for (int t = 0; t + 2 < index.Length; t += 3)
+                {
+                    bool line = any && normals.Length == verts.Length && Candidate(si, t, index, out float r, out int slice)
+                        && slice >= from && slice < to && r < radius + 0.0012f;
+                    var into = line ? cut : keep;
+                    into.Add(index[t]); into.Add(index[t + 1]); into.Add(index[t + 2]);
+                }
                 rest.SetTriangles(keep, si);
                 shell.SetTriangles(cut, si);
             }
-            var result = any && radius > 0f ? (rest, (Mesh?)shell, radius) : (body, null, 0f);
+            if (any && normals.Length == verts.Length)
+            {
+                // second pass: what is left of the painted line inside its radius (the flanks of its grooves)
+                for (int si = 0; si < body.subMeshCount; si++)
+                {
+                    var index = rest.GetTriangles(si);
+                    var keep = new List<int>(index.Length);
+                    var cut = new List<int>(shell.GetTriangles(si));
+                    for (int t = 0; t + 2 < index.Length; t += 3)
+                    {
+                        var c = (verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3f;
+                        float r = new Vector2(c.x - rotor.x, c.z - rotor.z).magnitude;
+                        bool line = c.y > y0 + 0.0005f && c.y < y1 - 0.0005f && r > 0.012f && r < radius + 0.0004f;
+                        var into = line ? cut : keep;
+                        into.Add(index[t]); into.Add(index[t + 1]); into.Add(index[t + 2]);
+                    }
+                    rest.SetTriangles(keep, si);
+                    shell.SetTriangles(cut, si);
+                }
+            }
+            var result = any && radius > 0f ? (rest, (Mesh?)shell, radius, y0, y1) : (body, null, 0f, 0f, 0f);
             if (!any)
             {
                 Destroy(rest);
@@ -821,6 +953,18 @@ namespace FishingSim.Game
                 _bail.localRotation = Quaternion.AngleAxis(-_bailOpen * 2.7f * Mathf.Rad2Deg, _bailAxis);
             _builtBail.localRotation = Quaternion.Euler(_bailOpen * 2.7f * Mathf.Rad2Deg, 0f, 0f);
         }
+
+        /// <summary>A line's colour as it looks wound up (linear): a clear line shows silvery grey, colours a shade deeper.</summary>
+        internal static Color SpoolColour(Compat.Color c)
+        {
+            var col = new Color(c.R, c.G, c.B);
+            if (col.grayscale > 0.8f)
+                col = Color.Lerp(col, new Color(0.62f, 0.66f, 0.68f), 0.55f);
+            return (col * 0.88f).linear;
+        }
+
+        /// <summary>How far apart the turns look: the line's diameter (mm), at least 0.3 mm so it stays readable.</summary>
+        internal static float SpoolPitch(float diameterMm) => Mathf.Max(diameterMm * 0.0012f, 0.0003f);
 
         private float WoundRadius(float fill) => Core.Physics.SpoolCapacity.WoundRatio(_capSize, fill);
 
@@ -1089,6 +1233,10 @@ namespace FishingSim.Game
             {
                 var c = line.LineColor;
                 _line.Color = _inRodLine.Color = new Color(c.R, c.G, c.B);
+                _spoolColour = SpoolColour(c);
+                _spoolPitch = SpoolPitch(line.Diameter);
+                if (_spoolRenderer != null)
+                    _spoolRenderer.sharedMaterial = SpoolMaterial(_spoolColour, _spoolPitch);
                 _line.Diameter = _inRodLine.Diameter = Mathf.Max(line.Diameter, 0.05f) * 0.001f;   // LineData: millimetres
             }
             if (rod != null && bait() is { } b)

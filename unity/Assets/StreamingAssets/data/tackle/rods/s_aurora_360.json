@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Aurora 3,6 m · karpiówka (średnia)",
+ "Kind": 3,
+ "CastMult": 1.25,
+ "MaxLoad": 12,
+ "ShockAbsorb": 0.13,
+ "Action": 0.72,
+ "Price": 720,
+ "RequiredLevel": 6,
+ "Description": "Smukła karpiówka z lekkim blankiem: długi hol bez spinki. Blank: ciemna śliwka z metalicznym brokatem, srebrne owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.17,
+  "G": 0.09,
+  "B": 0.26,
+  "A": 1.0
+ },
+ "BlankFinish": 2,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 3.6,
+ "Model": "rods/carp_borealis",
+ "ModelTint": {
+  "R": 0.75,
+  "G": 0.62,
+  "B": 0.95,
+  "A": 1.0
+ }
+}

@@ -127,6 +127,7 @@ namespace FishingSim.Game
             {
                 float length = rod.Length > 0f ? rod.Length : 3.58f;
                 float section = (length - Fishing.BlankStart + Fishing.ButtY) / 10f;
+                bool dressed = TackleLook.DressRod(model, _modelId, rod) != null;
                 for (int i = 0; i < 10; i++)
                     if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } segment)
                     {
@@ -134,14 +135,21 @@ namespace FishingSim.Game
                         segment.localPosition = new Vector3(0f, Fishing.BlankStart + i * section, 0f);
                         segment.localRotation = Quaternion.identity;
                         segment.localScale = new Vector3(1f, section / Fishing.SegmentLength, 1f);
+                        TackleLook.FitLength(segment, section / Fishing.SegmentLength);
                     }
-                tint = new Color(rod.ModelTint.R, rod.ModelTint.G, rod.ModelTint.B);
+                if (!dressed)
+                    tint = new Color(rod.ModelTint.R, rod.ModelTint.G, rod.ModelTint.B);
             }
             else if (item is ReelData reel)
             {
+                TackleLook.DressTextured(model, new Color(reel.ModelTint.R, reel.ModelTint.G, reel.ModelTint.B));
                 if (ModelLibrary.Json(_modelId) is { } json && JsonUtility.FromJson<Fishing.ReelFrame>(json) is { } frames)
+                {
                     Fishing.AssembleReel(model.transform, frames);
-                tint = new Color(reel.ModelTint.R, reel.ModelTint.G, reel.ModelTint.B);
+                    if (frames.rotor is { Length: 3 } r)
+                        Fishing.DressSpool(model.transform, _modelId, new Vector3(-r[0], r[1], r[2]),
+                            Fishing.SpoolColour(new Compat.Color(0.85f, 0.86f, 0.84f)), Fishing.SpoolPitch(0.25f));
+                }
             }
 
             var renderers = model.GetComponentsInChildren<Renderer>();

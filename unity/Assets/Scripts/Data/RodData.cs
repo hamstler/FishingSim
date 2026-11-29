@@ -25,6 +25,13 @@ public partial class RodData : TackleItem
     /// <summary>Lacquer of the blank (the maker's colour).</summary>
     [Export] public Color BlankColor { get; set; } = new(0.24f, 0.12f, 0.09f);
 
+    /// <summary>How the blank is finished: 0 gloss lacquer, 1 matt carbon, 2 metallic flake under lacquer, 3 unsanded
+    /// carbon (the curing tape's spiral), 4 varnished ash, 5 fibreglass, 6 woven 3K carbon.</summary>
+    [Export] public int BlankFinish { get; set; }
+
+    /// <summary>A painted quiver tip (feeders, pickers): the last section and a half in this colour; alpha 0 = none.</summary>
+    [Export] public Color TipColor { get; set; } = new(0f, 0f, 0f, 0f);
+
     /// <summary>Thread of the guide whippings.</summary>
     [Export] public Color WhipColor { get; set; } = new(0.75f, 0.62f, 0.3f);
 

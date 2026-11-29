@@ -483,6 +483,55 @@ EXTRA_ROD_SERIES = [
      (0.3, 0.2, 0.45), (0.82, 0.84, 0.88), False, "karpiówka", "Smukła karpiówka z lekkim blankiem: długi hol bez spinki.", (0.75, 0.62, 0.95)),
 ]
 ROD_TINT = {se[0]: se[16] for se in EXTRA_ROD_SERIES}
+
+# Each series' blank as real rods are made (the user, 2026-11-29: a natural colour and its own bend per rod): the
+# lacquer's colour (sRGB), the finish (RodData.BlankFinish: 0 gloss lacquer, 1 matt carbon, 2 metallic flake under
+# lacquer, 3 unsanded carbon, 4 varnished ash, 5 fibreglass, 6 woven 3K carbon), the whipping thread, a painted quiver
+# tip or None, the action (overrides the table above where the material bends otherwise: wood and glass are slow) and
+# the words for the description.
+#   series: (blank, finish, whipping, tip, action or None, colour words)
+NATURAL = {
+    "raiden": ((0.035, 0.04, 0.05), 0, (0.72, 0.74, 0.78), None, None, "czarny lakierowany karbon, srebrne owijki"),
+    "hikari": ((0.09, 0.09, 0.095), 3, (0.62, 0.62, 0.6), None, None, "grafitowy, nieszlifowany karbon z widoczną spiralą taśmy, szare owijki"),
+    "hammerhead": ((0.3, 0.05, 0.06), 2, (0.06, 0.06, 0.06), None, None, "ciemnobordowy z metalicznym brokatem, czarne owijki"),
+    "nordlys": ((0.04, 0.04, 0.045), 1, (0.55, 0.07, 0.05), (0.95, 0.5, 0.12), None, "matowy czarny karbon, czerwone owijki, pomarańczowa szczytówka"),
+    "picker_plus": ((0.12, 0.15, 0.08), 0, (0.72, 0.58, 0.28), (0.95, 0.95, 0.92), None, "oliwkowy lakier, złote owijki, biała szczytówka"),
+    "silurus_pro": ((0.13, 0.13, 0.14), 1, (0.05, 0.05, 0.05), None, None, "matowy grafit, czarne owijki"),
+    "fjell_match": ((0.05, 0.09, 0.22), 2, (0.74, 0.6, 0.3), None, None, "granatowy z metalicznym brokatem, złote owijki"),
+    "bologna": ((0.06, 0.06, 0.065), 3, (0.42, 0.27, 0.14), None, None, "nieszlifowany czarny karbon, brązowe owijki"),
+    "jesion": ((0.62, 0.46, 0.27), 4, (0.86, 0.8, 0.66), None, 0.75, "naturalny jesion pod lakierem, kremowe owijki z nici"),
+    "karp_classic": ((0.09, 0.12, 0.075), 1, (0.05, 0.05, 0.05), None, None, "matowa butelkowa zieleń, czarne owijki"),
+    "koi": ((0.035, 0.035, 0.04), 1, (0.55, 0.07, 0.05), None, None, "matowy czarny karbon, czerwone owijki"),
+    "polar_carp": ((0.03, 0.06, 0.15), 0, (0.74, 0.76, 0.8), None, None, "głęboki granat pod lakierem, srebrne owijki"),
+    "kage": ((0.05, 0.05, 0.055), 6, (0.7, 0.72, 0.76), None, None, "pleciony karbon 3K pod satynowym lakierem, srebrne owijki"),
+    "tsunami": ((0.04, 0.08, 0.22), 2, (0.78, 0.8, 0.84), None, None, "kobaltowy metalik pod lakierem, srebrne owijki"),
+    "yuki": ((0.66, 0.5, 0.24), 5, (0.36, 0.24, 0.12), None, 0.72, "miodowe włókno szklane, brązowe owijki"),
+    "sakura": ((0.24, 0.06, 0.08), 0, (0.86, 0.82, 0.74), None, None, "wiśniowy lakier, kremowe owijki"),
+    "grizzly": ((0.11, 0.13, 0.08), 1, (0.05, 0.05, 0.05), None, None, "matowa oliwka, czarne owijki"),
+    "method": ((0.17, 0.1, 0.055), 0, (0.55, 0.07, 0.05), (0.95, 0.52, 0.14), None, "brązowy lakier, czerwone owijki, pomarańczowa szczytówka"),
+    "river_feeder": ((0.05, 0.12, 0.07), 0, (0.72, 0.58, 0.28), (0.95, 0.8, 0.22), None, "ciemnozielony lakier, złote owijki, żółta szczytówka"),
+    "barbel": ((0.2, 0.14, 0.09), 1, (0.05, 0.05, 0.05), None, None, "matowy brąz, czarne owijki"),
+    "telescope": ((0.36, 0.37, 0.31), 5, (0.42, 0.34, 0.24), None, 0.6, "szarozielony kompozyt szklany, brązowe owijki"),
+    "waggler": ((0.05, 0.05, 0.06), 3, (0.72, 0.58, 0.28), None, None, "nieszlifowany czarny karbon, złote owijki"),
+    "lagoon": ((0.04, 0.13, 0.11), 0, (0.42, 0.27, 0.14), None, None, "butelkowa zieleń pod lakierem, brązowe owijki"),
+    "sztorm": ((0.21, 0.05, 0.04), 0, (0.42, 0.27, 0.14), None, None, "ciemnoczerwony lakier, brązowe owijki"),
+    "stalker": ((0.15, 0.14, 0.09), 1, (0.05, 0.05, 0.05), None, None, "matowy khaki, czarne owijki"),
+    "dragon": ((0.24, 0.04, 0.045), 2, (0.74, 0.76, 0.8), None, None, "czarna wiśnia z metalicznym brokatem, srebrne owijki"),
+    "aurora": ((0.17, 0.09, 0.26), 2, (0.74, 0.76, 0.8), None, None, "ciemna śliwka z metalicznym brokatem, srebrne owijki"),
+}
+
+
+def action_words(a):
+    """How the blank bends, for the description."""
+    if a < 0.2:
+        return "akcję bardzo szybką: pod obciążeniem gnie się tylko szczytówka, dolnik zostaje sztywny"
+    if a < 0.35:
+        return "akcję szybką: pracuje górna jedna trzecia blanku"
+    if a < 0.5:
+        return "akcję średnio szybką: ugina się górna połowa blanku"
+    if a < 0.7:
+        return "akcję średnią: pracują górne dwie trzecie, hol jest miękki"
+    return "akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści"
 ROD_SERIES = ROD_SERIES + [se[:16] for se in EXTRA_ROD_SERIES]
 LENGTH_WORD = ("krótka", "średnia", "długa")
 
@@ -504,6 +553,10 @@ def write_rod_series():
             st = length_stats(se, i)
             ident = f"s_{se[0]}_{int(round(L * 100))}"
             ids.append(ident)
+            blank, finish, whip, tip, action, words = NATURAL[se[0]]
+            action = se[6] if action is None else action
+            desc = (se[15] + f" Blank: {words}. Wędka ma {action_words(action)}."
+                    + " Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.")
             body = f"""[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
@@ -515,18 +568,21 @@ Kind = {se[2]}
 CastMult = {st['cast']:.3g}
 MaxLoad = {st['load']:.3g}
 ShockAbsorb = {st['shock']:.3g}
-Action = {se[6]:g}
+Action = {action:g}
 Price = {st['price']}
 RequiredLevel = {se[10]}
-Description = {q(se[15] + " Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.")}
-BlankColor = {col(se[11])}
-WhipColor = {col(se[12])}
+Description = {q(desc)}
+BlankColor = {col(blank)}
+BlankFinish = {finish}
+WhipColor = {col(whip)}
 FoamGrip = {"true" if se[13] else "false"}
 Length = {L:g}
 Model = {q(se[3])}
 """
             if se[0] in ROD_TINT:
                 body += f"ModelTint = {col(ROD_TINT[se[0]])}\n"
+            if tip is not None:
+                body += f"TipColor = {col(tip)}\n"
             with open(os.path.join(RODS, ident + ".tres"), "w", encoding="utf-8") as f:
                 f.write(body)
     return ids

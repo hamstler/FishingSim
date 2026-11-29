@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Hokuto Yuki Trout 1,9 m · pstrągowy (średnia)",
+ "Kind": 1,
+ "CastMult": 0.95,
+ "MaxLoad": 2,
+ "ShockAbsorb": 0.28,
+ "Action": 0.72,
+ "Price": 190,
+ "RequiredLevel": 1,
+ "Description": "Bardzo lekka wędka na pstrągi i klenie na małych rzekach. Blank: miodowe włókno szklane, brązowe owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.66,
+  "G": 0.5,
+  "B": 0.24,
+  "A": 1.0
+ },
+ "BlankFinish": 5,
+ "WhipColor": {
+  "R": 0.36,
+  "G": 0.24,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 1.9,
+ "Model": "rods/spin_hokuto",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 0.95,
+  "B": 0.88,
+  "A": 1.0
+ }
+}

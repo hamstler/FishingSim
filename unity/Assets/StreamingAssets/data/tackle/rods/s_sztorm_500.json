@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Fjordline Sztorm Bolo 5 m · długa bolonka (średnia)",
+ "Kind": 0,
+ "CastMult": 1.1,
+ "MaxLoad": 6,
+ "ShockAbsorb": 0.28,
+ "Action": 0.28,
+ "Price": 480,
+ "RequiredLevel": 5,
+ "Description": "Długa bolonka na rzekę z mocnym dolnikiem. Blank: ciemnoczerwony lakier, brązowe owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.21,
+  "G": 0.05,
+  "B": 0.04,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.42,
+  "G": 0.27,
+  "B": 0.14,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 5,
+ "Model": "rods/float_fjordline",
+ "ModelTint": {
+  "R": 0.85,
+  "G": 0.5,
+  "B": 0.45,
+  "A": 1.0
+ }
+}

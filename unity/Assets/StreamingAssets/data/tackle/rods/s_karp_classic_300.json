@@ -8,17 +8,18 @@
  "Action": 0.85,
  "Price": 370,
  "RequiredLevel": 4,
- "Description": "Klasyczna, paraboliczna karpiówka z pełną pianką. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Klasyczna, paraboliczna karpiówka z pełną pianką. Blank: matowa butelkowa zieleń, czarne owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.08,
-  "G": 0.16,
-  "B": 0.1,
+  "R": 0.09,
+  "G": 0.12,
+  "B": 0.075,
   "A": 1.0
  },
+ "BlankFinish": 1,
  "WhipColor": {
-  "R": 0.78,
-  "G": 0.62,
-  "B": 0.3,
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
   "A": 1.0
  },
  "FoamGrip": true,

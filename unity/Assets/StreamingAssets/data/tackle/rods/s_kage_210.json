@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Kage Finesse 2,1 m · finesse (średnia)",
+ "Kind": 1,
+ "CastMult": 1.1,
+ "MaxLoad": 4,
+ "ShockAbsorb": 0.2,
+ "Action": 0.3,
+ "Price": 290,
+ "RequiredLevel": 2,
+ "Description": "Lekki kij do gumek i drop shota na okonie. Blank: pleciony karbon 3K pod satynowym lakierem, srebrne owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.055,
+  "A": 1.0
+ },
+ "BlankFinish": 6,
+ "WhipColor": {
+  "R": 0.7,
+  "G": 0.72,
+  "B": 0.76,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 2.1,
+ "Model": "rods/spin_kaminari",
+ "ModelTint": {
+  "R": 0.55,
+  "G": 0.58,
+  "B": 0.62,
+  "A": 1.0
+ }
+}

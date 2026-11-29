@@ -8,17 +8,18 @@
  "Action": 0.75,
  "Price": 950,
  "RequiredLevel": 6,
- "Description": "Karpiówka z najwyższej półki: korek, lakierowany blank, rzuty na 100 m. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Karpiówka z najwyższej półki: korek, lakierowany blank, rzuty na 100 m. Blank: głęboki granat pod lakierem, srebrne owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.04,
-  "G": 0.07,
-  "B": 0.2,
+  "R": 0.03,
+  "G": 0.06,
+  "B": 0.15,
   "A": 1.0
  },
+ "BlankFinish": 0,
  "WhipColor": {
-  "R": 0.82,
-  "G": 0.84,
-  "B": 0.88,
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
   "A": 1.0
  },
  "FoamGrip": false,

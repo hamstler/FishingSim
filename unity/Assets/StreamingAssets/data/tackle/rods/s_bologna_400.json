@@ -8,16 +8,17 @@
  "Action": 0.3,
  "Price": 200,
  "RequiredLevel": 2,
- "Description": "Bolonka na spławik z przelotkami na wysokich stopkach: rzeka i głębsze stanowiska. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Bolonka na spławik z przelotkami na wysokich stopkach: rzeka i głębsze stanowiska. Blank: nieszlifowany czarny karbon, brązowe owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.6,
-  "G": 0.54,
-  "B": 0.42,
+  "R": 0.06,
+  "G": 0.06,
+  "B": 0.065,
   "A": 1.0
  },
+ "BlankFinish": 3,
  "WhipColor": {
   "R": 0.42,
-  "G": 0.26,
+  "G": 0.27,
   "B": 0.14,
   "A": 1.0
  },

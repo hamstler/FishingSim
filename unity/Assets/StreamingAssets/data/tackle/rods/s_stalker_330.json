@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Stalker 3,3 m · podchodówka (długa)",
+ "Kind": 3,
+ "CastMult": 1.08,
+ "MaxLoad": 8.79,
+ "ShockAbsorb": 0.171,
+ "Action": 0.8,
+ "Price": 415,
+ "RequiredLevel": 3,
+ "Description": "Krótka karpiówka do podchodu w zarośniętych łowiskach. Blank: matowy khaki, czarne owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.15,
+  "G": 0.14,
+  "B": 0.09,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.3,
+ "Model": "rods/carp_ostoja",
+ "ModelTint": {
+  "R": 0.6,
+  "G": 0.7,
+  "B": 0.45,
+  "A": 1.0
+ }
+}

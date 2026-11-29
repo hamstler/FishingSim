@@ -1,0 +1,40 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Rzeczny Feeder 3,9 m · feeder rzeczny (średnia)",
+ "Kind": 2,
+ "CastMult": 1.3,
+ "MaxLoad": 12,
+ "ShockAbsorb": 0.18,
+ "Action": 0.5,
+ "Price": 520,
+ "RequiredLevel": 5,
+ "Description": "Mocny feeder na prąd i ciężkie koszyki: brzany i klenie. Blank: ciemnozielony lakier, złote owijki, żółta szczytówka. Wędka ma akcję średnią: pracują górne dwie trzecie, hol jest miękki. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.12,
+  "B": 0.07,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.9,
+ "Model": "rods/feeder_ostoja",
+ "ModelTint": {
+  "R": 0.55,
+  "G": 0.8,
+  "B": 0.55,
+  "A": 1.0
+ },
+ "TipColor": {
+  "R": 0.95,
+  "G": 0.8,
+  "B": 0.22,
+  "A": 1.0
+ }
+}

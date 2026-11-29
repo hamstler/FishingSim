@@ -8,20 +8,27 @@
  "Action": 0.7,
  "Price": 150,
  "RequiredLevel": 1,
- "Description": "Lekki picker na płocie i krąpie blisko brzegu: czuła biała szczytówka. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Lekki picker na płocie i krąpie blisko brzegu: czuła biała szczytówka. Blank: oliwkowy lakier, złote owijki, biała szczytówka. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.18,
-  "G": 0.22,
-  "B": 0.14,
+  "R": 0.12,
+  "G": 0.15,
+  "B": 0.08,
   "A": 1.0
  },
+ "BlankFinish": 0,
  "WhipColor": {
-  "R": 0.78,
-  "G": 0.62,
-  "B": 0.3,
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
   "A": 1.0
  },
  "FoamGrip": false,
  "Length": 2.4,
- "Model": "rods/feeder_ostoja"
+ "Model": "rods/feeder_ostoja",
+ "TipColor": {
+  "R": 0.95,
+  "G": 0.95,
+  "B": 0.92,
+  "A": 1.0
+ }
 }

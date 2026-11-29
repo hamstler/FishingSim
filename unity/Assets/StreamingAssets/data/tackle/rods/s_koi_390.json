@@ -8,17 +8,18 @@
  "Action": 0.8,
  "Price": 745,
  "RequiredLevel": 5,
- "Description": "Nowoczesna karpiówka z krótką rękojeścią: dalekie rzuty ciężkimi zestawami. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Nowoczesna karpiówka z krótką rękojeścią: dalekie rzuty ciężkimi zestawami. Blank: matowy czarny karbon, czerwone owijki. Wędka ma akcję paraboliczną: przy holu ugina się cały blank aż do rękojeści. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.05,
-  "G": 0.05,
-  "B": 0.05,
+  "R": 0.035,
+  "G": 0.035,
+  "B": 0.04,
   "A": 1.0
  },
+ "BlankFinish": 1,
  "WhipColor": {
-  "R": 0.85,
-  "G": 0.12,
-  "B": 0.1,
+  "R": 0.55,
+  "G": 0.07,
+  "B": 0.05,
   "A": 1.0
  },
  "FoamGrip": true,

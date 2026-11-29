@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Waggler Pro 3,6 m · waggler (krótka)",
+ "Kind": 0,
+ "CastMult": 1.22,
+ "MaxLoad": 5.1,
+ "ShockAbsorb": 0.284,
+ "Action": 0.42,
+ "Price": 360,
+ "RequiredLevel": 4,
+ "Description": "Szybki match do wagglera na dalekie łowisko. Blank: nieszlifowany czarny karbon, złote owijki. Wędka ma akcję średnio szybką: ugina się górna połowa blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.06,
+  "A": 1.0
+ },
+ "BlankFinish": 3,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 3.6,
+ "Model": "rods/float_borealis",
+ "ModelTint": {
+  "R": 0.6,
+  "G": 0.7,
+  "B": 1.0,
+  "A": 1.0
+ }
+}

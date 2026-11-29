@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Dragon Spod 4,2 m · spodówka (długa)",
+ "Kind": 3,
+ "CastMult": 1.43,
+ "MaxLoad": 15.7,
+ "ShockAbsorb": 0.105,
+ "Action": 0.65,
+ "Price": 945,
+ "RequiredLevel": 7,
+ "Description": "Mocny kij do rakiet zanętowych i bardzo dalekich rzutów. Blank: czarna wiśnia z metalicznym brokatem, srebrne owijki. Wędka ma akcję średnią: pracują górne dwie trzecie, hol jest miękki. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.24,
+  "G": 0.04,
+  "B": 0.045,
+  "A": 1.0
+ },
+ "BlankFinish": 2,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 4.2,
+ "Model": "rods/carp_kaminari",
+ "ModelTint": {
+  "R": 0.95,
+  "G": 0.45,
+  "B": 0.4,
+  "A": 1.0
+ }
+}

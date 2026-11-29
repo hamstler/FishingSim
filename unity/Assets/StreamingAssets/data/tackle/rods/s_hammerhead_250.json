@@ -8,17 +8,18 @@
  "Action": 0.2,
  "Price": 875,
  "RequiredLevel": 6,
- "Description": "Sztywny kij na duże woblery, jerki i grube szczupaki. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Sztywny kij na duże woblery, jerki i grube szczupaki. Blank: ciemnobordowy z metalicznym brokatem, czarne owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
   "R": 0.3,
-  "G": 0.07,
-  "B": 0.08,
+  "G": 0.05,
+  "B": 0.06,
   "A": 1.0
  },
+ "BlankFinish": 2,
  "WhipColor": {
-  "R": 0.08,
-  "G": 0.08,
-  "B": 0.08,
+  "R": 0.06,
+  "G": 0.06,
+  "B": 0.06,
   "A": 1.0
  },
  "FoamGrip": true,

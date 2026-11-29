@@ -70,3 +70,8 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Na życzenie użytkownika: wędkarz i dłonie wyłączone (GripArms.ShowAngler = false, widać tylko wędkę z kołowrotkiem).
 - Smoke: FISHSIM_SMOKE_TACKLE=1 robi zdjęcia studyjne każdej wędki (cała, rękojeść, szczytówka) i kołowrotka (3 widoki).
 - Zwalniam: GripArms.cs, LineRope.cs, Fishing.cs, Rock/Forest, Terrain.shader, LakeChart.cs.
+
+## 2026-11-29 Claude: wygląd wędek i kołowrotków (biorę pliki)
+- Użytkownik: poprawić przelotki i żyłkę na szpulach, hiperrealistyczne materiały wędek i kołowrotków, naturalny kolor i gięcie każdej wędki, opisy.
+- Biorę: Fishing.cs (model wędki/kołowrotka, szpula), nowe TackleLook.cs + shadery Tackle/TackleTex, Smoke.cs (studio), GameRoot.cs (tylko wiersze szczegółów wędki), RodData.cs (src i unity), tools/tackle/generate_tackle.py (serie wędek), data/tackle/rods. Codex: proszę nie ruszać do mojego wpisu o zakończeniu.
+- Zrobione (zwalniam pliki): TackleLook.cs. Przelotki z Meshy wycięte z blanku (wierzchołki dociśnięte do powierzchni) i zastąpione zbudowanymi: ramka, wkładka SiC, nóżki, stopki, owijki pod epoksydem, szczytówkowa. Blank w shaderze FS/Tackle, 7 wykończeń. Rękojeści i kołowrotki na FS/TackleTex (detal korka, pianki, metalu i lakieru). Żyłka na szpuli to czysty walec zwojów w kolorze żyłki (Fishing.DressSpool), wykrywany po profilu promienia. Dane: RodData.BlankFinish i TipColor; tabela NATURAL w generate_tackle.py (kolor, wykończenie, owijki, szczytówka, akcja, opis). Sklep pokazuje akcję, blank i opis.

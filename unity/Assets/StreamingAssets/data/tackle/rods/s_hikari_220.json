@@ -8,17 +8,18 @@
  "Action": 0.35,
  "Price": 275,
  "RequiredLevel": 2,
- "Description": "Delikatny ultralight z cienką szczytówką: pstrągi, okonie i drobne obrotówki. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "Description": "Delikatny ultralight z cienką szczytówką: pstrągi, okonie i drobne obrotówki. Blank: grafitowy, nieszlifowany karbon z widoczną spiralą taśmy, szare owijki. Wędka ma akcję średnio szybką: ugina się górna połowa blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
  "BlankColor": {
-  "R": 0.55,
-  "G": 0.58,
-  "B": 0.6,
+  "R": 0.09,
+  "G": 0.09,
+  "B": 0.095,
   "A": 1.0
  },
+ "BlankFinish": 3,
  "WhipColor": {
-  "R": 0.92,
-  "G": 0.92,
-  "B": 0.9,
+  "R": 0.62,
+  "G": 0.62,
+  "B": 0.6,
   "A": 1.0
  },
  "FoamGrip": false,

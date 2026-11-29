@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Hokuto Sakura ML 2,1 m · spinning średni (krótka)",
+ "Kind": 1,
+ "CastMult": 1.07,
+ "MaxLoad": 6.14,
+ "ShockAbsorb": 0.188,
+ "Action": 0.32,
+ "Price": 290,
+ "RequiredLevel": 3,
+ "Description": "Średni spinning na bolenie i okonie z mocnym dolnikiem. Blank: wiśniowy lakier, kremowe owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.24,
+  "G": 0.06,
+  "B": 0.08,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.86,
+  "G": 0.82,
+  "B": 0.74,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 2.1,
+ "Model": "rods/spin_hokuto",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 0.72,
+  "B": 0.75,
+  "A": 1.0
+ }
+}

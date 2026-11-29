@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ironwood Grizzly 3 m · bardzo ciężki spinning (długa)",
+ "Kind": 1,
+ "CastMult": 1.36,
+ "MaxLoad": 29.2,
+ "ShockAbsorb": 0.0861,
+ "Action": 0.25,
+ "Price": 1125,
+ "RequiredLevel": 8,
+ "Description": "Pałka na sumy na spinning i wielkie gumy. Blank: matowa oliwka, czarne owijki. Wędka ma akcję szybką: pracuje górna jedna trzecia blanku. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.11,
+  "G": 0.13,
+  "B": 0.08,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3,
+ "Model": "rods/spin_ironwood",
+ "ModelTint": {
+  "R": 0.45,
+  "G": 0.62,
+  "B": 0.4,
+  "A": 1.0
+ }
+}

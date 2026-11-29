@@ -1219,23 +1219,25 @@ namespace FishingSim.Game
         }
 
         /// <summary>A fishery's picture (StreamingAssets/Menu/&lt;id&gt;_17 or _10.jpg: renders of the game), or null.</summary>
-        private Texture2D? Picture(int index)
+        private Texture2D? Picture(int index, bool loading = false)
         {
             if (_locations.Count == 0)
                 return null;
             var loc = _locations[Mathf.Clamp(index, 0, _locations.Count - 1)];
             string id = Path.GetFileNameWithoutExtension(loc.ResourcePath);
-            if (_pictures.TryGetValue(id, out var t))
+            string key = loading ? "Loading/" + id : id;
+            if (_pictures.TryGetValue(key, out var t))
                 return t;
-            t = null;
-            foreach (var name in new[] { id + "_17", id + "_10", id })
-                if (TexCache.Find(Path.Combine(Application.streamingAssetsPath, "Menu", name)) is { } file)
+            string directory = Path.Combine(Application.streamingAssetsPath, loading ? "Loading" : "Menu");
+            foreach (var name in loading ? new[] { id } : new[] { id + "_17", id + "_10", id })
+                if (TexCache.Find(Path.Combine(directory, name)) is { } file)
                 {
                     t = new Texture2D(2, 2, TextureFormat.RGB24, false) { name = "Menu " + name, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-                    t.LoadImage(File.ReadAllBytes(file), true);
-                    break;
+                    if (t.LoadImage(File.ReadAllBytes(file), true))
+                        return _pictures[key] = t;
+                    Destroy(t);
                 }
-            return _pictures[id] = t;
+            return _pictures[key] = loading ? Picture(index) : null;
         }
 
         /// <summary>The login screen's picture: the last account's fishery.</summary>
@@ -1261,7 +1263,7 @@ namespace FishingSim.Game
         private void DrawLoading(float w, float h)
         {
             int index = _screen == Screen.Loading ? _loadingIndex : _profile.Location;
-            DrawBackdrop(w, h, Picture(index));
+            DrawBackdrop(w, h, Picture(index, loading: true));
             GUI.DrawTexture(new Rect(0, h * 0.52f, w, h * 0.48f), _fadeUp!);
             var loc = _locations.Count > 0 ? _locations[Mathf.Clamp(index, 0, _locations.Count - 1)] : null;
             float x = Mathf.Max(S(48), w * 0.05f), bottom = h - S(64);
@@ -2210,7 +2212,8 @@ namespace FishingSim.Game
                 _detailRows = item switch
                 {
                     RodData rod => new[] { ("Typ", KindName(rod.Kind)), ("Długość", $"{(rod.Length > 0 ? rod.Length : 3.58f):0.00} m"),
-                        ("Udźwig", $"{rod.MaxLoad:0.0} kg"), ("Zasięg rzutu", $"×{rod.CastMult:0.00}") },
+                        ("Udźwig", $"{rod.MaxLoad:0.0} kg"), ("Zasięg rzutu", $"×{rod.CastMult:0.00}"),
+                        ("Akcja", ActionName(rod.Action)), ("Blank", FinishName(rod.BlankFinish)) },
                     ReelData reel => new[] { ("Hamulec", $"{reel.DragMax:0.0} kg"), ("Nawój na obrót", $"{reel.ReelSpeed * 24:0} cm"),
                         ("Pojemność", Tackle.Line(_profile.Line) is { } spooled
                             ? $"{Fishing.CapacityFor(reel, spooled.Diameter):0} m żyłki {spooled.Diameter:0.00} mm"
@@ -2228,8 +2231,34 @@ namespace FishingSim.Game
                 GUI.Label(new Rect(area.x, area.y, area.width * .52f, row), label, _small);
                 GUI.Label(new Rect(area.x + area.width * .52f, area.y, area.width * .48f, row), value, _text);
                 area.y += row;
+                area.height -= row;
             }
+            // a rod's description: what it is for, its blank's colour and finish, how it bends
+            if (item is RodData && area.height > S(40))
+                GUI.Label(new Rect(area.x, area.y + S(6), area.width, area.height - S(6)), item.Description, _small);
         }
+
+        /// <summary>How a blank bends (RodData.Action: 0 fast .. 1 parabolic).</summary>
+        private static string ActionName(float a) => a switch
+        {
+            < 0.2f => "bardzo szybka",
+            < 0.35f => "szybka",
+            < 0.5f => "średnio szybka",
+            < 0.7f => "średnia",
+            _ => "paraboliczna",
+        };
+
+        /// <summary>The blank's finish (RodData.BlankFinish).</summary>
+        private static string FinishName(int finish) => finish switch
+        {
+            1 => "matowy karbon",
+            2 => "metalik pod lakierem",
+            3 => "karbon nieszlifowany",
+            4 => "jesion lakierowany",
+            5 => "włókno szklane",
+            6 => "karbon pleciony 3K",
+            _ => "lakier na połysk",
+        };
 
         private void InventoryIcon(Rect rect, TackleItem? item, int category)
         {

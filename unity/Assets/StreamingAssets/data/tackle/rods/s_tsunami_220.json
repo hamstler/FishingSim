@@ -1,0 +1,34 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Tsunami Jerk 2,2 m · jerkowy (długa)",
+ "Kind": 1,
+ "CastMult": 1.08,
+ "MaxLoad": 24.4,
+ "ShockAbsorb": 0.0641,
+ "Action": 0.15,
+ "Price": 1025,
+ "RequiredLevel": 7,
+ "Description": "Krótki, twardy kij do ciężkich jerków i wielkich szczupaków. Blank: kobaltowy metalik pod lakierem, srebrne owijki. Wędka ma akcję bardzo szybką: pod obciążeniem gnie się tylko szczytówka, dolnik zostaje sztywny. Krótsza rzuca bliżej, ale jest mocniejsza; dłuższa rzuca dalej i lepiej amortyzuje zrywy.",
+ "BlankColor": {
+  "R": 0.04,
+  "G": 0.08,
+  "B": 0.22,
+  "A": 1.0
+ },
+ "BlankFinish": 2,
+ "WhipColor": {
+  "R": 0.78,
+  "G": 0.8,
+  "B": 0.84,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 2.2,
+ "Model": "rods/spin_kaminari",
+ "ModelTint": {
+  "R": 0.35,
+  "G": 0.45,
+  "B": 0.85,
+  "A": 1.0
+ }
+}
