@@ -1,6 +1,7 @@
 # Zmiany
 
 ## Następna wersja (Unity 6)
+- Kupowanie tylko w sklepie: z ekwipunku, menu i klawiszem T można przeglądać katalog i ceny, ale kupić, sprzedać używany sprzęt albo sprzedać ryby da się tylko przy ladzie odpowiedniego budynku (podejdź i wciśnij E). Tam, gdzie wieś nie ma skupu ryb, ryby skupuje kram.
 - Ryby pływają ogonem: ciało wygina się falą od głowy do ogona, szybciej i szerzej im szybciej ryba płynie. Ryba w ręku co chwilę się rzuca, a ryba na haczyku dalej wygina się na kręgosłupie od Codexa. Łuski i wzory ryb mają więcej szczegółów z bliska (rzeźba i wyostrzenie z tekstury, delikatny opalizujący połysk boków, mokry film, prześwitujące płetwy).
 - Wędki i kołowrotki błyszczą mniej: lakiery satynowe zamiast lustrzanych, matowe przelotki, owijki i żyłka na szpuli, plastik i metal kołowrotków bez efektu mokrego szkła.
 - Żyłka w przelotkach nie zostaje w tyle za wędką przy ruchu (rysowana po obrocie kamery) i nie przechodzi przez blank. Żyłka wychodzi z samej szczytówki, a przy zwijaniu napina się od razu (luz zbierany cztery razy szybciej).

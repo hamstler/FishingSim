@@ -228,6 +228,20 @@ namespace FishingSim.Game
                 Destroy(inventory);
             }
             InventoryForShot(-1);
+            // the shop browsed from afar (prices only) and at its counter (the buy button live)
+            foreach (var (counter, shotName) in new[] { (false, "gui_shop_browse"), (true, "gui_shop_counter") })
+            {
+                GameRoot.ShopAtCounterForShot = counter;
+                GameRoot.ShopShotTab = 0;
+                for (int i = 0; i < 3; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var sh = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(sh, shotName);
+                Destroy(sh);
+            }
+            GameRoot.ShopShotTab = -1;
+            GameRoot.ShopAtCounterForShot = false;
             if (HandsOnly)
             {
                 Settings.Quality = 3;

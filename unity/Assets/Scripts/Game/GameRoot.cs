@@ -40,6 +40,12 @@ namespace FishingSim.Game
         private DayCycle _day = null!;
         private Village _village = null!;
         private Village.Door? _nearDoor;
+
+        /// <summary>At a shop's counter (E at a tackle shop, bait shop or general store): buying and selling used gear.
+        /// At a fish buyer's counter (the buyer, the fish market, or a village's general store where there is no buyer):
+        /// selling the keepnet. Elsewhere the shop, the inventory and the keepnet only show what is there and the prices.
+        /// Cleared when the panels close.</summary>
+        private bool _atShop, _atBuyer;
         private Camp _camp = null!;
         private People _people = null!;
         private Boat _boat = null!;
@@ -831,10 +837,14 @@ namespace FishingSim.Game
                 case BuildingKind.Tackle:
                 case BuildingKind.General:
                 case BuildingKind.Bait:
+                    _atShop = true;
+                    // a general store buys fish too where the village has no buyer
+                    _atBuyer = door.Kind == BuildingKind.General && !_world.Lake.Specs.Any(sp => sp.Kind is BuildingKind.FishBuyer or BuildingKind.Market);
                     OpenPanel(Panel.Shop);
                     break;
                 case BuildingKind.FishBuyer:
                 case BuildingKind.Market:
+                    _atBuyer = true;
                     OpenPanel(Panel.Keepnet);
                     break;
                 case BuildingKind.Office:
@@ -864,6 +874,7 @@ namespace FishingSim.Game
         {
             ReleaseTacklePreview();
             _panel = Panel.None;
+            _atShop = _atBuyer = false;
             SetCursor(true);
             _rod.ApplyTackle();
             _profile.Save();
@@ -1113,6 +1124,7 @@ namespace FishingSim.Game
 
         /// <summary>The smoke test's picture of a shop tab (-1 = none), and of the fisheries' panel.</summary>
         public static int ShopShotTab { get; set; } = -1;
+        public static bool ShopAtCounterForShot { get; set; }
         public static bool ShowTravelForShot { get; set; }
         public static bool ShowJournalForShot { get; set; }
         public static bool ShowCareerForShot { get; set; }
@@ -1148,6 +1160,10 @@ namespace FishingSim.Game
             if (ShopShotTab >= 0)
             {
                 _shopTab = ShopShotTab;
+                _atShop = ShopAtCounterForShot;
+                if (_shopSelection == null || HasInventoryItem(_shopSelection))
+                    _shopSelection = Tackle.Rods.FirstOrDefault(r => !HasInventoryItem(r) && r.RequiredLevel <= _profile.Level && r.Price <= _profile.Money)
+                        ?? Tackle.Rods.FirstOrDefault(r => !HasInventoryItem(r));
                 GUI.BeginGroup(new Rect(0, S(64), w, h - S(64)));
                 DrawShop(w, h - S(64));
                 GUI.EndGroup();
@@ -1706,7 +1722,7 @@ namespace FishingSim.Game
                 "Spinning: <b>PPM</b> – podszarpnięcie przynęty, <b>Shift+LPM</b> – szybciej; zaczep: <b>PPM</b> szarpnij, <b>LPM</b> ciągnij\n" +
                 "<b>Ctrl+kółko</b> – grunt spławika (przed rzutem), <b>V</b> – garść zanęty przy spławiku, <b>B</b> – ostrzenie haczyka (osełka)\n" +
                 "Złowiona ryba: <b>E</b> – do siatki, <b>R</b> – wypuść\n" +
-                "<b>I</b> – ekwipunek i montaż zestawu, <b>T</b> – sklep, <b>K</b> – siatka, <b>J</b> – rekordy, <b>M</b> – mapa łowiska, <b>Tab</b> – szczegóły, <b>Esc</b> – pauza\n" +
+                "<b>I</b> – ekwipunek i montaż zestawu, <b>T</b> – katalog sklepu (kupujesz przy ladzie, E), <b>K</b> – siatka (sprzedaż w skupie), <b>J</b> – rekordy, <b>M</b> – mapa łowiska, <b>Tab</b> – szczegóły, <b>Esc</b> – pauza\n" +
                 "<b>E</b> – sklepy, skup, wędzarnia, łódka, ognisko, tablica ogłoszeń, grzyby i jagody\n" +
                 "<b>G</b> – kopanie łopatą, <b>H</b> – siatka na owady, <b>L</b> – podrywka (akcesoria ze sklepu)\n" +
                 "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n\n" +
@@ -1914,8 +1930,9 @@ namespace FishingSim.Game
             if (total < full)
                 GUI.Label(new Rect(r.x, r.yMax - S(134), r.width, S(26)),
                     $"Skup płaci mniej za gatunki sprzedane tu niedawno: {total} z {full} zł (popyt wraca w ciągu doby).", _small);
-            GUI.enabled = total > 0;
-            if (GUI.Button(new Rect(r.x, r.yMax - S(104), r.width, S(48)), $"Sprzedaj wszystko w skupie ({total} zł)", _accentButton))
+            GUI.enabled = total > 0 && _atBuyer;
+            if (GUI.Button(new Rect(r.x, r.yMax - S(104), r.width, S(48)),
+                _atBuyer ? $"Sprzedaj wszystko w skupie ({total} zł)" : $"Skup zapłaci {total} zł · podejdź do skupu ryb (E)", _accentButton))
                 Say($"Sprzedano ryby za {_profile.SellKeepnet()} zł.");
             GUI.enabled = true;
             if (GUI.Button(new Rect(r.x, r.yMax - S(50), r.width, S(48)), "Zamknij", _button))
@@ -2664,8 +2681,11 @@ namespace FishingSim.Game
                     GUI.enabled = true;
                 }
                 int resale = inDraftAny(selectedItem) ? 0 : _profile.ResaleValue(selectedItem);
-                if (resale > 0 && GUI.Button(new Rect(detail.x + pad, bottom - S(94), detail.width - pad * 2f, S(36)),
-                    $"Sprzedaj używany ({resale} zł)", _button))
+                GUI.enabled = _atShop;
+                bool sell = resale > 0 && GUI.Button(new Rect(detail.x + pad, bottom - S(94), detail.width - pad * 2f, S(36)),
+                    _atShop ? $"Sprzedaj używany ({resale} zł)" : $"Sklep odkupi za {resale} zł · podejdź do sklepu", _button);
+                GUI.enabled = true;
+                if (sell)
                 {
                     int got = _profile.SellGear(selectedItem);
                     for (int i = 0; i < _rigDraft.Length; i++)
@@ -2718,10 +2738,10 @@ namespace FishingSim.Game
                 GUI.Label(new Rect(row.x + S(40), row.y + S(10), row.width - S(44), S(28)), ShopTabs[i], _small);
             }
             if (GUI.Button(new Rect(rail.x + pad, rail.yMax - S(58), rail.width - pad * 2f, S(42)), "Skup ryb", _button))
-            {
-                ClosePanel();
                 OpenPanel(Panel.Keepnet);
-            }
+            if (!_atShop)
+                GUI.Label(new Rect(r.x + S(250), r.y + S(57), r.width - S(250), S(28)),
+                    "Katalog i ceny · kupisz przy ladzie sklepu (podejdź i wciśnij E)", _small);
             IEnumerable<TackleItem> items = _shopTab switch
             {
                 0 => Tackle.Rods,
@@ -2836,7 +2856,9 @@ namespace FishingSim.Game
             var buy = new Rect(panel.x + pad, panel.yMax - S(107), panel.width - pad * 2f, S(42));
             string purchase = locked ? $"Od poziomu {item.RequiredLevel}" :
                 owned && !consumable ? "Posiadane" : consumable ? $"Kup ×{bait!.PackSize} · {item.Price:N0} zł" : $"Kup · {item.Price:N0} zł";
-            GUI.enabled = idle && !locked && (!owned || consumable) && _profile.Money >= item.Price;
+            if (!_atShop && !locked && (!owned || consumable))
+                purchase = $"{item.Price:N0} zł · kup w sklepie";
+            GUI.enabled = _atShop && idle && !locked && (!owned || consumable) && _profile.Money >= item.Price;
             if (GUI.Button(buy, purchase, _accentButton))
             {
                 _profile.Spend(item.Price);

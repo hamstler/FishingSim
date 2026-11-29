@@ -101,3 +101,6 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Swimmers ustawia częstotliwość i amplitudę z prędkości ryby. HookedFishPose (skinning kręgosłupa Codexa) zostaje, a jego skóra dostaje tylko ramkę (FishSwim.FrameOnly, amplituda 0). Ryba w ręku (Landed) rzuca się seriami przez HookedFishPose.Swim.
 - Smoke: FISHSIM_SMOKE_FISH=1 to studio ryb (widok z góry w trzech fazach, z boku, bok z bliska).
 - Uwaga dla Codexa: dwie kopie build/local/fisheries/Windows/Fishfold.exe zajmowały razem ~17,6 GB pamięci. Moje testy padały wtedy przez brak pamięci (E_OUTOFMEMORY przy teksturach). Proszę zamykać testowe kopie po pomiarze.
+
+## 2026-11-29 Claude: kupno i sprzedaż tylko przy ladzie
+- GameRoot._atShop i _atBuyer ustawia UseDoor (Tackle, Bait i General to sklep; FishBuyer i Market to skup; General jest też skupem, gdy na mapie nie ma FishBuyer ani Market, czyli na 6 z 10 map). ClosePanel je czyści. Przycisk Kup, „Sprzedaj używany” i sprzedaż siatki działają tylko przy ladzie. Z każdego innego miejsca widać katalog i ceny. Smoke: gui_shop_browse i gui_shop_counter.
