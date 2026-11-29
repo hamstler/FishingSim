@@ -1,5 +1,14 @@
 # Zmiany
 
+## 0.14.0 (Unity 6)
+- Wędki: nowe przelotki w prawdziwych rozmiarach (wysoka pierwsza, coraz mniejsze do szczytówkowej) z polerowaną ramką, wkładką ceramiczną, nóżkami i owijkami z nici pod epoksydem. Żyłka przechodzi przez środek każdego pierścienia.
+- Każda z 27 serii wędek ma naturalny kolor i wykończenie blanku: lakier na połysk, matowy karbon, metalik, nieszlifowany karbon, lakierowany jesion, włókno szklane lub pleciony karbon 3K. Feedery i pickery mają malowane szczytówki. Wędki z drewna i szkła mają wolniejszą, paraboliczną akcję.
+- Opis wędki w ekwipunku i sklepie podaje akcję, wykończenie blanku, kolor owijek i to, jak wędka się gnie.
+- Kołowrotki i rękojeści: dokładniejsze materiały z bliska (korek, pianka EVA, metal, lakier). Żyłka na szpuli wygląda jak zwoje w kolorze założonej żyłki.
+- Widok pierwszoosobowy pokazuje samą wędkę z kołowrotkiem, bez dłoni.
+- Głazy są szare, a żwir na brzegu naturalny. Żyłka leży na deskach pomostu. Plan łowiska ma izobaty co 1 m, poziomice, roślinność wodną i zatopione drzewa.
+- Dziesięć nowych krajobrazów na ekranach ładowania.
+
 ## 0.13.0 (Unity 6)
 - Nowe modele z Meshy AI: łódka wiosłowa z wiosłami, spławik (waggler), koszyk zanętowy przy metodzie gruntowej, a na pomoście siatka na ryby zwisająca do wody, podbierak, rod pod z dzwonkiem i widełki z leszczyny przy brzegu.
 - Żyłka ma własną fizykę: 120 punktów, bezwładność przy szybkim machnięciu wędką, bez sztywnego prostowania. Przechodzi przez pierścienie przelotek modelu wędki i jest rysowana bez schodków i przerywania.
