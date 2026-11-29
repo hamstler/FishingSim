@@ -133,7 +133,18 @@ def sampler(site, seed):
         relief = sum(hill(x, z, *shape) for shape in site.hills)
         island = 1.5 * smooth(0, 10, land) + 1.1 * smooth(10, 21, land)
         height = site.bank * smooth(0, 14, dry) + .75 * smooth(0, 5, dry)
-        height += (relief + island + grain(x, z, .17, seed + 6) * .48) * smooth(0, 10, dry)
+        rock = smooth(8, 26, relief)
+        toe = 6.0 + 4.0 * grain(x, z, .067, seed + 8)
+        face = smooth(0, toe + 6.0, dry)
+        if rock > 0:
+            # Gullies follow the high bank with tilted beds and a broken apron at the foot.
+            gouge = abs(grain(x * 1.7, z * .8, .055, seed + 9))
+            ledge = sin(dry * 1.08 + z * .23 + grain(x, z, .12, seed + 5) * 1.4)
+            strata = 1.3 * ledge + 2.9 * grain(x, z, .18, seed + 7)
+            relief += rock * (strata - 6.5 * smooth(.16, .52, gouge))
+            rubble = grain(x, z, .29, seed + 1) * 0.85
+            height += rock * rubble * smooth(1, 4, dry) * (1 - smooth(4, 10, dry))
+        height += (relief + island + grain(x, z, .17, seed + 6) * .48) * face
         height += (1.1 * smooth(0, 6, dry) - height) * approach
         return max(0., height), shore, (forest, sand, wet)
 
