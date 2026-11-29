@@ -34,6 +34,8 @@ public sealed class Lake
     private readonly Noise _noise = new(1234, 0.01f);
     private readonly LakeTerrain? _terrain;
     internal bool HasBakedTerrain => _terrain != null;
+    internal bool HasAuthoredHabitats => _terrain?.HasHabitats == true;
+    internal float ChartDepth => _terrain?.MaxDepth ?? Location.MaxDepth;
     private readonly List<(float X, float Z, float Rx, float Rz)> _lobes = new();
     private readonly List<(float X, float Z, float R)> _islands = new();
     private readonly List<(Vector2 P, float R)> _flat = new();
@@ -168,12 +170,16 @@ public sealed class Lake
     /// </summary>
     public (float Sand, float Path, float Forest, float Bed) GroundAt(float x, float z, float h)
     {
+        float gravel = 0f, wetland = 0f;
+        bool authored = _terrain != null && _terrain.TryHabitat(x, z, out _, out gravel, out wetland);
+        if (!authored)
+            gravel = 1f;
         if (h < 0f)
         {
-            float bed = Smooth(0.25f, 1.6f, -h);
+            float bed = 1f - gravel * (1f - Smooth(0.25f, 1.6f, -h));
             return (1f - bed, 0f, 0f, bed);
         }
-        float sand = 1f - Smooth(0.5f, 1.25f, h);
+        float sand = (1f - Smooth(0.5f, authored ? 0.95f + gravel * 1.15f : 1.25f, h)) * gravel;
         float path = h >= 0.4f ? (1f - Smooth(0.8f, 2.0f, PathDistance(x, z))) * 0.95f : 0f;
         path = MathF.Max(path, (1f - Smooth(-2.5f, 0.8f, PadDistance(x, z))) * 0.5f * Smooth(0.6f, 1.2f, h));
         float threshold = -0.08f + (1f - Location.TreeDensity) * 0.5f;
@@ -187,7 +193,7 @@ public sealed class Lake
             path /= sum;
             forest /= sum;
         }
-        return (sand, path, forest, 0f);
+        return (sand, path, forest, wetland * (1f - Smooth(0.05f, 0.8f, h)) * (1f - sand - path - forest));
     }
 
     /// <summary>Distance (m) to the nearest path or street.</summary>
@@ -209,7 +215,22 @@ public sealed class Lake
         return h + (PlazaHeight - h) * w;
     }
 
-    public float ForestDensity(float x, float z) => _noise.Get(x * 1.2f + 99f, z * 1.2f + 99f);
+    public float ForestDensity(float x, float z)
+    {
+        float local = _noise.Get(x * 1.2f + 99f, z * 1.2f + 99f);
+        if (_terrain != null && _terrain.TryHabitat(x, z, out float forest, out _, out _))
+            return (forest - 0.43f) * 1.5f + local * 0.35f;
+        return local;
+    }
+
+    internal float WetlandAt(float x, float z) =>
+        _terrain != null && _terrain.TryHabitat(x, z, out _, out _, out float wetland) ? wetland : -1f;
+
+    internal bool TryShorePoint(Random rng, out float x, out float z)
+    {
+        x = z = 0f;
+        return _terrain != null && _terrain.TryShorePoint(rng, out x, out z);
+    }
     public float NoiseAt(float x, float z) => _noise.Get(x, z);
 
     /// <summary>Signed distance (m) from the waterline: positive inside the lake, negative on land.</summary>

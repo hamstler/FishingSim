@@ -28,7 +28,7 @@ namespace FishingSim.Game
                         // depth: shallow teal to deep blue, a contour every metre (each 5 m heavier)
                         float depth = -height;
                         tint = Color.Lerp(new Color(.31f, .62f, .60f), new Color(.055f, .23f, .32f),
-                            depth / lake.Location.MaxDepth);
+                            depth / Mathf.Max(.1f, lake.ChartDepth));
                         float band = depth % 1f;
                         if (depth > .5f && (band < .06f || band > .94f))
                             tint *= Mathf.Round(depth) % 5f == 0f ? .72f : .86f;

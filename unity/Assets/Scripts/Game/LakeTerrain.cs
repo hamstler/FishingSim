@@ -8,10 +8,16 @@ internal sealed class LakeTerrain
 {
     private readonly int _xMin, _zMin, _step, _width, _height;
     private readonly float[] _heightMetres, _shoreMetres;
+    private readonly byte[] _habitats;
+    private readonly int[] _shoreCells;
+    public bool HasHabitats => _habitats.Length > 0;
+    public float MaxDepth { get; }
 
     private LakeTerrain(BinaryReader source)
     {
-        if (source.ReadUInt32() != 0x31484646) // FFH1
+        uint format = source.ReadUInt32();
+        bool hasHabitats = format == 0x32484646; // FFH2
+        if (!hasHabitats && format != 0x31484646)
             throw new InvalidDataException("Unknown terrain format");
         _xMin = source.ReadInt32();
         _zMin = source.ReadInt32();
@@ -21,10 +27,23 @@ internal sealed class LakeTerrain
         if (_step is < 1 or > 16 || _width is < 2 or > 2049 || _height is < 2 or > 2049)
             throw new InvalidDataException("Invalid terrain dimensions");
         int count = _width * _height;
-        if (source.BaseStream.Length - source.BaseStream.Position != count * 8L)
+        if (source.BaseStream.Length - source.BaseStream.Position != count * (hasHabitats ? 11L : 8L))
             throw new InvalidDataException("Incomplete terrain raster");
         _heightMetres = ReadGrid(count);
         _shoreMetres = ReadGrid(count);
+        foreach (float height in _heightMetres)
+            MaxDepth = Math.Max(MaxDepth, -height);
+        _habitats = hasHabitats ? source.ReadBytes(count * 3) : Array.Empty<byte>();
+        if (hasHabitats)
+        {
+            var cells = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < count; i++)
+                if (_shoreMetres[i] is > -3f and < 20f && _heightMetres[i] is > -4f and < 1.5f)
+                    cells.Add(i);
+            _shoreCells = cells.ToArray();
+        }
+        else
+            _shoreCells = Array.Empty<int>();
 
         float[] ReadGrid(int length)
         {
@@ -53,22 +72,61 @@ internal sealed class LakeTerrain
     public bool TryHeight(float x, float z, out float value) => TrySample(_heightMetres, x, z, out value);
     public bool TryShore(float x, float z, out float value) => TrySample(_shoreMetres, x, z, out value);
 
+    public bool TryHabitat(float x, float z, out float woodland, out float gravel, out float wetland)
+    {
+        woodland = gravel = wetland = 0f;
+        if (_habitats.Length == 0 || !TryCell(x, z, out int i, out float tx, out float tz))
+            return false;
+
+        float Channel(int c) => Blend(_habitats[i * 3 + c], _habitats[(i + 1) * 3 + c],
+            _habitats[(i + _width) * 3 + c], _habitats[(i + _width + 1) * 3 + c], tx, tz) / 255f;
+        woodland = Channel(0);
+        gravel = Channel(1);
+        wetland = Channel(2);
+        return true;
+    }
+
+    public bool TryShorePoint(Random rng, out float x, out float z)
+    {
+        x = z = 0f;
+        if (_shoreCells.Length == 0)
+            return false;
+        int i = _shoreCells[rng.Next(_shoreCells.Length)];
+        x = _xMin + (i % _width + (float)rng.NextDouble() - 0.5f) * _step;
+        z = _zMin + (i / _width + (float)rng.NextDouble() - 0.5f) * _step;
+        return true;
+    }
+
     private bool TrySample(float[] values, float x, float z, out float value)
+    {
+        value = 0f;
+        if (!TryCell(x, z, out int i, out float tx, out float tz))
+            return false;
+        value = Blend(values[i], values[i + 1], values[i + _width], values[i + _width + 1], tx, tz);
+        return true;
+    }
+
+    private bool TryCell(float x, float z, out int i, out float tx, out float tz)
     {
         float u = (x - _xMin) / _step;
         float v = (z - _zMin) / _step;
         if (u < 0f || v < 0f || u > _width - 1 || v > _height - 1)
         {
-            value = 0f;
+            i = 0;
+            tx = tz = 0f;
             return false;
         }
         int col = Math.Min((int)u, _width - 2);
         int row = Math.Min((int)v, _height - 2);
-        int i = row * _width + col;
-        float tx = u - col, tz = v - row;
-        float a = values[i] + (values[i + 1] - values[i]) * tx;
-        float b = values[i + _width] + (values[i + _width + 1] - values[i + _width]) * tx;
-        value = a + (b - a) * tz;
+        i = row * _width + col;
+        tx = u - col;
+        tz = v - row;
         return true;
+    }
+
+    private static float Blend(float a, float b, float c, float d, float tx, float tz)
+    {
+        float near = a + (b - a) * tx, far = c + (d - c) * tx;
+        return near + (far - near) * tz;
     }
 }

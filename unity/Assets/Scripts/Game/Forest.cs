@@ -362,6 +362,9 @@ namespace FishingSim.Game
                 float h = lake.HeightAt(x, z);
                 if (h < 1.2f || !Clear(lake, x, z))
                     continue;
+                if (lake.HasAuthoredHabitats &&
+                    (MathF.Abs(lake.HeightAt(x + 1f, z) - h) + MathF.Abs(lake.HeightAt(x, z + 1f) - h) > 1.2f))
+                    continue;
                 float inside = lake.InsideMetres(x, z);
                 float sum = 0f;
                 for (int k = 0; k < Kinds.Length; k++)
@@ -518,6 +521,20 @@ namespace FishingSim.Game
                     shores.Add((il[0], il[1], il[2], il[2], true));
             (float X, float Z, float Rx, float Rz, bool Island) Shore(float main) =>
                 shores.Count == 1 || rng.NextDouble() < main ? shores[0] : shores[rng.Next(1, shores.Count)];
+            (float X, float Z) ShorePlant(float main, float islandMin, float islandMax, float basinMin, float basinMax)
+            {
+                if (lake.TryShorePoint(rng, out float x, out float z))
+                    return (x, z);
+                var sh = Shore(main);
+                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float shrink = sh.Island ? R(rng, islandMin, islandMax) : R(rng, basinMin, basinMax);
+                return (sh.X + sh.Rx * shrink * MathF.Cos(angle), sh.Z + sh.Rz * shrink * MathF.Sin(angle));
+            }
+            bool InWetland(float x, float z, float min)
+            {
+                float wetland = lake.WetlandAt(x, z);
+                return wetland < 0f || wetland > min;
+            }
             static bool NearPier(float x, float z) => MathF.Abs(x) < 12f && z > -18f;
 
             // Hand-placed shore accents use the same reeds and depth checks as the scattered shore plants.
@@ -543,21 +560,18 @@ namespace FishingSim.Game
             int maxReeds = (int)(4200 * Math.Min(loc.ReedDensity, 2f)), reeds = 0;
             for (int tries = 0; reeds < maxReeds && tries < 90000; tries++)
             {
-                var sh = Shore(0.5f);
-                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float shrink = sh.Island ? R(rng, 1f, 1.6f) : R(rng, 0.85f, 1.04f);
-                float x = sh.X + sh.Rx * shrink * MathF.Cos(angle), z = sh.Z + sh.Rz * shrink * MathF.Sin(angle);
-                if (MathF.Abs(x) < 9f && z > -14f)
+                var (x, z) = ShorePlant(0.5f, 1f, 1.6f, 0.85f, 1.04f);
+                if ((MathF.Abs(x) < 9f && z > -14f) || !InWetland(x, z, 0.55f) || lake.TryBridgeDeck(x, z, out _))
                     continue;
                 float d = lake.DepthAt(x, z);
-                if (d < 0.15f || d > 0.9f || lake.ForestDensity(x * 1.7f, z * 1.7f) < 0f)
+                if (d < 0.15f || d > 0.9f || (!lake.HasAuthoredHabitats && lake.ForestDensity(x * 1.7f, z * 1.7f) < 0f))
                     continue;
                 for (int k = 0; k < 5; k++)
                 {
                     float rx = x + R(rng, -0.8f, 0.8f), rz = z + R(rng, -0.8f, 0.8f);
                     float hh = R(rng, 0.9f, 1.5f) / 1.42f;
                     var rot = Quaternion.Euler(R(rng, -7f, 7f), (float)rng.NextDouble() * 360f, R(rng, -7f, 7f));
-                    var origin = new Vector3(rx, -lake.DepthAt(rx, rz), rz);
+                    var origin = new Vector3(rx, lake.HeightAt(rx, rz), rz);
                     items.Add(new Item(Reed, Matrix4x4.TRS(origin, rot, new Vector3(1f, hh, 1f)), Tn(new Color(0.42f, 0.5f, 0.2f), R(rng, -0.05f, 0.05f))));
                     if (rng.NextDouble() < 0.35f)
                         items.Add(new Item(Cattail, Matrix4x4.TRS(origin + rot * (Vector3.up * 1.3f * hh), rot, Vector3.one), Lin(new Color(0.3f, 0.17f, 0.08f))));
@@ -568,11 +582,8 @@ namespace FishingSim.Game
             int maxRushes = (int)(1400 * Math.Clamp(loc.ReedDensity, 0.3f, 2f)), maxIrises = (int)(320 * Math.Max(loc.ReedDensity, 0.2f)), rushes = 0, irises = 0;
             for (int tries = 0; (rushes < maxRushes || irises < maxIrises) && tries < 60000; tries++)
             {
-                var sh = Shore(0.6f);
-                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float shrink = sh.Island ? R(rng, 0.95f, 1.25f) : R(rng, 0.93f, 1.08f);
-                float x = sh.X + sh.Rx * shrink * MathF.Cos(angle), z = sh.Z + sh.Rz * shrink * MathF.Sin(angle);
-                if (NearPier(x, z))
+                var (x, z) = ShorePlant(0.6f, 0.95f, 1.25f, 0.93f, 1.08f);
+                if (NearPier(x, z) || !InWetland(x, z, 0.32f) || lake.TryBridgeDeck(x, z, out _))
                     continue;
                 float inside = lake.InsideMetres(x, z), depth = lake.DepthAt(x, z);
                 if (inside > 0f && depth > 0f && depth < 0.35f && rushes < maxRushes)
@@ -595,11 +606,8 @@ namespace FishingSim.Game
             for (int tries = 0; (made < patches || madeWeeds < weedPatches) && tries < 20000; tries++)
             {
                 bool weed = made >= patches || (madeWeeds < weedPatches && rng.NextDouble() < 0.4f);
-                var sh = Shore(0.45f);
-                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float shrink = sh.Island ? R(rng, 1.1f, 1.8f) : R(rng, 0.72f, 0.97f);
-                float cx = sh.X + sh.Rx * shrink * MathF.Cos(angle), cz = sh.Z + sh.Rz * shrink * MathF.Sin(angle);
-                if (NearPier(cx, cz))
+                var (cx, cz) = ShorePlant(0.45f, 1.1f, 1.8f, 0.72f, 0.97f);
+                if (NearPier(cx, cz) || !InWetland(cx, cz, 0.35f))
                     continue;
                 float depth = lake.DepthAt(cx, cz);
                 if (weed ? depth < 0.9f || depth > 3.2f : depth < 0.4f || depth > 2.2f)
@@ -640,10 +648,7 @@ namespace FishingSim.Game
             int woods = 0;
             for (int tries = 0; woods < 16 && tries < 4000; tries++)
             {
-                var sh = Shore(0.45f);
-                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float shrink = sh.Island ? R(rng, 1.05f, 1.5f) : R(rng, 0.8f, 0.97f);
-                float cx = sh.X + sh.Rx * shrink * MathF.Cos(angle), cz = sh.Z + sh.Rz * shrink * MathF.Sin(angle);
+                var (cx, cz) = ShorePlant(0.45f, 1.05f, 1.5f, 0.8f, 0.97f);
                 float depth = lake.DepthAt(cx, cz);
                 if (depth < 0.6f || depth > 3f || NearPier(cx, cz))
                     continue;
@@ -929,7 +934,14 @@ namespace FishingSim.Game
                     if (1f - g.Sand - g.Path - g.Forest - g.Bed < 0.5f && (g.Forest < 0.4f || Hash(ix, iz, 8) > 0.2f))
                         continue;
                     float s = (0.7f + 0.6f * Hash(ix, iz, 4)) * (1f - edge * 0.5f);
-                    m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(ix, iz, 5) * 360f, 0f), new Vector3(s, s * (0.8f + 0.5f * Hash(ix, iz, 6)), s)));
+                    float bladeHeight = s * (0.8f + 0.5f * Hash(ix, iz, 6));
+                    if (lake.HasAuthoredHabitats)
+                    {
+                        float heightFactor = 0.85f + 0.5f * lake.WetlandAt(x, z);
+                        float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
+                        bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
+                    }
+                    m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(ix, iz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
                     float tone = (Hash(ix, iz, 7) - 0.5f) * 0.12f;
                     var lin = Col.Lin(new Color(col.R * 1.05f + tone, col.G * 1.08f + tone, col.B + tone * 0.5f));
                     c.Add(new Vector4(lin.r, lin.g, lin.b, 1f));

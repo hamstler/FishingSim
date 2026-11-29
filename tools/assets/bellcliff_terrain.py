@@ -93,20 +93,20 @@ def bake(path):
         shores.tofile(stream)
 
 
-def preview(path):
+def preview(path, sampler=sample, title="Bellcliff", markers=(("Chapel", 12, -55), ("Tower", -70, -73), ("Player start", 0, 4.5))):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     xs = range(X_MIN, X_MIN + WIDTH, 2)
     zs = range(Z_MIN, Z_MIN + HEIGHT, 2)
-    points = [(x, -z, sample(x, z)[0]) for z in zs for x in xs]
+    points = [(x, -z, sampler(x, z)[0]) for z in zs for x in xs]
     faces = []
     for row in range(len(zs) - 1):
         for col in range(len(xs) - 1):
             p = row * len(xs) + col
             faces.append((p, p + len(xs), p + len(xs) + 1, p + 1))
-    mesh = bpy.data.meshes.new("Bellcliff terrain")
+    mesh = bpy.data.meshes.new(title + " terrain")
     mesh.from_pydata(points, [], faces)
     mesh.update()
-    land = bpy.data.objects.new("Bellcliff terrain and lake bed", mesh)
+    land = bpy.data.objects.new(title + " terrain and lake bed", mesh)
     bpy.context.collection.objects.link(land)
     for name, rgb in (("Land", (.24, .3, .17)), ("Lake bed", (.05, .19, .25)), ("Limestone", (.5, .48, .42))):
         material = bpy.data.materials.new(name)
@@ -114,10 +114,10 @@ def preview(path):
         mesh.materials.append(material)
     for face in mesh.polygons:
         face.material_index = 1 if face.center.z < 0 else 2 if face.normal.z < 0.65 else 0
-    for name, x, z in (("Chapel", 12, -55), ("Tower", -70, -73), ("Player start", 0, 4.5)):
+    for name, x, z in markers:
         mark = bpy.data.objects.new(name, None)
         mark.empty_display_size = 4
-        mark.location = (x, -z, sample(x, z)[0])
+        mark.location = (x, -z, sampler(x, z)[0])
         bpy.context.collection.objects.link(mark)
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":

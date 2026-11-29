@@ -138,3 +138,14 @@ Kolumny **obszar** i **dno** są założeniami do pierwszego generowania. Obszar
 | **Copernicus DEM GLO-30** | Źródło szerokiej rzeźby krajobrazu. Przydatne dla sylwetki stoków i kierunku doliny, z ręcznym dopracowaniem brzegu i dna. | To około 30-metrowy model powierzchni, którego wody są w przetworzonej postaci wyrównane. Sprawdzić licencję wariantu i zastosować wymaganą atrybucję. [Katalog Copernicus DEM](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) · [Warunki użycia](https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf) |
 
 Praktyczny pierwszy plik do przygotowania to szkic **Bellcliff Lake 380 × 320 m**. Zawiera jeden przejezdny akwen, wyspę 25 × 16 m, skarpę około 18 m, trzy izobaty 2/5/10 m, trzy stanowiska, punkt startu i obrys pomostu. Po wyeksportowaniu tego szkicu warto zmierzyć w Unity głębokość od końca pomostu do przeciwległej skarpy, a potem porównać ten przekrój z planem pod M i kadrem gracza.
+
+### Pliki robocze aktywnych łowisk
+
+Generator `tools/assets/fishery_terrain.py` opracowuje dziewięć map obok Bellcliff Lake. Każda siatka 1 m zapisuje wysokość, podpisaną odległość od brzegu i trzy maski (zadrzewienie, brzeg mineralny, strefa wilgotna). Kształty i głębokości są autorską adaptacją atlasu na obszar gry. Pliki zachowują identyfikatory łowisk z menu oraz wspólne wejście przy głównym pomoście.
+
+```powershell
+blender --background --python-exit-code 1 --python tools/assets/fishery_terrain.py -- --terrain unity/Assets/StreamingAssets/Terrain --previews build/local/fisheries/Blender
+python-qgis.bat tools/assets/bellcliff_qgis.py unity/Assets/StreamingAssets/Terrain build/local/fisheries/QGIS
+```
+
+W projektach QGIS maski można włączyć nad modelem terenu. Izobaty i wysokości są w metrach względem poziomu wody. Uruchomienie gracza Unity z `FISHSIM_SMOKE=1`, `FISHSIM_NO_SAVE=1` i `FISHSIM_SMOKE_FISHERIES=1` wczytuje wszystkie łowiska kolejno, sprawdza start i głębokość przy łodzi oraz zapisuje widok FPP i mapę pod M do `FISHSIM_SMOKE_DIR`.
