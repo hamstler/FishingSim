@@ -81,3 +81,9 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Logo z assets/branding (Codex) jest w StreamingAssets/Branding, na logowaniu i ekranie ładowania. Ikona (gry, instalatora i Linuksa) z tools/release/make_fishfold_icon.py.
 - Łowiska mają nazwy z FISHFOLD_NAZWY.md. LocationData.SeedName/SeedKey trzyma dawną nazwę, bo z niej losowane są teren, obozy, wędkarze i mieszkańcy, więc mapy się nie zmieniły. Prefiksy z prawdziwymi miejscami są usunięte z opisów. Zawody odwołują się do nowych nazw.
 - Instalator: nazwa Fishfold, usuwa stare skróty „Fishing Sim”. Folder Program Files\FishingSim i nazwa exe bez zmian.
+
+## 2026-11-29 Claude: kariera i ekonomia Codexa w grze
+- Core/Career.cs (czysty kod): krzywa 100 poziomów z kotwicami z PROGRESJA_5000H.md; MigrateXp (stary poziom i postęp zachowane; Profile.XpCurve = 2); kompetencje (14 stałych, nowe łowisko 50 XP, nowy gatunek 25 XP); popyt skupu (Saturation = max(5 kg, 3 x MaxWeight), czas połowicznego powrotu 24 h gry, dolna granica 35 %); odsprzedaż za 40 % ceny minus zużycie.
+- Profile: GainXp/Earn/Spend (wszystkie zmiany XP i pieniędzy przez nie), Stats (sekundy, XP, przychód, wydatki), Competences, Glut/GlutAt. Fishing.Decide zwraca kompetencje; wypuszczenie bez dawnych +20 %.
+- UI: zakładka „Kariera” w dzienniku, przycisk „Sprzedaj używany” w ekwipunku, informacja o popycie w skupie. Smoke: gui_career i log „SMOKE career”.
+- Do kalibracji (krok 1 projektu): kompetencje są na początku kariery, więc poziom 2 przychodzi po kilku minutach, a nie po 3 h. Stawki trzeba ustawić po pomiarach z zakładki Kariera. Brak jeszcze: wynajmu łodzi i sprzętu, zleceń wielosesyjnych, kondycji ryby w cenie (Unity nie ma jeszcze kondycji).

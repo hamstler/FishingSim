@@ -6,8 +6,8 @@ namespace FishingSim.Core;
 /// <summary>Levels, XP and fish value. Pure functions, no engine state.</summary>
 public static class Progression
 {
-    /// <summary>Total XP needed to reach <paramref name="level"/> (level 1 needs 0).</summary>
-    public static int XpForLevel(int level) => 60 * (level - 1) * (level - 1);
+    /// <summary>Total XP needed to reach <paramref name="level"/> (level 1 needs 0): the 5000-hour career (Career).</summary>
+    public static int XpForLevel(int level) => Career.XpForLevel(level);
 
     public static int FishValue(float pricePerKg, float weight) => (int)MathF.Round(weight * pricePerKg, MidpointRounding.AwayFromZero);
 

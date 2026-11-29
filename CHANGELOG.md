@@ -1,6 +1,11 @@
 # Zmiany
 
 ## Następna wersja (Unity 6)
+- Kariera według projektu Codexa (docs/PROGRESJA_5000H.md): 100 poziomów na około 5000 godzin gry (poziom 2 = 257 XP, 18 = 10 200 XP, 100 = 771 700 XP). Zapisy przechodzą na nową krzywą z tym samym poziomem i tym samym postępem do następnego, więc nikt nie traci łowisk ani sprzętu.
+- Wypuszczona ryba daje tyle samo XP co zatrzymana. Jednorazowe kompetencje dają XP: pierwsza ryba, każda metoda, połów z łodzi, nocą, z głębokości ponad 5 m, przy zawadach, długi hol, trofeum, 5/10/20/40 gatunków. Pierwsza ryba na każdym łowisku i każdy nowy gatunek w dzienniku też dają XP.
+- Skup ryb z popytem: za gatunek sprzedany niedawno na tym samym łowisku skup płaci mniej (o połowę po trzech największych okazach), a popyt wraca w ciągu doby gry.
+- Sklep odkupuje używany sprzęt z ekwipunku (poza częściami w zestawie) za 40% ceny, mniej o zużycie żyłki lub stępienie haczyka.
+- Dziennik ma zakładkę „Kariera”: poziom, czas łowienia, XP, przychód, wydatki i netto na godzinę obok założeń etapu, następne łowisko i lista kompetencji.
 - Gra nazywa się teraz Fishfold: logo ze złotym okoniem na ekranie logowania i ładowania, nowa ikona, nazwa okna, skrótów i wpisu w „Aplikacjach”. Przy pierwszym uruchomieniu pod nową nazwą konta, zapisy i ustawienia przechodzą z folderu „Fishing Sim” (nie przechodzi tylko czułość myszy), a pamięć podręczna tekstur jest przenoszona.
 - Łowiska mają nazwy Fishfold: Bellcliff Lake, Twinbasin Reach, Reedmantle Bay, Beechfold Lake, Willowdrum Isles, Lowbank Narrows, Limestone Gate, Longpine Skerries, Caldera Arms, Gravelbend Reservoir. Ukształtowanie map, obozy i wędkarze zostają bez zmian. Opisy łowisk nie podają już prawdziwych miejsc.
 

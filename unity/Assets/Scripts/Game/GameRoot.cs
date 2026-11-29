@@ -636,6 +636,8 @@ namespace FishingSim.Game
                 return;
             _profile.Hour = _day.Hour;
             _profile.Clock += _day.LastStepHours;
+            if (_panel == Panel.None)
+                _profile.Stats.Seconds += Time.unscaledDeltaTime;
             _autosave += Time.unscaledDeltaTime;
             if (_autosave > 60f)
             {
@@ -895,10 +897,13 @@ namespace FishingSim.Game
             bool record = !_profile.Records.TryGetValue(sp.SpeciesName, out float best) || _rod.Weight > best;
             int value = Progression.FishValue(sp, _rod.Weight);
             int level = _profile.Level;
-            _rod.Decide(keep);
+            var competences = _rod.Decide(keep);
             Say(keep ? $"{sp.SpeciesName} {_rod.Weight:0.000} kg do siatki ({value} zł)." : $"{sp.SpeciesName} wypuszczona.");
             if (record)
                 Say($"Nowy rekord: {sp.SpeciesName}!");
+            foreach (var c in competences)
+                Say($"{c.Name}  ·  +{c.Xp} XP");
+            Debug.Log($"CAREER {sp.SpeciesName} {(keep ? "kept" : "released")}: level {_profile.Level}, {_profile.Xp} XP, competences {string.Join(", ", competences.Select(c => c.Id + "+" + c.Xp))}");
             if (_profile.Level > level)
                 Say($"Awans na poziom {_profile.Level}!");
             SetCursor(true);
@@ -1110,6 +1115,7 @@ namespace FishingSim.Game
         public static int ShopShotTab { get; set; } = -1;
         public static bool ShowTravelForShot { get; set; }
         public static bool ShowJournalForShot { get; set; }
+        public static bool ShowCareerForShot { get; set; }
         /// <summary>The smoke test's picture of the settings (tab index; -1 = none).</summary>
         public static int SettingsShotTab { get; set; } = -1;
 
@@ -1159,7 +1165,7 @@ namespace FishingSim.Game
                 DrawLakeChart(w, h);
                 return;
             }
-            if (ShowTravelForShot || ShowJournalForShot)
+            if (ShowTravelForShot || ShowJournalForShot || ShowCareerForShot)
             {
                 GUI.BeginGroup(new Rect(0, S(64), w, h - S(64)));
                 if (ShowTravelForShot)
@@ -1903,7 +1909,10 @@ namespace FishingSim.Game
             if (_profile.Keepnet.Count == 0)
                 GUI.Label(new Rect(0, 0, content.width, S(32)), "Siatka jest pusta.", _small);
             GUI.EndScrollView();
-            int total = _profile.KeepnetValue();
+            int total = _profile.KeepnetValue(), full = _profile.KeepnetBaseValue();
+            if (total < full)
+                GUI.Label(new Rect(r.x, r.yMax - S(134), r.width, S(26)),
+                    $"Skup płaci mniej za gatunki sprzedane tu niedawno: {total} z {full} zł (popyt wraca w ciągu doby).", _small);
             GUI.enabled = total > 0;
             if (GUI.Button(new Rect(r.x, r.yMax - S(104), r.width, S(48)), $"Sprzedaj wszystko w skupie ({total} zł)", _accentButton))
                 Say($"Sprzedano ryby za {_profile.SellKeepnet()} zł.");
@@ -1915,6 +1924,87 @@ namespace FishingSim.Game
         private FishSpecies? _journalSelection;
         private string _journalSearch = "";
         private bool _journalCaughtOnly;
+        private bool _journalCareer;
+        private Vector2 _careerScroll;
+
+        /// <summary>The reference pace per stage of docs/PROGRESJA_5000H.md: (up to level, XP/h, income/h, cost/h).</summary>
+        private static readonly (int Upto, int Xp, int Income, int Cost)[] CareerPace =
+        {
+            (8, 90, 22, 8), (18, 105, 34, 13), (32, 120, 48, 20), (48, 135, 66, 28),
+            (63, 145, 85, 39), (76, 155, 105, 47), (89, 160, 132, 64), (100, 165, 155, 80),
+        };
+
+        /// <summary>
+        /// The journal's career page (Codex's 5000-hour design): the level and the way to the next, the angler's own pace
+        /// (time fished, XP, income and spending per hour) beside the design's reference for this stage, the next
+        /// fishery to unlock, and the competences, done and still open.
+        /// </summary>
+        private void DrawCareer(Rect catalogue, Rect detail, float pad)
+        {
+            float left = catalogue.x + pad, width = catalogue.width - 2f * pad, y = catalogue.y + S(110);
+            int level = _profile.Level;
+            int from = Progression.XpForLevel(level), to = Progression.XpForLevel(level + 1);
+            GUI.Label(new Rect(left, y, width, S(40)), level >= Career.MaxLevel ? "Poziom 100 · kariera ukończona" : $"Poziom {level} z {Career.MaxLevel}", _title);
+            y += S(44);
+            var track = new Rect(left, y, width, S(8));
+            GUI.Box(track, GUIContent.none, _bar);
+            track.width *= level >= Career.MaxLevel ? 1f : Mathf.InverseLerp(from, to, _profile.Xp);
+            GUI.Box(track, GUIContent.none, _barFill);
+            y += S(16);
+            GUI.Label(new Rect(left, y, width, S(26)), level >= Career.MaxLevel ? $"{_profile.Xp:N0} XP"
+                : $"{_profile.Xp:N0} XP  ·  do poziomu {level + 1}: {to - _profile.Xp:N0} XP", _small);
+            y += S(40);
+
+            var st = _profile.Stats;
+            double hours = st.Seconds / 3600.0;
+            var pace = CareerPace.First(p => level < p.Upto || p.Upto == 100);
+            GUI.Label(new Rect(left, y, width, S(30)), "Twoje tempo", _text);
+            y += S(34);
+            void Row(string label, string mine, string reference)
+            {
+                GUI.Label(new Rect(left, y, width * .46f, S(26)), label, _small);
+                GUI.Label(new Rect(left + width * .46f, y, width * .27f, S(26)), mine, _text);
+                GUI.Label(new Rect(left + width * .73f, y, width * .27f, S(26)), reference, _small);
+                y += S(30);
+            }
+            Row("", "Ty", "Założenie etapu");
+            Row("Czas łowienia", hours >= 1 ? $"{hours:0.0} h" : $"{st.Seconds / 60:0} min", "");
+            bool enough = hours >= 0.25;
+            Row("Doświadczenie na godzinę", enough ? $"{st.Xp / hours:0} XP" : "—", $"{pace.Xp} XP");
+            Row("Przychód na godzinę", enough ? $"{st.Income / hours:0} zł" : "—", $"{pace.Income} zł");
+            Row("Wydatki na godzinę", enough ? $"{st.Spent / hours:0} zł" : "—", $"{pace.Cost} zł");
+            Row("Netto na godzinę", enough ? $"{(st.Income - st.Spent) / hours:0} zł" : "—", $"{pace.Income - pace.Cost} zł");
+            y += S(10);
+            var next = _locations.Where(l => l.RequiredLevel > level).OrderBy(l => l.RequiredLevel).FirstOrDefault();
+            GUI.Label(new Rect(left, y, width, S(52)), next != null
+                ? $"Następne łowisko: {next.DisplayName} od poziomu {next.RequiredLevel} (jeszcze {Progression.XpForLevel(next.RequiredLevel) - _profile.Xp:N0} XP)."
+                : "Wszystkie łowiska są dostępne.", _small);
+            y += S(56);
+            GUI.Label(new Rect(left, y, width, S(78)), "Wypuszczona ryba daje tyle samo XP co zatrzymana. Skup płaci mniej za gatunki sprzedane " +
+                "na tym łowisku w ostatniej dobie. Używany sprzęt odkupuje sklep w ekwipunku za 40% ceny, mniej o zużycie.", _small);
+
+            // the competences
+            float dl = detail.x + pad, dw = detail.width - 2f * pad;
+            GUI.Label(new Rect(dl, detail.y + pad, dw, S(42)), "Kompetencje", _title);
+            int doneCount = Career.All.Count(c => _profile.Competences.Contains(c.Id));
+            int lakes = _profile.Competences.Count(c => c.StartsWith("lake_"));
+            GUI.Label(new Rect(dl, detail.y + S(61), dw, S(24)),
+                $"{doneCount} / {Career.All.Length} zaliczonych  ·  łowiska z rybą: {lakes} / {_locations.Count}", _small);
+            var view = new Rect(dl, detail.y + S(96), dw, detail.height - S(96) - pad);
+            float rowH = S(64);
+            _careerScroll = GUI.BeginScrollView(view, _careerScroll, new Rect(0, 0, view.width - S(20), Career.All.Length * rowH));
+            for (int i = 0; i < Career.All.Length; i++)
+            {
+                var c = Career.All[i];
+                bool done = _profile.Competences.Contains(c.Id);
+                var row = new Rect(0, i * rowH, view.width - S(20), rowH - S(6));
+                GUI.Box(row, GUIContent.none, done ? _inventorySelected : _inventoryCard);
+                GUI.Label(new Rect(row.x + S(12), row.y + S(5), row.width - S(130), S(27)), (done ? "✓ " : "") + c.Name, _text);
+                GUI.Label(new Rect(row.x + S(12), row.y + S(31), row.width - S(130), S(24)), c.What, _small);
+                GUI.Label(new Rect(row.xMax - S(110), row.y + S(17), S(100), S(28)), $"+{c.Xp} XP", done ? _small : _text);
+            }
+            GUI.EndScrollView();
+        }
 
         private void DrawRecords(float w, float h)
         {
@@ -1927,7 +2017,17 @@ namespace FishingSim.Game
             GUI.Box(detail, GUIContent.none, _inventorySurface);
 
             float left = catalogue.x + pad, width = catalogue.width - 2f * pad;
-            GUI.Label(new Rect(left, top + pad, width, S(42)), "Dziennik połowów", _title);
+            bool career = _journalCareer || ShowCareerForShot;
+            GUI.Label(new Rect(left, top + pad, width, S(42)), career ? "Kariera" : "Dziennik połowów", _title);
+            if (GUI.Button(new Rect(catalogue.xMax - pad - S(300), top + pad, S(146), S(38)), "Gatunki", career ? _button : _accentButton))
+                _journalCareer = false;
+            if (GUI.Button(new Rect(catalogue.xMax - pad - S(146), top + pad, S(146), S(38)), "Kariera", career ? _accentButton : _button))
+                _journalCareer = true;
+            if (career)
+            {
+                DrawCareer(catalogue, detail, pad);
+                return;
+            }
             var species = Tackle.AllSpecies;
             int caught = species.Count(fish => _profile.Records.ContainsKey(fish.SpeciesName));
             GUI.Label(new Rect(left, top + S(61), width, S(24)), $"{caught} / {species.Count} gatunków złowionych", _small);
@@ -2091,8 +2191,8 @@ namespace FishingSim.Game
                 default:
                     return "Wędzone ryby sprzedaje się w wędzarni.";
             }
-            _profile.Money += n.Reward;
-            _profile.Xp += n.Xp;
+            _profile.Earn(n.Reward);
+            _profile.GainXp(n.Xp);
             _profile.Notices.Add(key);
             _handedIn.Add(key);
             _sound.Play(Core.Audio.OneShot.Coins);
@@ -2369,7 +2469,7 @@ namespace FishingSim.Game
             {
                 var destination = destinations[i];
                 bool selected = (ShopShotTab >= 0 ? Panel.Shop : ShowTravelForShot ? Panel.Travel :
-                    ShowJournalForShot ? Panel.Records : _panel) == destination;
+                    ShowJournalForShot || ShowCareerForShot ? Panel.Records : _panel) == destination;
                 if (GUI.Button(new Rect(S(10) + i * buttonWidth, S(7), buttonWidth - S(5), height - S(14)),
                     labels[i], selected ? _inventoryAction : _button) && !selected)
                 {
@@ -2392,7 +2492,7 @@ namespace FishingSim.Game
             GUI.Label(new Rect(start, S(7), w * .16f, S(22)), $"Poziom {level}  ·  {_profile.Xp} XP", _text);
             var track = new Rect(start, S(37), w * .12f, S(6));
             GUI.Box(track, GUIContent.none, _bar);
-            track.width *= Mathf.InverseLerp(from, to, _profile.Xp);
+            track.width *= level >= Career.MaxLevel ? 1f : Mathf.InverseLerp(from, to, _profile.Xp);
             GUI.Box(track, GUIContent.none, _barFill);
             GUI.Label(new Rect(w * .8f, S(17), w * .12f, S(30)), $"{_profile.Money:N0} zł", _text);
             if (GUI.Button(new Rect(w - S(116), S(8), S(105), height - S(16)), "Ustawienia", _button))
@@ -2552,7 +2652,7 @@ namespace FishingSim.Game
                     GUI.Label(new Rect(preview.x, preview.yMax, preview.width, S(40)), "Przeciągnij, aby obrócić", _small);
                 var name = new Rect(preview.x, preview.yMax + S(40), preview.width, S(106));
                 GUI.Label(name, selectedItem.DisplayName, _title);
-                DrawItemDetails(new Rect(name.x, name.yMax + S(3), name.width, bottom - S(60) - name.yMax), selectedItem);
+                DrawItemDetails(new Rect(name.x, name.yMax + S(3), name.width, bottom - S(104) - name.yMax), selectedItem);
                 if (category < _rigDraft.Length)
                 {
                     bool inDraft = _rigDraft[category]?.ItemId == selectedItem.ItemId;
@@ -2561,6 +2661,19 @@ namespace FishingSim.Game
                         inDraft ? "W zestawie" : "Dodaj do zestawu", _inventoryAction))
                         _rigDraft[category] = selectedItem;
                     GUI.enabled = true;
+                }
+                int resale = inDraftAny(selectedItem) ? 0 : _profile.ResaleValue(selectedItem);
+                if (resale > 0 && GUI.Button(new Rect(detail.x + pad, bottom - S(94), detail.width - pad * 2f, S(36)),
+                    $"Sprzedaj używany ({resale} zł)", _button))
+                {
+                    int got = _profile.SellGear(selectedItem);
+                    for (int i = 0; i < _rigDraft.Length; i++)
+                        if (_rigDraft[i]?.ItemId == selectedItem.ItemId)
+                            _rigDraft[i] = null;
+                    _inventoryInspect = null;
+                    _sound.Play(Core.Audio.OneShot.Coins);
+                    Say($"Sprzedano {selectedItem.DisplayName} za {got} zł.");
+                    _profile.Save();
                 }
             }
             else
@@ -2571,6 +2684,8 @@ namespace FishingSim.Game
             GUI.Label(new Rect(rail.x + pad, bottom + S(9), w - pad * 2f, S(26)), hint, _text);
             DrawWorkshopNav(w);
         }
+
+        private bool inDraftAny(TackleItem item) => _rigDraft.Any(d => d?.ItemId == item.ItemId);
 
         private TackleItem? _shopSelection;
 
@@ -2723,7 +2838,7 @@ namespace FishingSim.Game
             GUI.enabled = idle && !locked && (!owned || consumable) && _profile.Money >= item.Price;
             if (GUI.Button(buy, purchase, _accentButton))
             {
-                _profile.Money -= item.Price;
+                _profile.Spend(item.Price);
                 if (consumable)
                     _profile.Baits[id] = _profile.BaitCount(id) + bait!.PackSize;
                 else

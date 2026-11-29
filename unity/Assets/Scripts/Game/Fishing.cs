@@ -1968,6 +1968,7 @@ namespace FishingSim.Game
             {
                 case FightOutcome.Landed:
                     Cue?.Invoke(Core.Audio.OneShot.Catch, 1f);
+                    _lastFightSeconds = fight.Elapsed;
                     // every fish wears the line a little and blunts the hook; the fight takes some twist out
                     Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.PerFish, LineWear.Max);
                     Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight), HookWear.Max);
@@ -2116,32 +2117,39 @@ namespace FishingSim.Game
             Profile.Save();
         }
 
-        /// <summary>The landed fish: kept in the keepnet or released (from the catch panel).</summary>
-        public void Decide(bool keep)
+        /// <summary>The landed fish: kept in the keepnet or released (from the catch panel). Returns the competences it
+        /// completed (Core/Career); kept or released, the fish gives the same XP.</summary>
+        public List<Career.Competence> Decide(bool keep)
         {
             if (State != RodState.Landed || Species == null)
-                return;
+                return new List<Career.Competence>();
             if (keep && !BagLimits.MayKeep(Species.SpeciesName, Profile.KeptOf(Species.SpeciesName)))
             {
                 Said?.Invoke($"Limit dzienny: {Species.SpeciesName} — tylko {BagLimits.LimitOf(Species.SpeciesName)} szt. dziennie. Ryba wraca do wody.");
                 keep = false;
             }
+            bool newSpecies = !Profile.Records.ContainsKey(Species.SpeciesName);
             Profile.AddCatch(Species, Weight);
+            var (cover, _) = StructureAt(_hookedAt.x, _hookedAt.z);
+            var lake = World.Lake;
+            var done = Profile.Complete(new Career.CatchFacts(Species.SpeciesName, Weight, Species.MaxWeight, Method.ToString(),
+                Boat.Aboard, Day.Period == DayPeriod.Night, lake.DepthAt(_hookedAt.x, _hookedAt.z), cover, _lastFightSeconds,
+                Profile.Location, lake.Location.DisplayName, Profile.Records.Count, newSpecies));
             if (keep)
                 Profile.KeptToday[Species.SpeciesName] = Profile.KeptOf(Species.SpeciesName) + 1;
             if (keep)
                 Profile.Keepnet.Add(new KeptFish { Species = Species.SpeciesName, Name = Species.DisplayNameOr(), Weight = Weight });
             else
-            {
-                Profile.Xp += Mathf.RoundToInt(Progression.FishXp(Species, Weight) * 0.2f);   // a small bonus for letting it go
                 Swim.Add(_hookedAt.x, _hookedAt.z, Profile.Clock, SwimPressure.Released - 1f);  // a released fish counts half
-            }
             Fight = null;
             Species = null;
             _fish.gameObject.SetActive(false);
             Reset();
             Profile.Save();
+            return done;
         }
+
+        private float _lastFightSeconds;
 
         public void Reset()
         {

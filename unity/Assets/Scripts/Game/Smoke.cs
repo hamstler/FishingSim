@@ -407,7 +407,8 @@ namespace FishingSim.Game
                 {
                     landed++;
                     yield return new WaitForEndOfFrame();
-                    Rod.Decide(false);
+                    var done = Rod.Decide(false);
+                    Debug.Log($"SMOKE career: level {Rod.Profile.Level}, {Rod.Profile.Xp} XP, competences {string.Join(", ", done.ConvertAll(c => c.Id + "+" + c.Xp))}");
                 }
                 else
                     Rod.Reset();

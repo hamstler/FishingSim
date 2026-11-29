@@ -28,6 +28,100 @@ public sealed class Profile
 
     public int Money { get; set; } = StartMoney;
     public int Xp { get; set; }
+
+    /// <summary>The level curve the XP was earned on: missing (null) = the old 60 (L-1)^2, 2 = Core/Career's (0.15).</summary>
+    public int? XpCurve { get; set; }
+
+    /// <summary>One-time competences done (Core/Career ids, "lake_N", "species:Name").</summary>
+    public HashSet<string> Competences { get; set; } = new();
+
+    /// <summary>The fish market's glut per "fishery:species": kg sold lately, and when (Clock hours).</summary>
+    public Dictionary<string, float> Glut { get; set; } = new();
+    public Dictionary<string, float> GlutAt { get; set; } = new();
+
+    /// <summary>Career figures for balancing (docs/PROGRESJA_5000H.md, step 1): time fished, XP, income and spending.</summary>
+    public CareerStats Stats { get; set; } = new();
+
+    public sealed class CareerStats
+    {
+        public double Seconds { get; set; }
+        public long Xp { get; set; }
+        public long Income { get; set; }
+        public long Spent { get; set; }
+    }
+
+    public void GainXp(int xp)
+    {
+        Xp += xp;
+        Stats.Xp += xp;
+    }
+
+    public void Earn(int money)
+    {
+        Money += money;
+        Stats.Income += money;
+    }
+
+    public void Spend(int money)
+    {
+        Money -= money;
+        Stats.Spent += money;
+    }
+
+    /// <summary>An old profile moves to the new level curve keeping its level and its share of the way to the next.</summary>
+    public void Upgrade()
+    {
+        if (XpCurve == 2)
+            return;
+        Xp = Career.MigrateXp(Xp);
+        XpCurve = 2;
+    }
+
+    /// <summary>
+    /// The competences a landed fish completes (marked done and paid in XP). The journal's own entry for a new species
+    /// and the first fish on a fishery count as competences too.
+    /// </summary>
+    public List<Career.Competence> Complete(in Career.CatchFacts facts)
+    {
+        var got = Career.Completed(facts, Competences);
+        foreach (var c in got)
+        {
+            Competences.Add(c.Id);
+            GainXp(c.Xp);
+        }
+        return got;
+    }
+
+    private string GlutKey(string species) => Location + ":" + species;
+
+    private float GlutOf(string species)
+    {
+        string key = GlutKey(species);
+        if (!Glut.TryGetValue(key, out float kg))
+            return 0f;
+        return Career.Decay(kg, Clock - GlutAt.GetValueOrDefault(key, Clock));
+    }
+
+    /// <summary>The keepnet sold here now: each species at the price its glut at this fishery leaves.</summary>
+    private (int Total, Dictionary<string, float> Gluts) Market(bool sell)
+    {
+        int total = 0;
+        var gluts = new Dictionary<string, float>();
+        foreach (var group in Keepnet.GroupBy(f => f.Species))
+        {
+            if (Tackle.Species(group.Key) is not { } sp)
+                continue;
+            var fish = group.OrderByDescending(f => f.Weight).Select(f => (Progression.FishValue(sp, f.Weight), f.Weight));
+            var (sum, glut) = Career.Sell(fish, GlutOf(group.Key), Career.Saturation(sp.MaxWeight));
+            total += sum;
+            gluts[group.Key] = glut;
+        }
+        return (total, gluts);
+    }
+
+    /// <summary>The price's share the buyer here pays for a species now (1 = full).</summary>
+    public float DemandFor(string species) =>
+        Tackle.Species(species) is { } sp ? Career.DemandFactor(GlutOf(species), Career.Saturation(sp.MaxWeight)) : 1f;
     public int Location { get; set; }
     public float Hour { get; set; } = 7f;
     public string Rod { get; set; } = "s_jesion_240";
@@ -124,7 +218,7 @@ public sealed class Profile
         int fee = Core.Camp.Smoking.Fee(take.Sum(f => f.Weight));
         if (Money < fee)
             return $"Opłata za drewno: {fee} zł. Za mało pieniędzy.";
-        Money -= fee;
+        Spend(fee);
         foreach (var f in take)
             Keepnet.Remove(f);
         Smoking.AddRange(take);
@@ -141,7 +235,7 @@ public sealed class Profile
     public int SellSmoked()
     {
         int total = SmokedValue();
-        Money += total;
+        Earn(total);
         Smoking.Clear();
         SmokingSince = -1f;
         return total;
@@ -152,10 +246,7 @@ public sealed class Profile
     {
         get
         {
-            int level = 1;
-            while (Xp >= Progression.XpForLevel(level + 1))
-                level++;
-            return level;
+            return Career.LevelOf(Xp);
         }
     }
 
@@ -179,19 +270,53 @@ public sealed class Profile
     public void AddCatch(FishSpecies sp, float weight)
     {
         Caught++;
-        Xp += (int)(Progression.FishXp(sp, weight) * (1f + (ActiveMeal?.XpBonus ?? 0f)));
+        GainXp((int)(Progression.FishXp(sp, weight) * (1f + (ActiveMeal?.XpBonus ?? 0f))));
         if (!Records.TryGetValue(sp.SpeciesName, out float best) || weight > best)
             Records[sp.SpeciesName] = weight;
     }
 
-    public int KeepnetValue() => Keepnet.Sum(f => Tackle.Species(f.Species) is { } sp ? Progression.FishValue(sp, f.Weight) : 0);
+    /// <summary>What the buyer here pays for the whole keepnet now (lower for species sold here lately).</summary>
+    public int KeepnetValue() => Market(false).Total;
+
+    /// <summary>The keepnet at full price (no glut).</summary>
+    public int KeepnetBaseValue() => Keepnet.Sum(f => Tackle.Species(f.Species) is { } sp ? Progression.FishValue(sp, f.Weight) : 0);
 
     public int SellKeepnet()
     {
-        int total = KeepnetValue();
-        Money += total;
+        var (total, gluts) = Market(true);
+        foreach (var (species, kg) in gluts)
+        {
+            Glut[GlutKey(species)] = kg;
+            GlutAt[GlutKey(species)] = Clock;
+        }
+        Earn(total);
         Keepnet.Clear();
         return total;
+    }
+
+    /// <summary>What the shop pays for a used piece (Core/Career.ResaleValue: 40% less its wear); 0 = not bought back
+    /// (bait, the gear in use, the starter kit's free pieces).</summary>
+    public int ResaleValue(TackleItem item)
+    {
+        if (!Owned.Contains(item.ItemId) || item is BaitData || item.Price <= 0)
+            return 0;
+        if (item.ItemId == Rod || item.ItemId == Reel || item.ItemId == Line || item.ItemId == Hook)
+            return 0;
+        float wear = item is LineData ? WearOf(item.ItemId) : item is HookData ? DullOf(item.ItemId) / 0.6f : 0f;
+        return Career.ResaleValue(item.Price, wear);
+    }
+
+    public int SellGear(TackleItem item)
+    {
+        int value = ResaleValue(item);
+        if (value <= 0)
+            return 0;
+        Owned.Remove(item.ItemId);
+        LineWear.Remove(item.ItemId);
+        HookDull.Remove(item.ItemId);
+        LineTwist.Remove(item.ItemId);
+        Earn(value);
+        return value;
     }
 
     /// <summary>A broken item leaves the inventory; the starter piece of that kind comes back if nothing else is owned.</summary>
@@ -236,14 +361,18 @@ public sealed class Profile
         try
         {
             if (SavePath != null && File.Exists(SavePath))
-                return JsonConvert.DeserializeObject<Profile>(File.ReadAllText(SavePath)) ?? new Profile();
+            {
+                var p = JsonConvert.DeserializeObject<Profile>(File.ReadAllText(SavePath)) ?? new Profile();
+                p.Upgrade();
+                return p;
+            }
         }
         catch (Exception)
         {
             // a damaged save starts a new game; the old file is kept beside it
             try { File.Copy(SavePath!, SavePath + ".bad", true); } catch (Exception) { }
         }
-        return new Profile();
+        return new Profile { XpCurve = 2 };
     }
 
     public void Save()
