@@ -2,11 +2,11 @@
  "$type": "LocationData",
  "DisplayName": "Bellcliff Lake",
  "SeedName": "Bledzka Toń",
- "OutlineCz": -40,
- "OutlineRx": 61,
- "OutlineRz": 42,
+ "OutlineCz": -60,
+ "OutlineRx": 76,
+ "OutlineRz": 62,
  "Slope": 0.19,
- "MaxDepth": 8.0,
+ "MaxDepth": 12.0,
  "HolePos": {
   "X": -12.0,
   "Y": -46.0
@@ -93,21 +93,21 @@
   "A": 1.0
  },
  "WaterShallowColor": {
-  "R": 0.0627,
-  "G": 0.2039,
-  "B": 0.1451,
+  "R": 0.082,
+  "G": 0.174,
+  "B": 0.155,
   "A": 1.0
  },
  "WaterDeepColor": {
-  "R": 0.0118,
-  "G": 0.1255,
-  "B": 0.098,
+  "R": 0.022,
+  "G": 0.103,
+  "B": 0.108,
   "A": 1.0
  },
  "FogBoost": 0.0,
  "RimHeight": 0,
  "SnowLine": 999,
- "RockLine": 9.0,
+ "RockLine": 21.0,
  "HillScale": 0.9,
  "TreeDensity": 1.0,
  "TreeMix": {
@@ -118,7 +118,7 @@
  "BushDensity": 1.0,
  "FlowerDensity": 1.0,
  "LilyDensity": 1.0,
- "ReedDensity": 0.45,
+ "ReedDensity": 0.72,
  "RockDensity": 0.6,
  "PlazaCenter": {
   "X": 0.0,
@@ -180,27 +180,30 @@
   "villager,40,50"
  ],
  "Lobes": [
-  "22,-42,48,30"
+  "22,-83,66,35"
  ],
  "Islands": [
-  "-19,-42,7"
+  "12,-55,11.5",
+  "-96,-73,29"
  ],
  "Landmarks": [
-  "chapel,-19,-42",
-  "tower,-65,-38",
-  "rocks,-57,-40"
+  "chapel,12,-55,180,1",
+  "tower,-70,-73,180"
+ ],
+ "ReedBanks": [
+  "8.8,1,5"
  ],
  "WaterClarity": 3.5,
  "WaterTemperature": 17,
  "BankSummit": {
-  "X": -65.0,
-  "Y": 18.0,
-  "Z": -38.0
+  "X": -76.0,
+  "Y": 20.0,
+  "Z": -73.0
  },
  "SecondBankSummit": {
-  "X": 33.0,
-  "Y": 7.0,
-  "Z": -83.0
+  "X": 21.0,
+  "Y": 20.0,
+  "Z": -147.0
  },
  "ShoreMix": {
   "X": 0.38,

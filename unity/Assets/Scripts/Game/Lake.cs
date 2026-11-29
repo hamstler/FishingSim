@@ -32,6 +32,8 @@ public sealed class Lake
     };
 
     private readonly Noise _noise = new(1234, 0.01f);
+    private readonly LakeTerrain? _terrain;
+    internal bool HasBakedTerrain => _terrain != null;
     private readonly List<(float X, float Z, float Rx, float Rz)> _lobes = new();
     private readonly List<(float X, float Z, float R)> _islands = new();
     private readonly List<(Vector2 P, float R)> _flat = new();
@@ -49,9 +51,12 @@ public sealed class Lake
 
     public LocationData Location { get; }
 
-    public Lake(LocationData loc)
+    public Lake(LocationData loc) : this(loc, null) { }
+
+    internal Lake(LocationData loc, LakeTerrain? terrain)
     {
         Location = loc;
+        _terrain = terrain;
         foreach (var entry in loc.Lobes)
             if (LocationData.Numbers(entry) is { Length: >= 4 } n)
                 _lobes.Add((n[0], n[1], n[2], n[3]));
@@ -210,6 +215,8 @@ public sealed class Lake
     /// <summary>Signed distance (m) from the waterline: positive inside the lake, negative on land.</summary>
     public float InsideMetres(float x, float z)
     {
+        if (_terrain != null && _terrain.TryShore(x, z, out float shore))
+            return shore;
         var loc = Location;
         float dx = MathF.Abs(x / loc.OutlineRx);
         float dz = MathF.Abs((z - loc.OutlineCz) / loc.OutlineRz);
@@ -233,6 +240,8 @@ public sealed class Lake
 
     public float DepthAt(float x, float z)
     {
+        if (_terrain != null && _terrain.TryHeight(x, z, out float height))
+            return MathF.Max(0f, -height);
         var loc = Location;
         float inside = InsideMetres(x, z);
         if (inside <= 0f)
@@ -358,6 +367,8 @@ public sealed class Lake
     /// <summary>Terrain height without the levelled pads.</summary>
     public float NaturalHeight(float x, float z)
     {
+        if (_terrain != null && _terrain.TryHeight(x, z, out float height))
+            return height;
         var loc = Location;
         float inside = InsideMetres(x, z);
         if (inside > 0f)

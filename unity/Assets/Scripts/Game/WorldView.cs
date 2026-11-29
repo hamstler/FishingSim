@@ -38,14 +38,15 @@ namespace FishingSim.Game
             foreach (var p in _parts)
                 Destroy(p);
             _parts.Clear();
-            Lake = new Lake(location);
+            Lake = new Lake(location, LakeTerrain.Load(Application.streamingAssetsPath, location.ResourcePath));
             _lit = Materials.Lit();
             _foliage = Materials.Foliage(false);
             _foliageTwoSided = Materials.Foliage(true);
 
             // --- terrain (heights and colours on a worker thread)
-            var xs = GridLines(Lake.XMin, Lake.XMax);
-            var zs = GridLines(Lake.ZMin, Lake.ZMax);
+            float gridStep = Lake.HasBakedTerrain ? 1f : 2.5f;
+            var xs = GridLines(Lake.XMin, Lake.XMax, gridStep);
+            var zs = GridLines(Lake.ZMin, Lake.ZMax, gridStep);
             var heights = new float[xs.Count * zs.Count];
             var colours = new Color[xs.Count * zs.Count];
             var weightsA = new Vector2[xs.Count * zs.Count];
@@ -174,8 +175,8 @@ namespace FishingSim.Game
             Ready = true;
         }
 
-        /// <summary>Grid lines every 2.5 m, coarser in the forest just outside the map.</summary>
-        private static List<float> GridLines(float min, float max)
+        /// <summary>Grid lines over the playable area, coarser in the forest just outside it.</summary>
+        private static List<float> GridLines(float min, float max, float step)
         {
             var list = new List<float>();
             float lo = min - Lake.ForestMargin, hi = max + Lake.ForestMargin;
@@ -184,7 +185,10 @@ namespace FishingSim.Game
             {
                 list.Add(x);
                 float d = x < min ? min - x : x > max ? x - max : 0f;
-                x += Mathf.Clamp(2.5f + d * 0.06f, 2.5f, 14f);
+                float next = x + (d == 0f ? step : Mathf.Clamp(2.5f + d * .06f, 2.5f, 14f));
+                if (step < 2.5f && x < min && next > min)
+                    next = min;
+                x = next;
             }
             list.Add(hi);
             return list;

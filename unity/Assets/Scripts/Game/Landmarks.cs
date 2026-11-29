@@ -62,7 +62,16 @@ namespace FishingSim.Game
                 switch (kind)
                 {
                     case "tower": Tower(k); break;
-                    case "chapel": Chapel(k); break;
+                    case "chapel":
+                        Chapel(k, size > 0f);
+                        if (size > 0f)
+                        {
+                            spots.Add(new Vector3(-6.6f, 0f, 3.0f));
+                            spots.Add(new Vector3(-3.8f, 0f, 5.4f));
+                            spots.Add(new Vector3(4.9f, 0f, 5.0f));
+                            spots.Add(new Vector3(7.1f, 0f, 4.0f));
+                        }
+                        break;
                     case "stilthouse": StiltHouse(k, MathF.Max(size, 1f)); break;
                     case "dike": Dike(k, MathF.Max(size, 20f), spots); break;
                     case "waterfall": Waterfall(k, w); break;
@@ -98,7 +107,12 @@ namespace FishingSim.Game
                     Part(root, w, _water, false);
                 _made.Add(root);
                 foreach (var s in spots)
-                    TreeSpots.Add(root.transform.TransformPoint(s));
+                {
+                    var tree = root.transform.TransformPoint(s);
+                    if (kind == "chapel")
+                        tree.y = lake.HeightAt(tree.x, tree.z);
+                    TreeSpots.Add(tree);
+                }
                 if (kind is "tower" or "chapel")
                     Solids.Add((new Vector3(x, y, z), kind == "tower" ? 3.2f : 3.6f));
             }
@@ -212,12 +226,14 @@ namespace FishingSim.Game
             }
         }
 
-        private static void Chapel(Kit k)
+        private static void Chapel(Kit k, bool slateRoof)
         {
             const float w = 6.5f, d = 4.4f, h = 3.6f;
             var wall = Plaster(0.95f, 0.92f, 0.85f);
             var stone = Stone(0.62f, 0.6f, 0.56f);
-            var roof = Thatch(0.3f, 0.22f, 0.18f);
+            var roof = slateRoof
+                ? new Surf("roof_slates_02", new Color(.59f, .62f, .65f), .92f, .18f, 1.15f, 1f)
+                : Thatch(0.3f, 0.22f, 0.18f);
             var iron = C(0.15f, 0.13f, 0.12f);
             Box(k, new Vector3(w + 0.3f, 0.5f, d + 0.3f), Vector3.zero, stone);
             Box(k, new Vector3(w, h, d), new Vector3(0, h / 2f, 0), wall);

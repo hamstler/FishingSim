@@ -74,6 +74,49 @@ namespace FishingSim.Game
                 yield return null;
             }
             Debug.Log($"SMOKE map loaded in {Time.realtimeSinceStartup - started:0.0} s");
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_BELLCLIFF") == "1")
+            {
+                var lake = Player.World.Lake;
+                float cliff = lake.NaturalHeight(-70f, -73f);
+                float island = lake.NaturalHeight(12f, -55f);
+                float shallows = lake.DepthAt(0f, -10f);
+                float trench = lake.DepthAt(-31f, -73f);
+                bool terrainOk = lake.HasBakedTerrain && lake.IsWalkable(0f, 4.5f)
+                    && GameObject.Find("Landmark chapel") != null && GameObject.Find("Landmark tower") != null
+                    && island > 2f && cliff > 16f && shallows is > 1f and < 4.5f && trench > 6f;
+                Debug.Log($"BELLCLIFF baked={lake.HasBakedTerrain}, island={island:F2}m, cliff={cliff:F2}m, shallows={shallows:F2}m, trench={trench:F2}m");
+                if (!terrainOk)
+                {
+                    Debug.LogError("BELLCLIFF terrain validation failed");
+                    Application.Quit(1);
+                    yield break;
+                }
+                Settings.Quality = 3;
+                Settings.Apply(Player.Camera);
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = 10.4f;
+                Day.Apply();
+                GameRoot.HideHud = true;
+                Rod.ShowRod(false);
+                foreach (var (name, at, yaw, pitch) in new (string, Vector3, float, float)[]
+                {
+                    ("bellcliff_pier", new Vector3(0f, WorldView.PierDeck, -2.8f), 186f, 1f),
+                    ("bellcliff_shore", new Vector3(3.2f, lake.HeightAt(3.2f, 3.7f), 3.7f), 185f, 1f),
+                })
+                {
+                    Player.Place(at, yaw);
+                    Player.Look(yaw, pitch);
+                    for (int frame = 0; frame < 16; frame++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, name);
+                    Destroy(shot);
+                }
+                GameRoot.HideHud = false;
+                Rod.ShowRod(true);
+                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_PICTURES") == "1")
             {
                 yield return Pictures();
@@ -98,6 +141,7 @@ namespace FishingSim.Game
                          ("gui_travel", on => GameRoot.ShowTravelForShot = on),
                          ("gui_map", on => GameRoot.ShowMapForShot = on),
                          ("gui_journal", on => GameRoot.ShowJournalForShot = on),
+                         ("gui_career", on => GameRoot.ShowCareerForShot = on),
                          ("gui_settings_graphics", on => GameRoot.SettingsShotTab = on ? 0 : -1),
                          ("gui_settings_effects", on => GameRoot.SettingsShotTab = on ? 1 : -1),
                          ("gui_play", _ => { }),

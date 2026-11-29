@@ -520,6 +520,26 @@ namespace FishingSim.Game
                 shores.Count == 1 || rng.NextDouble() < main ? shores[0] : shores[rng.Next(1, shores.Count)];
             static bool NearPier(float x, float z) => MathF.Abs(x) < 12f && z > -18f;
 
+            // Hand-placed shore accents use the same reeds and depth checks as the scattered shore plants.
+            foreach (var entry in loc.ReedBanks)
+            {
+                if (Data.LocationData.Numbers(entry) is not { Length: >= 3 } bank || bank[2] <= 0f)
+                    continue;
+                var authored = new System.Random(lake.Seed ^ 5921);
+                for (int i = 0; i < 230; i++)
+                {
+                    float x = bank[0] + R(authored, -bank[2], bank[2]);
+                    float z = bank[1] + R(authored, -2.5f, 2.5f);
+                    float height = lake.HeightAt(x, z);
+                    if (height < -.65f || height > .22f || MathF.Abs(x) < 2.2f)
+                        continue;
+                    float scale = R(authored, 0.9f, 1.35f);
+                    var turn = Quaternion.Euler(R(authored, -6f, 6f), R(authored, 0f, 360f), R(authored, -6f, 6f));
+                    items.Add(new Item(Reed, Matrix4x4.TRS(new Vector3(x, height, z), turn, new Vector3(1f, scale, 1f)),
+                        Tn(new Color(.44f, .49f, .24f), R(authored, -.06f, .06f))));
+                }
+            }
+
             int maxReeds = (int)(4200 * Math.Min(loc.ReedDensity, 2f)), reeds = 0;
             for (int tries = 0; reeds < maxReeds && tries < 90000; tries++)
             {
