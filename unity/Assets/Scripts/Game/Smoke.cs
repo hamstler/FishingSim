@@ -527,7 +527,6 @@ namespace FishingSim.Game
         }
 
         /// <summary>
-        /// FISHSIM_SMOKE_PICTURES=1: each fishery's loading-screen picture, rendered by the game itself (the view of
         /// Check that each fishery loads its terrain and has dry access to the pier and water for the boat and casts.
         /// </summary>
         private IEnumerator Fisheries()
@@ -578,10 +577,60 @@ namespace FishingSim.Game
                 SaveFull(shot, id + "_map");
                 Destroy(shot);
                 GameRoot.ShowMapForShot = false;
+                if (!TryShoreView(lake, out var bank, out float yaw))
+                {
+                    Debug.LogError($"SMOKE fisheries failed on {id}: no accessible viewpoint on the dry bank");
+                    Application.Quit(1);
+                    yield break;
+                }
+                GameRoot.HideHud = true;
+                Player.Place(bank, yaw);
+                Player.Look(yaw, 9f);
+                for (int frame = 0; frame < 32; frame++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, id + "_bank");
+                Destroy(shot);
+                GameRoot.HideHud = false;
                 Debug.Log($"SMOKE fishery {id} ready, mooring {mooring:F2} m");
             }
             Debug.Log($"SMOKE OK ({Locations} fisheries)");
             Application.Quit(0);
+        }
+
+        private bool TryShoreView(Lake lake, out Vector3 bank, out float yaw)
+        {
+            bank = default;
+            yaw = 0f;
+            float best = float.NegativeInfinity;
+            // Look for a dry point close to the village, clear of models and the pier itself.
+            for (int x = -55; x <= 55; x++)
+                for (int z = -20; z <= 10; z++)
+                {
+                    if (Mathf.Abs(x) < 8 || lake.Built(x, z, 1.5f) || !lake.IsWalkable(x, z))
+                        continue;
+                    float shoreDistance = -lake.InsideMetres(x, z);
+                    float y = lake.HeightAt(x, z);
+                    if (shoreDistance is < 1.5f or > 5f || y is < 0.12f or > 1.75f)
+                        continue;
+                    var point = new Vector3(x, y, z);
+                    if (Player.Solids.Any(s => (s.At - point).sqrMagnitude < (s.Radius + 1.4f) * (s.Radius + 1.4f)))
+                        continue;
+                    // Aim on a diagonal across the water so the near shoreline stays in frame.
+                    float heading = x < 0 ? 148f : 212f;
+                    var forward = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+                    float water = lake.DepthAt(x + forward.x * 10f, z + forward.z * 10f);
+                    if (water < 0.45f)
+                        continue;
+                    float slope = Mathf.Abs(lake.HeightAt(x + 1f, z) - y) + Mathf.Abs(lake.HeightAt(x, z + 1f) - y);
+                    float score = -Mathf.Abs(shoreDistance - 2.8f) - slope - 0.013f * Mathf.Abs(x)
+                        + 0.6f * Mathf.Max(0f, lake.WetlandAt(x, z));
+                    if (score <= best)
+                        continue;
+                    (best, bank, yaw) = (score, point, heading);
+                }
+            return !float.IsNegativeInfinity(best);
         }
 
         /// <summary>Render the menu pictures at 17:20 and 10:00, 7 m above each pier.</summary>

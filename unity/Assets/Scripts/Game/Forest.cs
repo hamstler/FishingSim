@@ -684,6 +684,22 @@ namespace FishingSim.Game
             }
 
             // boulders by the shore and on the hills
+            bool SeatBoulder(float x, float z, float height, Vector3 scale, float originalSink, out float centre)
+            {
+                centre = height - originalSink;
+                if (!lake.HasBakedTerrain)
+                    return true;
+
+                // Keep scree on banks and ledges. The flattened underside of the mesh needs support
+                // across its footprint, even when its centre happens to touch a cliff.
+                float radius = MathF.Min(scale.x, scale.z) * 0.65f;
+                float low = MathF.Min(MathF.Min(lake.HeightAt(x - radius, z), lake.HeightAt(x + radius, z)),
+                    MathF.Min(lake.HeightAt(x, z - radius), lake.HeightAt(x, z + radius)));
+                float drop = MathF.Max(0f, height - low);
+                centre = height - MathF.Max(originalSink, 0.18f * scale.y + drop * 0.5f);
+                return drop <= scale.y * 0.85f;
+            }
+
             int maxRocks = (int)(160 * loc.RockDensity), rocks = 0;
             float size = loc.RockDensity > 1.5f ? 1.7f : 1f;
             for (int tries = 0; rocks < maxRocks && tries < 30000; tries++)
@@ -699,8 +715,10 @@ namespace FishingSim.Game
                 if (lake.ForestDensity(x * 2f + 7f, z * 2f) < 0.1f && nearShore)
                     continue;
                 var scale = new Vector3(R(rng, 0.3f, 1.1f), R(rng, 0.2f, 0.6f), R(rng, 0.3f, 1f)) * size;
+                if (!SeatBoulder(x, z, h, scale, 0f, out float centre))
+                    continue;
                 float gr = R(rng, 0.38f, 0.55f);
-                items.Add(new Item(12 + rocks % 3, Matrix4x4.TRS(new Vector3(x, h, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.93f)));
+                items.Add(new Item(12 + rocks % 3, Matrix4x4.TRS(new Vector3(x, centre, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.93f)));
                 solids.Add((new Vector3(x, h, z), (scale.x + scale.z) * 0.5f * 0.85f));
                 rocks++;
             }
@@ -716,8 +734,10 @@ namespace FishingSim.Game
                     continue;
                 float sz = R(rng, 1.2f, 3.6f) * (0.8f + 0.4f * loc.RockDensity);
                 var scale = new Vector3(R(rng, 0.8f, 1.3f), R(rng, 0.45f, 0.8f), R(rng, 0.8f, 1.2f)) * sz;
+                if (!SeatBoulder(x, z, h, scale, sz * 0.15f, out float centre))
+                    continue;
                 float gr = R(rng, 0.4f, 0.56f);
-                items.Add(new Item(12 + (rocks + mountain) % 3, Matrix4x4.TRS(new Vector3(x, h - sz * 0.15f, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.94f)));
+                items.Add(new Item(12 + (rocks + mountain) % 3, Matrix4x4.TRS(new Vector3(x, centre, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.94f)));
                 mountain++;
             }
             return (items, solids);

@@ -148,4 +148,4 @@ blender --background --python-exit-code 1 --python tools/assets/fishery_terrain.
 python-qgis.bat tools/assets/bellcliff_qgis.py unity/Assets/StreamingAssets/Terrain build/local/fisheries/QGIS
 ```
 
-W projektach QGIS maski można włączyć nad modelem terenu. Izobaty i wysokości są w metrach względem poziomu wody. Uruchomienie gracza Unity z `FISHSIM_SMOKE=1`, `FISHSIM_NO_SAVE=1` i `FISHSIM_SMOKE_FISHERIES=1` wczytuje wszystkie łowiska kolejno, sprawdza start i głębokość przy łodzi oraz zapisuje widok FPP i mapę pod M do `FISHSIM_SMOKE_DIR`.
+W projektach QGIS maski można włączyć nad modelem terenu. Izobaty i wysokości są w metrach względem poziomu wody. Uruchomienie gracza Unity z `FISHSIM_SMOKE=1`, `FISHSIM_NO_SAVE=1` i `FISHSIM_SMOKE_FISHERIES=1` wczytuje wszystkie łowiska kolejno, sprawdza start i głębokość przy łodzi oraz zapisuje do `FISHSIM_SMOKE_DIR` widok z pomostu, mapę pod M i kadr z suchego brzegu.
