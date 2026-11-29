@@ -77,6 +77,10 @@ namespace FishingSim.Game
         private Transform? _bail, _spoolLine, _lineExit;
         private Transform _builtReel = null!, _builtRotor = null!, _builtCrank = null!, _builtBail = null!, _builtSpoolLine = null!, _builtLineExit = null!;
         private MeshRenderer _builtSpoolRenderer = null!;
+        private ReelMount _reelMount = null!;
+        private Transform? _rodHandle;
+        private (float Rear, float Front) _mountFoot = ReelMount.BuiltFoot;
+        private float _mountScale = 1f;
         private Vector3 _bailAxis = Vector3.right;
         private bool _modelledReel;
 
@@ -437,11 +441,12 @@ namespace FishingSim.Game
             _procHandle = new GameObject("ProcHandle").transform;
             _procHandle.SetParent(_frame, false);
             Part(_procHandle, "Handle", handle.ToMesh("Handle"), mat);
+            _reelMount = new ReelMount(_frame);
             BuildReel(mat, dark, metal);
             _rodModel = new GameObject("RodModel").transform;
             _rodModel.SetParent(_frame, false);
             _reelModel = new GameObject("ReelModel").transform;
-            _reelModel.SetParent(_frame, false);
+            _reelMount.Attach(_reelModel, 1f);
             // the blank in ten sections that bend
             Transform parent = _frame;
             var blank = Col.Lin(0.18f, 0.1f, 0.08f);
@@ -487,7 +492,7 @@ namespace FishingSim.Game
         private void BuildReel(Material mat, Color dark, Color metal)
         {
             _builtReel = new GameObject("BuiltReel").transform;
-            _builtReel.SetParent(_frame, false);
+            _reelMount.Attach(_builtReel, 1f);
             var body = new MeshKit();
             body.Tube(new Vector3(0, 0.1f, -0.016f), new Vector3(0, 0.1f, -0.065f), 0.005f, 0.005f, 6, dark, dark);
             body.Box(new Vector3(0, 0.1f, -0.014f), new Vector3(0.012f, 0.05f, 0.004f), Quaternion.identity, dark);
@@ -566,6 +571,7 @@ namespace FishingSim.Game
                 _shownRodItem = rod?.ItemId ?? "";
                 foreach (Transform c in _rodModel)
                     Destroy(c.gameObject);
+                _rodHandle = null;
                 _modelGuides.Clear();
                 for (int i = 0; i < _segments.Count; i++)
                     foreach (Transform c in _segments[i])
@@ -581,6 +587,7 @@ namespace FishingSim.Game
                 }
                 if (model != null)
                 {
+                    _rodHandle = ModelLibrary.Find(model.transform, "Handle");
                     // the rod's own finish and real guides (TackleLook); the series' tint only if the model can't be read
                     var rings = TackleLook.DressRod(model, rodId, rod);
                     if (rings == null && rod != null)
@@ -634,11 +641,11 @@ namespace FishingSim.Game
                     _waitReel = reelId;
                     _shownReel = "";   // tried again once loaded
                 }
-                // the reel's size and finish: a 1000 is smaller than a 5000 on the same body (scaled about the reel's
-                // foot at the seat, so it stays on the rod)
+                // The reel scales about the point where its foot meets the seat.
                 float reelScale = reel != null && reel.ModelScale > 0.1f ? reel.ModelScale : 1f;
-                _reelModel.localScale = Vector3.one * reelScale;
-                _reelModel.localPosition = new Vector3(0f, 0.1f, 0f) * (1f - reelScale);
+                _reelMount.Attach(_reelModel, reelScale);
+                _mountFoot = ReelMount.BuiltFoot;
+                _mountScale = 1f;
                 if (model != null)
                     TackleLook.DressTextured(model, reel != null ? new Color(reel.ModelTint.R, reel.ModelTint.G, reel.ModelTint.B) : Color.white);
                 if (model != null)
@@ -649,6 +656,8 @@ namespace FishingSim.Game
                     if (frames != null && frames.rotor is { Length: 3 } && frames.hub is { Length: 3 })
                     {
                         _modelledReel = true;
+                        _mountFoot = ReelMount.Foot(model.transform);
+                        _mountScale = reelScale;
                         // the moving parts are stored in their own pivots' frames (meshy_rod_split.py): each goes to its pivot
                         (_rotor, _crank, _bail) = AssembleReel(model.transform, frames);
                         _bailAxis = frames.bail_axis is { Length: 3 } ? M(frames.bail_axis).normalized : Vector3.right;
@@ -690,6 +699,7 @@ namespace FishingSim.Game
                 SetCrank(_crankAngle);
                 SetBail(_bailOpen);
             }
+            _reelMount.Fit(_rodHandle != null ? _rodHandle : _procHandle, _shownRod, _mountFoot, _mountScale);
         }
 
         /// <summary>A model's finish: each of its materials (copied for this model) multiplied by the tint.</summary>
@@ -1816,6 +1826,9 @@ namespace FishingSim.Game
 
         internal float SmokeRodLength => TipRestLocal.y - ButtY;
         internal Vector3 SmokeSpoolCentre => (_spoolRenderer ?? _builtSpoolRenderer).bounds.center;
+        internal Transform SmokeReelSeat => _reelMount.Socket;
+        internal Vector3 SmokeReelFoot =>
+            (_modelledReel ? _reelModel : _builtReel).TransformPoint(ReelMount.FootDatum);
 
         private void NewBiteTimer()
         {

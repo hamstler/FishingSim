@@ -640,7 +640,7 @@ namespace FishingSim.Game
             close.allowHDR = true;
             close.depthTextureMode = DepthTextureMode.Depth;
             close.gameObject.AddComponent<PostFx>();
-            foreach (var (rod, reel, line, length) in new[]
+            var cases = new[]
             {
                 ("s_hikari_180", "mlynek1000", "g_plecionka_012_pomaranczowa_fluo", 1.8f),
                 ("s_hikari_220", "mlynek1000", "g_plecionka_010_zielona", 2.2f),
@@ -650,7 +650,11 @@ namespace FishingSim.Game
                 ("s_sztorm_600", "fjordline_freespool6000", "g_plecionka_012_pomaranczowa_fluo", 6f),
                 ("s_sztorm_600", "r_kaminari_longcast5000", "g_plecionka_010_zolta_fluo", 6f),
                 ("s_sztorm_600", "beben_sumowy", "g_plecionka_010_zielona", 6f),
-            })
+            };
+            var handles = Tackle.Rods.Where(rod => !string.IsNullOrEmpty(rod.Model) && rod.Length > 0f)
+                .GroupBy(rod => rod.Model).Select(group => group.First())
+                .Select(rod => (rod.ItemId, "mlynek1000", "g_plecionka_012_pomaranczowa_fluo", rod.Length));
+            foreach (var (rod, reel, line, length) in cases.Concat(handles).Distinct())
             {
                 Rod.Profile.Rod = rod;
                 Rod.Profile.Reel = reel;
@@ -664,13 +668,22 @@ namespace FishingSim.Game
                 for (int i = 0; i < 12; i++)
                     yield return null;
                 var tip = Player.Camera.WorldToViewportPoint(Rod.Frame!.TransformPoint(Rod.TipRestLocal));
-                if (length == 1.8f)
+                if (rod == "s_hikari_180")
                     shortTip = tip.y;
-                bool visibleFit = length == 1.8f || tip.y > shortTip + (length >= 6f ? 0.035f : 0.009f);
+                bool visibleFit = rod switch
+                {
+                    "s_hikari_220" => tip.y > shortTip + 0.009f,
+                    "s_sztorm_600" => tip.y > shortTip + 0.035f,
+                    _ => true,
+                };
+                Rod.SmokeReelPose(Mathf.PI * 0.5f, false);
+                float seatGap = Vector3.Distance(Rod.SmokeReelSeat.position, Rod.SmokeReelFoot);
+                Rod.SmokeReelPose(0f, false);
+                seatGap = Mathf.Max(seatGap, Vector3.Distance(Rod.SmokeReelSeat.position, Rod.SmokeReelFoot));
                 bool fits = Rod.ShownRodId != "" && Rod.ShownReelId != "" && Rod.SmokeTackleReady
-                    && Mathf.Abs(Rod.SmokeRodLength - length) < 0.002f && Rod.SmokeLineMatchesSpool && visibleFit;
+                    && Mathf.Abs(Rod.SmokeRodLength - length) < 0.002f && Rod.SmokeLineMatchesSpool && visibleFit && seatGap < 0.0002f;
                 ok &= fits;
-                Debug.Log($"SMOKE tackle fit {rod} {reel} {line}: {Rod.SmokeRodLength:0.00} m, tip y {tip.y:0.000}, colour match {Rod.SmokeLineMatchesSpool}, ok {fits}");
+                Debug.Log($"SMOKE tackle fit {rod} {reel} {line}: {Rod.SmokeRodLength:0.00} m, tip y {tip.y:0.000}, colour match {Rod.SmokeLineMatchesSpool}, seat gap {seatGap * 1000f:0.00} mm, ok {fits}");
                 yield return new WaitForEndOfFrame();
                 var shot = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(shot, rod + "_" + reel);
@@ -686,6 +699,14 @@ namespace FishingSim.Game
                     yield return new WaitForEndOfFrame();
                     shot = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(shot, "spool_" + rod + "_" + reel);
+                    Destroy(shot);
+                    target = Rod.SmokeReelSeat.position;
+                    from = target - frame.right * 0.24f + frame.up * 0.022f - frame.forward * 0.060f;
+                    close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(target - from, Player.Camera.transform.up));
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, "seat_" + rod + "_" + reel);
                     Destroy(shot);
                     close.enabled = false;
                     yield return null;
