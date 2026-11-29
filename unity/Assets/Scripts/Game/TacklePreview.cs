@@ -149,9 +149,7 @@ namespace FishingSim.Game
                 {
                     Fishing.AssembleReel(model.transform, frames);
                     if (frames.rotor is { Length: 3 } r)
-                        Fishing.DressSpool(model.transform, _modelId, new Vector3(-r[0], r[1], r[2]),
-                            Fishing.LineColour(_previewLine?.LineColor ?? Fishing.DefaultLineColour),
-                            Fishing.SpoolPitch(_previewLine?.Diameter ?? 0.25f));
+                        Fishing.DressSpool(model.transform, _modelId, new Vector3(-r[0], r[1], r[2]), _previewLine);
                 }
             }
 

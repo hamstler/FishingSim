@@ -542,7 +542,7 @@ namespace FishingSim.Game
         /// built frame: the handle and each blank section on its joint (scaled to the rod's length), the reel under the
         /// seat with its rotor and crank turning while reeling. Without the models the built rod stays.
         /// </summary>
-        private void ShowModels(RodData? rod, ReelData? reel)
+        private void ShowModels(RodData? rod, ReelData? reel, LineData? line)
         {
             string rodId = rod != null && rod.Model.Length > 0 ? rod.Model : "rods/float_ostoja";
             string reelId = reel != null && reel.Model.Length > 0 ? reel.Model : "reels/small_hokuto";
@@ -655,7 +655,7 @@ namespace FishingSim.Game
                         // the wound line cut out of the body, shrinking towards the spool's axis as line goes out
                         var rotorAt = M(frames.rotor);
                         float shellRadius;
-                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, _spoolColour, _spoolPitch);
+                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line);
                         _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
                         if (_spoolMover != null && _spoolMover.name != "SpoolMove") _spoolMover = null;
                         _rotorLocal = rotorAt;
@@ -762,8 +762,6 @@ namespace FishingSim.Game
         /// <summary>The spool's stroke: in and out once per crank turn over most of the wound band, so the roller lays
         /// the line over the spool's whole width (a real spinning reel's oscillation).</summary>
         private float SpoolStroke => _spoolStroke;
-        private Color _spoolColour = new(0.75f, 0.76f, 0.74f);
-        private float _spoolPitch = 0.0004f;
 
         /// <summary>
         /// The reel's wound line: Meshy's painted line cut out of the body (SpoolShell) and in its place a clean
@@ -771,7 +769,7 @@ namespace FishingSim.Game
         /// under a node that shrinks towards the spool's axis as line goes out. Returns that node, its renderer and the
         /// wound line's radius (0 when the model has no line to cut).
         /// </summary>
-        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, Color colour, float pitch)
+        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, LineData? line)
         {
             if (ModelLibrary.Find(model, "Body") is not { } bodyNode || bodyNode.GetComponent<MeshFilter>() is not { } mf || mf.sharedMesh == null)
                 return (null, null, 0f);
@@ -802,14 +800,15 @@ namespace FishingSim.Game
             go.transform.SetParent(spool, false);
             go.AddComponent<MeshFilter>().sharedMesh = WoundLine(radius, rotorAt.y + rear + 0.0006f, y1 - 0.0006f);
             var sr = go.AddComponent<MeshRenderer>();
-            sr.sharedMaterial = SpoolMaterial(colour, pitch);
+            sr.sharedMaterial = SpoolMaterial(line);
             sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return (spool, sr, radius);
         }
 
-        /// <summary>The wound line's material for a line of this colour (linear) and turn pitch.</summary>
-        internal static Material SpoolMaterial(Color colour, float pitch) =>
-            TackleLook.Proc(10, colour, 0.6f, 0f, 0.12f, pitch: pitch);
+        /// <summary>Wound line uses the equipped line's colour, diameter (mm to metres) and material.</summary>
+        private static Material SpoolMaterial(LineData? line) =>
+            TackleLook.Proc(10, LineColour(line?.LineColor ?? DefaultLineColour), 0.43f, 0f, 0f,
+                pitch: Mathf.Max(line?.Diameter ?? 0.25f, 0.06f) * 0.001f, braid: line?.Kind == LineKind.Braid);
 
         private static readonly Dictionary<string, Mesh> TrimmedRotors = new();
 
@@ -1100,9 +1099,6 @@ namespace FishingSim.Game
 
         internal static readonly Compat.Color DefaultLineColour = new(0.9f, 0.9f, 0.86f);
 
-        /// <summary>How far apart the turns look: the line's diameter (mm), at least 0.3 mm so it stays readable.</summary>
-        internal static float SpoolPitch(float diameterMm) => Mathf.Max(diameterMm * 0.0012f, 0.0003f);
-
         private float WoundRadius(float fill) => Core.Physics.SpoolCapacity.WoundRatio(_capSize, fill);
 
         /// <summary>At constant spool width, the amount of wound line is proportional to its annular area.</summary>
@@ -1370,14 +1366,12 @@ namespace FishingSim.Game
         {
             var rod = Rod;
             var line = LineItem;
-            _spoolColour = LineColour(line?.LineColor ?? DefaultLineColour);
-            _spoolPitch = SpoolPitch(line?.Diameter ?? 0.25f);
-            _line.Color = _inRodLine.Color = _spoolColour;
+            _line.Color = _inRodLine.Color = LineColour(line?.LineColor ?? DefaultLineColour);
             _line.Diameter = _inRodLine.Diameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
             if (_frame != null)
             {
-                ShowModels(rod, Reel);
-                var winding = SpoolMaterial(_spoolColour, _spoolPitch);
+                ShowModels(rod, Reel, line);
+                var winding = SpoolMaterial(line);
                 _builtSpoolRenderer.sharedMaterial = winding;
                 if (_spoolRenderer != null)
                     _spoolRenderer.sharedMaterial = winding;

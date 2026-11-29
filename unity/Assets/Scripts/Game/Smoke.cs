@@ -645,7 +645,7 @@ namespace FishingSim.Game
                 ("s_hikari_180", "mlynek1000", "g_plecionka_012_pomaranczowa_fluo", 1.8f),
                 ("s_hikari_220", "mlynek1000", "g_plecionka_010_zielona", 2.2f),
                 ("s_sztorm_600", "mlynek1000", "g_plecionka_010_zolta_fluo", 6f),
-                ("s_sztorm_600", "r_fjordline_fjell_1500", "g_plecionka_010_zolta_fluo", 6f),
+                ("s_sztorm_600", "r_fjordline_fjell_1500", "g_zylka_018_zolta_fluo", 6f),
                 ("s_sztorm_600", "r_hokuto_kaiten_3000hs", "g_plecionka_010_zielona", 6f),
                 ("s_sztorm_600", "fjordline_freespool6000", "g_plecionka_012_pomaranczowa_fluo", 6f),
                 ("s_sztorm_600", "r_kaminari_longcast5000", "g_plecionka_010_zolta_fluo", 6f),
@@ -659,6 +659,8 @@ namespace FishingSim.Game
                 float end = Time.realtimeSinceStartup + 20f;
                 while ((Rod.ShownRodId == "" || Rod.ShownReelId == "") && Time.realtimeSinceStartup < end)
                     yield return null;
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Apply();
                 for (int i = 0; i < 12; i++)
                     yield return null;
                 var tip = Player.Camera.WorldToViewportPoint(Rod.Frame!.TransformPoint(Rod.TipRestLocal));
@@ -1029,8 +1031,7 @@ namespace FishingSim.Game
                     {
                         Fishing.AssembleReel(model.transform, frames);
                         if (frames.rotor is { Length: 3 } r)
-                            Fishing.DressSpool(model.transform, id, new Vector3(-r[0], r[1], r[2]),
-                                Fishing.LineColour(Fishing.DefaultLineColour), Fishing.SpoolPitch(0.25f));
+                            Fishing.DressSpool(model.transform, id, new Vector3(-r[0], r[1], r[2]), null);
                     }
                 }
                 yield return null;

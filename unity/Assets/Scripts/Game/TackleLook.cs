@@ -53,10 +53,10 @@ namespace FishingSim.Game
 
         /// <summary>A FS/Tackle material (cached by its settings).</summary>
         public static Material Proc(int mode, Color colour, float smooth, float metal, float coat,
-            Color? tip = null, float tipFrom = 1000f, float pitch = 0.0005f)
+            Color? tip = null, float tipFrom = 1000f, float pitch = 0.0005f, bool braid = false)
         {
             var t = tip ?? Color.white;
-            string key = $"{mode}|{colour}|{smooth:0.00}|{metal:0.00}|{coat:0.00}|{t}|{tipFrom:0.000}|{pitch:0.00000}";
+            string key = $"{mode}|{colour}|{smooth:0.00}|{metal:0.00}|{coat:0.00}|{t}|{tipFrom:0.000}|{pitch:0.000000}|{braid}";
             if (ProcMaterials.TryGetValue(key, out var m) && m != null)
                 return m;
             m = new Material(Materials.Find("FS/Tackle")) { name = "Tackle" + mode };
@@ -68,6 +68,7 @@ namespace FishingSim.Game
             m.SetFloat("_Metal", metal);
             m.SetFloat("_Coat", coat);
             m.SetFloat("_Pitch", pitch);
+            m.SetFloat("_Braid", braid ? 1f : 0f);
             return ProcMaterials[key] = m;
         }
 

@@ -16,6 +16,7 @@ Shader "FS/Tackle"
         _Metal ("Metallic", Range(0,1)) = 0
         _Coat ("Clear coat", Range(0,1)) = 1
         _Pitch ("Pattern pitch (m)", Float) = 0.0005
+        _Braid ("Braided line", Float) = 0
     }
     SubShader
     {
@@ -25,7 +26,7 @@ Shader "FS/Tackle"
         #pragma target 3.5
         #include "TackleCommon.cginc"
         fixed4 _Color, _Color2;
-        float _Mode, _TipFrom, _Smooth, _Metal, _Coat, _Pitch;
+        float _Mode, _TipFrom, _Smooth, _Metal, _Coat, _Pitch, _Braid;
         struct Input { float3 op; float3 wp; float3 wn; float4 wt; };
 
         void vert(inout appdata_full v, out Input o)
@@ -160,18 +161,25 @@ Shader "FS/Tackle"
             }
             else if (mode == 10)
             {
-                // line on the spool: turns crossing at a small angle (the oscillation lays it back and forth); each turn
-                // a little cylinder that catches the light, the colour deepest between them
-                float pitch = max(_Pitch, 0.0002);
-                float lf = saturate(1.6 - 2.0 * fwidth(v) / pitch);         // turns finer than ~2 px blend into a sheen
-                float a1 = stripe((v + u * 0.07) / pitch, 0.6);
-                float a2 = stripe((v - u * 0.07) / pitch, 0.6);
-                float layer = step(0.5, tk_noise(float3(u / 0.006, v / 0.004, 0.0)));
-                float t = lerp(a1, a2, layer);
-                col *= 0.9 + 0.16 * (lerp(0.5, t, lf) - 0.5) * 2.0;
-                h += t * pitch * 0.2 * lf;
-                smooth = 0.6;
-                coat = 0.12;
+                // The oscillating spool lays turns at opposite angles on consecutive passes. Blend patches of the
+                // exposed layers. Bundles of turns remain readable after the individual strands become sub-pixel.
+                float pitch = max(_Pitch, 0.00006);
+                float layPitch = max(5.0 * pitch, 0.00076);
+                float2 along = float2(v + u * 0.076, v - u * 0.076);
+                float2 pixel = fwidth(along);
+                float layer = smoothstep(0.30, 0.70, tk_noise(float3(u * 141.0, v * 119.0, 2.7)));
+                float2 thread = 0.5 + 0.5 * cos(along * (6.2831853 / pitch));
+                float2 lay = 0.5 + 0.5 * cos(along * (6.2831853 / layPitch) + float2(0.0, 1.3));
+                float2 threadsVisible = 1.0 - smoothstep(0.25, 0.88, pixel / pitch);
+                float2 layersVisible = 1.0 - smoothstep(0.38, 1.08, pixel / layPitch);
+                float threadRelief = lerp((thread.x - 0.5) * threadsVisible.x, (thread.y - 0.5) * threadsVisible.y, layer);
+                float layRelief = lerp((lay.x - 0.5) * layersVisible.x, (lay.y - 0.5) * layersVisible.y, layer);
+                float fibre = tk_noise(float3(u * 2150.0, v * 2850.0, 4.0)) - 0.5;
+                float grainVisible = 1.0 - smoothstep(0.00016, 0.00044, max(fwidth(u), fwidth(v)));
+                col *= 0.96 + 0.44 * layRelief + 0.31 * threadRelief + 0.12 * _Braid * fibre * grainVisible;
+                h += pitch * threadRelief * 0.33 + layPitch * layRelief * 0.082;
+                smooth = saturate(lerp(0.43, 0.28, _Braid) + 0.14 * layRelief + 0.10 * threadRelief);
+                coat = 0.0;
             }
 
             float3 n = normalize(IN.wn);
