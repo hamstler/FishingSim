@@ -1,6 +1,7 @@
 {
  "$type": "LocationData",
- "DisplayName": "Szuwary Tihany",
+ "DisplayName": "Reedmantle Bay",
+ "SeedName": "Szuwary Tihany",
  "OutlineCz": -32,
  "OutlineRx": 74,
  "OutlineRz": 34,
@@ -47,7 +48,7 @@
   "Babka bycza": 0.5
  },
  "RequiredLevel": 3,
- "Description": "Węgry · Balaton. Jasny brzeg osłania trzcinowisko. Ławica przed cyplem pozwala daleko wejść w płytką wodę.",
+ "Description": "Jasny brzeg osłania trzcinowisko. Ławica przed cyplem pozwala daleko wejść w płytką wodę.",
  "GrassColor": {
   "R": 0.34,
   "G": 0.4,

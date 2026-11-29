@@ -4,7 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Przesmyk Windermere"
+DisplayName = "Twinbasin Reach"
+SeedName = "Przesmyk Windermere"
 OutlineCz = -33
 OutlineRx = 40
 OutlineRz = 35
@@ -18,7 +19,7 @@ BarHeight = 0.8
 BarRadius = 5.0
 Abundance = {"Płoć": 0.6, "Leszcz": 0.5, "Karp": 2.0, "Szczupak": 0.15, "Lin": 1.2, "Karaś złocisty": 1.5, "Karaś srebrzysty": 1.4, "Krąp": 0.5, "Wzdręga": 0.5, "Okoń": 0.4, "Sum": 0.1, "Różanka": 0.6, "Piskorz": 0.3, "Karp lustrzeń": 1.6, "Amur biały": 0.8, "Tołpyga biała": 0.6, "Tołpyga pstra": 0.5, "Sumik karłowaty": 1.0, "Słonecznica": 1.0, "Koza": 0.6, "Orfa": 0.5, "Pstrąg tęczowy": 0.3}
 RequiredLevel = 2
-Description = "Anglia · Windermere. Dwa podłużne baseny łączy płytszy przesmyk. Wyspa naprzeciw zatoki rozdziela drogę na otwartą wodę."
+Description = "Dwa podłużne baseny łączy płytszy przesmyk. Wyspa naprzeciw zatoki rozdziela drogę na otwartą wodę."
 GrassColor = Color(0.4, 0.54, 0.18, 1)
 DarkGrassColor = Color(0.24, 0.4, 0.12, 1)
 SandColor = Color(0.52, 0.47, 0.37, 1)

@@ -61,7 +61,7 @@ namespace FishingSim.Game
                 k.Box(new Vector3(-0.6f + i * 0.3f, 1.5f + (i % 2) * 0.2f, 0.04f), new Vector3(0.24f, 0.3f, 0.01f), Quaternion.Euler(0, 0, i * 4 - 8), Col.Lin(0.88f, 0.85f, 0.74f));
             Shape(transform, "NoticeBoard", k, board, Quaternion.Euler(0f, 180f, 0f));
             // forest pickings round the trees inside the map
-            var rng = new System.Random(lake.Location.DisplayName.Length * 7919);
+            var rng = new System.Random(lake.Location.SeedKey.Length * 7919);
             for (int tries = 0; tries < 4000 && Patches.Count < 42; tries++)
             {
                 float x = Mathf.Lerp(Lake.XMin + 20f, Lake.XMax - 20f, (float)rng.NextDouble());

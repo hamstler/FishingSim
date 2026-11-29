@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 DisplayName = "Karpiowy Maraton"
-Description = "Najdłuższe zawody w Przesmyku Windermere: cztery najcięższe ryby i najlepsi rywale."
-LocationName = "Przesmyk Windermere"
+Description = "Najdłuższe zawody na Twinbasin Reach: cztery najcięższe ryby i najlepsi rywale."
+LocationName = "Twinbasin Reach"
 RequiredLevel = 3
 EntryFee = 50
 DurationMinutes = 8.0

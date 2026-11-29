@@ -1,6 +1,7 @@
 {
  "$type": "LocationData",
- "DisplayName": "Przesmyk Windermere",
+ "DisplayName": "Twinbasin Reach",
+ "SeedName": "Przesmyk Windermere",
  "OutlineCz": -33,
  "OutlineRx": 40,
  "OutlineRz": 35,
@@ -43,7 +44,7 @@
   "Pstrąg tęczowy": 0.3
  },
  "RequiredLevel": 2,
- "Description": "Anglia · Windermere. Dwa podłużne baseny łączy płytszy przesmyk. Wyspa naprzeciw zatoki rozdziela drogę na otwartą wodę.",
+ "Description": "Dwa podłużne baseny łączy płytszy przesmyk. Wyspa naprzeciw zatoki rozdziela drogę na otwartą wodę.",
  "GrassColor": {
   "R": 0.4,
   "G": 0.54,

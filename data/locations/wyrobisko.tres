@@ -4,8 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Brama Gardy"
-Description = "Włochy · Garda. Rozległa misa przechodzi w ciasne gardło pod skalnymi zboczami. Jasny żwir na półkach szybko ustępuje głębokiej wodzie."
+DisplayName = "Limestone Gate"
+SeedName = "Brama Gardy"
+Description = "Rozległa misa przechodzi w ciasne gardło pod skalnymi zboczami. Jasny żwir na półkach szybko ustępuje głębokiej wodzie."
 RequiredLevel = 12
 OutlineRx = 98
 OutlineRz = 46

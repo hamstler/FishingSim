@@ -9,6 +9,13 @@ namespace FishingSim.Data;
 public partial class LocationData : Resource
 {
     [Export] public string DisplayName { get; set; } = "Jezioro";
+
+    /// <summary>The name the map's random features were drawn from before the fisheries got their Fishfold names
+    /// (0.14): terrain, camps, anglers and villagers stay as they were. Empty = the display name.</summary>
+    [Export] public string SeedName { get; set; } = "";
+
+    /// <summary>What the map's generators seed from.</summary>
+    public string SeedKey => SeedName.Length > 0 ? SeedName : DisplayName;
     [Export(PropertyHint.MultilineText)] public string Description { get; set; } = "";
     [Export] public int RequiredLevel { get; set; } = 1;
 

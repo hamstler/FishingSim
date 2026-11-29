@@ -1,5 +1,9 @@
 # Zmiany
 
+## Następna wersja (Unity 6)
+- Gra nazywa się teraz Fishfold: logo ze złotym okoniem na ekranie logowania i ładowania, nowa ikona, nazwa okna, skrótów i wpisu w „Aplikacjach”. Przy pierwszym uruchomieniu pod nową nazwą konta, zapisy i ustawienia przechodzą z folderu „Fishing Sim” (nie przechodzi tylko czułość myszy), a pamięć podręczna tekstur jest przenoszona.
+- Łowiska mają nazwy Fishfold: Bellcliff Lake, Twinbasin Reach, Reedmantle Bay, Beechfold Lake, Willowdrum Isles, Lowbank Narrows, Limestone Gate, Longpine Skerries, Caldera Arms, Gravelbend Reservoir. Ukształtowanie map, obozy i wędkarze zostają bez zmian. Opisy łowisk nie podają już prawdziwych miejsc.
+
 ## 0.14.0 (Unity 6)
 - Wędki: nowe przelotki w prawdziwych rozmiarach (wysoka pierwsza, coraz mniejsze do szczytówkowej) z polerowaną ramką, wkładką ceramiczną, nóżkami i owijkami z nici pod epoksydem. Żyłka przechodzi przez środek każdego pierścienia.
 - Każda z 27 serii wędek ma naturalny kolor i wykończenie blanku: lakier na połysk, matowy karbon, metalik, nieszlifowany karbon, lakierowany jesion, włókno szklane lub pleciony karbon 3K. Feedery i pickery mają malowane szczytówki. Wędki z drewna i szkła mają wolniejszą, paraboliczną akcję.

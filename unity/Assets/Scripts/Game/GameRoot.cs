@@ -1243,6 +1243,57 @@ namespace FishingSim.Game
         /// <summary>The login screen's picture: the last account's fishery.</summary>
         private Texture2D? LoginPicture() => Picture(_guessLocation);
 
+        private Texture2D? _brand;
+        private bool _brandTried;
+
+        /// <summary>The Fishfold logo (StreamingAssets/Branding, made by tools/release/make_fishfold_icon.py): the golden
+        /// perch and the name, transparent; null without the file (the name is then written).</summary>
+        private Texture2D? Brand
+        {
+            get
+            {
+                if (_brandTried)
+                    return _brand;
+                _brandTried = true;
+                string file = Path.Combine(Application.streamingAssetsPath, "Branding", "fishfold-logo.png");
+                if (!File.Exists(file))
+                    return null;
+                var t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.HideAndDontSave };
+                if (t.LoadImage(File.ReadAllBytes(file), true))
+                    _brand = t;
+                else
+                    Destroy(t);
+                return _brand;
+            }
+        }
+
+        /// <summary>The logo <paramref name="height"/> high from (x, y) (its padding trimmed by eye: 0.2 of the picture
+        /// above and below the letters); falls back to the written name.</summary>
+        private void DrawBrand(float x, float y, float height, bool shadow = false)
+        {
+            if (Brand is { } logo)
+            {
+                float full = height / 0.62f;
+                float width = full * logo.width / logo.height;
+                var at = new Rect(x - full * 0.02f, y - full * 0.19f, width, full);
+                if (shadow)
+                {
+                    // over a bright picture: a soft dark halo under the gold
+                    var old = GUI.color;
+                    GUI.color = new Color(0f, 0f, 0f, 0.35f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * Mathf.PI / 4f, r = S(2.5f);
+                        GUI.DrawTexture(new Rect(at.x + Mathf.Cos(a) * r, at.y + Mathf.Sin(a) * r + S(1), at.width, at.height), logo, ScaleMode.ScaleToFit, true);
+                    }
+                    GUI.color = old;
+                }
+                GUI.DrawTexture(at, logo, ScaleMode.ScaleToFit, true);
+            }
+            else
+                GUI.Label(new Rect(x, y, S(900), height), "FISHFOLD", _logo);
+        }
+
         private void DrawBackdrop(float w, float h, Texture2D? picture)
         {
             if (picture != null)
@@ -1267,6 +1318,7 @@ namespace FishingSim.Game
             GUI.DrawTexture(new Rect(0, h * 0.52f, w, h * 0.48f), _fadeUp!);
             var loc = _locations.Count > 0 ? _locations[Mathf.Clamp(index, 0, _locations.Count - 1)] : null;
             float x = Mathf.Max(S(48), w * 0.05f), bottom = h - S(64);
+            DrawBrand(x, Mathf.Max(S(40), h * 0.05f), S(40), shadow: true);
             GUI.Label(new Rect(x, bottom - S(196), S(600), S(20)), "ŁOWISKO", _label);
             GUI.Label(new Rect(x, bottom - S(176), w * 0.6f, S(64)), loc?.DisplayName ?? "", _logo);
             GUI.Label(new Rect(x, bottom - S(104), Mathf.Min(w * 0.46f, S(760)), S(76)), loc != null ? Shorten(loc.Description, 230) : "", _small);
@@ -1304,7 +1356,7 @@ namespace FishingSim.Game
             GUI.DrawTexture(new Rect(0, 0, Mathf.Max(w * 0.48f, S(700)), h), _fadeRight!);
             float x = Mathf.Max(S(56), w * 0.06f), cw = S(440);
             float y = h * 0.18f;
-            GUI.Label(new Rect(x, y, S(900), S(64)), "FISHING SIM", _logo);
+            DrawBrand(x, y, S(64));
             var old = GUI.color;
             GUI.color = Accent;
             GUI.DrawTexture(new Rect(x + S(2), y + S(66), S(56), S(3)), White);

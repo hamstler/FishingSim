@@ -334,7 +334,7 @@ namespace FishingSim.Game
                 Destroy(c.gameObject);
             _walkers.Clear();
             _lake = lake;
-            var rng = new System.Random(lake.Location.DisplayName.GetHashCode() & 0xffff);
+            var rng = new System.Random(lake.Location.SeedKey.GetHashCode() & 0xffff);
             string Pick(bool woman) => woman ? Women[rng.Next(Women.Length)] : Men[rng.Next(Men.Length)];
             var plaza = new Vector3(lake.Location.PlazaCenter.X, 0f, lake.Location.PlazaCenter.Y);
             // keepers in front of the trades, facing out of the door

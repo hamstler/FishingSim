@@ -275,7 +275,7 @@ public sealed class Lake
         get
         {
             int h = 17;
-            foreach (char c in Location.DisplayName)
+            foreach (char c in Location.SeedKey)
                 h = unchecked(h * 31 + c);
             return h;
         }

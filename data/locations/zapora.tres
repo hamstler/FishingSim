@@ -4,8 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Dolina Minnewanki"
-Description = "Kanada · Banff. Za zaporą woda skręca w długą dolinę. Głęboki tor biegnie u stóp skalnych stoków, a żwirowa półka przy brzegu daje miejsce do rzutu."
+DisplayName = "Gravelbend Reservoir"
+SeedName = "Dolina Minnewanki"
+Description = "Za zaporą woda skręca w długą dolinę. Głęboki tor biegnie u stóp skalnych stoków, a żwirowa półka przy brzegu daje miejsce do rzutu."
 RequiredLevel = 27
 OutlineRx = 85
 OutlineRz = 51

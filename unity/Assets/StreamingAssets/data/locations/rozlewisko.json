@@ -1,7 +1,8 @@
 {
  "$type": "LocationData",
- "DisplayName": "Ramiona Yellowstone",
- "Description": "USA · Yellowstone Lake. Szeroką misę jeziora przecinają dwa długie ramiona. Na zachodzie osobna, głęboka zatoka wcina się w sosnowy brzeg.",
+ "DisplayName": "Caldera Arms",
+ "SeedName": "Ramiona Yellowstone",
+ "Description": "Szeroką misę jeziora przecinają dwa długie ramiona. Na zachodzie osobna, głęboka zatoka wcina się w sosnowy brzeg.",
  "RequiredLevel": 21,
  "OutlineRx": 105,
  "OutlineRz": 58,

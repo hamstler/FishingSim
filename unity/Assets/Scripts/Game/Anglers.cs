@@ -25,7 +25,7 @@ namespace FishingSim.Game
             Spots.Clear();
             Solids.Clear();
             var loc = lake.Location;
-            var rng = new System.Random(loc.DisplayName.Length * 7919 + 17);
+            var rng = new System.Random(loc.SeedKey.Length * 7919 + 17);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             float cx = 0f, cz = loc.OutlineCz, rx = loc.OutlineRx, rz = loc.OutlineRz;
             bool Level(float x, float z, float radius, float tol)

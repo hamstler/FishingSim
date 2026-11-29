@@ -4,8 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Sosnowe Szkiery Inari"
-Description = "Finlandia · Inarijärvi. Sosny wyrastają z kamienistych wysepek. Między nimi biegną głębokie przejścia, a przy cyplach dno znów jest płytkie."
+DisplayName = "Longpine Skerries"
+SeedName = "Sosnowe Szkiery Inari"
+Description = "Sosny wyrastają z kamienistych wysepek. Między nimi biegną głębokie przejścia, a przy cyplach dno znów jest płytkie."
 RequiredLevel = 16
 OutlineRx = 101
 OutlineRz = 62

@@ -1,6 +1,7 @@
 {
  "$type": "LocationData",
- "DisplayName": "Bledzka Toń",
+ "DisplayName": "Bellcliff Lake",
+ "SeedName": "Bledzka Toń",
  "OutlineCz": -40,
  "OutlineRx": 61,
  "OutlineRz": 42,
@@ -66,7 +67,7 @@
   "Troć wędrowna": 0.15
  },
  "RequiredLevel": 1,
- "Description": "Słowenia · Bled. Kaplica na samotnej wyspie stoi naprzeciw skalnego cypla z wieżą.",
+ "Description": "Kaplica na samotnej wyspie stoi naprzeciw skalnego cypla z wieżą.",
  "GrassColor": {
   "R": 0.26,
   "G": 0.42,

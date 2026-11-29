@@ -28,7 +28,7 @@ chmod 755 "$deb/usr/bin/fishingsim"
 cat > "$deb/usr/share/applications/fishingsim.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=Fishing Sim
+Name=Fishfold
 Comment=Symulator wędkarstwa
 Exec=fishingsim
 Icon=fishingsim

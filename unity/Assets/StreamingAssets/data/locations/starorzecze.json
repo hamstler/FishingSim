@@ -1,7 +1,8 @@
 {
  "$type": "LocationData",
- "DisplayName": "Wyspy Górnej Erne",
- "Description": "Irlandia Północna · Upper Lough Erne. Niskie, zaokrąglone wyspy dzielą wodę na odnogi. Za wierzbami otwierają się zaciszne, trzcinowe zatoczki.",
+ "DisplayName": "Willowdrum Isles",
+ "SeedName": "Wyspy Górnej Erne",
+ "Description": "Niskie, zaokrąglone wyspy dzielą wodę na odnogi. Za wierzbami otwierają się zaciszne, trzcinowe zatoczki.",
  "RequiredLevel": 6,
  "OutlineRx": 65,
  "OutlineRz": 49,

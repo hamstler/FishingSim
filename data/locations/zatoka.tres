@@ -4,7 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Szuwary Tihany"
+DisplayName = "Reedmantle Bay"
+SeedName = "Szuwary Tihany"
 OutlineCz = -32
 OutlineRx = 74
 OutlineRz = 34
@@ -18,7 +19,7 @@ BarHeight = 1.0
 BarRadius = 6.0
 Abundance = {"Płoć": 1.0, "Leszcz": 0.4, "Karp": 0.3, "Szczupak": 1.6, "Okoń": 1.0, "Lin": 1.5, "Karaś złocisty": 1.2, "Karaś srebrzysty": 1.0, "Wzdręga": 1.6, "Krąp": 0.6, "Węgorz": 1.0, "Sum": 0.3, "Piskorz": 1.0, "Różanka": 1.0, "Ukleja": 0.6, "Jazgarz": 0.6, "Jaź": 0.3, "Sandacz": 0.2, "Sumik karłowaty": 0.8, "Strzebla błotna": 1.0, "Cierniczek": 1.0, "Ciernik": 0.8, "Koza": 0.8, "Słonecznica": 0.8, "Bass wielkogębowy": 0.6, "Babka bycza": 0.5}
 RequiredLevel = 3
-Description = "Węgry · Balaton. Jasny brzeg osłania trzcinowisko. Ławica przed cyplem pozwala daleko wejść w płytką wodę."
+Description = "Jasny brzeg osłania trzcinowisko. Ławica przed cyplem pozwala daleko wejść w płytką wodę."
 GrassColor = Color(0.34, 0.4, 0.14, 1)
 DarkGrassColor = Color(0.2, 0.27, 0.1, 1)
 SandColor = Color(0.45, 0.42, 0.34, 1)

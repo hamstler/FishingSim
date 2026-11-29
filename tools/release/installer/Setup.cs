@@ -16,15 +16,18 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Fishing Sim - instalator")]
-[assembly: AssemblyProduct("Fishing Sim")]
+[assembly: AssemblyTitle("Fishfold - instalator")]
+[assembly: AssemblyProduct("Fishfold")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Krystian Naskręski")]
 
 namespace FishingSimSetup
 {
     static class Info
     {
-        public const string Name = "Fishing Sim";
+        public const string Name = "Fishfold";
+
+        /// <summary>The shortcuts' name before 0.14 (the game was called Fishing Sim): removed on install and uninstall.</summary>
+        public const string OldName = "Fishing Sim";
         public const string Exe = "FishingSim.exe";
         public const string Publisher = "Krystian Naskręski";
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\FishingSim";
@@ -48,6 +51,15 @@ namespace FishingSimSetup
         public static string DesktopLink
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), Name + ".lnk"); }
+        }
+
+        public static void RemoveOldLinks()
+        {
+            foreach (var folder in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory })
+            {
+                string old = Path.Combine(Environment.GetFolderPath(folder), OldName + ".lnk");
+                if (File.Exists(old)) File.Delete(old);
+            }
         }
     }
 
@@ -187,6 +199,7 @@ namespace FishingSimSetup
                 throw new Exception("Po rozpakowaniu nie ma " + Info.Exe + " - pliki z danymi są uszkodzone, pobierz je ponownie.");
             string uninstaller = Path.Combine(dir, Info.Uninstaller);
             File.Copy(Assembly.GetExecutingAssembly().Location, uninstaller, true);
+            Info.RemoveOldLinks();
             Shortcut(Info.StartMenuLink, exe, dir);
             if (desktopLink)
                 Shortcut(Info.DesktopLink, exe, dir);
@@ -274,6 +287,7 @@ namespace FishingSimSetup
                         Thread.Sleep(500);
                     }
                 }
+                Info.RemoveOldLinks();
                 if (File.Exists(Info.StartMenuLink)) File.Delete(Info.StartMenuLink);
                 if (File.Exists(Info.DesktopLink)) File.Delete(Info.DesktopLink);
                 Registry.LocalMachine.DeleteSubKeyTree(Info.UninstallKey, false);

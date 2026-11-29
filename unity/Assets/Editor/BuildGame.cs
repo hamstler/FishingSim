@@ -41,7 +41,7 @@ namespace FishingSim.EditorTools
             string fromArg = Arg("-buildVersion", "");
             if (fromArg.Length > 0 && fromArg != "none")
                 version = fromArg.TrimStart('v');
-            PlayerSettings.productName = "Fishing Sim";
+            PlayerSettings.productName = "Fishfold";
             PlayerSettings.companyName = "Krystian Naskreski";
             PlayerSettings.bundleVersion = version;
             PlayerSettings.colorSpace = ColorSpace.Linear;

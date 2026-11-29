@@ -1,7 +1,8 @@
 {
  "$type": "LocationData",
- "DisplayName": "Wrota Lomond",
- "Description": "Szkocja · Loch Lomond. Szeroką wodę z wyspami zamyka wejście do wąskiej, głębokiej odnogi. Kamienisty stok schodzi wprost do rynny.",
+ "DisplayName": "Lowbank Narrows",
+ "SeedName": "Wrota Lomond",
+ "Description": "Szeroką wodę z wyspami zamyka wejście do wąskiej, głębokiej odnogi. Kamienisty stok schodzi wprost do rynny.",
  "RequiredLevel": 9,
  "OutlineRx": 91,
  "OutlineRz": 48,

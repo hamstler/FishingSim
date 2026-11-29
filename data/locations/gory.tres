@@ -4,8 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Dolina Rotoiti"
-Description = "Nowa Zelandia · Nelson Lakes. Rynna polodowcowa wchodzi między zalesione stoki. Z bocznej zatoki widać strome zbocze nad głęboką wodą."
+DisplayName = "Beechfold Lake"
+SeedName = "Dolina Rotoiti"
+Description = "Rynna polodowcowa wchodzi między zalesione stoki. Z bocznej zatoki widać strome zbocze nad głęboką wodą."
 RequiredLevel = 4
 OutlineCz = -65
 OutlineRx = 43
