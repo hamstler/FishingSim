@@ -34,7 +34,15 @@ Wszystkie na licencji CC0 1.0 (domena publiczna): wolno ich używać w każdym c
 
 | id | nazwa | autorzy | licencja | źródło |
 |---|---|---|---|---|
+| boulder_01 | Boulder 01 | Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/boulder_01 |
 | dead_tree_trunk | Dead Tree Trunk | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/dead_tree_trunk |
+| rock_07 | Rock 07 | Jenelle van Heerden | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_07 |
+| rock_09 | Rock 09 | Jenelle van Heerden | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_09 |
+| rock_face_01 | Rock Face 01 | Dario Barresi | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_face_01 |
+| rock_face_02 | Rock Face 02 | Dario Barresi, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_face_02 |
+| rock_moss_set_01 | Rock Moss Set 01 | Kless Gyzen | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_moss_set_01 |
+| rock_moss_set_02 | Rock Moss Set 02 | Kless Gyzen | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_moss_set_02 |
+| stone_01 | Stone 01 | Dario Barresi, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/stone_01 |
 | stone_fire_pit | Stone Fire Pit | Sebastian Platen | CC0 1.0 (public domain) | https://polyhaven.com/a/stone_fire_pit |
 | tree_stump_01 | Tree Stump 01 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/tree_stump_01 |
 | wicker_basket_01 | Wicker Basket 01 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wicker_basket_01 |

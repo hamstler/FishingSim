@@ -1134,21 +1134,46 @@ namespace FishingSim.Game
                 ("ground_above", new Vector3(0f, deck + 28f, 12f), new Vector3(0f, 0f, 40f), 60f),
                 ("ground_close", new Vector3(2f, deck + 1.4f, 12f), new Vector3(3f, 0.3f, 15.5f), 55f),
             };
+            // the slope rocks and a modelled tree, looked at from beside them (the camera above the ground there)
+            var extra = new System.Collections.Generic.List<(string, Vector3, Vector3, float)>(views);
+            var lake = Player.World.Lake;
+            if (FindFirstObjectByType<Forest>() is { } forest)
+            {
+                int r = 0;
+                foreach (var rock in forest.ShowcaseRocks)
+                {
+                    var from = rock + new Vector3(5.5f, 0f, -4.5f);
+                    from.y = Mathf.Max(lake.HeightAt(from.x, from.z), 0.3f) + 2.2f;
+                    extra.Add(($"ground_rocks_{r++}", from, rock + Vector3.up * 0.8f, 55f));
+                }
+                foreach (var (kind, tree) in forest.ShowcaseTrees)
+                {
+                    var from = tree + new Vector3(10f, 0f, -9f);
+                    from.y = Mathf.Max(lake.HeightAt(from.x, from.z), 0.3f) + 1.7f;
+                    extra.Add(($"ground_forest_{kind}", from, tree + Vector3.up * 3.5f, 60f));
+                }
+            }
+            views = extra.ToArray();
             Player.Place(new Vector3(0f, deck, 8f), 0f);   // the ground streamed round the views
             for (int i = 0; i < 30; i++)
                 yield return null;
             foreach (var (name, from, at, fov) in views)
             {
-                cam.fieldOfView = fov;
-                cam.transform.position = from;
-                cam.transform.LookAt(at);
-                yield return null;
-                cam.Render();
-                RenderTexture.active = rt;
-                shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
-                shot.Apply(false);
-                RenderTexture.active = null;
-                SaveFull(shot, name);
+                // through the player's own camera: the plants and rocks are culled and drawn for it in LateUpdate (a
+                // camera rendered from here drew none of them); views from higher up look from the ground under them
+                var feet = new Vector3(from.x, Mathf.Max(lake.HeightAt(from.x, from.z), lake.DepthAt(from.x, from.z) > 0f ? deck : 0f), from.z);
+                var eye = feet + Vector3.up * 1.65f;
+                var to = at - eye;
+                float yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                float pitch = Mathf.Atan2(-to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+                Player.Place(feet, yaw);
+                Player.Look(yaw, pitch);
+                for (int i = 0; i < 14; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var full = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(full, name);
+                Destroy(full);
             }
             Destroy(shot);
             rt.Release();

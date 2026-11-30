@@ -1,0 +1,14 @@
+{
+ "id": "boulder_01",
+ "name": "Boulder 01",
+ "authors": [
+  "Rico Cilliers"
+ ],
+ "size_m": [
+  1.273,
+  1.831,
+  1.004
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/boulder_01"
+}

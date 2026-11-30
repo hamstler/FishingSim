@@ -112,7 +112,7 @@ def fetch_model(mid, res):
     meta = {"id": mid, "name": info.get("name", mid), "authors": list((info.get("authors") or {}).keys()),
             "size_m": [round(d / 1000.0, 3) for d in info.get("dimensions", [])], "licence": "CC0 1.0 (public domain)",
             "source": f"https://polyhaven.com/a/{mid}"}
-    with open(os.path.join(MODELS, f"{mid}.json"), "w") as f:
+    with open(os.path.join(MODELS, f"{mid}.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1, ensure_ascii=False)
     return meta
 

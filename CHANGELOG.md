@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.16.0 (Unity 6) · Fishfold
+- Wędkarz w grze: ręce gracza to model wędkarza spinningowego z pozą ustawioną w Blenderze. Prawa dłoń trzyma uchwyt kołowrotka, lewa gałkę korby i obraca się razem z nią przez cały obrót. Przedramię się nie łamie, a przy zarzucie wędka idzie z łokcia.
+- Trzej miejscowi wędkarze na brzegu (spinning, feeder, casting) sami zwijają żyłkę i co jakiś czas zarzucają, lewą dłonią na dolniku.
+- Korba kręci się do przodu (górą w stronę szczytówki), a rotor zgodnie z ruchem wskazówek zegara patrząc od przodu. Kierunek jest liczony z modelu każdego kołowrotka.
+- Podłoże w 8K: siedem warstw gruntu (trawa, ściółka, piasek, ścieżka, dno, skała, śnieg) to zdjęcia 8K z Poly Haven (CC0). Nowy krok „8K” w ustawieniu Tekstury, włączany przez preset Ultra. Za pierwszym razem przygotowanie trwa ok. 25 s. Atlas kęp trawy ma 4096 px.
+- Ziemia się nie powtarza: każdy kawałek podłoża czyta zdjęcie z losowego miejsca i pod losowym kątem, a granice między nimi wypadają tam, gdzie wyżej leży kamień albo kępa.
+- Gęstszy las: więcej drzew na mapie i w pasie wokół niej. Wszystkie drzewa w pobliżu (do ok. 40 m) to modele z liśćmi kołyszącymi się na wietrze.
+- Skały na zboczach: 19 fotograficznych skał z Poly Haven (CC0: głazy, ściany skalne, kamienie omszałe) leży w grupach na stokach i w lesie. Większa skała jest wyżej, mniejsze zsunięte w dół. Skały są pochylone ze zboczem, wkopane w ziemię i mają mech na górnych ścianach.
+- Codex: długość wędki z katalogu w widoku z oczu, kolor żyłki na całym nawoju, drobne zwoje i ułożenie żyłki na szpuli z mniejszym połyskiem, kołowrotki osadzone dokładnie na stopce uchwytu, granice łowisk z wypalonego terenu.
+
 ## 0.15.0 (Unity 6) · Fishfold
 - Codex: dziewięć łowisk Fishfold z wypalonym terenem i odrębnymi siedliskami przy brzegu, wąwozy i półki skalne na wysokich brzegach, głazy osadzone na brzegach.
 - Nowe drzewa i krzewy z zestawu Meshy: dąb, klon, brzoza, jarząb, sosna, świerk i wierzba płacząca oraz leszczyna, dzika róża, bez czarny, dereń i jałowiec. Każdy liść jest osobną kartą w kształcie liścia gatunku, kora ma własne tekstury, a całe rośliny kołyszą się na wietrze, a liście drgają, liczone na karcie graficznej. Rosną w pobliżu gracza, a w oddali zostaje lżejszy las. Przy okazji naprawiony błąd: modele drzew z bliska nie były wcześniej w ogóle rysowane.

@@ -39,6 +39,59 @@ namespace FishingSim.Game
               "plants/rose", "plants/elder", "plants/dogwood", "plants/juniper", "plants/hazel" };
         private static readonly Dictionary<string, List<(Mesh Mesh, Material Material)>?> PlantModels = new();
 
+        /// <summary>Poly Haven's CC0 rocks (tools/assets/rocks_export.py: each stone its own model, 4000 triangles, 1 m
+        /// across, standing on y = 0), scattered in groups over the slopes.</summary>
+        private static readonly string[] RockNames =
+        {
+            "boulder_01", "rock_07", "rock_09", "rock_face_01", "rock_face_02", "stone_01",
+            "rock_moss_set_01_0", "rock_moss_set_01_1", "rock_moss_set_01_2", "rock_moss_set_01_3", "rock_moss_set_01_4", "rock_moss_set_01_5",
+            "rock_moss_set_02_0", "rock_moss_set_02_1", "rock_moss_set_02_2", "rock_moss_set_02_3", "rock_moss_set_02_4", "rock_moss_set_02_5", "rock_moss_set_02_6",
+        };
+        private static readonly string[] RockIds = Array.ConvertAll(RockNames, n => "rocks/" + n);
+        private static readonly Dictionary<string, (Mesh Mesh, Material Material)?> RockModels = new();
+        private static int RockGroup => 15 + SmallKinds.Length;
+
+        /// <summary>A rock model's mesh and its instanced material (its scan's colour and normal map, moss on top).</summary>
+        private static (Mesh Mesh, Material Material)? RockModel(string id)
+        {
+            if (RockModels.TryGetValue(id, out var done))
+                return done;
+            var model = ModelLibrary.Spawn(id);
+            if (model == null)
+                return RockModels[id] = null;
+            (Mesh, Material)? result = null;
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null || !mf.TryGetComponent<MeshRenderer>(out var r) || r.sharedMaterial == null)
+                    continue;
+                var src = r.sharedMaterial;
+                var m = new Material(Materials.Find("FS/RockModel")) { enableInstancing = true, name = id };
+                foreach (var n in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
+                    if (src.HasProperty(n) && src.GetTexture(n) is { } t) { m.SetTexture("_MainTex", t); break; }
+                foreach (var n in new[] { "normalTexture", "_BumpMap" })
+                    if (src.HasProperty(n) && src.GetTexture(n) is { } t) { m.SetTexture("_BumpMap", t); break; }
+                m.SetTexture("_Noise", ProcTextures.NoiseField);
+                var mesh = Instantiate(mf.sharedMesh);
+                var toRoot = model.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                if (toRoot != Matrix4x4.identity)
+                {
+                    var v = mesh.vertices;
+                    var nrm = mesh.normals;
+                    for (int i = 0; i < v.Length; i++) v[i] = toRoot.MultiplyPoint3x4(v[i]);
+                    for (int i = 0; i < nrm.Length; i++) nrm[i] = toRoot.MultiplyVector(nrm[i]).normalized;
+                    mesh.vertices = v;
+                    if (nrm.Length > 0) mesh.normals = nrm;
+                }
+                if (mesh.normals.Length == 0) mesh.RecalculateNormals();
+                mesh.RecalculateTangents();
+                mesh.RecalculateBounds();
+                result = (mesh, m);
+                break;
+            }
+            Destroy(model);
+            return RockModels[id] = result;
+        }
+
         /// <summary>A plant model's parts (its wood on FS/PlantBark, its leaves on FS/PlantLeaf), or null.</summary>
         internal static List<(Mesh Mesh, Material Material)>? Plant(string id)
         {
@@ -126,6 +179,9 @@ namespace FishingSim.Game
         private readonly List<Batch> _batches = new();
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
 
+        /// <summary>A few of the biggest slope rocks inside the map, for the smoke test's views.</summary>
+        internal readonly List<Vector3> ShowcaseRocks = new();
+
         /// <summary>Batches of close models drawn since the last read (the smoke test checks the plant models show).</summary>
         internal static int CloseDrawn;
 
@@ -173,6 +229,7 @@ namespace FishingSim.Game
                 Plants.Get(kind);   // meshes are made on the main thread; the worker only reads their lifts
             yield return ModelLibrary.Preload(TreeIds);
             yield return ModelLibrary.Preload(PlantIds);
+            yield return ModelLibrary.Preload(RockIds);
             WeedBeds.Clear();
             SunkenWood.Clear();
             foreach (var (kind, _, _) in SmallKinds)
@@ -186,11 +243,17 @@ namespace FishingSim.Game
             solids.AddRange(trunkSolids);
 
             // groups: 0..4 trunks, 5..9 crowns, 10 bush, 11 hazel, 12..14 boulders
-            var groups = new List<Item>[15 + SmallKinds.Length];
+            var groups = new List<Item>[15 + SmallKinds.Length + RockIds.Length];
             for (int g = 0; g < groups.Length; g++)
                 groups[g] = new List<Item>();
+            ShowcaseRocks.Clear();
             foreach (var it in items)
+            {
                 groups[it.Group].Add(it);
+                var at = (Vector3)it.M.GetColumn(3);
+                if (it.Group >= RockGroup && ShowcaseRocks.Count < 4 && it.M.lossyScale.x > 1.5f && lake.PlayDistance(at.x, at.z) < -8f && lake.ForestDensity(at.x, at.z) < -0.1f)
+                    ShowcaseRocks.Add(at);
+            }
             for (int k = 0; k < Kinds.Length; k++)
             {
                 var near = Plants.Get(Kinds[k]);
@@ -215,7 +278,7 @@ namespace FishingSim.Game
                     {
                         var trunk = trunks[i];
                         var p = (Vector3)trunk.M.GetColumn(3);
-                        if (i % 3 == 0 && lake.InsideMetres(p.x, p.z) >= -27f)
+                        if (lake.InsideMetres(p.x, p.z) >= -45f)
                         {
                             var m = trunk.M;
                             p.y -= near.TrunkLift * m.lossyScale.y;
@@ -236,7 +299,7 @@ namespace FishingSim.Game
                     }
                     trunks = remainingTrunks;
                     crowns = remainingCrowns;
-                    float cutoff = (Kinds[k] == "willow" ? 22f : 28f) * Mathf.Clamp(ViewFactor, .7f, 1.25f);
+                    float cutoff = (Kinds[k] == "willow" ? 32f : 40f) * Mathf.Clamp(ViewFactor, .7f, 1.25f) * (Settings.Plants >= 2 ? 1f : 0.75f);
                     if (variants.Count > 0)
                     {
                         // each tree one of the kind's plant models (by its place), wood and leaves drawn as two batches
@@ -302,6 +365,15 @@ namespace FishingSim.Game
             }
             for (int v = 0; v < 3; v++)
                 AddCells(groups[12 + v], Plants.Boulder(v), null, RockMaterial(), 900f, 0f, true);
+            // the photographed rocks on the slopes
+            int rockCount = 0;
+            for (int v = 0; v < RockIds.Length; v++)
+                if (groups[RockGroup + v].Count > 0 && RockModel(RockIds[v]) is { } rm)
+                {
+                    AddCells(groups[RockGroup + v], rm.Mesh, null, rm.Material, 190f * Mathf.Max(FoliageRange, 0.6f) * ViewFactor, 0f, true, 32f);
+                    rockCount += groups[RockGroup + v].Count;
+                }
+            Debug.Log($"ROCKS on the slopes: {rockCount}");
             for (int k = 0; k < SmallKinds.Length; k++)
             {
                 var (kind, range, floating) = SmallKinds[k];
@@ -485,10 +557,10 @@ namespace FishingSim.Game
             }
 
             // the woods inside the map
-            float threshold = -0.08f + (1f - loc.TreeDensity) * 0.5f;
-            int cap = (int)(1550 * Math.Min(loc.TreeDensity, 1.2f)), placed = 0;
+            float threshold = -0.2f + (1f - loc.TreeDensity) * 0.5f;
+            int cap = (int)(2700 * Math.Min(loc.TreeDensity, 1.2f)), placed = 0;
             var weights = new float[Kinds.Length];
-            for (int i = 0; i < 20000 && placed < cap; i++)
+            for (int i = 0; i < 40000 && placed < cap; i++)
             {
                 float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
                 float s = R(rng, 0.7f, 1.7f), tint = R(rng, -0.05f, 0.05f), pick = (float)rng.NextDouble(), yaw = (float)rng.NextDouble() * Mathf.PI * 2f;
@@ -540,7 +612,7 @@ namespace FishingSim.Game
                     "oak" => loc.TreeShare("oak") * 0.6f + 0.04f,
                     _ => 0f,
                 };
-            const float cell = 3.4f;
+            const float cell = 2.8f;
             for (float gz = lake.ZMin - Lake.ForestMargin; gz < lake.ZMax + Lake.ForestMargin - cell; gz += cell)
                 for (float gx = lake.XMin - Lake.ForestMargin; gx < lake.XMax + Lake.ForestMargin - cell; gx += cell)
                 {
@@ -549,7 +621,7 @@ namespace FishingSim.Game
                     float keep = (float)rng.NextDouble();
                     float d = lake.PlayDistance(x, z);
                     float shore = -lake.InsideMetres(x, z);
-                    if (shore < 11f || (shore < 22f && keep > .4f) || (d < -22f && keep > .58f))
+                    if (shore < 11f || (shore < 22f && keep > .5f) || (d < -22f && keep > .72f))
                         continue;
                     float h = lake.HeightAt(x, z);
                     if (h < 0.9f || !Clear(lake, x, z))
@@ -856,6 +928,53 @@ namespace FishingSim.Game
                 items.Add(new Item(12 + rocks % 3, Matrix4x4.TRS(new Vector3(x, centre, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.93f)));
                 solids.Add((new Vector3(x, h, z), (scale.x + scale.z) * 0.5f * 0.85f));
                 rocks++;
+            }
+            // the photographed rocks: groups on the slopes (a bigger stone and smaller ones slid down from it), some in
+            // the woods' flat ground, tilted with the slope and set into it
+            int clusters = 0, wantClusters = (int)(110 + 80 * loc.RockDensity);
+            float H(float x, float z) => lake.HeightAt(x, z);
+            for (int tries = 0; clusters < wantClusters && tries < 60000; tries++)
+            {
+                float x = R(rng, lake.XMin - Lake.ForestMargin * 0.7f, lake.XMax + Lake.ForestMargin * 0.7f);
+                float z = R(rng, lake.ZMin - Lake.ForestMargin * 0.7f, lake.ZMax + Lake.ForestMargin * 0.7f);
+                float d = lake.PlayDistance(x, z);
+                if (d > 80f)
+                    continue;
+                float h = H(x, z);
+                if (h < 0.7f || h > loc.SnowLine - 1f)
+                    continue;
+                float gx = (H(x + 1f, z) - H(x - 1f, z)) * 0.5f, gz = (H(x, z + 1f) - H(x, z - 1f)) * 0.5f;
+                float slope = MathF.Sqrt(gx * gx + gz * gz);
+                if (slope < 0.25f && rng.NextDouble() > 0.12)
+                    continue;
+                if (!Clear(lake, x, z, 2.5f, 2.2f))
+                    continue;
+                var down = slope > 1e-3f ? new Vector2(-gx, -gz) / slope : new Vector2(1f, 0f);
+                int n = 1 + rng.Next(5);
+                for (int j = 0; j < n; j++)
+                {
+                    float big = j == 0 ? (rng.NextDouble() < 0.12 ? R(rng, 2.6f, 4.2f) : R(rng, 1.2f, 2.4f)) : R(rng, 0.35f, 1.3f);
+                    float along = j == 0 ? 0f : R(rng, 0.6f, 4.5f), across = j == 0 ? 0f : R(rng, -1.8f, 1.8f);
+                    float px = x + down.x * along - down.y * across, pz = z + down.y * along + down.x * across;
+                    if (j > 0 && !Clear(lake, px, pz, 1.5f, 1.8f))
+                        continue;
+                    float ph = H(px, pz);
+                    if (ph < 0.4f)
+                        continue;
+                    float hx = (H(px + 0.7f, pz) - H(px - 0.7f, pz)) / 1.4f, hz = (H(px, pz + 0.7f) - H(px, pz - 0.7f)) / 1.4f;
+                    var normal = new Vector3(-hx, 1f, -hz).normalized;
+                    var lean = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, normal, 0.75f));
+                    var rot = lean * Quaternion.Euler(R(rng, -8f, 8f), (float)rng.NextDouble() * 360f, R(rng, -8f, 8f));
+                    var sc = new Vector3(big, big * R(rng, 0.75f, 1.3f), big * R(rng, 0.85f, 1.15f));
+                    float sink = big * 0.12f + MathF.Sqrt(hx * hx + hz * hz) * big * 0.4f;
+                    var at = new Vector3(px, ph - sink, pz);
+                    float bright = R(rng, 0.78f, 1.08f), warm = R(rng, -0.04f, 0.04f);
+                    int model = rng.Next(RockNames.Length);
+                    items.Add(new Item(RockGroup + model, Matrix4x4.TRS(at, rot, sc), new Vector4(bright + warm, bright, bright - warm, R(rng, 0f, 0.8f))));
+                    if (lake.PlayDistance(px, pz) < 2f && big > 0.6f)
+                        solids.Add((new Vector3(px, ph, pz), big * 0.45f));
+                }
+                clusters++;
             }
             int mountain = 0;
             for (int tries = 0; mountain < 60 + 50 * loc.RockDensity && tries < 20000; tries++)
