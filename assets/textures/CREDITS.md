@@ -12,6 +12,7 @@ Wszystkie na licencji CC0 1.0 (domena publiczna): wolno ich używać w każdym c
 | forest_ground_04 | Forest Ground 04 | Rob Tuytel, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/forest_ground_04 |
 | forest_leaves_02 | Forest Leaves 02 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/forest_leaves_02 |
 | forrest_ground_01 | Forest Ground 01 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/forrest_ground_01 |
+| grass_medium_01 | Grass Medium 01 | Rob Tuytel, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/grass_medium_01 |
 | grey_roof_tiles_02 | Grey Roof Tiles 02 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/grey_roof_tiles_02 |
 | hessian_230 | Hessian 230 | colormass, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/hessian_230 |
 | leafy_grass | Leafy Grass | Charlotte Baglioni | CC0 1.0 (public domain) | https://polyhaven.com/a/leafy_grass |

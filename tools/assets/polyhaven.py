@@ -71,7 +71,7 @@ def fetch(tid, res, disp, grey):
         "source": f"https://polyhaven.com/a/{tid}",
         "grey": grey,
     }
-    with open(os.path.join(out, "info.json"), "w") as f:
+    with open(os.path.join(out, "info.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1, ensure_ascii=False)
     return meta
 
@@ -126,7 +126,7 @@ def write_credits():
             if 'id' not in m:
                 continue
             rows.append(f"| {m['id']} | {m['name']} | {', '.join(m['authors'])} | {m['licence']} | {m['source']} |")
-    with open(os.path.join(ROOT, "CREDITS.md"), "w") as f:
+    with open(os.path.join(ROOT, "CREDITS.md"), "w", encoding="utf-8") as f:
         f.write("# Tekstury z Poly Haven\n\nWszystkie na licencji CC0 1.0 (domena publiczna): wolno ich używać w każdym celu, także komercyjnym, "
                 "bez opłat i bez obowiązku podawania autora. Mimo to dziękujemy autorom:\n\n")
         f.write("| id | nazwa | autorzy | licencja | źródło |\n|---|---|---|---|---|\n")
@@ -140,7 +140,7 @@ def write_credits():
                     continue
                 rows.append(f"| {m['id']} | {m['name']} | {', '.join(m['authors'])} | {m['licence']} | {m['source']} |")
     if rows:
-        with open(os.path.join(ROOT, "CREDITS.md"), "a") as f:
+        with open(os.path.join(ROOT, "CREDITS.md"), "a", encoding="utf-8") as f:
             f.write("\n## Modele z Poly Haven (assets/models)\n\n| id | nazwa | autorzy | licencja | źródło |\n|---|---|---|---|---|\n")
             f.write("\n".join(rows) + "\n")
 

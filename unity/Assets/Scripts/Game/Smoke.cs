@@ -133,6 +133,13 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_GROUND") == "1")
+            {
+                EnterPlay();
+                yield return GroundShots();
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_RETRIEVE") == "1")
             {
                 EnterPlay();
@@ -1091,6 +1098,61 @@ namespace FishingSim.Game
             Debug.Log($"SMOKE retrieve: {n} local anglers filmed");
             Destroy(shot);
             rt.Release();
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_GROUND=1 (with FISHSIM_SMOKE_QUALITY=4: the 8K ground): the ground's photographs from the pier
+        /// towards the land, low (the shore at the angler's eyes), higher (the meadow) and from above (whether the
+        /// pictures repeat): ground_&lt;view&gt;.png; the layers' size in the log.
+        /// </summary>
+        private IEnumerator GroundShots()
+        {
+            float since = Time.realtimeSinceStartup;
+            while (!GroundLayers.Ready(GroundLayers.SizeForQuality) && Time.realtimeSinceStartup - since < 900f)
+                yield return null;
+            Debug.Log($"SMOKE ground layers {GroundLayers.SizeForQuality} ready {GroundLayers.Ready(GroundLayers.SizeForQuality)} after {Time.realtimeSinceStartup - since:0} s");
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 11f;
+            Day.Apply();
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            var cam = new GameObject("GroundCamera").AddComponent<Camera>();
+            cam.cullingMask = Player.Camera.cullingMask;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = Player.Camera.farClipPlane;
+            cam.allowHDR = true;
+            cam.enabled = false;
+            cam.gameObject.AddComponent<PostFx>();
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            cam.targetTexture = rt;
+            var shot = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+            float deck = WorldView.PierDeck;
+            var views = new (string Name, Vector3 From, Vector3 At, float Fov)[]
+            {
+                ("ground_shore", new Vector3(1.5f, deck + 1.65f, 7f), new Vector3(3f, 0.2f, 16f), 60f),
+                ("ground_meadow", new Vector3(0f, deck + 5f, 9f), new Vector3(4f, 1f, 30f), 60f),
+                ("ground_above", new Vector3(0f, deck + 28f, 12f), new Vector3(0f, 0f, 40f), 60f),
+                ("ground_close", new Vector3(2f, deck + 1.4f, 12f), new Vector3(3f, 0.3f, 15.5f), 55f),
+            };
+            Player.Place(new Vector3(0f, deck, 8f), 0f);   // the ground streamed round the views
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            foreach (var (name, from, at, fov) in views)
+            {
+                cam.fieldOfView = fov;
+                cam.transform.position = from;
+                cam.transform.LookAt(at);
+                yield return null;
+                cam.Render();
+                RenderTexture.active = rt;
+                shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
+                shot.Apply(false);
+                RenderTexture.active = null;
+                SaveFull(shot, name);
+            }
+            Destroy(shot);
+            rt.Release();
+            Destroy(cam.gameObject);
         }
 
         private IEnumerator TackleShots()

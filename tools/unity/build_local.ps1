@@ -38,7 +38,7 @@ if (-not $SkipConvert) {
     & $py -I tools\unity\convert_textures.py assets\characters\textures "$sa\Models\characters\textures" --max 2048
     Get-ChildItem assets\textures -Directory | ForEach-Object {
         $dst = Join-Path "$sa\Textures" $_.Name
-        & $py -I tools\unity\convert_textures.py $_.FullName $dst --max 4096 | Out-Null
+        & $py -I tools\unity\convert_textures.py $_.FullName $dst --max 8192 | Out-Null
         Copy-Item (Join-Path $_.FullName "*.json") $dst -ErrorAction SilentlyContinue
     }
 }

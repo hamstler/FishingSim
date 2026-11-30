@@ -12,7 +12,7 @@ namespace FishingSim.Game
         public static readonly string[] QualityNames = { "Bardzo niska", "Niska", "Średnia", "Wysoka", "Ultra" };
         public static readonly string[] ViewNames = { "Krótki", "Średni", "Daleki" };
         public static readonly int[] FpsLimits = { 30, 60, 90, 120, 144, 0 };
-        public static readonly string[] TextureNames = { "1K", "2K", "4K" };
+        public static readonly string[] TextureNames = { "1K", "2K", "4K", "8K" };
         public static readonly string[] ShadowNames = { "wyłączone", "niskie", "średnie", "wysokie", "ultra" };
         public static readonly string[] AANames = { "wyłączone", "MSAA 2x", "MSAA 4x", "MSAA 8x" };
         public static readonly string[] PlantNames = { "bez trawy", "mało", "średnio", "dużo" };
@@ -22,7 +22,7 @@ namespace FishingSim.Game
         public static readonly string[] ColourNames = { "realistyczne", "nordyckie" };
 
         /// <summary>Each option's value per preset (Bardzo niska .. Ultra).</summary>
-        private static readonly int[] PTextures = { 0, 0, 1, 2, 2 }, PShadows = { 0, 1, 2, 3, 4 }, PSoft = { 0, 0, 1, 1, 1 },
+        private static readonly int[] PTextures = { 0, 0, 1, 2, 3 }, PShadows = { 0, 1, 2, 3, 4 }, PSoft = { 0, 0, 1, 1, 1 },
             PAA = { 0, 0, 1, 2, 3 }, PPlants = { 0, 1, 2, 3, 3 }, PAO = { 0, 0, 1, 1, 2 }, PBloom = { 0, 0, 1, 1, 1 },
             PShafts = { 0, 0, 1, 1, 1 }, PFog = { 1, 2, 2, 2, 2 }, PVolFog = { 0, 0, 0, 1, 1 }, PReflections = { 0, 0, 1, 2, 3 },
             PSharpen = { 0, 0, 1, 1, 1 };
@@ -96,7 +96,7 @@ namespace FishingSim.Game
         {
             Quality = Mathf.Clamp(PlayerPrefs.GetInt("quality", SystemInfo.graphicsMemorySize < 3000 ? 1 : 3), 0, 4);
             // missing keys follow the preset (the setter above filled them in)
-            Textures = Mathf.Clamp(PlayerPrefs.GetInt("g_textures", Textures), 0, 2);
+            Textures = Mathf.Clamp(PlayerPrefs.GetInt("g_textures", Textures), 0, 3);
             Shadows = Mathf.Clamp(PlayerPrefs.GetInt("g_shadows", Shadows), 0, 4);
             SoftShadows = PlayerPrefs.GetInt("g_soft", SoftShadows ? 1 : 0) == 1;
             AntiAliasing = Mathf.Clamp(PlayerPrefs.GetInt("g_aa", AntiAliasing), 0, 3);

@@ -13,8 +13,9 @@ namespace FishingSim.Game
         private static readonly Dictionary<string, Texture2D?> Pictures = new();
         private static readonly Dictionary<string, Material?> Mats = new();
 
-        /// <summary>The Textures setting: Low 1K, Medium 2K, High and up 4K.</summary>
-        public static int Limit => 1024 << Settings.Textures;
+        /// <summary>The Textures setting: Low 1K, Medium 2K, High and up 4K (8K is for the ground's layers only:
+        /// the buildings' and props' sets are 4K photographs).</summary>
+        public static int Limit => Mathf.Min(1024 << Settings.Textures, 4096);
 
         public static Texture2D? Picture(string id, string name, bool linear)
         {

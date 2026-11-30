@@ -4,7 +4,7 @@
     python3 -I tools/assets/grass_cards.py
 
 The model's own atlas carries, below its blade strips, photographed grass clumps drawn as billboards with an alpha
-mask. Four of them are cut out (CLUMPS, in the 2K atlas's pixels), each scaled to fit a 512 px cell of a 2x2 atlas
+mask. Four of them are cut out (CLUMPS, in the 2K atlas's pixels), each scaled to fit a 2048 px cell of a 2x2 atlas (4096 px)
 standing on the cell's bottom edge and centred, the colour bled out under the transparent parts (no dark fringes in
 the mip levels), and written as assets/textures/grass_medium_01/cards.webp (RGBA) with info.json (credits and each
 cell's used width and height as fractions of the cell: the game shapes the cards from them). Graphics/GrassField draws
@@ -22,10 +22,13 @@ API = "https://api.polyhaven.com"
 UA = {"User-Agent": "FishingSim-asset-fetch/1.0"}
 ID = "grass_medium_01"
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "textures", ID)
-CELL = 512
+# read from the 8K atlas (the user, 2026-11-30: the highest resolution there is); K scales the 2K measurements
+RES, K = "8k", 4
+CELL = 512 * K
 # x0, y0, x1, y1 of each clump in the 2K atlas (the strip of billboards at its bottom; the stalk columns under them
 # are left out).
-CLUMPS = [(403, 1520, 962, 1798), (1198, 1545, 1618, 1757), (488, 1832, 1032, 2000), (1176, 1818, 1622, 2040)]
+CLUMPS = [tuple(v * K for v in box) for box in
+          [(403, 1520, 962, 1798), (1198, 1545, 1618, 1757), (488, 1832, 1032, 2000), (1176, 1818, 1622, 2040)]]
 
 
 def get(url):
@@ -40,7 +43,7 @@ def bleed(rgba):
     rgb = np.asarray(rgba.convert("RGB"), dtype=np.float32)
     known = a > 0.1
     out = np.where(known[..., None], rgb, 0.0)
-    for r in (2, 4, 8, 16, 32, 64, 128):
+    for r in (2 * K, 4 * K, 8 * K, 16 * K, 32 * K, 64 * K, 128 * K):
         w = known.astype(np.float32)
         def blur(ch):
             # 8-bit "L" pictures (Pillow blurs no float ones); the ratio below cancels the scale.
@@ -59,8 +62,8 @@ def bleed(rgba):
 def main():
     files = json.loads(get(f"{API}/files/{ID}"))
     info = json.loads(get(f"{API}/info/{ID}"))
-    diff = Image.open(io.BytesIO(get(files["Diffuse"]["2k"]["png"]["url"]))).convert("RGB")
-    alpha = Image.open(io.BytesIO(get(files["Alpha"]["2k"]["png"]["url"])))
+    diff = Image.open(io.BytesIO(get(files["Diffuse"][RES]["png"]["url"]))).convert("RGB")
+    alpha = Image.open(io.BytesIO(get(files["Alpha"][RES]["png"]["url"])))
     if alpha.mode.startswith("I"):
         alpha = alpha.point(lambda v: v / 256).convert("L")
     else:

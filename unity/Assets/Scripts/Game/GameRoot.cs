@@ -1635,7 +1635,7 @@ namespace FishingSim.Game
                 case 0:
                     Row(ref y, r, "Ustawienia wstępne", Settings.Custom ? "Własne" : Settings.QualityNames[Settings.Quality],
                         d => Settings.Quality = Step(Settings.Quality, d, 4));
-                    Row(ref y, r, "Tekstury", Settings.TextureNames[Settings.Textures], d => Settings.Textures = Step(Settings.Textures, d, 2));
+                    Row(ref y, r, "Tekstury", Settings.TextureNames[Settings.Textures], d => Settings.Textures = Step(Settings.Textures, d, 3));
                     Row(ref y, r, "Cienie", Settings.ShadowNames[Settings.Shadows], d => Settings.Shadows = Step(Settings.Shadows, d, 4));
                     Row(ref y, r, "Miękkie cienie", OnOff(Settings.SoftShadows), _ => Settings.SoftShadows = !Settings.SoftShadows);
                     Row(ref y, r, "Wygładzanie krawędzi", Settings.AANames[Settings.AntiAliasing], d => Settings.AntiAliasing = Step(Settings.AntiAliasing, d, 3));

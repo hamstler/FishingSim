@@ -1,7 +1,9 @@
 // The ground (shaders/terrain.gdshader of the Godot game, ported): seven photographed 2 m layers (meadow, forest
 // floor, sand, path, lake bed, rock, snow; height in the albedo's alpha, the tilt in the normal map's RG) blended by
 // the weights the mesh carries (UV = sand, path; UV2 = forest floor, lake bed; the meadow is the rest), rock on steep
-// or high ground (triplanar), snow on the peaks; layers meet by height, two turned readings against tiling, the map's
+// or high ground (triplanar), snow on the peaks; layers meet by height; no repeats: every corner of a triangle grid
+// (~1.6 m) reads the photograph at its own random place and turn, the three readings blended by the ground's height,
+// so neighbouring patches of ground never match (stochastic tiling, after Heitz and Neyret / Mikkelsen); the map's
 // colours tint them, meadows get dry and lush patches; wet band and swash film at the water, the drift line, rain
 // wetness, caustics on the bottom, and from afar a dark canopy over the forest floor and heath on the meadows.
 Shader "FS/Terrain"
@@ -58,6 +60,51 @@ Shader "FS/Terrain"
             return float2(c * p.x - s * p.y, s * p.x + c * p.y);
         }
 
+        float2 hash2(float2 p)
+        {
+            p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
+            return frac(sin(p) * 43758.5453);
+        }
+
+        // the stochastic tiling: the triangle-grid corners round this point, their weights, places and turns
+        struct Hex
+        {
+            float3 w;           // weights of the three corners
+            float2 uv[3];       // the photograph's place read for each corner
+            float2 cs[3];       // each corner's turn (cos, sin)
+            float2 dx, dy;      // the screen derivatives of the plain place
+        };
+
+        Hex MakeHex(float2 uv)
+        {
+            Hex h;
+            h.dx = ddx(uv);
+            h.dy = ddy(uv);
+            // a triangle grid (skewed square cells split in two), about 0.8 photographs across a triangle
+            float2 sk = mul(float2x2(1.0, 0.0, -0.57735027, 1.15470054), uv * 1.25);
+            float2 base = floor(sk);
+            float3 b = float3(frac(sk), 0);
+            b.z = 1.0 - b.x - b.y;
+            float2 v0, v1, v2;
+            if (b.z > 0.0) { h.w = float3(b.z, b.y, b.x); v0 = base; v1 = base + float2(0, 1); v2 = base + float2(1, 0); }
+            else { h.w = float3(-b.z, 1.0 - b.y, 1.0 - b.x); v0 = base + float2(1, 1); v1 = base + float2(1, 0); v2 = base + float2(0, 1); }
+            float2 vs[3] = { v0, v1, v2 };
+            [unroll] for (int k = 0; k < 3; k++)
+            {
+                float2 r = hash2(vs[k]);
+                float a = r.x * 6.2831853;
+                h.cs[k] = float2(cos(a), sin(a));
+                float2 p = float2(h.cs[k].x * uv.x - h.cs[k].y * uv.y, h.cs[k].y * uv.x + h.cs[k].x * uv.y);
+                h.uv[k] = p + hash2(vs[k] + 17.31) * 7.0;
+            }
+            // sharper corners: less of the soft triple mix, more of each patch's own picture
+            h.w = pow(h.w, 3.0);
+            h.w /= (h.w.x + h.w.y + h.w.z);
+            return h;
+        }
+
+        float2 rot(float2 v, float2 cs) { return float2(cs.x * v.x - cs.y * v.y, cs.y * v.x + cs.x * v.y); }
+
         // the surface shader's analysis pass declares the arrays as plain samplers (no methods): sample them simply there
 #if defined(SHADER_TARGET_SURFACE_ANALYSIS)
         float4 SampleA(float2 uv, float L, float2 dx, float2 dy) { return UNITY_SAMPLE_TEX2DARRAY(_GroundAlb, float3(uv, L)); }
@@ -99,9 +146,9 @@ Shader "FS/Terrain"
             w[6] = snow;
 
             float2 uvA = wpos.xz / _Tile;
-            float2 uvB = turn(wpos.xz, 0.83) / (_Tile * 1.37) + float2(0.31, 0.67);
-            float2 dAx = ddx(uvA), dAy = ddy(uvA), dBx = ddx(uvB), dBy = ddy(uvB);
-            float mixB = smoothstep(0.4, 0.6, tex2D(_Noise, wpos.xz * 0.027 + float2(0.5, 0.2)).r);
+            float2 dAx = ddx(uvA), dAy = ddy(uvA);
+            Hex hx = MakeHex(uvA);
+            float3 hw[7];       // each layer's corner weights after its own height blend
             float3 tw = pow(abs(n), 4.0);
             tw /= (tw.x + tw.y + tw.z);
             float2 uvX = wpos.zy / _Tile, uvZ = wpos.xy / _Tile;
@@ -111,7 +158,7 @@ Shader "FS/Terrain"
             float s[7];
             float top = -1.0;
             // every element set before any is read (dx11 refused the partly initialised array)
-            [unroll] for (int z = 0; z < 7; z++) { alb[z] = 0; s[z] = -1.0; }
+            [unroll] for (int z = 0; z < 7; z++) { alb[z] = 0; s[z] = -1.0; hw[z] = float3(1, 0, 0); }
             [unroll] for (int i = 0; i < 7; i++)
             {
                 if (w[i] < 0.002) continue;
@@ -124,8 +171,16 @@ Shader "FS/Terrain"
                 }
                 else
                 {
-                    if (mixB < 0.999) alb[i] += SampleA(uvA, L, dAx, dAy) * (1.0 - mixB);
-                    if (mixB > 0.001) alb[i] += SampleA(uvB, L, dBx, dBy) * mixB;
+                    // the three corners' readings, blended by weight and the ground's own height (the higher stone or
+                    // tuft wins at the seam, so no soft cross-fade shows the grid)
+                    float4 c0 = SampleA(hx.uv[0], L, rot(hx.dx, hx.cs[0]), rot(hx.dy, hx.cs[0]));
+                    float4 c1 = SampleA(hx.uv[1], L, rot(hx.dx, hx.cs[1]), rot(hx.dy, hx.cs[1]));
+                    float4 c2 = SampleA(hx.uv[2], L, rot(hx.dx, hx.cs[2]), rot(hx.dy, hx.cs[2]));
+                    float3 e = hx.w + float3(c0.a, c1.a, c2.a) * 0.6;
+                    float3 q = max(e - max(e.x, max(e.y, e.z)) + 0.35, 0.0);
+                    q /= (q.x + q.y + q.z);
+                    hw[i] = q;
+                    alb[i] = c0 * q.x + c1 * q.y + c2 * q.z;
                 }
                 s[i] = w[i] + alb[i].a * 0.45;
                 top = max(top, s[i]);
@@ -150,14 +205,16 @@ Shader "FS/Terrain"
                 }
                 else
                 {
-                    if (mixB < 0.999) nm += SampleN(uvA, L, dAx, dAy) * (1.0 - mixB);
-                    if (mixB > 0.001)
+                    // each corner's tilt turned back from its reading's turn into the world
+                    float2 tsum = 0;
+                    [unroll] for (int k = 0; k < 3; k++)
                     {
-                        float4 q = SampleN(uvB, L, dBx, dBy);
-                        float2 tb = turn(q.rg * 2.0 - 1.0, -0.83) * 0.5 + 0.5;
-                        nm += float4(tb, 0, 0) * mixB;
+                        float wk = hw[j][k];
+                        if (wk < 0.002) continue;
+                        float4 q = SampleN(hx.uv[k], L, rot(hx.dx, hx.cs[k]), rot(hx.dy, hx.cs[k]));
+                        tsum += rot(q.rg * 2.0 - 1.0, float2(hx.cs[k].x, -hx.cs[k].y)) * wk;
                     }
-                    t3 = float3(nm.r * 2 - 1, 0, nm.g * 2 - 1);
+                    t3 = float3(tsum.x, 0, tsum.y);
                 }
                 float3 tint = j == 0 ? grassTint : _LayerTint[j].rgb;
                 // the lake bed's pebbles also make the shore's gravel (_ShoreMix): above the waterline they keep the

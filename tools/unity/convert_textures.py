@@ -30,7 +30,13 @@ def main():
         base = os.path.join(a.dst, name[:-5])
         alpha = pic.mode in ("RGBA", "LA") and pic.getchannel("A").getextrema()[0] < 250
         stem = name[:-5]
-        if stem == "nor" or stem.endswith("_n"):
+        if (stem == "nor" or stem.endswith("_n")) and max(pic.size) > 4096:
+            # 8K ground normal maps: a lossless PNG is ~160 MB each; JPEG at 98 without chroma subsampling shows no
+            # blocks in the lighting (the WebP source is lossy already) at a fifth of that
+            pic.convert("RGB").save(base + ".jpg", quality=98, subsampling=0)
+            if os.path.exists(base + ".png"):
+                os.remove(base + ".png")
+        elif stem == "nor" or stem.endswith("_n"):
             # normal maps lossless (JPEG blocks show as dents in the lighting)
             pic.convert("RGB").save(base + ".png", compress_level=6)
         elif alpha:
