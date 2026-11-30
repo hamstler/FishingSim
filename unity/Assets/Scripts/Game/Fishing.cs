@@ -696,6 +696,7 @@ namespace FishingSim.Game
                     _shownReel = "";   // tried again once the model has loaded
                 }
                 _spoolFill = -1f;
+                TurnSigns();
                 SetCrank(_crankAngle);
                 SetBail(_bailOpen);
             }
@@ -1082,17 +1083,35 @@ namespace FishingSim.Game
 
         /// <summary>RodRig.SetCrank: the crank to <paramref name="angle"/> and the rotor with it, 5.2 times as fast
         /// (rotations about the rig's axes, mirrored with the imported models).</summary>
+        // the turns' signs, measured on the parts (TurnSigns): the crank goes over the top towards the angler, the rotor
+        // clockwise seen from the front (the user, 2026-11-30: over the top towards the tip was the wrong way round)
+        private float _crankSign = -1f, _rotorSign = -1f, _builtCrankSign = 1f, _builtRotorSign = 1f;
+
+        private void TurnSigns()
+        {
+            var ahead = _frame.up;              // the blank, butt to tip
+            var up = _frame.forward;            // away from the reel, which hangs on the frame's -Z side
+            var side = _frame.right;
+            static Quaternion CrankAt(float a) => Quaternion.Euler(a * Mathf.Rad2Deg, 0f, 0f);
+            static Quaternion RotorAt(float a) => Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
+            if (_crank != null)
+                _crankSign = -RetrieveRig.TopAhead(RetrieveRig.SpinOf(_crank, CrankAt, up), up, ahead);
+            if (_rotor != null)
+                _rotorSign = Vector3.Dot(RetrieveRig.SpinOf(_rotor, RotorAt, side), ahead) >= 0f ? 1f : -1f;
+            _builtCrankSign = -RetrieveRig.TopAhead(RetrieveRig.SpinOf(_builtCrank, CrankAt, up), up, ahead);
+            _builtRotorSign = Vector3.Dot(RetrieveRig.SpinOf(_builtRotor, RotorAt, side), ahead) >= 0f ? 1f : -1f;
+            Debug.Log($"REEL turns: crank {_crankSign:+0;-0}, rotor {_rotorSign:+0;-0}, built {_builtCrankSign:+0;-0}/{_builtRotorSign:+0;-0}");
+        }
+
         private void SetCrank(float angle)
         {
             _crankAngle = angle;
-            var crank = Quaternion.Euler(-angle * Mathf.Rad2Deg, 0f, 0f);
-            var rotor = Quaternion.Euler(0f, -angle * 5.2f * Mathf.Rad2Deg, 0f);
-            if (_crank != null) _crank.localRotation = crank;
-            if (_rotor != null) _rotor.localRotation = rotor;
+            if (_crank != null) _crank.localRotation = Quaternion.Euler(_crankSign * angle * Mathf.Rad2Deg, 0f, 0f);
+            if (_rotor != null) _rotor.localRotation = Quaternion.Euler(0f, _rotorSign * angle * 5.2f * Mathf.Rad2Deg, 0f);
             if (_spoolMover != null)
                 _spoolMover.localPosition = new Vector3(0f, SpoolStroke * Mathf.Sin(angle), 0f);
-            _builtCrank.localRotation = Quaternion.Euler(angle * Mathf.Rad2Deg, 0f, 0f);
-            _builtRotor.localRotation = Quaternion.Euler(0f, angle * 5.2f * Mathf.Rad2Deg, 0f);
+            _builtCrank.localRotation = Quaternion.Euler(_builtCrankSign * angle * Mathf.Rad2Deg, 0f, 0f);
+            _builtRotor.localRotation = Quaternion.Euler(0f, _builtRotorSign * angle * 5.2f * Mathf.Rad2Deg, 0f);
         }
 
         /// <summary>RodRig.SetBail: open (1) for the cast, flipped shut (0) when the line lands or the crank turns.</summary>

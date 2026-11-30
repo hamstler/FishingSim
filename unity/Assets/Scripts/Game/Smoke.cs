@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System;
 using System.Collections;
 using System.Text;
@@ -1027,7 +1027,7 @@ namespace FishingSim.Game
                     }
                     yield return null;          // the rig moves (LateUpdate)
                     yield return null;
-                    if (frame % 5 == 0)
+                    if (frame % 5 == 0 || t < 0.45f)
                         Debug.Log($"RETRIEVE {kind} t {t:0.0} miss L {rig.LeftMiss:0.000} R {rig.RightMiss:0.000} {rig.Trace}");
                     if (frame % 2 == 0)
                     {

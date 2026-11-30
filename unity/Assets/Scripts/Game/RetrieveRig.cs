@@ -145,6 +145,31 @@ namespace FishingSim.Game
                 _leftInButt = _rod.InverseTransformPoint(cap + back * 0.07f);
             }
             _baitcaster = _rotor == null;
+            // the turns the right way round, whatever the parts' axes: the crank over the top towards the angler (the user,
+            // 2026-11-30: over the top towards the tip was the wrong way round), the
+            // rotor clockwise seen from the front (its spin along the rod towards the tip), a baitcaster's spool
+            // winding over its top towards the angler
+            if (_tip != null && _butt != null)
+            {
+                var ahead = (_tip.position - Center(_butt)).normalized;
+                var up = Vector3.ProjectOnPlane(transform.up, ahead).normalized;
+                var side = Vector3.Cross(up, ahead);
+                if (_korba != null)
+                {
+                    var spin = SpinOf(_korba, a => _korba0 * Quaternion.AngleAxis(a * Mathf.Rad2Deg, _crankAxis), Vector3.ProjectOnPlane(up, _korba.TransformDirection(_crankAxis)));
+                    _crankAxis *= -TopAhead(spin, up, ahead);
+                }
+                if (_rotor != null)
+                {
+                    var spin = SpinOf(_rotor, a => _rotor0 * Quaternion.AngleAxis(a * Mathf.Rad2Deg, _rotorAxis), side);
+                    if (Vector3.Dot(spin, ahead) < 0f) _rotorAxis = -_rotorAxis;
+                }
+                else if (_szpula != null)
+                {
+                    var spin = SpinOf(_szpula, a => _szpulaRot0 * Quaternion.AngleAxis(a * Mathf.Rad2Deg, _spoolAxis), up);
+                    _spoolAxis *= -TopAhead(spin, up, ahead);
+                }
+            }
             _seed = (uint)(Mathf.RoundToInt(transform.position.x * 10f) * 73856093 ^ Mathf.RoundToInt(transform.position.z * 10f) * 19349663);
             _nextCast = 6f + Hash(1) * 20f;
             Ready = _korba != null;
@@ -194,6 +219,32 @@ namespace FishingSim.Game
             Lift = c < 0.6f ? 4f : c < 1.6f ? Mathf.SmoothStep(4f, 90f, (c - 0.6f) / 1f) : c < 1.95f ? Mathf.Lerp(90f, -8f, (c - 1.6f) / 0.35f)
                 : Mathf.Lerp(-8f, 6f, Mathf.Clamp01((c - 1.95f) / 1.2f));
         }
+
+        /// <summary>
+        /// Which way a part really turns for a positive angle, measured on the model (axes and mirrored imports make a
+        /// sign in the code meaningless): a point beside the part's pivot, <paramref name="across"/> off the axis, is
+        /// moved by <paramref name="turn"/>(0) and (0.05) and the spin vector worked out from its path. Returns the
+        /// world spin axis (length ~1) for a positive angle.
+        /// </summary>
+        internal static Vector3 SpinOf(Transform part, System.Func<float, Quaternion> turn, Vector3 across)
+        {
+            var rest = part.localRotation;
+            part.localRotation = turn(0f);
+            var probe = new GameObject("SpinProbe").transform;
+            probe.SetParent(part, true);
+            probe.position = part.position + across.normalized * 0.03f;
+            var p0 = probe.position;
+            part.localRotation = turn(0.05f);
+            var p1 = probe.position;
+            part.localRotation = rest;
+            DestroyImmediate(probe.gameObject);
+            var r = p0 - part.position;
+            return Vector3.Cross(r, p1 - p0) / Mathf.Max(r.sqrMagnitude * 0.05f, 1e-9f);
+        }
+
+        /// <summary>+1 when a positive angle takes the top of the circle (<paramref name="up"/>) towards
+        /// <paramref name="ahead"/> (a reel's crank: over the top towards the rod's tip), else -1.</summary>
+        internal static float TopAhead(Vector3 spin, Vector3 up, Vector3 ahead) => Vector3.Dot(Vector3.Cross(spin, up), ahead) >= 0f ? 1f : -1f;
 
         private static Vector3 Center(Transform t) =>
             t.TryGetComponent<MeshRenderer>(out var r) ? r.bounds.center : t.position;
@@ -270,7 +321,17 @@ namespace FishingSim.Game
                     t = Vector3.Lerp(t, _rod.TransformPoint(_leftInButt), ButtHold);
                 Solve(_left, t, transform.rotation * _leftRotInRoot);
                 LeftMiss = Vector3.Distance(_left.Hand.position, t);
-                if (Tracing) Trace += $" L reach {Vector3.Distance(_left.Upper.position, t):0.000}/{_left.A + _left.B:0.000}";
+                if (Tracing)
+                {
+                    Trace += $" L reach {Vector3.Distance(_left.Upper.position, t):0.000}/{_left.A + _left.B:0.000}";
+                    if (_tip != null && _butt != null && Find("Kolowrotek/Galka-korby") is { } knob)
+                    {
+                        var ahead = (_tip.position - Center(_butt)).normalized;
+                        var up = Vector3.ProjectOnPlane(transform.up, ahead).normalized;
+                        var k = Center(knob) - _korba.position;
+                        Trace += $" knob ahead {Vector3.Dot(k, ahead):0.000} up {Vector3.Dot(k, up):0.000}";
+                    }
+                }
             }
         }
 
