@@ -1409,6 +1409,8 @@ namespace FishingSim.Game
             if (_registering)
             {
                 GUI.Label(new Rect(x, y, cw, S(20)), "POWTÓRZ HASŁO", _label);
+                // named: an unnamed field reads as "nothing focused", and the auto-focus below threw the click to the password
+                GUI.SetNextControlName("login_repeat");
                 _loginRepeat = GUI.PasswordField(new Rect(x, y + S(22), cw, S(48)), _loginRepeat, '•', 64, _field!);
                 y += S(86);
             }
@@ -1441,7 +1443,7 @@ namespace FishingSim.Game
             if (GUI.Button(new Rect(w - S(56) - S(144), h - S(80), S(144), S(44)), "Wyjdź", _button))
                 Application.Quit();
             // the name field has the focus at first (or the password when the name is remembered)
-            if (Event.current.type == EventType.Repaint && GUI.GetNameOfFocusedControl().Length == 0)
+            if (Event.current.type == EventType.Repaint && GUIUtility.keyboardControl == 0 && GUI.GetNameOfFocusedControl().Length == 0)
                 GUI.FocusControl(_loginName.Length > 0 ? "login_pass" : "login_name");
         }
 
