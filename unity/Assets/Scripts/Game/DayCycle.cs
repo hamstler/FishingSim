@@ -364,7 +364,7 @@ namespace FishingSim.Game
         }
 
         /// <summary>Rain (16000 thin streaks) and the mist banks over the map; made once.</summary>
-        public void BuildEffects()
+        public void BuildEffects(Lake lake)
         {
             if (_rainRenderer == null)
             {
@@ -404,8 +404,6 @@ namespace FishingSim.Game
             }
             if (_mistRenderer == null)
             {
-                float w = Lake.XMax - Lake.XMin + 120f, d = Lake.ZMax - Lake.ZMin + 120f;
-                var centre = new Vector3((Lake.XMin + Lake.XMax) / 2f, 0f, (Lake.ZMin + Lake.ZMax) / 2f);
                 var v = new List<Vector3>();
                 var uv2 = new List<Vector2>();
                 var tri = new List<int>();
@@ -413,8 +411,8 @@ namespace FishingSim.Game
                 {
                     float y = 0.1f + i * 0.32f;
                     int s = v.Count;
-                    v.Add(centre + new Vector3(-w / 2, y, -d / 2)); v.Add(centre + new Vector3(w / 2, y, -d / 2));
-                    v.Add(centre + new Vector3(w / 2, y, d / 2)); v.Add(centre + new Vector3(-w / 2, y, d / 2));
+                    v.Add(new Vector3(-.5f, y, -.5f)); v.Add(new Vector3(.5f, y, -.5f));
+                    v.Add(new Vector3(.5f, y, .5f)); v.Add(new Vector3(-.5f, y, .5f));
                     for (int c = 0; c < 4; c++)
                         uv2.Add(new Vector2(i / 4f, 0f));
                     tri.AddRange(new[] { s, s + 2, s + 1, s, s + 3, s + 2 });
@@ -435,6 +433,9 @@ namespace FishingSim.Game
                 _mistRenderer.sharedMaterial = _mistMat;
                 _mistRenderer.enabled = false;
             }
+            var mist = _mistRenderer.transform;
+            mist.localPosition = new Vector3((lake.XMin + lake.XMax) / 2f, 0f, (lake.ZMin + lake.ZMax) / 2f);
+            mist.localScale = new Vector3(lake.Width + 120f, 1f, lake.Length + 120f);
             _applied = (float.NaN, 0f, 0f);
         }
     }

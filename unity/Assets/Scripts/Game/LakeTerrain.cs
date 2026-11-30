@@ -12,6 +12,12 @@ internal sealed class LakeTerrain
     private readonly int[] _shoreCells;
     public bool HasHabitats => _habitats.Length > 0;
     public float MaxDepth { get; }
+    public int Step => _step;
+    // The baked grid includes the forest margin on all four sides of the playable rectangle.
+    public float XMin => _xMin + Lake.ForestMargin;
+    public float XMax => _xMin + (float)(_width - 1) * _step - Lake.ForestMargin;
+    public float ZMin => _zMin + Lake.ForestMargin;
+    public float ZMax => _zMin + (float)(_height - 1) * _step - Lake.ForestMargin;
 
     private LakeTerrain(BinaryReader source)
     {
@@ -26,6 +32,8 @@ internal sealed class LakeTerrain
         _height = source.ReadInt32();
         if (_step is < 1 or > 16 || _width is < 2 or > 2049 || _height is < 2 or > 2049)
             throw new InvalidDataException("Invalid terrain dimensions");
+        if (XMax <= XMin || ZMax <= ZMin)
+            throw new InvalidDataException("Terrain does not cover a playable area inside its forest margin");
         int count = _width * _height;
         if (source.BaseStream.Length - source.BaseStream.Position != count * (hasHabitats ? 11L : 8L))
             throw new InvalidDataException("Incomplete terrain raster");

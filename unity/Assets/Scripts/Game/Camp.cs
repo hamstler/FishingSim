@@ -64,8 +64,8 @@ namespace FishingSim.Game
             var rng = new System.Random(lake.Location.SeedKey.Length * 7919);
             for (int tries = 0; tries < 4000 && Patches.Count < 42; tries++)
             {
-                float x = Mathf.Lerp(Lake.XMin + 20f, Lake.XMax - 20f, (float)rng.NextDouble());
-                float z = Mathf.Lerp(Lake.ZMin + 20f, Lake.ZMax - 10f, (float)rng.NextDouble());
+                float x = Mathf.Lerp(lake.XMin + 20f, lake.XMax - 20f, (float)rng.NextDouble());
+                float z = Mathf.Lerp(lake.ZMin + 20f, lake.ZMax - 10f, (float)rng.NextDouble());
                 float h = lake.HeightAt(x, z);
                 if (h < 1.3f || lake.PlayDistance(x, z) > -15f || lake.Built(x, z) || !lake.IsForest(x, z, h))
                     continue;

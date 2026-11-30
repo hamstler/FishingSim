@@ -1,12 +1,21 @@
 # Fishfold · plan wdrożenia topografii 20 łowisk
 
-Plan jest specyfikacją produkcyjną dla Unity 6. Podane wymiary, głębokości, udziały i współrzędne są **wartościami startowymi w skali gry**. Każde łowisko ma oddać konkretny układ brzegu, dna i siedlisk z [atlasu](ATLAS_LOWISK.md). Dane wyglądu, fizyka, mapa pod M i zachowanie ryb mają opierać się na tym samym terenie. Dokument wykorzystuje angielskie nazwy oraz kolejność z [listy łowisk](FISHFOLD_NAZWY.md).
+Plan jest specyfikacją produkcyjną dla Unity 6. Każde łowisko ma oddać konkretny układ brzegu, dna i siedlisk z [atlasu](ATLAS_LOWISK.md). Dane wyglądu, fizyka, mapa pod M i zachowanie ryb mają opierać się na tym samym terenie. Dokument wykorzystuje angielskie nazwy oraz kolejność z [listy łowisk](FISHFOLD_NAZWY.md). Wymiary, głębokości i współrzędne w dotychczasowych szkicach opisują przykłady grywalnych układów. W wariancie opartym na geodanych zastępują je metry i współrzędne z wybranego obszaru.
+
+## Standard topografii · wzorzec Walden Pond
+
+- **Wybrany obszar w skali 1:1.** Dla małego jeziora można objąć cały akwen. Dla dużego jeziora wybrać zatokę, przesmyk lub fragment wybrzeża z naturalnymi granicami. Zachować rzeczywiste odległości i wysokości w wycinku. Przesunięcie początku układu, obrót i ustawienie poziomu wody na Y = 0 nie zmieniają skali.
+- **Rzeźba lądu i obrys wody.** Użyć najlepszego dostępnego modelu terenu (docelowo siatka około 1 m) i zweryfikować kontur na ortofotomapie. Zachować położenie wysp i cieśnin oraz rzeczywiste nachylenia skarp, płycizn i plaż. Ortofotomapa pomaga także rozróżnić las, otwarte brzegi i mokradła. Roślinność i materiały dobrać do każdego łowiska.
+- **Dno.** Gdy dostępne są dane sonarowe, izobaty lub punkty pomiarowe, zachować położenie głęboczków i spadków dna. Interpolować między pomiarami. Tam, gdzie danych brakuje, udokumentować szacowany obszar i sposób jego uzupełnienia. Rozdzielić krok rastra wynikowego od rozdzielczości danych źródłowych.
+- **Jeden teren dla gry i mapy.** Rendering, głębokość dla zestawu i łodzi, przejezdność, izobaty i pozycja gracza na mapie pod M korzystają z tego samego układu współrzędnych i terenu. Walidacja obejmuje porównanie z QGIS oraz ujęcia z oczu gracza i z góry. Przejścia łodzi, wejścia z brzegu i rzuty przy płyciźnie sprawdzić w grze.
+
+Prototyp referencyjny Walden Pond obejmuje 1 200 × 900 m. Łączy model lądu LiDAR o kroku 1 m, ortofotomapę 15 cm/px i dno interpolowane z mapy sonarowej. Te liczby opisują jakość i zasięg prototypu. Dla pozostałych łowisk zapisać rzeczywistą rozdzielczość oraz licencję każdego źródła. [Ortofotografia MassGIS](https://www.mass.gov/info-details/massgis-data-2025-aerial-imagery) · [Batymetria Walden Pond](https://www.mass.gov/doc/walden-pond/download)
 
 ## 1. Jak działa obecny generator
 
 | Element | Stan w projekcie | Zmiana potrzebna do wdrożenia |
 |---|---|---|
-| `Lake.cs` | `InsideMetres` składa akwen z głównej bryły, zatok i wysp. `DepthAt` buduje dno ze spadku, dołka i wypłycenia. `HeightAt` poziomuje okolice zabudowy. Obszar nominalny to 380 × 320 m. | Dodać wariant danych z siatką wysokości i maską akwenu, podłączony pod istniejące zapytania. W pierwszej kolejności zachować działanie starszych plików przez dotychczasowy generator. |
+| `Lake.cs` i `LakeTerrain.cs` | `LakeTerrain` ładuje z `surface.ffh` wysokość, odległość ze znakiem od brzegu i opcjonalne siedliska. `Lake` wykorzystuje te dane w zapytaniach o teren i zachowuje generator dla starszych map. Nominalny obszar używany przez część systemów to 380 × 320 m. | Wypiekać geodane do istniejącego formatu. Przenieść granice na poziom instancji mapy, zanim pełnowymiarowy raster trafi do gry. Ustawić stanowiska, pomosty i drogi względem rzeczywistego brzegu. |
 | `WorldView.cs` | Siatka terenu ma w nominalnym obszarze podział 2,5 m. Profil terenu i tekstury zależą od zapytań do `Lake`. Maska głębokości dla wody jest dziś zapisana w bajcie i skalowana do 16 m. | Utrzymać istniejący rendering i materiały. Zagęścić siatkę tylko w pasie brzegu i przy strukturach. Przed mapą głębszą niż 16 m przenieść skalę głębokości do parametru mapy i zaktualizować dekodowanie w shaderze wody. Przy okazji ocenić format R16. |
 | `LakeChart.cs` | Zarys, izobaty, rośliny i znacznik gracza wynikają z bieżącego `Lake`, a rozmiar planu jest oparty na stałych granicach. | Obliczać wymiary i projekcję planu z granic danej mapy. Porównać współrzędne znanych punktów w świecie i na mapie pod M. |
 | `Player.cs`, `Boat.cs` i `Fishing.cs` | Ruch gracza, łódź oraz żyłka czytają wysokość i głębokość. W kilku miejscach używany jest wspólny pomost w stałej pozycji. | Przenieść środek, kierunek, wysokość i obrys pomostu do danych mapy. Uwzględnić ten sam obrys dla ruchu, odgłosu kroków, łodzi, żyłki oraz planu łowiska. |
@@ -17,7 +26,9 @@ Przy wdrożeniu zacząć od referencji do `Lake.XMin/XMax/ZMin/ZMax`, `OnPier` i
 
 ## 2. Format danych jednej mapy
 
-Każda mapa ma katalog `Terrain/<id>/` i plik `map.json`. Pierwszą wersję importera warto przygotować jako narzędzie edytora, które zapisuje dane dla obecnej klasy `Lake` i pokrótce opisuje znalezione błędy. Zewnętrzne geodane i projekty QGIS przechowywać jako źródło produkcyjne.
+Każda mapa ma katalog `Terrain/<id>/`. Poniższa tabela opisuje proponowane dane wejściowe importera, w tym `map.json`. Do gry importer zapisuje `surface.ffh` dla obecnej klasy `LakeTerrain` i raport walidacji. Zewnętrzne geodane i projekty QGIS przechowywać jako źródło produkcyjne.
+
+Raster wynikowy `surface.ffh` zawiera 35 m otoczenia poza granicą grywalnego prostokąta z każdej strony. Wczytywanie odejmuje ten margines od pełnego zasięgu rastra. W QGIS należy przygotować dane także dla tego pasa. W przypadku testowego Walden Pond zewnętrzny margines powstał przez przedłużenie skrajnych próbek, żeby sprawdzić większy zasięg w grze.
 
 | Dane w paczce mapy | Format i znaczenie |
 |---|---|

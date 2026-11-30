@@ -21,8 +21,8 @@ namespace FishingSim.Game
                 Destroy(r.gameObject);
             _swarms.Clear();
             var candidates = new List<Vector3>();
-            for (float x = Lake.XMin + 6f; x < Lake.XMax - 6f; x += 5f)
-                for (float z = Lake.ZMin + 6f; z < Lake.ZMax - 6f; z += 5f)
+            for (float x = lake.XMin + 6f; x < lake.XMax - 6f; x += 5f)
+                for (float z = lake.ZMin + 6f; z < lake.ZMax - 6f; z += 5f)
                 {
                     float h = lake.HeightAt(x, z);
                     if (h > 0.08f && h < 0.55f && lake.IsWalkable(x, z))

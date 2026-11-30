@@ -44,7 +44,7 @@ namespace FishingSim.Game
             _foliageTwoSided = Materials.Foliage(true);
 
             // --- terrain (heights and colours on a worker thread)
-            float gridStep = Lake.HasBakedTerrain ? 1f : 2.5f;
+            float gridStep = Lake.TerrainStep;
             var xs = GridLines(Lake.XMin, Lake.XMax, gridStep);
             var zs = GridLines(Lake.ZMin, Lake.ZMax, gridStep);
             var heights = new float[xs.Count * zs.Count];
@@ -186,8 +186,10 @@ namespace FishingSim.Game
                 list.Add(x);
                 float d = x < min ? min - x : x > max ? x - max : 0f;
                 float next = x + (d == 0f ? step : Mathf.Clamp(2.5f + d * .06f, 2.5f, 14f));
-                if (step < 2.5f && x < min && next > min)
+                if (x < min && next > min && step != 2.5f)
                     next = min;
+                if (x < max && next > max && step != 2.5f)
+                    next = max;
                 x = next;
             }
             list.Add(hi);
@@ -274,7 +276,7 @@ namespace FishingSim.Game
 
         private void MakeWater(Data.LocationData loc)
         {
-            const float step = 1f;
+            float step = Lake.HasBakedTerrain ? Lake.TerrainStep : 1f;
             float x0 = Lake.XMin - 40f, x1 = Lake.XMax + 40f, z0 = Lake.ZMin - 40f, z1 = Lake.ZMax + 40f;
             int nx = Mathf.CeilToInt((x1 - x0) / step) + 1, nz = Mathf.CeilToInt((z1 - z0) / step) + 1;
             var verts = new Vector3[nx * nz];
@@ -312,19 +314,20 @@ namespace FishingSim.Game
             WaterMaterial.SetTexture("_Ripples", ProcTextures.Ripples);
             WaterMaterial.SetTexture("_FoamNoise", ProcTextures.Foam);
             WaterMaterial.SetFloat("_SsrSteps", Settings.SsrSteps);
-            // the lake's depth over the map (Water.BuildDepthMap: 1.5 m cells, depth / 16 m)
-            const float cell = 1.5f;
-            int dw = Mathf.CeilToInt((Lake.XMax - Lake.XMin) / cell), dh = Mathf.CeilToInt((Lake.ZMax - Lake.ZMin) / cell);
+            // Keep the existing depth precision on shallow maps and cover the full range on deeper ones.
+            float cell = Mathf.Max(1.5f, step);
+            float maxDepth = Mathf.Max(16f, Lake.ChartDepth);
+            int dw = Mathf.CeilToInt(Lake.Width / cell), dh = Mathf.CeilToInt(Lake.Length / cell);
             var depth = new byte[dw * dh];
             for (int j = 0; j < dh; j++)
                 for (int i = 0; i < dw; i++)
-                    depth[j * dw + i] = (byte)Mathf.Clamp(Lake.DepthAt(Lake.XMin + (i + 0.5f) * cell, Lake.ZMin + (j + 0.5f) * cell) / 16f * 255f, 0f, 255f);
+                    depth[j * dw + i] = (byte)Mathf.Clamp(Lake.DepthAt(Lake.XMin + (i + 0.5f) * cell, Lake.ZMin + (j + 0.5f) * cell) / maxDepth * 255f, 0f, 255f);
             var dm = new Texture2D(dw, dh, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             dm.SetPixelData(depth, 0);
             dm.Apply(false, true);
             WaterMaterial.SetTexture("_DepthMap", dm);
             WaterMaterial.SetVector("_MapRect", new Vector4(Lake.XMin, Lake.ZMin, dw * cell, dh * cell));
-            WaterMaterial.SetFloat("_MaxDepth", 16f);
+            WaterMaterial.SetFloat("_MaxDepth", maxDepth);
             Part("Water", mesh, WaterMaterial, false).GetComponent<MeshRenderer>().receiveShadows = false;
         }
 

@@ -12,7 +12,12 @@ namespace FishingSim.Game;
 /// </summary>
 public sealed class Lake
 {
-    public const float XMin = -190f, XMax = 190f, ZMin = -220f, ZMax = 100f;
+    public float XMin => _terrain?.XMin ?? -190f;
+    public float XMax => _terrain?.XMax ?? 190f;
+    public float ZMin => _terrain?.ZMin ?? -220f;
+    public float ZMax => _terrain?.ZMax ?? 100f;
+    public float Width => XMax - XMin;
+    public float Length => ZMax - ZMin;
     public const float ForestMargin = 35f;
     public const float ShoreTaper = 6f;
     public const float WadeDepth = 0.5f;
@@ -36,6 +41,7 @@ public sealed class Lake
     internal bool HasBakedTerrain => _terrain != null;
     internal bool HasAuthoredHabitats => _terrain?.HasHabitats == true;
     internal float ChartDepth => _terrain?.MaxDepth ?? Location.MaxDepth;
+    internal float TerrainStep => _terrain?.Step ?? 2.5f;
     private readonly List<(float X, float Z, float Rx, float Rz)> _lobes = new();
     private readonly List<(float X, float Z, float R)> _islands = new();
     private readonly List<(Vector2 P, float R)> _flat = new();
@@ -281,9 +287,9 @@ public sealed class Lake
 
     public float PlayDistance(float x, float z)
     {
-        const float r = 60f;
+        float r = MathF.Min(60f, MathF.Min(Width, Length) * 0.5f);
         float cx = (XMin + XMax) * 0.5f, cz = (ZMin + ZMax) * 0.5f;
-        float qx = MathF.Abs(x - cx) - (XMax - XMin) * 0.5f + r, qz = MathF.Abs(z - cz) - (ZMax - ZMin) * 0.5f + r;
+        float qx = MathF.Abs(x - cx) - Width * 0.5f + r, qz = MathF.Abs(z - cz) - Length * 0.5f + r;
         float outside = MathF.Sqrt(MathF.Max(qx, 0f) * MathF.Max(qx, 0f) + MathF.Max(qz, 0f) * MathF.Max(qz, 0f));
         return outside + MathF.Min(MathF.Max(qx, qz), 0f) - r + _noise.Get(x * 0.8f + 300f, z * 0.8f) * 7f;
     }

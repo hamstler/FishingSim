@@ -493,7 +493,7 @@ namespace FishingSim.Game
                 _loadedLocation = index;
                 _warmedFor = -1;
                 _day.Water = _world.WaterMaterial;
-                _day.BuildEffects();
+                _day.BuildEffects(_world.Lake);
                 _rod.ClearPlace();
                 if (_swimmers == null)
                 {

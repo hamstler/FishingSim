@@ -8,18 +8,20 @@ namespace FishingSim.Game
     {
         internal static bool ShowMapForShot;
         private Texture2D? _lakeChart;
-        private const int ChartWidth = (int)(Lake.XMax - Lake.XMin), ChartHeight = (int)(Lake.ZMax - Lake.ZMin);
         private static readonly Color32 DeckColour = new(204, 170, 116, 255), HouseColour = new(215, 193, 157, 255);
 
         private IEnumerator BakeLakeChart(Lake lake)
         {
-            var pixels = new Color32[ChartWidth * ChartHeight];
-            var paint = Task.Run(() => Parallel.For(0, ChartHeight, row =>
+            float step = lake.HasBakedTerrain ? lake.TerrainStep : 1f;
+            int width = Mathf.CeilToInt(lake.Width / step), heightPixels = Mathf.CeilToInt(lake.Length / step);
+            float dxPerPixel = lake.Width / width, dzPerPixel = lake.Length / heightPixels;
+            var pixels = new Color32[width * heightPixels];
+            var paint = Task.Run(() => Parallel.For(0, heightPixels, row =>
             {
-                float z = Lake.ZMin + row + .5f;
-                for (int col = 0; col < ChartWidth; col++)
+                float z = lake.ZMin + (row + .5f) * dzPerPixel;
+                for (int col = 0; col < width; col++)
                 {
-                    float x = Lake.XMin + col + .5f;
+                    float x = lake.XMin + (col + .5f) * dxPerPixel;
                     float height = lake.HeightAt(x, z);
                     Color tint;
                     if (Lake.OnPier(x, z) || lake.TryBridgeDeck(x, z, out _)) tint = DeckColour;
@@ -51,13 +53,13 @@ namespace FishingSim.Game
                         if (!lake.InReach(x, z)) tint = Color.Lerp(tint, new Color(.12f, .15f, .13f), .45f);
                     }
                     tint.a = 1f;
-                    pixels[row * ChartWidth + col] = tint;
+                    pixels[row * width + col] = tint;
                 }
             }));
             while (!paint.IsCompleted) yield return null;
             paint.GetAwaiter().GetResult();
             if (_lakeChart != null) Destroy(_lakeChart);
-            _lakeChart = new Texture2D(ChartWidth, ChartHeight, TextureFormat.RGBA32, false)
+            _lakeChart = new Texture2D(width, heightPixels, TextureFormat.RGBA32, false)
                 { name = "Mapa łowiska", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             _lakeChart.SetPixels32(pixels);
             _lakeChart.Apply(false, true);
@@ -67,9 +69,10 @@ namespace FishingSim.Game
         {
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
-            float pad = S(20), scale = Mathf.Min((w - 4 * pad) / ChartWidth, (h - S(200)) / ChartHeight);
-            var chart = new Rect((w - ChartWidth * scale) / 2, (h - ChartHeight * scale) / 2,
-                ChartWidth * scale, ChartHeight * scale);
+            var lake = _world.Lake;
+            float pad = S(20), scale = Mathf.Min((w - 4 * pad) / lake.Width, (h - S(200)) / lake.Length);
+            float width = lake.Width * scale, height = lake.Length * scale;
+            var chart = new Rect((w - width) / 2, (h - height) / 2, width, height);
             var panel = new Rect(chart.x - pad, chart.y - S(64), chart.width + 2 * pad, chart.height + S(152));
             GUI.Box(panel, GUIContent.none, _inventorySurface);
             GUI.Label(new Rect(chart.x, panel.y + S(12), chart.width - S(106), S(46)), _world.Lake.Location.DisplayName, _title);
@@ -77,7 +80,7 @@ namespace FishingSim.Game
                 ClosePanel();
             if (_lakeChart == null) return;
             GUI.DrawTexture(chart, _lakeChart);
-            Vector2 Project(float x, float z) => new(chart.x + (x - Lake.XMin) * scale, chart.yMax - (z - Lake.ZMin) * scale);
+            Vector2 Project(float x, float z) => new(chart.x + (x - lake.XMin) * scale, chart.yMax - (z - lake.ZMin) * scale);
             void Mark(Rect r, Color c)
             {
                 var old = GUI.color;

@@ -490,7 +490,7 @@ namespace FishingSim.Game
             var weights = new float[Kinds.Length];
             for (int i = 0; i < 20000 && placed < cap; i++)
             {
-                float x = R(rng, Lake.XMin, Lake.XMax), z = R(rng, Lake.ZMin, Lake.ZMax);
+                float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
                 float s = R(rng, 0.7f, 1.7f), tint = R(rng, -0.05f, 0.05f), pick = (float)rng.NextDouble(), yaw = (float)rng.NextDouble() * Mathf.PI * 2f;
                 if (lake.ForestDensity(x, z) < threshold || lake.PlayDistance(x, z) > -34f)
                     continue;
@@ -541,8 +541,8 @@ namespace FishingSim.Game
                     _ => 0f,
                 };
             const float cell = 3.4f;
-            for (float gz = Lake.ZMin - Lake.ForestMargin; gz < Lake.ZMax + Lake.ForestMargin - cell; gz += cell)
-                for (float gx = Lake.XMin - Lake.ForestMargin; gx < Lake.XMax + Lake.ForestMargin - cell; gx += cell)
+            for (float gz = lake.ZMin - Lake.ForestMargin; gz < lake.ZMax + Lake.ForestMargin - cell; gz += cell)
+                for (float gx = lake.XMin - Lake.ForestMargin; gx < lake.XMax + Lake.ForestMargin - cell; gx += cell)
                 {
                     float x = gx + (float)rng.NextDouble() * cell, z = gz + (float)rng.NextDouble() * cell;
                     float s = R(rng, 0.9f, 2f), yaw = (float)rng.NextDouble() * Mathf.PI * 2f, tint = R(rng, -0.06f, 0.05f), pick = (float)rng.NextDouble();
@@ -565,7 +565,7 @@ namespace FishingSim.Game
             float highest = MathF.Min(loc.SnowLine - 2f, 40f);
             for (int i = 0; i < 30000 && bushes < maxBushes; i++)
             {
-                float x = R(rng, Lake.XMin, Lake.XMax), z = R(rng, Lake.ZMin, Lake.ZMax);
+                float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
                 float roll = (float)rng.NextDouble(), s = R(rng, 0.7f, 1.4f), yaw = (float)rng.NextDouble() * 360f;
                 float edge = lake.PlayDistance(x, z);
                 if (edge > 3f)
@@ -604,7 +604,7 @@ namespace FishingSim.Game
             int maxFlowers = (int)(3400 * loc.FlowerDensity), maxTufts = (int)(7000 * Math.Max(loc.BushDensity, 0.7f)), flowers = 0, tufts = 0;
             for (int i = 0; i < 90000 && (flowers < maxFlowers || tufts < maxTufts); i++)
             {
-                float x = R(rng, Lake.XMin, Lake.XMax), z = R(rng, Lake.ZMin, Lake.ZMax);
+                float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
                 float roll = (float)rng.NextDouble(), s = R(rng, 0.7f, 1.4f);
                 float edge = lake.PlayDistance(x, z);
                 if (edge > 3f)
@@ -839,7 +839,7 @@ namespace FishingSim.Game
             float size = loc.RockDensity > 1.5f ? 1.7f : 1f;
             for (int tries = 0; rocks < maxRocks && tries < 30000; tries++)
             {
-                float x = R(rng, Lake.XMin, Lake.XMax), z = R(rng, Lake.ZMin, Lake.ZMax);
+                float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
                 if (lake.PlayDistance(x, z) > 0f || (MathF.Abs(x) < 6f && z > -6f && z < 12f))
                     continue;
                 float inside = lake.InsideMetres(x, z), h = lake.HeightAt(x, z);
@@ -860,7 +860,7 @@ namespace FishingSim.Game
             int mountain = 0;
             for (int tries = 0; mountain < 60 + 50 * loc.RockDensity && tries < 20000; tries++)
             {
-                float x = R(rng, Lake.XMin, Lake.XMax), z = R(rng, Lake.ZMin, Lake.ZMax);
+                float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
                 float d = lake.PlayDistance(x, z);
                 if (d < -6f || d > 100f)
                     continue;
