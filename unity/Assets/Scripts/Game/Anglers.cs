@@ -16,7 +16,12 @@ namespace FishingSim.Game
         public List<(Vector3 Seat, Vector3 Float)> Spots { get; } = new();
         public List<(Vector3 At, float Radius)> Solids { get; } = new();
 
-        public static readonly string[] ModelIds = { "meshy_fisherman", "meshy_spinning_rod" };
+        /// <summary>The user's posed anglers with their own rods and reels (Wedkarstwo/Retrieve): used when present,
+        /// one kind after another, each reeling and casting by itself (<see cref="RetrieveRig.Auto"/>).</summary>
+        public static readonly string[] RetrieveIds = { "anglers/spinning_retrieve", "anglers/feeder_retrieve", "anglers/casting_retrieve" };
+
+        public static readonly string[] ModelIds = { "meshy_fisherman", "meshy_spinning_rod",
+            "anglers/spinning_retrieve", "anglers/feeder_retrieve", "anglers/casting_retrieve" };
 
         public void Build(Lake lake)
         {
@@ -83,7 +88,7 @@ namespace FishingSim.Game
                 var root = new GameObject("Angler").transform;
                 root.SetParent(transform, false);
                 root.SetPositionAndRotation(new Vector3(seat.x, h, seat.y), Quaternion.Euler(0f, Mathf.Atan2(toWater.x, toWater.y) * Mathf.Rad2Deg, 0f));
-                if (!Standing(root))
+                if (!Retrieving(root, Spots.Count) && !Standing(root))
                 {
                     Destroy(root.gameObject);
                     return;
@@ -98,6 +103,27 @@ namespace FishingSim.Game
                 Solids.Add((root.position, 0.45f));
                 Spots.Add((root.position, new Vector3(floatAt.x, 0f, floatAt.y)));
             }
+        }
+
+        /// <summary>One of the posed retrieve anglers, feet on the ground, his rod's tip towards the water (+Z).</summary>
+        private static bool Retrieving(Transform root, int index)
+        {
+            var id = RetrieveIds[index % RetrieveIds.Length];
+            if (!ModelLibrary.Has(id) || ModelLibrary.Spawn(id) is not { } man)
+                return false;
+            man.transform.SetParent(root, false);
+            var tip = ModelLibrary.Find(man.transform, "Wedka/Szczytowka");
+            if (tip != null)
+            {
+                var way = root.InverseTransformDirection(Vector3.ProjectOnPlane(tip.position - man.transform.position, Vector3.up));
+                man.transform.localRotation = Quaternion.FromToRotation(new Vector3(way.x, 0f, way.z).normalized, Vector3.forward);
+            }
+            foreach (var r in man.GetComponentsInChildren<SkinnedMeshRenderer>())
+                r.updateWhenOffscreen = false;
+            var rig = RetrieveRig.Attach(man);
+            if (rig != null)
+                rig.Auto = true;
+            return true;
         }
 
         /// <summary>Scenery.StandingAngler: the man 1.8 m tall, the rod 1.7 m held by its reel seat at his hands.</summary>

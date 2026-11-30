@@ -11,11 +11,14 @@ namespace FishingSim.Game
     /// </summary>
     public sealed class RetrieveRig : MonoBehaviour
     {
-        private Transform? _korba, _rotor, _szpula, _bailPivot, _equip, _rod, _levelwind, _tip;
+        private Transform? _korba, _rotor, _szpula, _bailPivot, _equip, _rod, _levelwind, _tip, _butt;
         private Quaternion _szpulaRot0;
         private Vector3 _spoolAxis, _levelwind0, _equipPos0;
         private Quaternion _korba0, _rotor0, _bail0, _equip0;
-        private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip;
+        private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip, _pivot, _leftInButt;
+        private bool _baitcaster;
+        private float _clock, _nextCast;
+        private uint _seed;
         private Arm? _left, _right;
         private Vector3 _leftInKnob, _rightInRod;
         private Quaternion _leftRotInRoot, _rightRotInRod;
@@ -25,6 +28,12 @@ namespace FishingSim.Game
         public float Bail { get; set; }
         public float Lift { get; set; }
         public float Stroke { get; set; } = 0.007f;
+        /// <summary>0 the left hand on the crank's knob .. 1 on the rod's butt (the cast is made with both hands).</summary>
+        public float ButtHold { get; set; }
+        /// <summary>A local angler's own loop (<see cref="Anglers"/>): slow reeling, now and then a new cast; drawn
+        /// still beyond <see cref="AnimateRange"/> from the camera.</summary>
+        public bool Auto { get; set; }
+        public const float AnimateRange = 70f;
         public bool Ready { get; private set; }
         /// <summary>After LateUpdate: how far each hand ended from its target (m), for the smoke test's log.</summary>
         public float LeftMiss { get; private set; }
@@ -71,6 +80,7 @@ namespace FishingSim.Game
                     if (t.name.EndsWith("Retrieve equipment")) _equip = t;
             _rod = Find("Wedka");
             _tip = Find("Wedka/Szczytowka");
+            _butt = Find("Wedka/Kapsel-dolnika");
             var knob = Find("Kolowrotek/Galka-korby");
             if (_korba != null)
             {
@@ -124,10 +134,65 @@ namespace FishingSim.Game
                 _rightInRod = _rod.InverseTransformPoint(_right.Hand.position);
                 _rightRotInRod = Quaternion.Inverse(_rod.rotation) * _right.Hand.rotation;
             }
+            // the rod is raised from the elbow (the forearm swings it), not turned in the wrist
+            if (_equip != null)
+                _pivot = _equip.InverseTransformPoint(_right != null ? _right.Lower.position : (Find("Wedka/Chwyt-dloni") ?? _equip).position);
+            // the left hand on the butt for the cast: the wrist a hand's length behind the cap, beside the blank
+            if (_left != null && _rod != null && _butt != null)
+            {
+                var cap = Center(_butt);
+                var back = _tip != null ? (cap - _tip.position).normalized : -_rod.forward;
+                _leftInButt = _rod.InverseTransformPoint(cap + back * 0.07f);
+            }
+            _baitcaster = _rotor == null;
+            _seed = (uint)(Mathf.RoundToInt(transform.position.x * 10f) * 73856093 ^ Mathf.RoundToInt(transform.position.z * 10f) * 19349663);
+            _nextCast = 6f + Hash(1) * 20f;
             Ready = _korba != null;
             Debug.Log($"RETRIEVE rig {name}: crank {_korba != null}, rotor {_rotor != null}, spool {_szpula != null}, bail {_bailPivot != null}, " +
                       $"arms {_left != null}/{_right != null}, knob {knob != null}");
             return _korba != null || _equip != null;
+        }
+
+        private float Hash(uint k)
+        {
+            uint h = (_seed + k * 0x9E3779B9u) * 0x85EBCA6Bu;
+            h ^= h >> 13;
+            h *= 0xC2B2AE35u;
+            h ^= h >> 16;
+            return (h & 0xFFFFFF) / 16777216f;
+        }
+
+        /// <summary>The local angler's loop: reeling at an easy pace with pauses; every 25-70 s the bail opens, the rod
+        /// goes back over the shoulder with both hands and forward, the bail shuts and the reeling goes on.</summary>
+        private void Step(float dt)
+        {
+            _clock += dt;
+            float c = _clock - _nextCast;
+            if (c < 0f)
+            {
+                // reeling in bursts: 4 s on, 2 s still
+                bool reeling = Mathf.Repeat(_clock + Hash(2) * 6f, 6f) < 4f;
+                Crank += (reeling ? 0.9f : 0f) * Mathf.PI * 2f * dt;
+                Bail = 0f;
+                Lift = Mathf.MoveTowards(Lift, reeling ? 8f : 4f, 10f * dt);
+                ButtHold = Mathf.MoveTowards(ButtHold, 0f, 2f * dt);
+                return;
+            }
+            Cast(c);
+            if (c > 3.2f)
+            {
+                _nextCast = _clock + 25f + Hash((uint)_clock) * 45f;
+                Lift = 0f;
+            }
+        }
+
+        /// <summary>One cast, <paramref name="c"/> seconds in (3.2 s in all).</summary>
+        public void Cast(float c)
+        {
+            Bail = _baitcaster ? 0f : Mathf.Clamp01(c / 0.5f) * (1f - Mathf.Clamp01((c - 2.6f) / 0.4f));
+            ButtHold = Mathf.Clamp01((c - 0.2f) / 0.5f) * (1f - Mathf.Clamp01((c - 2.4f) / 0.6f));
+            Lift = c < 0.6f ? 4f : c < 1.6f ? Mathf.SmoothStep(4f, 90f, (c - 0.6f) / 1f) : c < 1.95f ? Mathf.Lerp(90f, -8f, (c - 1.6f) / 0.35f)
+                : Mathf.Lerp(-8f, 6f, Mathf.Clamp01((c - 1.95f) / 1.2f));
         }
 
         private static Vector3 Center(Transform t) =>
@@ -151,6 +216,13 @@ namespace FishingSim.Game
 
         private void LateUpdate()
         {
+            if (Auto)
+            {
+                var cam = Camera.main;
+                if (cam != null && (cam.transform.position - transform.position).sqrMagnitude > AnimateRange * AnimateRange)
+                    return;
+                Step(Mathf.Min(Time.deltaTime, 0.1f));
+            }
             if (_korba != null)
                 _korba.localRotation = _korba0 * Quaternion.AngleAxis(Crank * Mathf.Rad2Deg, _crankAxis);
             if (_rotor != null)
@@ -180,9 +252,9 @@ namespace FishingSim.Game
                 // the rod's own side: across the line from the grip to the tip, level
                 var tipAt = _tip != null ? _tip.position : _equip.TransformPoint(_grip) + _equip.forward;
                 var side = Vector3.Cross(tipAt - _equip.TransformPoint(_grip), Vector3.up).normalized;
-                var before = _equip.TransformPoint(_grip);
+                var before = _equip.TransformPoint(_pivot);
                 _equip.rotation = Quaternion.AngleAxis(Lift, side) * _equip.rotation;
-                _equip.position += before - _equip.TransformPoint(_grip);
+                _equip.position += before - _equip.TransformPoint(_pivot);
             }
             if (_right != null && _rod != null)
             {
@@ -194,6 +266,8 @@ namespace FishingSim.Game
             if (_left != null && _korba != null)
             {
                 var t = _korba.TransformPoint(_leftInKnob);
+                if (ButtHold > 0f && _rod != null && _butt != null)
+                    t = Vector3.Lerp(t, _rod.TransformPoint(_leftInButt), ButtHold);
                 Solve(_left, t, transform.rotation * _leftRotInRoot);
                 LeftMiss = Vector3.Distance(_left.Hand.position, t);
                 if (Tracing) Trace += $" L reach {Vector3.Distance(_left.Upper.position, t):0.000}/{_left.A + _left.B:0.000}";

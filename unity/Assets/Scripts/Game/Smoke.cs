@@ -1013,15 +1013,18 @@ namespace FishingSim.Game
                 for (float t = 0f; t <= 8f + 1e-3f; t += 0.1f)
                 {
                     // the sequence
-                    float speed = t < 2f ? 1.2f : t < 4.6f ? 0f : 2f;           // crank turns a second
+                    float speed = t < 2f ? 1.2f : t < 5.2f ? 0f : 2f;           // crank turns a second
                     crank += speed * Mathf.PI * 2f * 0.1f;
-                    float bail = kind == "casting" ? 0f : t < 2f ? 0f : t < 2.6f ? (t - 2f) / 0.6f : t < 4.2f ? 1f : t < 4.6f ? 1f - (t - 4.2f) / 0.4f : 0f;
-                    float lift = t < 2.6f ? 0f : t < 3.6f ? Mathf.SmoothStep(0f, 55f, (t - 2.6f) / 1f) : t < 4.0f ? Mathf.Lerp(55f, -12f, (t - 3.6f) / 0.4f)
-                        : t < 4.6f ? Mathf.Lerp(-12f, 0f, (t - 4.0f) / 0.6f) : Mathf.SmoothStep(0f, 18f, (t - 4.6f) / 1.2f);
                     if (Day.Weather != Core.Weather.Clear) Day.SetWeatherNow(Core.Weather.Clear);
                     rig.Crank = crank;
-                    rig.Bail = bail;
-                    rig.Lift = lift;
+                    if (t >= 2f && t < 5.2f)
+                        rig.Cast(t - 2f);            // bail, both hands to the rod, back over the shoulder and forward
+                    else
+                    {
+                        rig.Bail = 0f;
+                        rig.ButtHold = 0f;
+                        rig.Lift = t < 2f ? 0f : Mathf.SmoothStep(6f, 18f, (t - 5.2f) / 1.2f);
+                    }
                     yield return null;          // the rig moves (LateUpdate)
                     yield return null;
                     if (frame % 5 == 0)
@@ -1056,6 +1059,36 @@ namespace FishingSim.Game
                 Destroy(model);
                 yield return null;
             }
+            // the local anglers on the shore (Anglers: the same models reeling and casting by themselves)
+            int n = 0;
+            if (GameObject.Find("Anglers") is { } anglers)
+                foreach (Transform a in anglers.transform)
+                {
+                    if (a.name != "Angler" || a.GetComponentInChildren<RetrieveRig>() is not { } npc)
+                        continue;
+                    var from = a.position + a.right * -3.2f + a.forward * 1.2f + Vector3.up * 1.5f;
+                    var look = a.position + Vector3.up * 1.2f + a.forward * 0.6f;
+                    Player.Place(from - Vector3.up * 1.6f, 0f);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        npc.Auto = false;
+                        npc.Cast(k * 0.8f);
+                        yield return null;
+                        yield return null;
+                        cam.fieldOfView = 45f;
+                        cam.transform.position = from;
+                        cam.transform.LookAt(look);
+                        cam.Render();
+                        RenderTexture.active = rt;
+                        shot.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+                        shot.Apply(false);
+                        RenderTexture.active = null;
+                        SaveFull(shot, $"retrieve_npc{n}_{k}");
+                    }
+                    npc.Auto = true;
+                    n++;
+                }
+            Debug.Log($"SMOKE retrieve: {n} local anglers filmed");
             Destroy(shot);
             rt.Release();
         }

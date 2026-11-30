@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace FishingSim.Game
@@ -20,7 +20,20 @@ namespace FishingSim.Game
         /// only) when they are there, else the hand-posed Meshy arms.</summary>
         public const string UntexId = "characters/angler_untex";
         public const string GripId = "characters/angler_grip";
-        public static string ModelId => System.IO.File.Exists(ModelLibrary.FileOf(UntexId)) ? UntexId : GripId;
+        /// <summary>The user's posed spinning angler (Wedkarstwo/Retrieve, tools/assets/retrieve_export.py): his whole
+        /// body with the hands on his own rod and reel; laid onto the player's rod by the reel seats, his rod hidden and
+        /// his head folded away (the camera is at his eyes). Used first when it is there.</summary>
+        public const string RetrieveId = "anglers/spinning_retrieve";
+        public static string ModelId => System.IO.File.Exists(ModelLibrary.FileOf(RetrieveId)) ? RetrieveId
+            : System.IO.File.Exists(ModelLibrary.FileOf(UntexId)) ? UntexId : GripId;
+
+        /// <summary>The retrieve angler: his reel seat where he holds it in his pose, from his eyes (down, ahead),
+        /// so both hands reach it as posed; read off the model by <see cref="RetrieveOnRod"/>.</summary>
+        public static Vector3 RetrieveSeat = new(0f, -0.3f, 0.35f);
+
+        /// <summary>How far under the line of sight the retrieve angler's reel seat is shown (degrees): the hands at the
+        /// bottom of the view, the rod rising up its middle.</summary>
+        public const float ViewDrop = 21f;
         private const int ArmsLayer = 29;
         private const float CrankGripTilt = 10f;
 
@@ -40,7 +53,8 @@ namespace FishingSim.Game
 
         /// <summary>The angler's arms and hands are not shown (the user, 2026-11-29): only the rod with its reel,
         /// framed in the view as before (FrameOnly); the arms' model is not even loaded.</summary>
-        public static bool ShowAngler = false;
+        /// <summary>Shown again (the user, 2026-11-30) now that the posed anglers from the Retrieve blends are in.</summary>
+        public static bool ShowAngler = true;
 
         private sealed class Arm
         {
@@ -55,13 +69,17 @@ namespace FishingSim.Game
 
         private Transform _model = null!, _frame = null!;
         private Light _fill = null!;
-        private bool _rigid;
+        private bool _rigid, _retrieve;
         private Arm? _right, _left;
         private readonly List<(Transform Bone, Quaternion AtRest)> _rest = new();
 
         public static GripArms? Create(Camera camera, Fishing rod)
         {
-            if (rod.Frame == null || ModelLibrary.Spawn(ModelId, rod.Frame) is not { } model)
+            if (rod.Frame == null)
+                return null;
+            bool retrieve = ModelId == RetrieveId;
+            var model = retrieve ? RetrieveOnRod(rod) : ModelLibrary.Spawn(ModelId, rod.Frame);
+            if (model == null)
                 return null;
             // the holder keeps the old arms' name: the smoke test and the menu shots look the arms up by it
             var holder = new GameObject("AnglerArms");
@@ -71,9 +89,10 @@ namespace FishingSim.Game
             arms._model = model.transform;
             arms._frame = rod.Frame;
             // the measured arms are only turned (no bone moved or stretched), with the reach of their own proportions
-            arms._rigid = ModelId == UntexId;
+            arms._rigid = ModelId == UntexId || retrieve;
+            arms._retrieve = retrieve;
             if (arms._rigid)
-                SeatOnScreen = UntexSeat;
+                SeatOnScreen = retrieve ? RetrieveSeat : UntexSeat;
             var fill = new GameObject("Forearm fill").AddComponent<Light>();
             fill.transform.SetParent(holder.transform, false);
             fill.transform.localEulerAngles = new Vector3(-24f, 155f, 0f);
@@ -89,10 +108,10 @@ namespace FishingSim.Game
                 if (r is SkinnedMeshRenderer s)
                 {
                     s.updateWhenOffscreen = true;
-                    if (arms._rigid && s.sharedMesh != null && s.sharedMesh.isReadable)
+                    if (arms._rigid && !retrieve && s.sharedMesh != null && s.sharedMesh.isReadable)
                         s.sharedMesh = SmoothNormals(s.sharedMesh);
                 }
-                if (arms._rigid)
+                if (arms._rigid && !retrieve)
                     r.sharedMaterials = ArmMaterials(r.sharedMaterials);
             }
             // the grip as posed (the model still lies on the rod as in the file), then the arms onto the body
@@ -109,6 +128,85 @@ namespace FishingSim.Game
                     }
             FrameRod(camera, rod);
             return arms;
+        }
+
+        /// <summary>
+        /// The retrieve angler laid onto the player's rod: his rod's axis along the frame's +Y, his reel on its -Z side,
+        /// his reel seat on the player's (ReelMount's socket); markers for the eyes (from his head, facing his rod's tip)
+        /// and the knob (KnobRef) as <see cref="Bind"/> and <see cref="ToBody"/> read them; then his own rod and reel are
+        /// hidden and his head folded into the neck (the camera looks out from it).
+        /// </summary>
+        private static GameObject? RetrieveOnRod(Fishing rod)
+        {
+            var model = ModelLibrary.Spawn(RetrieveId);
+            if (model == null)
+                return null;
+            var root = model.transform;
+            var head = ModelLibrary.Find(root, "Head");
+            var tip = ModelLibrary.Find(root, "Wedka/Szczytowka");
+            var butt = ModelLibrary.Find(root, "Wedka/Kapsel-dolnika");
+            var seat = ModelLibrary.Find(root, "Wedka/Mocowanie-kolowrotka");
+            var body = ModelLibrary.Find(root, "Kolowrotek/Korpus");
+            var knob = ModelLibrary.Find(root, "Kolowrotek/Galka-korby");
+            var equip = tip != null ? tip.parent?.parent : null;
+            if (head == null || tip == null || butt == null || seat == null || body == null || knob == null || equip == null)
+            {
+                Object.Destroy(model);
+                return null;
+            }
+            static Vector3 C(Transform t) => t.TryGetComponent<Renderer>(out var r) ? r.bounds.center : t.position;
+            // the eyes: in front of the head joint, facing the rod's tip across the ground
+            var facing = Vector3.ProjectOnPlane(tip.position - head.position, Vector3.up).normalized;
+            var eyes = head.position + Vector3.up * 0.085f + facing * 0.1f;
+            // he holds the seat at his waist, ~64 degrees under his line of sight: off the bottom of the screen. The
+            // body is tipped about the eyes (the view's "ahead" taken that much lower) so the seat comes ViewDrop
+            // degrees under the line of sight; the arms keep his pose, the chest only shows when looking down.
+            var posedSeat = SeatPoint(butt, tip, seat) - eyes;
+            float under = Mathf.Atan2(-Vector3.Dot(posedSeat, Vector3.up), Vector3.Dot(posedSeat, facing)) * Mathf.Rad2Deg;
+            float tilt = Mathf.Max(0f, under - ViewDrop) * Mathf.Deg2Rad;
+            var ahead = facing * Mathf.Cos(tilt) - Vector3.up * Mathf.Sin(tilt);
+            var up = facing * Mathf.Sin(tilt) + Vector3.up * Mathf.Cos(tilt);
+            Marker(root, "Eyes", eyes);
+            Marker(root, "EyesAhead", eyes + ahead);
+            Marker(root, "EyesUp", eyes + up);
+            Marker(root, "KnobRef", C(knob));
+            // where he holds the seat, seen from the (tipped) eyes: the framing puts it there, shifted right on the screen
+            RetrieveSeat = new Vector3(0f, Vector3.Dot(posedSeat, up), Vector3.Dot(posedSeat, ahead));
+            // his rod onto the player's: axis, reel side, seat
+            var buttAt = C(butt);
+            var axis = (tip.position - buttAt).normalized;
+            var seatAt = buttAt + axis * Vector3.Dot(C(seat) - buttAt, axis);
+            var reelSide = Vector3.ProjectOnPlane(C(body) - seatAt, axis).normalized;
+            var frame = rod.Frame!;
+            root.SetParent(frame, true);
+            var a = frame.InverseTransformDirection(axis);
+            var sd = frame.InverseTransformDirection(reelSide);
+            var turn = Quaternion.LookRotation(Vector3.up, Vector3.back) * Quaternion.Inverse(Quaternion.LookRotation(a, sd));
+            root.localRotation = turn * root.localRotation;
+            root.localPosition = turn * root.localPosition;
+            // his seat (on the blank's axis) onto the player's socket's height on the axis
+            var socket = rod.SmokeReelSeat.localPosition;
+            root.localPosition += new Vector3(0f, socket.y, 0f) - frame.InverseTransformPoint(SeatPoint(butt, tip, seat));
+            // his own rod and reel hidden (the player's are drawn), his head folded away
+            equip.gameObject.SetActive(false);
+            head.localScale = Vector3.one * 0.001f;
+            Debug.Log($"GRIPARMS retrieve angler on the rod: seat {frame.InverseTransformPoint(SeatPoint(butt, tip, seat))} socket {socket}, posed seat from the eyes {RetrieveSeat}");
+            return model;
+        }
+
+        private static Vector3 SeatPoint(Transform butt, Transform tip, Transform seat)
+        {
+            static Vector3 C(Transform t) => t.TryGetComponent<Renderer>(out var r) ? r.bounds.center : t.position;
+            var b = C(butt);
+            var axis = (tip.position - b).normalized;
+            return b + axis * Vector3.Dot(C(seat) - b, axis);
+        }
+
+        private static void Marker(Transform root, string name, Vector3 at)
+        {
+            var m = new GameObject(name).transform;
+            m.SetParent(root, false);
+            m.position = at;
         }
 
         /// <summary>
@@ -207,15 +305,16 @@ namespace FishingSim.Game
                 FrameRod(camera, rod);
         }
 
-        private static Transform? Bone(Transform model, string side, string mine, string humanoid) =>
-            ModelLibrary.Find(model, $"{mine}_{(side == "r" ? "P" : "L")}") ?? ModelLibrary.Find(model, (side == "r" ? "Right" : "Left") + humanoid);
+        private static Transform? Bone(Transform model, string side, string mine, string humanoid, string mixamo) =>
+            ModelLibrary.Find(model, $"{mine}_{(side == "r" ? "P" : "L")}") ?? ModelLibrary.Find(model, (side == "r" ? "Right" : "Left") + humanoid)
+            ?? ModelLibrary.Find(model, (side == "r" ? "Right" : "Left") + mixamo);
 
         /// <summary>One arm's grip, read while the model lies on the rod as posed.</summary>
         private Arm? Bind(string side)
         {
-            var upper = Bone(_model, side, "ramie", "UpperArm");
-            var lower = Bone(_model, side, "przedramie", "LowerArm");
-            var hand = Bone(_model, side, "dlon", "Hand");
+            var upper = Bone(_model, side, "ramie", "UpperArm", "Arm");
+            var lower = Bone(_model, side, "przedramie", "LowerArm", "ForeArm");
+            var hand = Bone(_model, side, "dlon", "Hand", "Hand");
             if (upper == null || lower == null || hand == null)
                 return null;
             foreach (var b in new[] { upper, lower, hand })
@@ -224,7 +323,7 @@ namespace FishingSim.Game
             arm.UpperRestPosition = upper.localPosition;
             arm.LowerRestPosition = lower.localPosition;
             arm.Turn = Quaternion.Inverse(_frame.rotation) * hand.rotation;
-            var knuckle = ModelLibrary.Find(_model, $"middle_01_{side}");
+            var knuckle = ModelLibrary.Find(_model, $"middle_01_{side}") ?? ModelLibrary.Find(_model, (side == "r" ? "Right" : "Left") + "HandMiddle1");
             var palm = knuckle != null ? knuckle.position - hand.position : hand.position - lower.position;
             arm.PalmAxis = hand.InverseTransformDirection(palm.normalized);
             if (arm.OnKnob)
