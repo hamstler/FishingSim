@@ -133,9 +133,10 @@ namespace FishingSimSetup
 
         public static void Run(List<string> parts, string dir, bool desktopLink, Progress progress)
         {
-            if (parts.Count < 2)
+            // three parts since 0.16.0 (czesc3 = the 8K ground textures)
+            if (parts.Count < 3)
                 throw new Exception("Brakuje plików z danymi gry. Pobierz z wydania wszystkie pliki (setup.exe oraz "
-                                    + "FishingSim-" + Info.Version + "-Windows-czesc1.zip i czesc2.zip) do jednego folderu.");
+                                    + "FishingSim-" + Info.Version + "-Windows-czesc1.zip, czesc2.zip i czesc3.zip) do jednego folderu.");
             dir = Path.GetFullPath(dir);
             string root = Path.GetPathRoot(dir);
             DriveInfo drive = new DriveInfo(root);

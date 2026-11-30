@@ -3,7 +3,8 @@
     build/venv/Scripts/python.exe -I tools/release/package_unity.py windows|linux [--version 0.12.3]
 
 windows: build/local/Windows -> build/release/<ver>/FishingSim-<ver>-Windows-czesc1.zip (the player and everything but
-         the building and fish models) and -czesc2.zip (those two folders); both hold the folder FishingSim-<ver>/, which
+         the building and fish models and the photographed textures), -czesc2.zip (the building and fish models) and
+         -czesc3.zip (StreamingAssets/Textures: the 8K ground); all hold the folder FishingSim-<ver>/, which
          tools/release/installer/Setup.cs strips while unpacking. Then build_installer.ps1 makes the setup.exe.
 linux:   build/local/Linux -> one tar.gz of the folder FishingSim-<ver>-Linux/ (+ icon.png) split into
          FishingSim-<ver>-Linux.tar.gz.part-0, -1 ... (1900 MB each), SHA256SUMS and install.sh
@@ -39,10 +40,11 @@ def windows():
     assert os.path.exists(os.path.join(src, "FishingSim.exe")), "no Windows build (tools/unity/build_local.ps1)"
     big = ("FishingSim_Data/StreamingAssets/Models/buildings/", "FishingSim_Data/StreamingAssets/Models/fish/")
     top = f"FishingSim-{version}"
-    names = [os.path.join(OUT, f"FishingSim-{version}-Windows-czesc{i}.zip") for i in (1, 2)]
+    textures = "FishingSim_Data/StreamingAssets/Textures/"
+    names = [os.path.join(OUT, f"FishingSim-{version}-Windows-czesc{i}.zip") for i in (1, 2, 3)]
     zs = [zipfile.ZipFile(n, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) for n in names]
     for p, rel in files(src):
-        zs[1 if rel.startswith(big) else 0].write(p, f"{top}/{rel}")
+        zs[1 if rel.startswith(big) else 2 if rel.startswith(textures) else 0].write(p, f"{top}/{rel}")
     for z, n in zip(zs, names):
         z.close()
         mb = os.path.getsize(n) / 1048576
