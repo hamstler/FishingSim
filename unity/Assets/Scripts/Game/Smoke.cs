@@ -133,6 +133,13 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_RETRIEVE") == "1")
+            {
+                EnterPlay();
+                yield return RetrieveShots();
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_PLANTS") == "1")
             {
                 yield return PlantShots();
@@ -945,6 +952,110 @@ namespace FishingSim.Game
                 yield return null;
             }
             RenderSettings.fog = fog;
+            Destroy(shot);
+            rt.Release();
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_RETRIEVE=1: the user's three posed anglers (anglers/spinning|feeder|casting_retrieve, RetrieveRig)
+        /// on the pier, played through a scripted sequence in steps of 0.1 s: reeling, the bail opened, the cast (the rod
+        /// back and forward), the bail shut, a fast retrieve with the rod raised. Every other step is filmed from the side,
+        /// at the reel and from the angler's eyes: retrieve_&lt;kind&gt;_&lt;camera&gt;_&lt;nnn&gt;.
+        /// </summary>
+        private IEnumerator RetrieveShots()
+        {
+            string[] kinds = { "spinning", "feeder", "casting" };
+            var ids = new System.Collections.Generic.List<string>();
+            foreach (var k in kinds) ids.Add("anglers/" + k + "_retrieve");
+            yield return ModelLibrary.Preload(ids);
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 11f;
+            Day.Apply();
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            Player.Place(new Vector3(0f, WorldView.PierDeck, -20f), 180f);      // the player out of the way
+            var cam = new GameObject("RetrieveCamera").AddComponent<Camera>();
+            cam.cullingMask = Player.Camera.cullingMask;
+            cam.nearClipPlane = 0.01f;
+            cam.allowHDR = true;
+            cam.enabled = false;
+            cam.gameObject.AddComponent<PostFx>();
+            var rt = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            cam.targetTexture = rt;
+            var shot = new Texture2D(960, 540, TextureFormat.RGB24, false);
+            foreach (var kind in kinds)
+            {
+                var model = ModelLibrary.Spawn("anglers/" + kind + "_retrieve");
+                if (model == null)
+                {
+                    Debug.Log($"SMOKE retrieve {kind}: no model");
+                    continue;
+                }
+                var root = model.transform;
+                root.position = new Vector3(0f, WorldView.PierDeck, 3f);
+                root.rotation = Quaternion.identity;
+                // face the lake: the rod's tip towards -z (the pier's end)
+                var tip = ModelLibrary.Find(root, "Wedka/Szczytowka");
+                if (tip != null && tip.position.z > root.position.z)
+                    root.rotation = Quaternion.Euler(0f, 180f, 0f);
+                var rig = RetrieveRig.Attach(model);
+                if (rig == null)
+                {
+                    Debug.Log($"SMOKE retrieve {kind}: no rig");
+                    Destroy(model);
+                    continue;
+                }
+                rig.Tracing = true;
+                var head = ModelLibrary.Find(root, "Head");
+                var reel = ModelLibrary.Find(root, "Kolowrotek") ?? root;
+                int frame = 0;
+                float crank = 0f;
+                for (float t = 0f; t <= 8f + 1e-3f; t += 0.1f)
+                {
+                    // the sequence
+                    float speed = t < 2f ? 1.2f : t < 4.6f ? 0f : 2f;           // crank turns a second
+                    crank += speed * Mathf.PI * 2f * 0.1f;
+                    float bail = kind == "casting" ? 0f : t < 2f ? 0f : t < 2.6f ? (t - 2f) / 0.6f : t < 4.2f ? 1f : t < 4.6f ? 1f - (t - 4.2f) / 0.4f : 0f;
+                    float lift = t < 2.6f ? 0f : t < 3.6f ? Mathf.SmoothStep(0f, 55f, (t - 2.6f) / 1f) : t < 4.0f ? Mathf.Lerp(55f, -12f, (t - 3.6f) / 0.4f)
+                        : t < 4.6f ? Mathf.Lerp(-12f, 0f, (t - 4.0f) / 0.6f) : Mathf.SmoothStep(0f, 18f, (t - 4.6f) / 1.2f);
+                    if (Day.Weather != Core.Weather.Clear) Day.SetWeatherNow(Core.Weather.Clear);
+                    rig.Crank = crank;
+                    rig.Bail = bail;
+                    rig.Lift = lift;
+                    yield return null;          // the rig moves (LateUpdate)
+                    yield return null;
+                    if (frame % 5 == 0)
+                        Debug.Log($"RETRIEVE {kind} t {t:0.0} miss L {rig.LeftMiss:0.000} R {rig.RightMiss:0.000} {rig.Trace}");
+                    if (frame % 2 == 0)
+                    {
+                        var r = root;
+                        var reelAt = reel.position;
+                        var views = new (string Name, Vector3 From, Vector3 At, float Fov)[]
+                        {
+                            ("side", r.position + r.right * -2.4f + r.forward * 0.6f + Vector3.up * 1.35f, r.position + Vector3.up * 1.15f + r.forward * 0.4f, 45f),
+                            ("reel", reelAt + r.right * -0.45f + r.forward * 0.25f + Vector3.up * 0.12f, reelAt, 40f),
+                            ("eyes", (head != null ? head.position : r.position + Vector3.up * 1.65f) + r.forward * 0.2f + Vector3.up * 0.05f,
+                                reelAt + r.forward * 0.25f, 62f),
+                        };
+                        foreach (var (vn, from, at, fov) in views)
+                        {
+                            cam.fieldOfView = fov;
+                            cam.transform.position = from;
+                            cam.transform.LookAt(at);
+                            cam.Render();
+                            RenderTexture.active = rt;
+                            shot.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+                            shot.Apply(false);
+                            RenderTexture.active = null;
+                            SaveFull(shot, $"retrieve_{kind}_{vn}_{frame / 2:000}");
+                        }
+                    }
+                    frame++;
+                }
+                Debug.Log($"SMOKE retrieve {kind}: {frame} steps filmed");
+                Destroy(model);
+                yield return null;
+            }
             Destroy(shot);
             rt.Release();
         }

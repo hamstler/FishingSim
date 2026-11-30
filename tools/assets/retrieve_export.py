@@ -1,0 +1,92 @@
+"""Exports the user's posed Meshy angler with his rod and reel (Wedkarstwo/Retrieve/*.blend) for the game: run in
+Blender.
+
+    blender -b Spinning-Retrieve-v3.blend --python tools/assets/retrieve_export.py -- OUT.glb [body_tris] [part_tris]
+
+- the finger curl shape key is baked in, the pose becomes the rest pose (the game turns bones from it: identity = the
+  user's retrieve pose), the body is decimated to body_tris (60k) with its skin kept;
+- the rod and the reel keep their hierarchy (Kolowrotek/Rotor, /Korba, /Szpula, Kablak, Galka-korby, Wedka/Szczytowka,
+  Chwyt-dloni ...) so the game can turn the rotor and the crank, slide the spool and swing the bail; very dense parts are
+  decimated to part_tris (3000) each.
+"""
+import bpy
+import sys
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+OUT = argv[0]
+BODY = int(argv[1]) if len(argv) > 1 else 60000
+PART = int(argv[2]) if len(argv) > 2 else 3000
+
+arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+body = next(o for o in bpy.data.objects if o.type == "MESH" and o.parent == arm)
+equip = next(o for o in bpy.data.objects if o.name.endswith("Retrieve equipment"))
+ctx = bpy.context
+for o in ctx.scene.objects:
+    o.hide_set(False)
+    o.hide_viewport = False
+
+
+def apply_mod(obj, mod):
+    with ctx.temp_override(object=obj, active_object=obj, selected_objects=[obj]):
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+# ---- the body: shape keys baked (the finger curl at its value), the pose applied and made the rest pose
+if body.data.shape_keys:
+    body.shape_key_add(name="__mix", from_mix=True)
+    keys = body.data.shape_keys.key_blocks
+    mix = keys["__mix"]
+    co = [v.co.copy() for v in mix.data]
+    for k in list(keys):
+        body.shape_key_remove(k)
+    for v, c in zip(body.data.vertices, co):
+        v.co = c
+armmod = next(m for m in body.modifiers if m.type == "ARMATURE")
+name = armmod.name
+apply_mod(body, armmod)                                   # the mesh now in the pose
+# the pose becomes the rest pose: every edit bone set to its posed matrix, the pose cleared
+posed = {pb.name: pb.matrix.copy() for pb in arm.pose.bones}
+ctx.view_layer.objects.active = arm
+arm.select_set(True)
+bpy.ops.object.mode_set(mode="EDIT")
+for eb in arm.data.edit_bones:
+    eb.matrix = posed[eb.name]
+bpy.ops.object.mode_set(mode="OBJECT")
+from mathutils import Matrix
+for pb in arm.pose.bones:
+    pb.matrix_basis = Matrix.Identity(4)
+m = body.modifiers.new(name, "ARMATURE")
+m.object = arm
+tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
+if tris > BODY:
+    d = body.modifiers.new("dec", "DECIMATE")
+    d.ratio = BODY / tris
+    with ctx.temp_override(object=body, active_object=body, selected_objects=[body]):
+        bpy.ops.object.modifier_move_to_index(modifier="dec", index=0)
+    apply_mod(body, d)
+body.name = "Angler"
+
+# ---- the rod and reel: dense parts decimated
+for o in [o for o in bpy.data.objects if o.type == "MESH" and o is not body]:
+    t = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    if t > PART:
+        d = o.modifiers.new("dec", "DECIMATE")
+        d.ratio = PART / t
+        apply_mod(o, d)
+
+for o in ctx.scene.objects:
+    o.select_set(False)
+keep = [arm, body, equip] + [o for o in bpy.data.objects if o.parent and (o.parent == equip or o.parent.name.startswith(("Kolowrotek", "Wedka")))]
+for o in bpy.data.objects:
+    if o in keep or any(o == k for k in keep):
+        o.select_set(True)
+# every descendant of the equipment
+def walk(o):
+    o.select_set(True)
+    for c in o.children:
+        walk(c)
+walk(equip)
+walk(arm)
+bpy.ops.export_scene.gltf(filepath=OUT, use_selection=True, export_format="GLB", export_apply=False, export_skins=True,
+                          export_animations=False, export_morph=False, export_yup=True, export_image_format="AUTO")
+print("RETRIEVE exported", OUT, "body tris", sum(len(p.vertices) - 2 for p in body.data.polygons))

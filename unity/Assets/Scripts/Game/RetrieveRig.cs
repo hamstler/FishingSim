@@ -1,0 +1,249 @@
+using UnityEngine;
+
+namespace FishingSim.Game
+{
+    /// <summary>
+    /// The user's posed Meshy angler with his rod and reel (Wedkarstwo/Retrieve, tools/assets/retrieve_export.py: the
+    /// retrieve pose is the rest pose) brought to life: the crank turns (Kolowrotek/Korba about its hub), the rotor turns
+    /// 5.2 times as fast, the spool slides in and out once per crank turn, the bail swings open on its two pivots, the
+    /// whole rod can be raised about the right hand's grip; the left hand follows the crank knob and the right hand the
+    /// rod's grip by two-bone IK from the pose the user set.
+    /// </summary>
+    public sealed class RetrieveRig : MonoBehaviour
+    {
+        private Transform? _korba, _rotor, _szpula, _bailPivot, _equip, _rod, _levelwind, _tip;
+        private Quaternion _szpulaRot0;
+        private Vector3 _spoolAxis, _levelwind0, _equipPos0;
+        private Quaternion _korba0, _rotor0, _bail0, _equip0;
+        private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip;
+        private Arm? _left, _right;
+        private Vector3 _leftInKnob, _rightInRod;
+        private Quaternion _leftRotInRoot, _rightRotInRod;
+
+        /// <summary>Crank angle (radians), bail 0 shut .. 1 open, rod lift (degrees, + up) and the spool's stroke (m).</summary>
+        public float Crank { get; set; }
+        public float Bail { get; set; }
+        public float Lift { get; set; }
+        public float Stroke { get; set; } = 0.007f;
+        public bool Ready { get; private set; }
+        /// <summary>After LateUpdate: how far each hand ended from its target (m), for the smoke test's log.</summary>
+        public float LeftMiss { get; private set; }
+        public float RightMiss { get; private set; }
+        /// <summary>Set by the smoke test: <see cref="Trace"/> then describes the solve each frame (allocates).</summary>
+        public bool Tracing { get; set; }
+        public string Trace { get; private set; } = "";
+
+        private sealed class Arm
+        {
+            public Transform Upper = null!, Lower = null!, Hand = null!;
+            public float A, B;
+            public Vector3 Pole;   // the elbow's side, in the root's space
+            public Quaternion U0, L0, H0, C0;   // the posed local rotations (each frame starts from them)
+            public Transform? Clavicle;         // the shoulder bone: swung forward when the hand must reach further
+        }
+
+        public static RetrieveRig? Attach(GameObject model)
+        {
+            var rig = model.AddComponent<RetrieveRig>();
+            return rig.Bind() ? rig : null;
+        }
+
+        private Transform? Find(string name) => ModelLibrary.Find(transform, name);
+
+        /// <summary>The thin axis of a part's mesh (a disc's axis), in <paramref name="space"/>.</summary>
+        private static Vector3 ThinAxis(Transform? part, Transform space, Vector3 fallback)
+        {
+            if (part == null || !part.TryGetComponent<MeshFilter>(out var mf) || mf.sharedMesh == null)
+                return fallback;
+            var e = mf.sharedMesh.bounds.extents;
+            var local = e.x <= e.y && e.x <= e.z ? Vector3.right : e.y <= e.z ? Vector3.up : Vector3.forward;
+            return space.InverseTransformDirection(part.TransformDirection(local)).normalized;
+        }
+
+        private bool Bind()
+        {
+            _korba = Find("Kolowrotek/Korba");
+            _rotor = Find("Kolowrotek/Rotor");
+            _szpula = Find("Kolowrotek/Szpula");
+            _equip = Find("Spinning | Retrieve equipment") ?? Find("Feeder | Retrieve equipment") ?? Find("Casting | Retrieve equipment");
+            if (_equip == null)
+                foreach (var t in GetComponentsInChildren<Transform>(true))
+                    if (t.name.EndsWith("Retrieve equipment")) _equip = t;
+            _rod = Find("Wedka");
+            _tip = Find("Wedka/Szczytowka");
+            var knob = Find("Kolowrotek/Galka-korby");
+            if (_korba != null)
+            {
+                _korba0 = _korba.localRotation;
+                _crankAxis = ThinAxis(Find("Kolowrotek/Naba-korby"), _korba, Vector3.up);
+            }
+            if (_rotor != null)
+            {
+                _rotor0 = _rotor.localRotation;
+                _rotorAxis = ThinAxis(Find("Kolowrotek/Kosz-rotora"), _rotor, Vector3.up);
+                // the bail on a pivot through its two pins
+                var p1 = Find("Kolowrotek/Sworzen-kablaka-1");
+                var p2 = Find("Kolowrotek/Sworzen-kablaka--1");
+                var wire = Find("Kolowrotek/Kablak");
+                if (p1 != null && p2 != null && wire != null)
+                {
+                    _bailPivot = new GameObject("BailPivot").transform;
+                    _bailPivot.SetParent(_rotor, false);
+                    _bailPivot.position = (Center(p1) + Center(p2)) * 0.5f;
+                    _bailAxis = _rotor.InverseTransformDirection(Center(p1) - Center(p2)).normalized;
+                    wire.SetParent(_bailPivot, true);
+                    if (Find("Kolowrotek/Rolka-prowadzaca") is { } roller) roller.SetParent(_bailPivot, true);
+                    _bail0 = _bailPivot.localRotation;
+                }
+            }
+            if (_szpula != null)
+            {
+                _szpula0 = _szpula.localPosition;
+                _szpulaRot0 = _szpula.localRotation;
+                // a baitcaster: the spool turns about its own axis, the level-wind slides along it
+                _spoolAxis = ThinAxis(Find("Kolowrotek/Krawedz-szpuli-1") ?? Find("Kolowrotek/Rdzen-szpuli"), _szpula, Vector3.right);
+                _levelwind = Find("Kolowrotek/Wodzik");
+                if (_levelwind != null)
+                    _levelwind0 = _levelwind.localPosition;
+            }
+            if (_equip != null)
+            {
+                _equip0 = _equip.localRotation;
+                _equipPos0 = _equip.localPosition;
+                _grip = _equip.InverseTransformPoint((Find("Wedka/Chwyt-dloni") ?? _equip).position);
+            }
+            _left = ArmOf("LeftArm", "LeftForeArm", "LeftHand");
+            _right = ArmOf("RightArm", "RightForeArm", "RightHand");
+            if (_left != null && _korba != null)
+            {
+                _leftInKnob = _korba.InverseTransformPoint(_left.Hand.position);
+                _leftRotInRoot = Quaternion.Inverse(transform.rotation) * _left.Hand.rotation;
+            }
+            if (_right != null && _rod != null)
+            {
+                _rightInRod = _rod.InverseTransformPoint(_right.Hand.position);
+                _rightRotInRod = Quaternion.Inverse(_rod.rotation) * _right.Hand.rotation;
+            }
+            Ready = _korba != null;
+            Debug.Log($"RETRIEVE rig {name}: crank {_korba != null}, rotor {_rotor != null}, spool {_szpula != null}, bail {_bailPivot != null}, " +
+                      $"arms {_left != null}/{_right != null}, knob {knob != null}");
+            return _korba != null || _equip != null;
+        }
+
+        private static Vector3 Center(Transform t) =>
+            t.TryGetComponent<MeshRenderer>(out var r) ? r.bounds.center : t.position;
+
+        private Arm? ArmOf(string upper, string lower, string hand)
+        {
+            var u = Find(upper);
+            var l = Find(lower);
+            var h = Find(hand);
+            if (u == null || l == null || h == null)
+                return null;
+            var arm = new Arm { Upper = u, Lower = l, Hand = h, A = Vector3.Distance(u.position, l.position), B = Vector3.Distance(l.position, h.position),
+                U0 = u.localRotation, L0 = l.localRotation, H0 = h.localRotation, Clavicle = u.parent };
+            if (arm.Clavicle != null)
+                arm.C0 = arm.Clavicle.localRotation;
+            var mid = (u.position + h.position) * 0.5f;
+            arm.Pole = transform.InverseTransformDirection((l.position - mid).normalized);
+            return arm;
+        }
+
+        private void LateUpdate()
+        {
+            if (_korba != null)
+                _korba.localRotation = _korba0 * Quaternion.AngleAxis(Crank * Mathf.Rad2Deg, _crankAxis);
+            if (_rotor != null)
+                _rotor.localRotation = _rotor0 * Quaternion.AngleAxis(Crank * 5.2f * Mathf.Rad2Deg, _rotorAxis);
+            if (_szpula != null && _rotor != null)
+                _szpula.localPosition = _szpula0 + _rotorAxis * (Stroke * Mathf.Sin(Crank));
+            else if (_szpula != null)
+            {
+                // baitcaster: 6.3 spool turns a crank turn; the level-wind crosses the spool every few turns
+                _szpula.localRotation = _szpulaRot0 * Quaternion.AngleAxis(Crank * 6.3f * Mathf.Rad2Deg, _spoolAxis);
+                if (_levelwind != null && _levelwind.parent != null)
+                {
+                    var along = _levelwind.parent.InverseTransformDirection(_szpula.TransformDirection(_spoolAxis));
+                    float tri = Mathf.PingPong(Crank / (Mathf.PI * 2f) * 0.25f, 1f) * 2f - 1f;
+                    _levelwind.localPosition = _levelwind0 + along * (0.012f * tri);
+                }
+            }
+            if (_bailPivot != null)
+                _bailPivot.localRotation = _bail0 * Quaternion.AngleAxis(-Bail * 150f, _bailAxis);
+            Reset(_left);
+            Reset(_right);
+            if (_equip != null)
+            {
+                // the rod raised about the right hand's grip (about the rod's own side axis)
+                _equip.localRotation = _equip0;
+                _equip.localPosition = _equipPos0;
+                // the rod's own side: across the line from the grip to the tip, level
+                var tipAt = _tip != null ? _tip.position : _equip.TransformPoint(_grip) + _equip.forward;
+                var side = Vector3.Cross(tipAt - _equip.TransformPoint(_grip), Vector3.up).normalized;
+                var before = _equip.TransformPoint(_grip);
+                _equip.rotation = Quaternion.AngleAxis(Lift, side) * _equip.rotation;
+                _equip.position += before - _equip.TransformPoint(_grip);
+            }
+            if (_right != null && _rod != null)
+            {
+                var t = _rod.TransformPoint(_rightInRod);
+                Solve(_right, t, _rod.rotation * _rightRotInRod);
+                RightMiss = Vector3.Distance(_right.Hand.position, t);
+                if (Tracing) Trace = $"R reach {Vector3.Distance(_right.Upper.position, t):0.000}/{_right.A + _right.B:0.000}";
+            }
+            if (_left != null && _korba != null)
+            {
+                var t = _korba.TransformPoint(_leftInKnob);
+                Solve(_left, t, transform.rotation * _leftRotInRoot);
+                LeftMiss = Vector3.Distance(_left.Hand.position, t);
+                if (Tracing) Trace += $" L reach {Vector3.Distance(_left.Upper.position, t):0.000}/{_left.A + _left.B:0.000}";
+            }
+        }
+
+        private static void Reset(Arm? arm)
+        {
+            if (arm == null)
+                return;
+            if (arm.Clavicle != null) arm.Clavicle.localRotation = arm.C0;
+            arm.Upper.localRotation = arm.U0;
+            arm.Lower.localRotation = arm.L0;
+            arm.Hand.localRotation = arm.H0;
+        }
+
+        /// <summary>Two-bone IK: the hand to <paramref name="target"/> with the elbow kept on its posed side.</summary>
+        private void Solve(Arm arm, Vector3 target, Quaternion handRot)
+        {
+            // out of reach: the shoulder comes forward (the clavicle turns the upper arm's root towards the target)
+            float need = Vector3.Distance(arm.Upper.position, target) - (arm.A + arm.B) * 0.985f;
+            if (need > 0f && arm.Clavicle != null)
+            {
+                var root = arm.Clavicle.position;
+                var arm0 = arm.Upper.position - root;
+                float len = arm0.magnitude;
+                var axis = Vector3.Cross(arm0, target - arm.Upper.position);
+                if (len > 0.01f && axis.sqrMagnitude > 1e-8f)
+                    arm.Clavicle.rotation = Quaternion.AngleAxis(Mathf.Min(need / len, 0.45f) * Mathf.Rad2Deg, axis.normalized) * arm.Clavicle.rotation;
+            }
+            Vector3 a = arm.Upper.position;
+            Vector3 b = arm.Lower.position;
+            Vector3 c = arm.Hand.position;
+            float lab = arm.A, lcb = arm.B;
+            float lat = Mathf.Clamp(Vector3.Distance(a, target), 0.01f, lab + lcb - 0.001f);
+            // the elbow's angle for that reach (law of cosines) and the shoulder's turn towards the target
+            float cosB = Mathf.Clamp((lab * lab + lcb * lcb - lat * lat) / (2f * lab * lcb), -1f, 1f);
+            float cosA = Mathf.Clamp((lab * lab + lat * lat - lcb * lcb) / (2f * lab * lat), -1f, 1f);
+            var toTarget = (target - a).normalized;
+            var pole = transform.TransformDirection(arm.Pole);
+            var bendNormal = Vector3.Cross(toTarget, pole).normalized;
+            if (bendNormal.sqrMagnitude < 1e-6f)
+                bendNormal = Vector3.Cross(toTarget, Vector3.up).normalized;
+            var elbowDir = Quaternion.AngleAxis(Mathf.Acos(cosA) * Mathf.Rad2Deg, bendNormal) * toTarget;   // towards the pole
+            var elbow = a + elbowDir * lab;
+            arm.Upper.rotation = Quaternion.FromToRotation(b - a, elbow - a) * arm.Upper.rotation;
+            b = arm.Lower.position;
+            c = arm.Hand.position;
+            arm.Lower.rotation = Quaternion.FromToRotation(c - b, target - b) * arm.Lower.rotation;
+            arm.Hand.rotation = handRot;
+        }
+    }
+}

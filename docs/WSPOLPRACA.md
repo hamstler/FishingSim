@@ -110,3 +110,9 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Shadery FS/PlantBark i FS/PlantLeaf (instancing, wiatr z _FoliageWind/_FoliageTime, drganie liści z kolorów wierzchołków). Forest.Plant ładuje modele. Drzewa z bliska wybierają wariant po miejscu (dąb/klon, brzoza/jarząb, świerk, sosna, wierzba). Co drugi krzak w promieniu 24 m to model (róża, bez, dereń, jałowiec; leszczyna).
 - Naprawione: BuildGame.InstancedMaterials nie miał shadera modeli drzew, więc wariant instancjonowany był wycinany i modele z bliska (także trees/ od Codexa) nigdy się nie rysowały. Doszły FS/PlantLeaf i FS/PlantBark.
 - Smoke: FISHSIM_SMOKE_PLANTS=1 (studio roślin), tree_<kind>_models (tylko modele), log „close-model batches drawn”. FISHSIM_NO_PLANTS=1 wyłącza nowe modele.
+
+## 2026-11-30 Claude: wędkarze z pozą zwijania (Wedkarstwo/Retrieve/tt)
+- tools/assets/retrieve_export.py (w Blenderze, `blender -b X.blend --python tools/assets/retrieve_export.py -- OUT.glb 60000 3000`): z trzech plików użytkownika robi assets/models/anglers/spinning|feeder|casting_retrieve.glb. Kształt palców wtopiony, poza użytkownika jest pozą spoczynkową, ciało uproszczone do 60 tys. trójkątów, części wędki i kołowrotka do 3 tys. każda; hierarchia (Kolowrotek/Korba, /Rotor, /Szpula, Kablak, Wedka/...) zostaje.
+- Game/RetrieveRig: korba kręci się wokół piasty, rotor 5,2 raza szybciej, szpula przesuwa się raz na obrót, kabłąk obraca się na sworzniach (multiplikator: szpula 6,3 obrotu, wodzik w trójkąt), Lift podnosi całą wędkę wokół chwytu. Prawa dłoń trzyma rękojeść, lewa gałkę (IK dwóch kości, obojczyk dosuwa ramię, gdy gałka jest za daleko).
+- Smoke: FISHSIM_SMOKE_RETRIEVE=1 → retrieve_<rodzaj>_<side|reel|eyes>_<nnn>.png (zwijanie, otwarcie kabłąka, zarzut, zamknięcie, szybkie zwijanie z uniesioną wędką), log `RETRIEVE ... miss L/R` (dziś 0 mm).
+- Jeszcze niepodpięte do rozgrywki (tylko test); widok gracza dalej ma swoje ręce.
