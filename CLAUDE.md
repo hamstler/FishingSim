@@ -1,5 +1,7 @@
 # FishingSim
 
+**Since 2026-11-30 the game is the Unity version in `unity/` (Fishfold, releases `unity-v*`).** The Godot game this file mostly describes (src/, shaders/, tests/, project.godot, ...) and everything else the Unity build no longer uses lives in `LEGACY/` under its old paths (LEGACY/README.md). Read the Godot notes below as the design the Unity port follows; the paths are LEGACY/<path>.
+
 Original RF4-style fishing simulator, Godot 4.7.2 .NET (C#) (moved from 4.3 on the user's request: 4.4+ compiles shader variants with ubershaders instead of freezing when an effect is switched on). Polish README in README.md.
 
 ## Working rules (from the user: RF4-level visual upgrade)

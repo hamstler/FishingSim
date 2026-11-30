@@ -15,7 +15,7 @@ import sys
 ROOT = os.getcwd()
 BAITS = os.path.join(ROOT, "data", "tackle", "baits")
 LINES = os.path.join(ROOT, "data", "tackle", "lines")
-OUT_CS = os.path.join(ROOT, "src", "Progress", "GeneratedTackle.cs")
+OUT_CS = os.path.join(ROOT, "LEGACY", "src", "Progress", "GeneratedTackle.cs")   # the Godot game's list (Unity reads data/)
 
 # ---------------------------------------------------------------- colours: (name, main, accent, pattern, metallic)
 SILVER = ("srebrna", (0.86, 0.87, 0.9), (0.85, 0.12, 0.1), "plain", True)

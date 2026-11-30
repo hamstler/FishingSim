@@ -95,7 +95,7 @@ jobs:
           $PY -I tools/unity/convert_textures.py assets/characters/textures "$SA/Models/characters/textures" --max 2048
           for d in assets/textures/*/; do
             id=$(basename "$d")
-            $PY -I tools/unity/convert_textures.py "$d" "$SA/Textures/$id" --max 4096 > /dev/null
+            $PY -I tools/unity/convert_textures.py "$d" "$SA/Textures/$id" --max 8192 > /dev/null
             cp "$d"/*.json "$SA/Textures/$id/" 2>/dev/null || true
           done
           rm -rf assets

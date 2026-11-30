@@ -61,7 +61,7 @@ jobs:
           "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_textures.py assets/characters/textures unity/Assets/StreamingAssets/Models/characters/textures --max 2048
           for d in assets/textures/*/; do
             id=$(basename "$d")
-            "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_textures.py "$d" "unity/Assets/StreamingAssets/Textures/$id" --max 4096 > /dev/null
+            "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_textures.py "$d" "unity/Assets/StreamingAssets/Textures/$id" --max 8192 > /dev/null
             cp "$d"/*.json "unity/Assets/StreamingAssets/Textures/$id/" 2>/dev/null || true
           done
           rm -rf assets
