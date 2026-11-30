@@ -683,6 +683,13 @@ namespace FishingSim.Game
                             // the knob: out from the hub along the crank's axis, the arm's length down
                             GripLeft.SetParent(_crank, false);
                             GripLeft.localPosition = new Vector3(-frames.knob_out, -frames.arm, 0f);
+                            // the knob as modelled: the json's arm/knob_out put the hand's point a turn's fraction
+                            // away from the drawn knob on some reels, so the left hand ran round out of step with it
+                            if (KnobCentre(_crank) is { } knobAt)
+                            {
+                                Debug.Log($"REEL knob {reelId}: json {GripLeft.localPosition} -> modelled {knobAt}");
+                                GripLeft.localPosition = knobAt;
+                            }
                         }
                     }
                 }
@@ -736,6 +743,38 @@ namespace FishingSim.Game
 
         /// <summary>A point of the reel's json (the Godot rig's frame) in the imported model's frame (glTF x mirrored).</summary>
         private static Vector3 M(float[] a) => new(-a[0], a[1], a[2]);
+
+        /// <summary>The crank's knob in the crank's frame (it turns about its X axis): the middle of the crank's
+        /// vertices furthest out from the axis.</summary>
+        private static Vector3? KnobCentre(Transform crank)
+        {
+            var points = new List<Vector3>();
+            foreach (var mf in crank.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh is not { isReadable: true } mesh)
+                    continue;
+                var m = crank.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices)
+                    points.Add(m.MultiplyPoint3x4(v));
+            }
+            if (points.Count == 0)
+                return null;
+            float far = 0f;
+            foreach (var p in points)
+                far = Mathf.Max(far, p.y * p.y + p.z * p.z);
+            if (far < 0.01f * 0.01f)
+                return null;
+            var sum = Vector3.zero;
+            int n = 0;
+            float edge = far * 0.8f * 0.8f;
+            foreach (var p in points)
+                if (p.y * p.y + p.z * p.z >= edge)
+                {
+                    sum += p;
+                    n++;
+                }
+            return n > 0 ? sum / n : null;
+        }
 
         internal static (Transform? Rotor, Transform? Crank, Transform? Bail) AssembleReel(Transform model, ReelFrame frames)
         {
@@ -1083,8 +1122,8 @@ namespace FishingSim.Game
 
         /// <summary>RodRig.SetCrank: the crank to <paramref name="angle"/> and the rotor with it, 5.2 times as fast
         /// (rotations about the rig's axes, mirrored with the imported models).</summary>
-        // the turns' signs, measured on the parts (TurnSigns): the crank goes over the top towards the angler, the rotor
-        // clockwise seen from the front (the user, 2026-11-30: over the top towards the tip was the wrong way round)
+        // the turns' signs, measured on the parts (TurnSigns): the crank forwards, over the top towards the rod's tip
+        // (the user, 2026-11-30), the rotor clockwise seen from the front
         private float _crankSign = -1f, _rotorSign = -1f, _builtCrankSign = 1f, _builtRotorSign = 1f;
 
         private void TurnSigns()
@@ -1095,10 +1134,10 @@ namespace FishingSim.Game
             static Quaternion CrankAt(float a) => Quaternion.Euler(a * Mathf.Rad2Deg, 0f, 0f);
             static Quaternion RotorAt(float a) => Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
             if (_crank != null)
-                _crankSign = -RetrieveRig.TopAhead(RetrieveRig.SpinOf(_crank, CrankAt, up), up, ahead);
+                _crankSign = RetrieveRig.TopAhead(RetrieveRig.SpinOf(_crank, CrankAt, up), up, ahead);
             if (_rotor != null)
                 _rotorSign = Vector3.Dot(RetrieveRig.SpinOf(_rotor, RotorAt, side), ahead) >= 0f ? 1f : -1f;
-            _builtCrankSign = -RetrieveRig.TopAhead(RetrieveRig.SpinOf(_builtCrank, CrankAt, up), up, ahead);
+            _builtCrankSign = RetrieveRig.TopAhead(RetrieveRig.SpinOf(_builtCrank, CrankAt, up), up, ahead);
             _builtRotorSign = Vector3.Dot(RetrieveRig.SpinOf(_builtRotor, RotorAt, side), ahead) >= 0f ? 1f : -1f;
             Debug.Log($"REEL turns: crank {_crankSign:+0;-0}, rotor {_rotorSign:+0;-0}, built {_builtCrankSign:+0;-0}/{_builtRotorSign:+0;-0}");
         }

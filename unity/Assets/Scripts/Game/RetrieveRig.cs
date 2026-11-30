@@ -15,7 +15,7 @@ namespace FishingSim.Game
         private Quaternion _szpulaRot0;
         private Vector3 _spoolAxis, _levelwind0, _equipPos0;
         private Quaternion _korba0, _rotor0, _bail0, _equip0;
-        private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip, _pivot, _leftInButt;
+        private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip, _pivot, _leftInButt, _knobInKorba, _leftFromKnob;
         private bool _baitcaster;
         private float _clock, _nextCast;
         private uint _seed;
@@ -49,6 +49,8 @@ namespace FishingSim.Game
             public Vector3 Pole;   // the elbow's side, in the root's space
             public Quaternion U0, L0, H0, C0;   // the posed local rotations (each frame starts from them)
             public Transform? Clavicle;         // the shoulder bone: swung forward when the hand must reach further
+            public Quaternion HandInLower;      // the posed hand's turn relative to the forearm
+            public Vector3 ForearmLocal;        // elbow to wrist in the forearm's own space
         }
 
         public static RetrieveRig? Attach(GameObject model)
@@ -127,6 +129,9 @@ namespace FishingSim.Game
             if (_left != null && _korba != null)
             {
                 _leftInKnob = _korba.InverseTransformPoint(_left.Hand.position);
+                var knobAt = knob != null ? Center(knob) : _left.Hand.position;
+                _knobInKorba = _korba.InverseTransformPoint(knobAt);
+                _leftFromKnob = transform.InverseTransformDirection(_left.Hand.position - knobAt);
                 _leftRotInRoot = Quaternion.Inverse(transform.rotation) * _left.Hand.rotation;
             }
             if (_right != null && _rod != null)
@@ -145,8 +150,8 @@ namespace FishingSim.Game
                 _leftInButt = _rod.InverseTransformPoint(cap + back * 0.07f);
             }
             _baitcaster = _rotor == null;
-            // the turns the right way round, whatever the parts' axes: the crank over the top towards the angler (the user,
-            // 2026-11-30: over the top towards the tip was the wrong way round), the
+            // the turns the right way round, whatever the parts' axes: the crank forwards, over the top towards the rod's
+            // tip (the user, 2026-11-30), the
             // rotor clockwise seen from the front (its spin along the rod towards the tip), a baitcaster's spool
             // winding over its top towards the angler
             if (_tip != null && _butt != null)
@@ -157,7 +162,7 @@ namespace FishingSim.Game
                 if (_korba != null)
                 {
                     var spin = SpinOf(_korba, a => _korba0 * Quaternion.AngleAxis(a * Mathf.Rad2Deg, _crankAxis), Vector3.ProjectOnPlane(up, _korba.TransformDirection(_crankAxis)));
-                    _crankAxis *= -TopAhead(spin, up, ahead);
+                    _crankAxis *= TopAhead(spin, up, ahead);
                 }
                 if (_rotor != null)
                 {
@@ -262,6 +267,8 @@ namespace FishingSim.Game
                 arm.C0 = arm.Clavicle.localRotation;
             var mid = (u.position + h.position) * 0.5f;
             arm.Pole = transform.InverseTransformDirection((l.position - mid).normalized);
+            arm.HandInLower = Quaternion.Inverse(l.rotation) * h.rotation;
+            arm.ForearmLocal = l.InverseTransformDirection(h.position - l.position).normalized;
             return arm;
         }
 
@@ -316,7 +323,9 @@ namespace FishingSim.Game
             }
             if (_left != null && _korba != null)
             {
-                var t = _korba.TransformPoint(_leftInKnob);
+                // the wrist goes round with the knob, the same way beside it (it was carried round the hub at the
+                // wrist's own distance, so the knob slid out of the fist)
+                var t = _korba.TransformPoint(_knobInKorba) + transform.TransformDirection(_leftFromKnob);
                 if (ButtHold > 0f && _rod != null && _butt != null)
                     t = Vector3.Lerp(t, _rod.TransformPoint(_leftInButt), ButtHold);
                 Solve(_left, t, transform.rotation * _leftRotInRoot);
@@ -355,9 +364,9 @@ namespace FishingSim.Game
                 var root = arm.Clavicle.position;
                 var arm0 = arm.Upper.position - root;
                 float len = arm0.magnitude;
-                var axis = Vector3.Cross(arm0, target - arm.Upper.position);
-                if (len > 0.01f && axis.sqrMagnitude > 1e-8f)
-                    arm.Clavicle.rotation = Quaternion.AngleAxis(Mathf.Min(need / len, 0.45f) * Mathf.Rad2Deg, axis.normalized) * arm.Clavicle.rotation;
+                var shoulderAxis = Vector3.Cross(arm0, target - arm.Upper.position);
+                if (len > 0.01f && shoulderAxis.sqrMagnitude > 1e-8f)
+                    arm.Clavicle.rotation = Quaternion.AngleAxis(Mathf.Min(need / len, 0.45f) * Mathf.Rad2Deg, shoulderAxis.normalized) * arm.Clavicle.rotation;
             }
             Vector3 a = arm.Upper.position;
             Vector3 b = arm.Lower.position;
@@ -368,8 +377,13 @@ namespace FishingSim.Game
             float cosB = Mathf.Clamp((lab * lab + lcb * lcb - lat * lat) / (2f * lab * lcb), -1f, 1f);
             float cosA = Mathf.Clamp((lab * lab + lat * lat - lcb * lcb) / (2f * lab * lat), -1f, 1f);
             var toTarget = (target - a).normalized;
-            var pole = transform.TransformDirection(arm.Pole);
-            var bendNormal = Vector3.Cross(toTarget, pole).normalized;
+            // the elbow on the side where the hand's turn puts the forearm: the wrist then hardly bends
+            var wantLower = handRot * Quaternion.Inverse(arm.HandInLower);
+            var idealElbow = target - (wantLower * arm.ForearmLocal) * lcb;
+            var pole = Vector3.ProjectOnPlane(idealElbow - a, toTarget);
+            if (pole.sqrMagnitude < 1e-6f)
+                pole = transform.TransformDirection(arm.Pole);
+            var bendNormal = Vector3.Cross(toTarget, pole.normalized).normalized;
             if (bendNormal.sqrMagnitude < 1e-6f)
                 bendNormal = Vector3.Cross(toTarget, Vector3.up).normalized;
             var elbowDir = Quaternion.AngleAxis(Mathf.Acos(cosA) * Mathf.Rad2Deg, bendNormal) * toTarget;   // towards the pole
@@ -378,6 +392,12 @@ namespace FishingSim.Game
             b = arm.Lower.position;
             c = arm.Hand.position;
             arm.Lower.rotation = Quaternion.FromToRotation(c - b, target - b) * arm.Lower.rotation;
+            // the forearm rolled about its own axis to the hand's twist (the skin's twist then runs along it)
+            var axis = (arm.Hand.position - arm.Lower.position).normalized;
+            var delta = wantLower * Quaternion.Inverse(arm.Lower.rotation);
+            float along = Vector3.Dot(new Vector3(delta.x, delta.y, delta.z), axis);
+            float roll = Mathf.DeltaAngle(0f, 2f * Mathf.Atan2(along, delta.w) * Mathf.Rad2Deg);
+            arm.Lower.rotation = Quaternion.AngleAxis(roll, axis) * arm.Lower.rotation;
             arm.Hand.rotation = handRot;
         }
     }

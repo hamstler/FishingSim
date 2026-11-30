@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FishingSim.Game
@@ -14,6 +14,7 @@ namespace FishingSim.Game
     /// the left hand goes round with the knob while reeling, keeping its turn (the knob spins in the fingers).
     /// Used instead of <see cref="AnglerArms"/> when the glb is there.
     /// </summary>
+    [DefaultExecutionOrder(1000)]   // after Fishing's LateUpdate: the hands on this frame's knob, not the last one's
     public sealed class GripArms : MonoBehaviour
     {
         /// <summary>The new fisherman's arms (tools/assets/untex_grip.py + export_untex_grip.py: posed by measurement, rotations
@@ -65,6 +66,8 @@ namespace FishingSim.Game
             public bool OnKnob;
             public Vector3 PoleLocal;        // the posed elbow's side, in the body's space (rigid arms)
             public Quaternion HandInLower;   // the posed hand's turn relative to the forearm (rigid arms)
+            public Vector3 ForearmLocal;     // elbow to wrist in the forearm's own space (rigid arms)
+            public Transform? Clavicle;      // swung forward when the hand must reach further (rigid arms)
         }
 
         private Transform _model = null!, _frame = null!;
@@ -125,6 +128,10 @@ namespace FishingSim.Game
                         var mid = (a.Upper.position + a.Hand.position) * 0.5f;
                         a.PoleLocal = holder.transform.InverseTransformDirection(a.Lower.position - mid);
                         a.HandInLower = Quaternion.Inverse(a.Lower.rotation) * a.Hand.rotation;
+                        a.ForearmLocal = a.Lower.InverseTransformDirection(a.Hand.position - a.Lower.position).normalized;
+                        a.Clavicle = a.Upper.parent;
+                        if (a.Clavicle != null)
+                            arms._rest.Add((a.Clavicle, a.Clavicle.localRotation));
                     }
             FrameRod(camera, rod);
             return arms;
@@ -411,13 +418,28 @@ namespace FishingSim.Game
         /// posed twist (the skin's twist bone carries it along the forearm), the hand at its posed turn.</summary>
         private void RigidReach(Arm arm, Vector3 wrist, Quaternion handRot)
         {
+            // out of reach (the knob's far side): the shoulder comes forward, the clavicle turning towards the wrist
+            if (arm.Clavicle != null)
+            {
+                float l1r = Vector3.Distance(arm.Upper.position, arm.Lower.position), l2r = Vector3.Distance(arm.Lower.position, arm.Hand.position);
+                float need = Vector3.Distance(arm.Upper.position, wrist) - (l1r + l2r) * 0.985f;
+                var root = arm.Clavicle.position;
+                var reachOut = arm.Upper.position - root;
+                var turnAxis = Vector3.Cross(reachOut, wrist - arm.Upper.position);
+                if (need > 0f && reachOut.magnitude > 0.01f && turnAxis.sqrMagnitude > 1e-8f)
+                    arm.Clavicle.rotation = Quaternion.AngleAxis(Mathf.Min(need / reachOut.magnitude, 0.45f) * Mathf.Rad2Deg, turnAxis.normalized) * arm.Clavicle.rotation;
+            }
             var shoulder = arm.Upper.position;
             float l1 = Vector3.Distance(shoulder, arm.Lower.position), l2 = Vector3.Distance(arm.Lower.position, arm.Hand.position);
             var to = wrist - shoulder;
             float d = Mathf.Clamp(to.magnitude, 0.02f, l1 + l2 - 0.001f);
             var dir = to.normalized;
             float cos = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
-            var bend = Vector3.ProjectOnPlane(transform.TransformDirection(arm.PoleLocal), dir);
+            // the elbow on the side where the hand's turn puts the forearm (no broken wrist), else the posed side
+            var idealElbow = wrist - (handRot * Quaternion.Inverse(arm.HandInLower) * arm.ForearmLocal) * l2;
+            var bend = Vector3.ProjectOnPlane(idealElbow - shoulder, dir);
+            if (bend.sqrMagnitude < 1e-6f)
+                bend = Vector3.ProjectOnPlane(transform.TransformDirection(arm.PoleLocal), dir);
             if (bend.sqrMagnitude < 1e-8f)
                 bend = Vector3.ProjectOnPlane(-transform.up, dir);
             bend.Normalize();
