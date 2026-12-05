@@ -53,10 +53,43 @@ arm.select_set(True)
 bpy.ops.object.mode_set(mode="EDIT")
 for eb in arm.data.edit_bones:
     eb.matrix = posed[eb.name]
+# a twist bone half way down each forearm (the rig had none: the hand's turn about the forearm all fell on one joint
+# and the sleeve flattened like a sweet wrapper; the game shares the turn between the forearm and this bone)
+forearms = {}
+for side in ("Left", "Right"):
+    fa, hand = arm.data.edit_bones.get(side + "ForeArm"), arm.data.edit_bones.get(side + "Hand")
+    if fa is None or hand is None:
+        continue
+    tw = arm.data.edit_bones.new(side + "ForeArmTwist")
+    tw.head = fa.head.lerp(hand.head, 0.5)
+    tw.tail = hand.head.copy()
+    tw.roll = fa.roll
+    tw.parent = fa
+    tw.use_connect = False
+    forearms[side] = (fa.head.copy(), hand.head.copy())
 bpy.ops.object.mode_set(mode="OBJECT")
 from mathutils import Matrix
 for pb in arm.pose.bones:
     pb.matrix_basis = Matrix.Identity(4)
+# the forearm's skin shared out: from the elbow (all ForeArm) to the wrist (all the twist bone)
+to_arm = arm.matrix_world.inverted() @ body.matrix_world
+for side, (elbow, wrist) in forearms.items():
+    fg = body.vertex_groups.get(side + "ForeArm")
+    if fg is None:
+        continue
+    tg = body.vertex_groups.new(name=side + "ForeArmTwist")
+    seg = wrist - elbow
+    length2 = max(seg.length_squared, 1e-8)
+    for v in body.data.vertices:
+        w = next((e.weight for e in v.groups if e.group == fg.index), 0.0)
+        if w <= 0.0:
+            continue
+        t = max(0.0, min(1.0, (to_arm @ v.co - elbow).dot(seg) / length2))
+        s_ = max(0.0, min(1.0, (t - 0.15) / 0.75))
+        share = w * s_ * s_ * (3 - 2 * s_)
+        if share > 0.001:
+            fg.add([v.index], w - share, "REPLACE")
+            tg.add([v.index], share, "REPLACE")
 m = body.modifiers.new(name, "ARMATURE")
 m.object = arm
 tris = sum(len(p.vertices) - 2 for p in body.data.polygons)

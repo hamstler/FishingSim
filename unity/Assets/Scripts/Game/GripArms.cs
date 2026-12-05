@@ -68,6 +68,7 @@ namespace FishingSim.Game
             public Quaternion HandInLower;   // the posed hand's turn relative to the forearm (rigid arms)
             public Vector3 ForearmLocal;     // elbow to wrist in the forearm's own space (rigid arms)
             public Transform? Clavicle;      // swung forward when the hand must reach further (rigid arms)
+            public Transform? Twist;         // half way down the forearm (retrieve_export.py): takes most of the wrist's turn
         }
 
         private Transform _model = null!, _frame = null!;
@@ -333,6 +334,9 @@ namespace FishingSim.Game
             foreach (var b in new[] { upper, lower, hand })
                 _rest.Add((b, b.localRotation));
             var arm = new Arm { Upper = upper, Lower = lower, Hand = hand, OnKnob = side == "l" };
+            arm.Twist = ModelLibrary.Find(_model, (side == "r" ? "Right" : "Left") + "ForeArmTwist");
+            if (arm.Twist != null)
+                _rest.Add((arm.Twist, arm.Twist.localRotation));
             arm.UpperRestPosition = upper.localPosition;
             arm.LowerRestPosition = lower.localPosition;
             arm.Turn = Quaternion.Inverse(_frame.rotation) * hand.rotation;
@@ -481,7 +485,15 @@ namespace FishingSim.Game
             var delta = wantLower * Quaternion.Inverse(arm.Lower.rotation);
             float along = Vector3.Dot(new Vector3(delta.x, delta.y, delta.z), axis);
             float roll = Mathf.DeltaAngle(0f, 2f * Mathf.Atan2(along, delta.w) * Mathf.Rad2Deg);
-            arm.Lower.rotation = Quaternion.AngleAxis(roll, axis) * arm.Lower.rotation;
+            if (arm.Twist != null)
+            {
+                // shared like a real forearm (the radius turns round the ulna along its length): the elbow a third,
+                // the twist bone the rest, so the sleeve keeps its round section instead of flattening at one joint
+                arm.Lower.rotation = Quaternion.AngleAxis(roll * 0.35f, axis) * arm.Lower.rotation;
+                arm.Twist.rotation = Quaternion.AngleAxis(roll * 0.65f, axis) * arm.Twist.rotation;
+            }
+            else
+                arm.Lower.rotation = Quaternion.AngleAxis(roll, axis) * arm.Lower.rotation;
             arm.Hand.rotation = handRot;
         }
 
