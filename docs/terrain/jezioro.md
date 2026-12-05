@@ -4,16 +4,17 @@ Pierwowzór: Lake Bled (Blejsko jezero), Slovenija. Wycinek 2600 × 1450 m (EPSG
 
 ## Co jest zmierzone, a co szacowane
 
-- Ląd: zmierzony (model terenu 1 m).
-- Linia brzegu: z poziomu wody w modelu terenu w obrębie wody z WorldCover.
-- Dno: **szacowane** (brak otwartych danych sonarowych). Głębokość maksymalna każdej misy z ogólnie znanych danych (30.6 m, 25.0 m), stromy stok przybrzeżny (2/3 głębokości po ok. 38 m od brzegu), płycizny wokół wysp. Model: 30.6 m.
+- Ląd: zmierzony: 77 % wycinka z LiDAR 1 m, reszta z Copernicus DEM 30 m (model powierzchni: wygładzony, dopasowany wysokością).
+- Linia brzegu: woda z ESA WorldCover 10 m i płaska woda w modelu LiDAR.
+- Dno: **szacowane** (brak otwartych danych sonarowych). Głębokość maksymalna 30,6 m (zachodnia misa), dwie misy rozdzielone grzbietem pod wyspą. Stok przybrzeżny: 2/3 głębokości po ok. 38 m od brzegu, płycizny przy wyspach. Najgłębsze miejsce w modelu: 30.6 m.
 - Las, mokradła i piasek: z ESA WorldCover 10 m i odległości od brzegu.
+- Obiekty łowiska (skałki, pomosty, mostek, grobla) ustawione automatycznie tam, gdzie pasuje brzeg: chapel,-175,-527,180,1, tower,619,298,200.
 
 ## Źródła
 
-- Model terenu: ARSO, LiDAR DMR 1 m (Ministrstvo za okolje, podnebje in energijo, Agencija RS za okolje): https://gis.arso.gov.si/evode/ (CC BY 4.0)
-- Pokrycie terenu: ESA WorldCover 10 m 2021 v200: https://esa-worldcover.org (CC BY 4.0)
-- Model terenu poza kaflami LiDAR: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 i © Airbus Defence and Space GmbH 2014-2018, w ramach programu Copernicus UE i ESA: https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model (licencja Copernicus DEM (wolne użycie z podaniem źródła))
-- Głębokość maksymalna 30,6 m i podział na dwie misy: https://en.wikipedia.org/wiki/Lake_Bled (wiedza ogólna)
+- Model terenu: ARSO, LiDAR DMR 1 m (Agencija RS za okolje): https://gis.arso.gov.si/evode/ (CC BY 4.0)
+- Model terenu: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 i © Airbus Defence and Space GmbH 2014-2018, w ramach programu Copernicus UE i ESA: https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model (licencja Copernicus DEM (wolne użycie, także komercyjne, z podaniem źródła))
+- Pokrycie terenu: ESA WorldCover 10 m 2021 v200 (© ESA WorldCover project 2021, dane Copernicus Sentinel): https://esa-worldcover.org (CC BY 4.0)
+- Lake Bled: głębokość i misy: https://en.wikipedia.org/wiki/Lake_Bled (wiedza ogólna, do oszacowania dna)
 
-Oznaczenie wymagane przez CC BY 4.0: dane zostały przycięte, przeskalowane do siatki 1 m i połączone z szacowanym dnem.
+Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.

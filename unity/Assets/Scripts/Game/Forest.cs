@@ -639,7 +639,7 @@ namespace FishingSim.Game
 
             // bushes over the map, thick at its forest edge
             int maxBushes = (int)(900 * loc.BushDensity), bushes = 0;
-            float highest = MathF.Min(loc.SnowLine - 2f, 40f);
+            float highest = MathF.Min(loc.SnowLine - 2f, MathF.Max(40f, loc.RockLine));   // the 1:1 maps: up to the real tree line
             for (int i = 0; i < 30000 && bushes < maxBushes; i++)
             {
                 float x = R(rng, lake.XMin, lake.XMax), z = R(rng, lake.ZMin, lake.ZMax);
