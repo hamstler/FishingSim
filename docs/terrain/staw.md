@@ -17,3 +17,7 @@ Pierwowzór: Windermere przy Belle Isle, Kumbria, Anglia. Wycinek 1700 × 2400 m
 - Windermere: baseny i głębokości: https://en.wikipedia.org/wiki/Windermere (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: staw: turned -6 deg, moved (-110, +4) m; buildings off dry level ground 16 -> 0 of 39; score 6657 -> 18.

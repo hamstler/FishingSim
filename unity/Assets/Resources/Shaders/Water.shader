@@ -195,7 +195,8 @@ Shader "FS/Water"
                             float2 edge = smoothstep(0.0, 0.08, sp) * (1.0 - smoothstep(0.92, 1.0, sp));
                             hit = edge.x * edge.y * (1.0 - k / _SsrSteps);
                             float4 g4 = ComputeGrabScreenPos(clip);
-                            reflected = tex2Dlod(_WaterGrab, float4(g4.xy / g4.w, 0, 0)).rgb;
+                            // read softer further out: a sharp read of the shore on far ripples made broken black dashes
+                            reflected = tex2Dlod(_WaterGrab, float4(g4.xy / g4.w, 0, saturate(dist / 120.0) * 3.0)).rgb;
                             break;
                         }
                         t *= 1.32;
@@ -224,11 +225,11 @@ Shader "FS/Water"
                     }
                     if (sp.x >= 0)
                     {
-                        float above = smoothstep(i.wpos.y - 0.05, i.wpos.y + 0.4, sceneY);
+                        float above = smoothstep(i.wpos.y + 0.05, i.wpos.y + 1.2, sceneY);
                         float2 edge = smoothstep(0.0, 0.06, sp) * (1.0 - smoothstep(0.94, 1.0, sp));
                         wfar = edge.x * edge.y * above * (1.0 - hit);
                         float4 g4 = ComputeGrabScreenPos(clip);
-                        farCol = tex2Dlod(_WaterGrab, float4(g4.xy / g4.w, 0, 1.5)).rgb;
+                        farCol = tex2Dlod(_WaterGrab, float4(g4.xy / g4.w, 0, 1.5 + saturate(dist / 150.0) * 2.5)).rgb;
                     }
                 }
 
@@ -239,7 +240,8 @@ Shader "FS/Water"
                 const float3 luminance = float3(0.2126, 0.7152, 0.0722);
                 float skyLuma = dot(sky, luminance);
                 float missingSky = max(skyLuma - dot(reflection, luminance), 0.0);
-                reflection += sky * (missingSky / max(skyLuma, 1e-5)) * smoothstep(0.08, 0.22, V.y);
+                // far off the haze over the water lifts the reflected shore too (no dark lines across distant water)
+                reflection += sky * (missingSky / max(skyLuma, 1e-5)) * max(smoothstep(0.08, 0.22, V.y), 0.55 * smoothstep(40.0, 220.0, dist));
 
                 // foam at the shore, white caps in a strong wind
                 float swash = water_height(i.wpos.xz) / max(_WaterAmp, 0.0001);

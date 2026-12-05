@@ -17,3 +17,7 @@ Pierwowzór: Upper Lough Erne, wyspy przy zamku Crom, Irlandia Północna. Wycin
 - Upper Lough Erne: głębokość: https://en.wikipedia.org/wiki/Lough_Erne (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: starorzecze: turned +50 deg, moved (+22, +46) m; buildings off dry level ground 3 -> 0 of 6; score 1241 -> 2.

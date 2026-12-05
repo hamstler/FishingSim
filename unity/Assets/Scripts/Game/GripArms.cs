@@ -583,7 +583,7 @@ namespace FishingSim.Game
             var hB = _frame.TransformPoint(new Vector3(0f, Fishing.BlankStart, 0f));
             var reel = _frame.TransformPoint(new Vector3(0f, 0.1f, -0.07f));
             float best = float.MaxValue, bestTheta = 0f;
-            Vector3 bestBend = u;
+            int bestK = 0;
             for (int k = 0; k < 36; k++)
             {
                 float th = k * (Mathf.PI * 2f / 36f);
@@ -602,19 +602,31 @@ namespace FishingSim.Game
                              + 4f * Mathf.Max(0f, wristBend - 15f) / 45f   // the wrist kept nearly straight: a bent one folds the sleeve's cuff (the user)
                              + 60f * Mathf.Max(0f, -clear)
                              + 0.3f * jump;
+                _costs[k] = cost;
                 if (cost < best)
                 {
                     best = cost;
                     bestTheta = th;
-                    bestBend = b;
+                    bestK = k;
                     arm.WristBend = wristBend;
                     arm.Clearance = clear;
                     arm.ElbowBend = 180f - Vector3.Angle(elbow - shoulder, fore);
                 }
             }
+            // between the 36 places: the bottom of a parabola through the best and its neighbours (a 10 deg grid made the
+            // elbow, and the whole arm with it, jump a step at a time while the hand went round with the crank)
+            float cm = _costs[(bestK + 35) % 36], cp = _costs[(bestK + 1) % 36], den = cm - 2f * best + cp;
+            if (den > 1e-6f)
+                bestTheta += Mathf.Clamp(0.5f * (cm - cp) / den, -0.5f, 0.5f) * (Mathf.PI * 2f / 36f);
+            // and eased over time, so a change of the best place swings the elbow over instead of snapping it
+            if (!float.IsNaN(arm.Theta))
+                bestTheta = arm.Theta + Mathf.DeltaAngle(arm.Theta * Mathf.Rad2Deg, bestTheta * Mathf.Rad2Deg) * Mathf.Deg2Rad
+                            * (1f - Mathf.Exp(-Time.deltaTime * 10f));
             arm.Theta = bestTheta;
-            return bestBend;
+            return u * Mathf.Cos(bestTheta) + v * Mathf.Sin(bestTheta);
         }
+
+        private readonly float[] _costs = new float[36];
 
         /// <summary>The shortest distance between segments p1-q1 and p2-q2.</summary>
         private static float SegmentDistance(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)

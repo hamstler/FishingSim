@@ -17,3 +17,7 @@ Pierwowzór: Yellowstone Lake, West Thumb, Wyoming, USA. Wycinek 2400 × 1700 m 
 - Yellowstone Lake, West Thumb: https://www.nps.gov/yell/learn/nature/yellowstone-lake.htm (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: rozlewisko: turned -54 deg, moved (-84, -6) m; buildings off dry level ground 3 -> 0 of 6; score 3216 -> 4.

@@ -1867,8 +1867,8 @@ namespace FishingSim.Game
             string verdict = _rod.DragKg > _rod.EffectiveLimit * 0.85f ? "  <color=#F2806E>za mocno</color>" : _rod.DragKg < _rod.EffectiveLimit * 0.2f ? "  <color=#A6CBEF>luźno</color>" : "";
             Shadowed(new Rect(rx, y - S(2), S(120), S(40)), $"{_rod.DragSetting * 100f:0}%", bigLeft);
             Shadowed(new Rect(rx, y + S(30), S(260), S(20)), $"{_rod.DragKg:0.0} kg{verdict}", new GUIStyle(_small!) { wordWrap = false });
-            if (_rod.Reeling)
-                Shadowed(new Rect(barX, y + S(46), bw, S(20)), $"zwijanie {_rod.CrankTurns:0.0} obr/s · {_rod.RetrieveRate:0.00} m/s",
+            if (_rod.Reeling || Time.unscaledTime < Fishing.ReelSpeedShownUntil || Input.GetKey(KeyCode.R) && _rod.State != RodState.Landed)
+                Shadowed(new Rect(barX, y + S(46), bw, S(20)), $"zwijanie {Fishing.ReelSpeedSetting * 100f:0}% · {_rod.CrankTurns:0.0} obr/s · {_rod.RetrieveRate:0.00} m/s  (R + kółko)",
                     new GUIStyle(_small!) { wordWrap = false, alignment = TextAnchor.UpperCenter });
         }
 

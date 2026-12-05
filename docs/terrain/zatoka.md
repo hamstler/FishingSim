@@ -17,3 +17,7 @@ Pierwowzór: Balaton, zatoka przy półwyspie Tihany, Węgry. Wycinek 2400 × 17
 - Balaton: głębokość: https://en.wikipedia.org/wiki/Lake_Balaton (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: zatoka: turned -70 deg, moved (+16, +120) m; buildings off dry level ground 15 -> 0 of 32; score 6058 -> 7.

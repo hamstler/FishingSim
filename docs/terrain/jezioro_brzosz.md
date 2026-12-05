@@ -17,3 +17,7 @@ Pierwowzór: Loch Lomond przy Rowardennan, Szkocja. Wycinek 1700 × 2400 m (EPSG
 - Loch Lomond: głębokość: https://en.wikipedia.org/wiki/Loch_Lomond (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: jezioro_brzosz: turned +64 deg, moved (-66, +70) m; buildings off dry level ground 4 -> 0 of 6; score 2093 -> 12.

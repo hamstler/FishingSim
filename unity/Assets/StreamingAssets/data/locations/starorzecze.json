@@ -65,17 +65,17 @@
  "RimHeight": 0,
  "SnowLine": 999,
  "PlazaCenter": {
-  "X": 0.0,
-  "Y": 18.0
+  "X": 35.8,
+  "Y": 57.6
  },
  "VillageStyle": "fishing",
  "Buildings": [
-  "general,-16,29",
-  "office,17,25",
-  "busstop,7,14",
-  "boathouse,-38,8",
-  "smokehouse,28,21",
-  "lamp,-10,17"
+  "general,33.9,76.9",
+  "office,52.1,49",
+  "busstop,37.2,49.6",
+  "boathouse,3.7,80.3",
+  "smokehouse,56.1,38",
+  "lamp,28.6,64.6"
  ],
  "HillScale": 0.37,
  "Landmarks": [

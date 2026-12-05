@@ -17,3 +17,7 @@ Pierwowzór: Jezioro Garda przy Punta San Vigilio, Włochy. Wycinek 2400 × 1700
 - Lake Garda: głębokość: https://en.wikipedia.org/wiki/Lake_Garda (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: wyrobisko: turned +14 deg, moved (+58, +126) m; buildings off dry level ground 1 -> 0 of 6; score 4247 -> 9.

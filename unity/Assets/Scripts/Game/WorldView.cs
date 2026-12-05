@@ -45,8 +45,8 @@ namespace FishingSim.Game
 
             // --- terrain (heights and colours on a worker thread)
             float gridStep = Lake.TerrainStep;
-            var xs = GridLines(Lake.XMin, Lake.XMax, gridStep);
-            var zs = GridLines(Lake.ZMin, Lake.ZMax, gridStep);
+            var xs = GridLines(Lake.XMin, Lake.XMax, gridStep, location.PlazaCenter.X);
+            var zs = GridLines(Lake.ZMin, Lake.ZMax, gridStep, location.PlazaCenter.Y);
             var heights = new float[xs.Count * zs.Count];
             var colours = new Color[xs.Count * zs.Count];
             var weightsA = new Vector2[xs.Count * zs.Count];
@@ -179,7 +179,7 @@ namespace FishingSim.Game
         /// (tools/terrain/real_lake.py, kilometres across) the lines also spread out beyond <see cref="FineReach"/> from the
         /// pier, to 6 m at the far shores: a uniform 2 m grid over Lake Bled was ~1.9 M triangles of ground and as many of
         /// water, the frame went from ~7 to ~15 ms with nothing else changed.</summary>
-        private static List<float> GridLines(float min, float max, float step)
+        private static List<float> GridLines(float min, float max, float step, float village = float.NaN)
         {
             var list = new List<float>();
             float lo = min - Lake.ForestMargin, hi = max + Lake.ForestMargin;
@@ -190,6 +190,10 @@ namespace FishingSim.Game
                 float d = x < min ? min - x : x > max ? x - max : 0f;
                 float far = Mathf.Max(0f, Mathf.Abs(x) - FineReach);
                 float inner = Mathf.Min(step * (1f + far / 250f), Mathf.Max(6f, step));
+                // 1 m round the village: the paths' and the pads' ground is carried by the vertices, and on the 2-2.5 m
+                // raster their edges ran as diamonds along the triangles (the user: square, rhombic edges)
+                if (!float.IsNaN(village) && Mathf.Abs(x - village) < VillageFine)
+                    inner = Mathf.Min(inner, 1f);
                 float next = x + (d == 0f ? inner : Mathf.Clamp(Mathf.Max(2.5f, inner) + d * .06f, 2.5f, 14f));
                 if (x < min && next > min && step != 2.5f)
                     next = min;
@@ -203,6 +207,9 @@ namespace FishingSim.Game
 
         /// <summary>How far from the pier (m, along each axis) the ground and water keep the raster's own spacing.</summary>
         private const float FineReach = 220f;
+
+        /// <summary>How far from the village square (m, along each axis) the ground mesh is 1 m fine.</summary>
+        private const float VillageFine = 85f;
 
         private GameObject Part(string name, Mesh mesh, Material mat, bool shadows)
         {

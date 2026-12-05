@@ -17,3 +17,7 @@ Pierwowzór: Lake Minnewanka, zachodni kraniec z zaporą, Banff, Kanada. Wycinek
 - Lake Minnewanka: głębokość: https://en.wikipedia.org/wiki/Lake_Minnewanka (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: zapora: turned +80 deg, moved (-76, +110) m; buildings off dry level ground 4 -> 0 of 6; score 2204 -> 23.

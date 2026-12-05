@@ -17,3 +17,7 @@ Pierwowzór: Jezioro Inari, szkiery koło Ukonsaari, Finlandia. Wycinek 2400 × 
 - Lake Inari: głębokość: https://en.wikipedia.org/wiki/Lake_Inari (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: pojezierze: turned +70 deg, moved (-4, +56) m; buildings off dry level ground 3 -> 0 of 6; score 1231 -> 2.

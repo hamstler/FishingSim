@@ -19,3 +19,7 @@ Pierwowzór: Lake Bled (Blejsko jezero), Slovenija. Wycinek 2600 × 1450 m (EPSG
 - Lake Bled: głębokość i misy: https://en.wikipedia.org/wiki/Lake_Bled (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: jezioro: turned +12 deg, moved (-6, +164) m; buildings off dry level ground 17 -> 0 of 47; score 7727 -> 132.

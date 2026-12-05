@@ -58,17 +58,17 @@
  "RimHeight": 0,
  "SnowLine": 999,
  "PlazaCenter": {
-  "X": 0.0,
-  "Y": 18.0
+  "X": 62.4,
+  "Y": 143.5
  },
  "VillageStyle": "mountain",
  "Buildings": [
-  "general,-22,15",
-  "office,32,31",
-  "busstop,9,16",
-  "barn,54,22",
-  "crates,17,22",
-  "fence,41,24"
+  "general,40.3,145.9",
+  "office,96.5,148.3",
+  "busstop,70.6,139.3",
+  "barn,115.7,134.3",
+  "crates,79.8,143.2",
+  "fence,103.6,139.4"
  ],
  "HillScale": 1.25,
  "Landmarks": [

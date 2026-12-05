@@ -345,6 +345,7 @@ namespace FishingSim.Game
 
         private void Start()
         {
+            ReelSpeedSetting = PlayerPrefs.GetFloat("reel_speed", 0.4f);
             BuildRod();
             BuildBobber();
             BuildLine();
@@ -1534,6 +1535,16 @@ namespace FishingSim.Game
                     if (State == RodState.Idle)
                         FloatDepth = Mathf.Clamp(FloatDepth + Input.mouseScrollDelta.y * 0.1f, 0.2f, 6f);
                 }
+                else if (Input.GetKey(KeyCode.R) && State != RodState.Landed)
+                {
+                    // R + wheel: the reeling speed, 0-100 % in 5 % steps (the user)
+                    if (Input.mouseScrollDelta.y != 0f)
+                    {
+                        ReelSpeedSetting = Mathf.Clamp01(Mathf.Round((ReelSpeedSetting + Mathf.Sign(Input.mouseScrollDelta.y) * 0.05f) * 20f) / 20f);
+                        PlayerPrefs.SetFloat("reel_speed", ReelSpeedSetting);
+                        ReelSpeedShownUntil = Time.unscaledTime + 1.6f;
+                    }
+                }
                 else
                     DragSetting = Mathf.Clamp01(DragSetting + Input.mouseScrollDelta.y * 0.05f);
             }
@@ -1690,8 +1701,21 @@ namespace FishingSim.Game
             _swing = -1f;
         }
 
-        /// <summary>Crank turns a second: a steady wind 1.1, Shift fast 1.8.</summary>
-        public float CrankTurns => Input.GetKey(KeyCode.LeftShift) ? 1.8f : 1.1f;
+        /// <summary>The reeling speed set with R + the wheel, 0..1 (saved; 0.4 = a steady 1.1 turns a second).</summary>
+        public static float ReelSpeedSetting = 0.4f;   // read from PlayerPrefs in Awake (not allowed in a field initialiser)
+
+        /// <summary>Until when (unscaled time) the HUD shows the reeling speed after a change.</summary>
+        public static float ReelSpeedShownUntil;
+
+        /// <summary>
+        /// Crank turns a second, as anglers really reel: 0 % a dead-slow crawl of 0.25 turns (a jig or a sunk wobbler
+        /// creeping over the bottom), 40 % a steady 1.1 (about 0.8 m/s on a 1000-size reel), 100 % a burn of 3 turns a second
+        /// (about 2-2.5 m/s, the fastest a hand keeps up); Shift adds half again for a moment's sprint.
+        /// </summary>
+        public float CrankTurns => (ReelSpeedSetting <= 0.4f
+                                       ? Mathf.Lerp(0.25f, 1.1f, ReelSpeedSetting / 0.4f)
+                                       : Mathf.Lerp(1.1f, 3f, (ReelSpeedSetting - 0.4f) / 0.6f))
+                                   * (Input.GetKey(KeyCode.LeftShift) ? 1.5f : 1f);
 
         /// <summary>
         /// Metres of line one turn of the crank lays on the spool: the reel's gear (ReelData.ReelSpeed, about 0.84 m a turn

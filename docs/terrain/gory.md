@@ -17,3 +17,7 @@ Pierwowzór: Lake Rotoiti, Kerr Bay i West Bay, Nelson Lakes, Nowa Zelandia. Wyc
 - Lake Rotoiti (Nelson Lakes): głębokość: https://en.wikipedia.org/wiki/Lake_Rotoiti_(Tasman) (wiedza ogólna, do oszacowania dna)
 
 Zmiany względem danych źródłowych: przycięcie, przeskalowanie do siatki 1 m, wygładzenie, połączenie z szacowanym dnem.
+
+## Village fit
+
+`tools/terrain/fit_village.py`: gory: turned +40 deg, moved (-162, +34) m; buildings off dry level ground 21 -> 0 of 31; score 16528 -> 34.
