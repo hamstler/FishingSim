@@ -4,3 +4,4 @@ obj/
 *.translation
 __pycache__/
 build/
+BACKUP/
