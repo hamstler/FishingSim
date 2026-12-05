@@ -8,6 +8,7 @@ Pierwowzór: Lake Bled (Blejsko jezero), Slovenija. Wycinek 2600 × 1450 m (EPSG
 - Linia brzegu: woda z ESA WorldCover 10 m i płaska woda w modelu LiDAR.
 - Dno: **szacowane** (brak otwartych danych sonarowych). Głębokość maksymalna 30,6 m (zachodnia misa), dwie misy rozdzielone grzbietem pod wyspą. Stok przybrzeżny: 2/3 głębokości po ok. 38 m od brzegu, płycizny przy wyspach. Najgłębsze miejsce w modelu: 30.6 m.
 - Las, mokradła i piasek: z ESA WorldCover 10 m i odległości od brzegu.
+- Na wschód od pomostu jest krótkie żwirowe zejście. Odnoga ścieżki zaczyna się przy rozstaju (X 0 m, Z 8 m), a oś zejścia wypada przy X 10 m. Generator łagodzi profil tylko w pasie około 16 × 18 m. Obrys wody zachowuje maskę akwenu.
 - Obiekty łowiska (skałki, pomosty, mostek, grobla) ustawione automatycznie tam, gdzie pasuje brzeg: chapel,-175,-527,180,1, tower,619,298,200.
 
 ## Źródła

@@ -317,6 +317,30 @@ def place_landmarks(kinds, height, water, inside, pr, pc, step):
     return out
 
 
+def grade_bellcliff_access(height, shore, habitat, x_min, z_min, step):
+    """Gravel entry beside the pier. Keep the raster's shoreline and the unmodified slopes beyond the entry."""
+    xs = x_min + np.arange(height.shape[1]) * step
+    zs = z_min + np.arange(height.shape[0]) * step
+    cols = np.flatnonzero(np.abs(xs - 10) < 8)
+    rows = np.flatnonzero(np.abs(zs - 7) < 9)
+    patch = np.ix_(rows, cols)
+
+    def fade(delta, inner, outer):
+        t = np.clip((delta - inner) / (outer - inner), 0.0, 1.0)
+        return 1.0 - t * t * (3.0 - 2.0 * t)
+
+    across = fade(np.abs(xs[cols] - 10), 2, 8)
+    length = fade(np.abs(zs[rows] - 7), 3, 9)
+    weight = length[:, None] * across[None, :]
+    signed_shore = shore[patch]
+    original = height[patch]
+    target = np.sign(original) * np.abs(signed_shore) * 0.20
+    height[patch] = original + (target - original) * weight
+    habitat[patch + (0,)] *= 1.0 - weight
+    habitat[patch + (1,)] = np.maximum(habitat[patch + (1,)], weight)
+    habitat[patch + (2,)] *= 1.0 - weight
+
+
 def update_tres(fid, values):
     path = ROOT / "data" / "locations" / f"{fid}.tres"
     text = path.read_text(encoding="utf-8")
@@ -472,6 +496,8 @@ def build(fid):
     out = ROOT / "unity" / "Assets" / "StreamingAssets" / "Terrain" / fid / "surface.ffh"
     out.parent.mkdir(parents=True, exist_ok=True)
     habit = np.stack([forest, sand, wet], -1)
+    if fid == "jezioro":
+        grade_bellcliff_access(height, shore, habit, -pc, -pr, 1)
     hs, ss, hb = height[::step, ::step], shore[::step, ::step], habit[::step, ::step]
     tmp = out.with_suffix(".ffh.new")
     with tmp.open("wb") as f:
@@ -546,6 +572,7 @@ def build(fid):
              f"- Dno: **szacowane** (brak otwartych danych sonarowych). {cfg['why']} Stok przybrzeżny: 2/3 głębokości po ok."
              f" {cfg['slope']:.0f} m od brzegu, płycizny przy wyspach. Najgłębsze miejsce w modelu: {report['max_depth_m']} m.",
              "- Las, mokradła i piasek: z ESA WorldCover 10 m i odległości od brzegu.",
+             *([] if fid != "jezioro" else ["- Przy pomoście wprowadzono wąskie żwirowe zejście dla gracza. Zmiana jest lokalna, a główny obrys wody pozostał zgodny z maską akwenu."]),
              f"- Obiekty łowiska (skałki, pomosty, mostek, grobla) ustawione automatycznie tam, gdzie pasuje brzeg: {', '.join(marks) or 'brak'}.",
              "", "## Źródła", ""]
     lines += [f"- {a}: {b} ({c})" for a, b, c in src]
