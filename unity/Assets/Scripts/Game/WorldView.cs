@@ -257,26 +257,55 @@ namespace FishingSim.Game
         private void MakeTerrain(List<float> xs, List<float> zs, float[] heights, Color[] colours, Vector2[] uvA, Vector2[] uvB, Material material)
         {
             int nx = xs.Count, nz = zs.Count;
-            var verts = new Vector3[nx * nz];
+            var verts = new List<Vector3>(nx * nz);
             for (int j = 0; j < nz; j++)
                 for (int i = 0; i < nx; i++)
-                    verts[j * nx + i] = new Vector3(xs[i], heights[j * nx + i], zs[j]);
-            var tris = new int[(nx - 1) * (nz - 1) * 6];
-            int t = 0;
-            for (int j = 0; j < nz - 1; j++)
-                for (int i = 0; i < nx - 1; i++)
+                    verts.Add(new Vector3(xs[i], heights[j * nx + i], zs[j]));
+
+            var colors = new List<Color>(colours);
+            var groundA = new List<Vector2>(uvA);
+            var groundB = new List<Vector2>(uvB);
+            int cols = nx - 1, rows = nz - 1;
+            var detailed = new bool[cols * rows];
+            if (Lake.HasBakedTerrain)
+                for (int j = 0; j < rows; j++)
+                    for (int i = 0; i < cols; i++)
+                    {
+                        float dx = xs[i + 1] - xs[i], dz = zs[j + 1] - zs[j];
+                        float halfDiagonal = 0.5f * Mathf.Sqrt(dx * dx + dz * dz);
+                        float shore = Lake.InsideMetres(xs[i] + dx * 0.5f, zs[j] + dz * 0.5f);
+                        detailed[j * cols + i] = Mathf.Abs(shore) <= 6f + halfDiagonal;
+                    }
+
+            var edges = new Dictionary<(int A, int B), int>();
+            var tris = new List<int>(cols * rows * 6);
+            for (int j = 0; j < rows; j++)
+                for (int i = 0; i < cols; i++)
                 {
                     int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-                    // clockwise seen from above
-                    tris[t++] = a; tris[t++] = c; tris[t++] = b;
-                    tris[t++] = b; tris[t++] = c; tris[t++] = d;
+                    bool fine = IsDetailed(i, j);
+                    bool west = fine || IsDetailed(i - 1, j), north = fine || IsDetailed(i, j + 1);
+                    bool east = fine || IsDetailed(i + 1, j), south = fine || IsDetailed(i, j - 1);
+                    if (!(west || north || east || south))
+                    {
+                        Triangle(a, c, b);
+                        Triangle(b, c, d);
+                        continue;
+                    }
+                    // Neighbouring coarse cells use the same edge midpoint. Sharing it keeps the shoreline strip sealed.
+                    int centre = AddSample((xs[i] + xs[i + 1]) * 0.5f, (zs[j] + zs[j + 1]) * 0.5f);
+                    AddSide(centre, a, c, west);
+                    AddSide(centre, c, d, north);
+                    AddSide(centre, d, b, east);
+                    AddSide(centre, b, a, south);
                 }
+
             var mesh = new Mesh { name = "Terrain", indexFormat = IndexFormat.UInt32 };
-            mesh.vertices = verts;
-            mesh.colors = colours;
-            mesh.uv = uvA;
-            mesh.uv2 = uvB;
-            mesh.triangles = tris;
+            mesh.SetVertices(verts);
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, groundA);
+            mesh.SetUVs(1, groundB);
+            mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             var normals = mesh.normals;
             var tangents = new Vector4[normals.Length];
@@ -290,6 +319,47 @@ namespace FishingSim.Game
             var go = Part("Terrain", mesh, material, true);
             TerrainMat = material;
             go.GetComponent<MeshRenderer>().receiveShadows = true;
+
+            bool IsDetailed(int x, int z) => x >= 0 && x < cols && z >= 0 && z < rows && detailed[z * cols + x];
+
+            int AddSample(float x, float z)
+            {
+                float height = Lake.HeightAt(x, z);
+                int index = verts.Count;
+                verts.Add(new Vector3(x, height, z));
+                var color = Lin(Lake.ColorAt(x, z, height));
+                color.a = Lake.CobbleAt(x, z, height);
+                colors.Add(color);
+                var ground = Lake.GroundAt(x, z, height);
+                groundA.Add(new Vector2(ground.Sand, ground.Path));
+                groundB.Add(new Vector2(ground.Forest, ground.Bed));
+                return index;
+            }
+
+            void Triangle(int a, int b, int c)
+            {
+                tris.Add(a);
+                tris.Add(b);
+                tris.Add(c);
+            }
+
+            void AddSide(int centre, int a, int b, bool split)
+            {
+                if (!split)
+                {
+                    Triangle(centre, a, b);
+                    return;
+                }
+                var key = a < b ? (a, b) : (b, a);
+                if (!edges.TryGetValue(key, out int middle))
+                {
+                    var p = (verts[a] + verts[b]) * 0.5f;
+                    middle = AddSample(p.x, p.z);
+                    edges.Add(key, middle);
+                }
+                Triangle(centre, a, middle);
+                Triangle(centre, middle, b);
+            }
         }
 
         private void MakeWater(Data.LocationData loc)
@@ -311,7 +381,9 @@ namespace FishingSim.Game
                 {
                     // only cells near or over the water
                     float cx = (xs[i] + xs[i + 1]) * 0.5f, cz = (zs[j] + zs[j + 1]) * 0.5f;
-                    if (Lake.InsideMetres(cx, cz) < -6f)
+                    float dx = xs[i + 1] - xs[i], dz = zs[j + 1] - zs[j];
+                    float reach = 2f + 0.5f * Mathf.Sqrt(dx * dx + dz * dz);
+                    if (Lake.InsideMetres(cx, cz) < -reach)
                         continue;
                     int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
                     tris.Add(a); tris.Add(c); tris.Add(b);
@@ -340,11 +412,12 @@ namespace FishingSim.Game
             float cell = Mathf.Max(1.5f, step);
             float maxDepth = Mathf.Max(16f, Lake.ChartDepth);
             int dw = Mathf.CeilToInt(Lake.Width / cell), dh = Mathf.CeilToInt(Lake.Length / cell);
-            var depth = new byte[dw * dh];
+            var depth = new ushort[dw * dh];
             for (int j = 0; j < dh; j++)
                 for (int i = 0; i < dw; i++)
-                    depth[j * dw + i] = (byte)Mathf.Clamp(Lake.DepthAt(Lake.XMin + (i + 0.5f) * cell, Lake.ZMin + (j + 0.5f) * cell) / maxDepth * 255f, 0f, 255f);
-            var dm = new Texture2D(dw, dh, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    depth[j * dw + i] = (ushort)Mathf.RoundToInt(Mathf.Clamp01(
+                        Lake.DepthAt(Lake.XMin + (i + 0.5f) * cell, Lake.ZMin + (j + 0.5f) * cell) / maxDepth) * ushort.MaxValue);
+            var dm = new Texture2D(dw, dh, TextureFormat.R16, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             dm.SetPixelData(depth, 0);
             dm.Apply(false, true);
             WaterMaterial.SetTexture("_DepthMap", dm);

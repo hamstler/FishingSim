@@ -39,6 +39,7 @@ internal sealed class LakeTerrain
             throw new InvalidDataException("Incomplete terrain raster");
         _heightMetres = ReadGrid(count);
         _shoreMetres = ReadGrid(count);
+        SmoothShore();
         foreach (float height in _heightMetres)
             MaxDepth = Math.Max(MaxDepth, -height);
         _habitats = hasHabitats ? source.ReadBytes(count * 3) : Array.Empty<byte>();
@@ -77,8 +78,58 @@ internal sealed class LakeTerrain
         return new LakeTerrain(reader);
     }
 
-    public bool TryHeight(float x, float z, out float value) => TrySample(_heightMetres, x, z, out value);
+    public bool TryHeight(float x, float z, out float value)
+    {
+        value = 0f;
+        if (!TryCell(x, z, out int i, out float tx, out float tz))
+            return false;
+        float height = Sample(_heightMetres, i, tx, tz);
+        float shore = Sample(_shoreMetres, i, tx, tz);
+        // The source DEM and the estimated lake bed can differ by metres at the raster's first wet sample.
+        // Give both sides the same grade at the waterline and blend back into the original relief.
+        float width = shore > 0f ? 12f : 7f;
+        if (Math.Abs(shore) >= width)
+        {
+            value = height;
+            return true;
+        }
+        float t = Math.Clamp((Math.Abs(shore) - 2f) / (width - 2f), 0f, 1f);
+        t = t * t * (3f - 2f * t);
+        // Keep a connected berth at the existing mooring, where the boat needs more depth than a wader.
+        if (shore > 0f && height < -0.65f)
+        {
+            float dx = x - Boat.Mooring.x, dz = z - (Boat.Mooring.z - 2f);
+            float berth = Math.Clamp(1f - (dx * dx + dz * dz) / 9f, 0f, 1f);
+            float submerged = Math.Clamp((shore - 0.25f) * 2f, 0f, 1f);
+            float clearance = Math.Clamp((-height - 0.65f) / 0.3f, 0f, 1f);
+            t += (1f - t) * 0.8f * berth * berth * submerged * clearance;
+        }
+        float grade = -shore * 0.20f;
+        value = grade + (height - grade) * t;
+        return true;
+    }
+
     public bool TryShore(float x, float z, out float value) => TrySample(_shoreMetres, x, z, out value);
+
+    private void SmoothShore()
+    {
+        // Filter the signed distances, not a binary mask. Preserve small coves and islands
+        // while taking out the one-cell corners left by the land-cover raster.
+        var source = (float[])_shoreMetres.Clone();
+        for (int z = 1; z < _height - 1; z++)
+            for (int x = 1; x < _width - 1; x++)
+            {
+                int i = z * _width + x;
+                float centre = source[i];
+                if (Math.Abs(centre) > 4f * _step)
+                    continue;
+                float cross = source[i - 1] + source[i + 1] + source[i - _width] + source[i + _width];
+                float corners = source[i - _width - 1] + source[i - _width + 1]
+                    + source[i + _width - 1] + source[i + _width + 1];
+                float weight = Math.Clamp(4f - Math.Abs(centre) / _step, 0f, 1f);
+                _shoreMetres[i] += ((2f * cross + corners) / 20f - 0.6f * centre) * weight;
+            }
+    }
 
     public bool TryHabitat(float x, float z, out float woodland, out float gravel, out float wetland)
     {
@@ -110,9 +161,12 @@ internal sealed class LakeTerrain
         value = 0f;
         if (!TryCell(x, z, out int i, out float tx, out float tz))
             return false;
-        value = Blend(values[i], values[i + 1], values[i + _width], values[i + _width + 1], tx, tz);
+        value = Sample(values, i, tx, tz);
         return true;
     }
+
+    private float Sample(float[] values, int i, float tx, float tz) =>
+        Blend(values[i], values[i + 1], values[i + _width], values[i + _width + 1], tx, tz);
 
     private bool TryCell(float x, float z, out int i, out float tx, out float tz)
     {

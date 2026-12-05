@@ -281,7 +281,9 @@ Shader "FS/Terrain"
             float3 grassTint = lerp(_LayerTint[0].rgb, _DarkGrassTint.rgb, smoothstep(2.0, 8.0, wpos.y));
             [unroll] for (int j = 0; j < 7; j++)
             {
-                float b = max(s[j] - top + 0.16, 0.0);
+                // Wet gravel, sand and silt share a wider blend than the dry terrain layers.
+                float mixWidth = lerp(0.32, 0.16, smoothstep(0.3, 1.2, abs(wpos.y)));
+                float b = max(s[j] - top + mixWidth, 0.0);
                 if (b <= 0.0) continue;
                 float L = j;
                 float4 nm = 0;
@@ -337,16 +339,16 @@ Shader "FS/Terrain"
                 Cobbles(wpos.xz, cobble, mid, fine, base, tilt, rough);
 
             float height = wpos.y;
-            float wet = 1.0 - smoothstep(0.02, 0.45 + mid * 0.2, height);
+            float wet = 1.0 - smoothstep(-0.02, 0.38 + mid * 0.24, height + (fine - 0.5) * 0.16);
             base *= lerp(1.0, 0.6, wet);
             base = lerp(base, base * 0.3, saturate(-height / 7.0));
-            rough = lerp(rough, 0.35, wet * (1.0 - step(height, -0.05)));
+            rough = lerp(rough, 0.35, wet * smoothstep(-0.15, 0.05, height));
             float film = 0.0;
             if (abs(height) < 1.2)
             {
                 float swell = water_height(wpos.xz);
                 float above = height - swell;
-                film = (1.0 - smoothstep(0.0, 0.05 + _WaterAmp * 0.6, above)) * step(-0.02, above);
+                film = (1.0 - smoothstep(0.0, 0.08 + _WaterAmp * 0.6, above)) * smoothstep(-0.04, 0.0, above);
             }
             base *= 1.0 - 0.12 * film;
             rough = lerp(rough, 0.12, film);

@@ -195,13 +195,11 @@ public sealed class Lake
         bool authored = _terrain != null && _terrain.TryHabitat(x, z, out _, out gravel, out wetland);
         if (!authored)
             gravel = 1f;
-        if (h < 0f)
-        {
-            float bed = 1f - gravel * (1f - Smooth(0.25f, 1.6f, -h));
-            return (1f - bed, 0f, 0f, bed);
-        }
+        float bottomSand = gravel * (1f - Smooth(0.25f, 1.6f, -h));
+        if (h <= -0.3f)
+            return (bottomSand, 0f, 0f, 1f - bottomSand);
         float sand = (1f - Smooth(0.5f, authored ? 0.95f + gravel * 1.15f : 1.25f, h)) * gravel;
-        float path = h >= 0.4f ? (1f - Smooth(0.8f, 2.0f, PathDistance(x, z))) * 0.95f : 0f;
+        float path = h > 0.25f ? (1f - Smooth(0.8f, 2.0f, PathDistance(x, z))) * 0.95f * Smooth(0.25f, 0.6f, h) : 0f;
         path = MathF.Max(path, (1f - Smooth(-2.5f, 0.8f, PadDistance(x, z))) * 0.5f * Smooth(0.6f, 1.2f, h));
         float threshold = -0.08f + (1f - Location.TreeDensity) * 0.5f;
         float forest = Smooth(threshold - 0.04f, threshold + 0.14f, ForestDensity(x, z)) * Smooth(1.2f, 2.6f, h) * 0.95f;
@@ -214,7 +212,10 @@ public sealed class Lake
             path /= sum;
             forest /= sum;
         }
-        return (sand, path, forest, wetland * (1f - Smooth(0.05f, 0.8f, h)) * (1f - sand - path - forest));
+        float bed = wetland * (1f - Smooth(0.05f, 0.8f, h)) * (1f - sand - path - forest);
+        float dry = Smooth(-0.3f, 0.35f, h);
+        return (bottomSand + (sand - bottomSand) * dry, path * dry, forest * dry,
+            (1f - bottomSand) * (1f - dry) + bed * dry);
     }
 
     /// <summary>

@@ -149,6 +149,15 @@ Shader "FS/Water"
                 float behind = scene_dist(suv, rd);
                 float thickness = max(behind - dist, 0.0);
                 float below = thickness * clamp(V.y, 0.05, 1.0);
+                float2 muv = (i.wpos.xz - _MapRect.xy) / _MapRect.zw;
+                float bed = tex2D(_DepthMap, muv).r * _MaxDepth;
+                // At a grazing angle the view ray can hit deep water beyond a thin layer on the shore.
+                // Limit its optical depth with the local lake bed and let waves run up the wet ground.
+                float localDepth = max(bed + i.wpos.y, 0.0);
+                float littoral = 1.0 - smoothstep(0.5, 2.5, localDepth);
+                float localThickness = localDepth / max(V.y, 0.24);
+                thickness = lerp(thickness, min(thickness, localThickness), littoral);
+                below = min(below, localDepth);
 
                 // Distort the colour lookup, but keep absorption on the original water ray.
                 float3 nView = mul((float3x3)UNITY_MATRIX_V, n);
@@ -163,9 +172,7 @@ Shader "FS/Water"
                 float3 extinction = _Extinction.rgb * (1.4 / max(_Clarity, 0.3));
                 float3 through = exp(-thickness * extinction);
                 float seen = (through.r + through.g + through.b) / 3.0;
-                float2 muv = (i.wpos.xz - _MapRect.xy) / _MapRect.zw;
-                float bed = tex2D(_DepthMap, muv).r * _MaxDepth;
-                float3 body = lerp(_Shallow.rgb, _Deep.rgb, smoothstep(1.0, 10.0, max(bed, below)));
+                float3 body = lerp(_Shallow.rgb, _Deep.rgb, smoothstep(0.25, 6.0, bed));
 
                 // screen-space reflection of what stands above the water
                 float3 reflected = 0;
@@ -249,11 +256,11 @@ Shader "FS/Water"
                 float foamTex = tex2D(_FoamNoise, i.wpos.xz * 0.35 + _WaterTime * 0.02).r;
                 float foamFine = tex2D(_FoamNoise, i.wpos.xz * 1.6 - float2(_WaterTime * 0.03, 0)).r;
                 float foam = (1.0 - smoothstep(0.0, max(lap, 0.01), below)) * smoothstep(0.5, 0.8, foamTex) * smoothstep(0.35, 0.65, foamFine) * 0.6;
-                foam *= step(0.004, below);
+                foam *= smoothstep(0.004, 0.036, below);
                 float caps = smoothstep(0.55, 0.95, _Wind) * smoothstep(0.72, 0.95, i.crest)
                     * smoothstep(0.62, 0.8, tex2D(_FoamNoise, i.wpos.xz * 0.21 - wd * _WaterTime * 0.05).r) * nearw;
                 foam = max(foam, caps * 0.8);
-                float shore = smoothstep(0.0, 0.06, below);
+                float shore = smoothstep(0.0, 0.14, below);
 
                 // lighting: the water's own colour lit by the sun and the sky, the refraction and the reflections
                 float3 L = normalize(_SunDirection);

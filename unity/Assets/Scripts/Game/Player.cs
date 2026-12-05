@@ -140,11 +140,13 @@ namespace FishingSim.Game
         /// <summary>One step of walking by <paramref name="flat"/> (also the smoke test's walk up a house's stairs).</summary>
         public void Walk(Vector3 flat, float dt)
         {
-            var move = flat;
-            var start = transform.position;
+                var start = transform.position;
+            // Use the surface below the feet so a pier or bridge above the same water stays dry.
+            float immersion = Mathf.Clamp01(-FloorAt(start.x, start.z) / Lake.WadeDepth);
+            flat *= Mathf.SmoothStep(1f, 0.62f, immersion);
             var p = start;
             // slide along the water's edge and the map's edge: keep whichever part of the step stays walkable
-            if (move != Vector3.zero)
+            if (flat != Vector3.zero)
             {
                 if (Free(p.x + flat.x, p.z + flat.z))
                     p += flat;
