@@ -159,17 +159,16 @@ namespace FishingSim.Game
                     }
             if (retrieve && arms._right != null)
             {
-                // the rod as an extension of the forearm (as anglers hold it): the upper arm forward and down from the
-                // shoulder, the forearm rising to the reel seat, the rod along it raised a little so the butt lies under
-                // the sleeve, not through it
+                // at rest the rod lies flat, level with the ground, pointing where the cast goes (the user); held as an
+                // extension of the forearm: the upper arm hanging a little forward from the shoulder, the elbow by the
+                // side, the forearm level and forward to the reel seat, so the butt lies along it under the sleeve
                 var a = arms._right;
                 var shoulder = holder.transform.InverseTransformPoint(a.Upper.position);
                 float l1 = Vector3.Distance(a.Upper.position, a.Lower.position), l2 = Vector3.Distance(a.Lower.position, a.Hand.position);
-                var elbow = shoulder + new Vector3(0.25f, -0.55f, 0.8f).normalized * l1;
-                var fore = new Vector3(-0.12f, 0.57f, 0.81f).normalized;
-                var side = Vector3.Cross(fore, Vector3.up).normalized;
+                var elbow = shoulder + new Vector3(0.12f, -0.85f, 0.42f).normalized * l1;
+                var fore = new Vector3(-0.1f, 0f, 1f).normalized;
                 AnatomicalSeat = elbow + fore * l2;
-                AnatomicalAlong = Quaternion.AngleAxis(12f, side) * fore;
+                AnatomicalAlong = new Vector3(-0.04f, 0f, 1f).normalized;
             }
             FrameRod(camera, rod);
             return arms;
