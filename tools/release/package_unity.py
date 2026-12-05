@@ -10,18 +10,25 @@ linux:   build/local/Linux -> one tar.gz of the folder FishingSim-<ver>-Linux/ (
          FishingSim-<ver>-Linux.tar.gz.part-0, -1 ... (1900 MB each), SHA256SUMS and install.sh
          (tools/release/linux/install.sh joins, checks and unpacks them into ~/.local/share/fishingsim).
 """
+import argparse
 import hashlib
 import os
 import shutil
-import sys
 import tarfile
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-argv = sys.argv[1:]
-platform = argv[0] if argv else "windows"
-version = argv[argv.index("--version") + 1] if "--version" in argv else open(os.path.join(ROOT, "tools", "release", "VERSION")).read().strip()
-OUT = os.path.join(ROOT, "build", "release", version)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("platform", choices=("windows", "linux"), nargs="?", default="windows")
+parser.add_argument("--version")
+parser.add_argument("--source", help="directory with the built player")
+parser.add_argument("--out", help="directory for the archives")
+args = parser.parse_args()
+platform = args.platform
+with open(os.path.join(ROOT, "tools", "release", "VERSION"), encoding="utf-8") as version_file:
+    version = args.version or version_file.read().strip()
+OUT = args.out or os.path.join(ROOT, "build", "release", version)
+SOURCE = args.source or os.path.join(ROOT, "build", "local", platform.capitalize())
 os.makedirs(OUT, exist_ok=True)
 SKIP = ("BackUpThisFolder", "DoNotShip")
 PART = 1900 * 1024 * 1024
@@ -36,7 +43,7 @@ def files(src):
 
 
 def windows():
-    src = os.path.join(ROOT, "build", "local", "Windows")
+    src = SOURCE
     assert os.path.exists(os.path.join(src, "FishingSim.exe")), "no Windows build (tools/unity/build_local.ps1)"
     big = ("FishingSim_Data/StreamingAssets/Models/buildings/", "FishingSim_Data/StreamingAssets/Models/fish/")
     top = f"FishingSim-{version}"
@@ -87,7 +94,7 @@ class Splitter:
 
 
 def linux():
-    src = os.path.join(ROOT, "build", "local", "Linux")
+    src = SOURCE
     assert os.path.exists(os.path.join(src, "FishingSim.x86_64")), "no Linux build"
     top = f"FishingSim-{version}-Linux"
     base = os.path.join(OUT, top + ".tar.gz")

@@ -355,42 +355,40 @@ public sealed class Profile
 
     // ------------------------------------------------------------------ saving
     public static string? SavePath { get; set; }
+    internal bool SaveProblem { get; private set; }
+    private bool _saveUnreadable;
 
     public static Profile Load()
     {
         try
         {
-            if (SavePath != null && File.Exists(SavePath))
+            if (SavePath != null && SaveFile.Read<Profile>(SavePath) is { } p)
             {
-                var p = JsonConvert.DeserializeObject<Profile>(File.ReadAllText(SavePath)) ?? new Profile();
                 p.Upgrade();
                 return p;
             }
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            // a damaged save starts a new game; the old file is kept beside it
-            try { File.Copy(SavePath!, SavePath + ".bad", true); } catch (Exception) { }
+            UnityEngine.Debug.LogError($"Profile read failed: {e.Message}");
+            return new Profile { XpCurve = 2, _saveUnreadable = true, SaveProblem = true };
         }
         return new Profile { XpCurve = 2 };
     }
 
     public void Save()
     {
-        if (SavePath == null)
+        if (SavePath == null || _saveUnreadable)
             return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SavePath)!);
-            string tmp = SavePath + ".tmp";
-            File.WriteAllText(tmp, JsonConvert.SerializeObject(this, Formatting.Indented));
-            if (File.Exists(SavePath))
-                File.Delete(SavePath);
-            File.Move(tmp, SavePath);
+            SaveFile.Write(SavePath, this);
+            SaveProblem = false;
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            // the next save tries again
+            SaveProblem = true;
+            UnityEngine.Debug.LogError($"Profile save failed: {e.Message}");
         }
     }
 }

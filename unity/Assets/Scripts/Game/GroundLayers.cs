@@ -22,7 +22,7 @@ namespace FishingSim.Game
         public static Texture2DArray? Albedo { get; private set; }
         public static Texture2DArray? Normal { get; private set; }
         public static readonly Color[] Means = new Color[Count];
-        private static int _builtSize;
+        private static int _builtSize, _preparedRequest;
         private static bool _building;
 
         /// <summary>How far <see cref="Prepare"/> is (0..1), for the loading screen.</summary>
@@ -52,102 +52,146 @@ namespace FishingSim.Game
         {
             while (_building)
                 yield return null;
-            if (Ready(size) || !Available())
+            if (Ready(size) || _preparedRequest == size || !Available())
             {
                 Progress = 1f;
                 yield break;
             }
             _building = true;
             Progress = 0f;
-            LoadLog.Begin($"ground layers {size}");
-            var albedo = new Texture2DArray(size, size, Count, TextureFormat.DXT5, true, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = "GroundAlbedo" };
-            var normal = new Texture2DArray(size, size, Count, TextureFormat.DXT5, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = "GroundNormal" };
-            for (int layer = 0; layer < Count; layer++)
+            try
             {
-                string id = Ids[layer];
-                string keyA = Key(id, size, "a"), keyN = Key(id, size, "n");
-                var read = Task.Run(() => (TexCache.Read(keyA), TexCache.Read(keyN)));
-                while (!read.IsCompleted)
-                    yield return null;
-                var (ea, en) = read.Result;
-                if (ea == null || en == null || ea.Format != TextureFormat.DXT5 || en.Format != TextureFormat.DXT5 || ea.Width != size || en.Width != size)
+                // Both the chosen size and the fallback use the same material and cache.
+                int target = size;
+                if (size > SystemInfo.maxTextureSize)
+                    target = Mathf.Min(4096, SystemInfo.maxTextureSize);
+                while (true)
                 {
-                    // not cached yet: decode the pictures here (Unity's decoder is the main thread's), the rest on workers
-                    string dir = Dir(id);
-                    var a = TexCache.Decode(TexCache.Find(System.IO.Path.Combine(dir, "diff"))!, size, false, out int aw, out int ah);
-                    if (a == null || aw != size || ah != size)
-                        a = Fit(a, aw, ah, size, false);   // a set smaller than the array: scaled up through the GPU
-                    yield return null;
-                    string? dispFile = TexCache.Find(System.IO.Path.Combine(dir, "disp"));
-                    Color32[]? h = null;
-                    if (dispFile != null)
+                    if (Ready(target))
+                        break;
+                    using var attempt = PrepareExact(target);
+                    while (true)
                     {
-                        h = TexCache.Decode(dispFile, size, true, out int hw, out int hh0);
-                        if (h != null && (hw != size || hh0 != size))
-                            h = Fit(h, hw, hh0, size, true);
-                    }
-                    yield return null;
-                    string? norFile = TexCache.Find(System.IO.Path.Combine(dir, "nor"));
-                    Color32[]? n = null;
-                    if (norFile != null)
-                    {
-                        n = TexCache.Decode(norFile, size, true, out int nw, out int nh);
-                        if (n != null && (nw != size || nh != size))
-                            n = Fit(n, nw, nh, size, true);
-                    }
-                    yield return null;
-                    var hh = h != null && h.Length == a.Length ? h : null;
-                    var nn = n != null && n.Length == a.Length ? n : null;
-                    var px = a;
-                    var work = Task.Run(() =>
-                    {
-                        double r = 0, g = 0, b = 0;
-                        for (int i = 0; i < px.Length; i++)
+                        bool next;
+                        try { next = attempt.MoveNext(); }
+                        catch (System.Exception e)
                         {
-                            px[i].a = hh != null ? hh[i].r : (byte)((px[i].r + px[i].g * 2 + px[i].b) / 4);
-                            r += Linear[px[i].r]; g += Linear[px[i].g]; b += Linear[px[i].b];
+                            Debug.LogWarning($"Ground textures {target} unavailable: {e.Message}");
+                            break;
                         }
-                        var mean = new[] { (float)(r / px.Length), (float)(g / px.Length), (float)(b / px.Length) };
-                        var A = TexCache.Encode(px, size, size, false, true, mean);
-                        if (nn == null)
-                        {
-                            nn = new Color32[size * size];
-                            for (int i = 0; i < nn.Length; i++)
-                                nn[i] = new Color32(128, 128, 255, 255);
-                        }
-                        var N = TexCache.Encode(nn, size, size, true, true);
-                        TexCache.Write(keyA, A);
-                        TexCache.Write(keyN, N);
-                        return (A, N);
-                    });
-                    while (!work.IsCompleted)
-                        yield return null;
-                    if (work.Exception != null)
-                    {
-                        Debug.LogException(work.Exception);
-                        _building = false;
-                        yield break;
+                        if (!next)
+                            break;
+                        yield return attempt.Current;
                     }
-                    (ea, en) = work.Result;
+                    if (Ready(target) || target <= 4096)
+                        break;
+                    target = 4096;
+                    Progress = 0f;
+                    yield return null;
                 }
-                Means[layer] = ea.Extra.Length >= 3 ? new Color(ea.Extra[0], ea.Extra[1], ea.Extra[2]) : Color.gray;
-                TexCache.ToArray(albedo, layer, ea);
-                TexCache.ToArray(normal, layer, en);
-                Progress = (layer + 1f) / Count;
-                yield return null;
+                _preparedRequest = size;
             }
-            albedo.Apply(false, true);
-            normal.Apply(false, true);
-            if (Albedo != null) Object.Destroy(Albedo);
-            if (Normal != null) Object.Destroy(Normal);
-            Albedo = albedo;
-            Normal = normal;
-            _builtSize = size;
-            _building = false;
-            Progress = 1f;
-            LoadLog.End($"ground layers {size}");
+            finally
+            {
+                _building = false;
+                Progress = 1f;
+            }
         }
 
+        private static System.Collections.Generic.IEnumerator<object?> PrepareExact(int size)
+        {
+            Texture2DArray? albedo = null, normal = null;
+            var means = new Color[Count];
+            LoadLog.Begin($"ground layers {size}");
+            try
+            {
+                albedo = new Texture2DArray(size, size, Count, TextureFormat.DXT5, true, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = "GroundAlbedo" };
+                normal = new Texture2DArray(size, size, Count, TextureFormat.DXT5, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = "GroundNormal" };
+                for (int layer = 0; layer < Count; layer++)
+                {
+                    string id = Ids[layer];
+                    string keyA = Key(id, size, "a"), keyN = Key(id, size, "n");
+                    var read = Task.Run(() => (TexCache.Read(keyA), TexCache.Read(keyN)));
+                    while (!read.IsCompleted)
+                        yield return null;
+                    var (ea, en) = read.Result;
+                    if (ea == null || en == null || ea.Format != TextureFormat.DXT5 || en.Format != TextureFormat.DXT5 || ea.Width != size || en.Width != size)
+                    {
+                        // not cached yet: decode the pictures here (Unity's decoder is the main thread's), the rest on workers
+                        string dir = Dir(id);
+                        var a = TexCache.Decode(TexCache.Find(System.IO.Path.Combine(dir, "diff"))!, size, false, out int aw, out int ah);
+                        if (a == null || aw != size || ah != size)
+                            a = Fit(a, aw, ah, size, false);   // a set smaller than the array: scaled up through the GPU
+                        yield return null;
+                        string? dispFile = TexCache.Find(System.IO.Path.Combine(dir, "disp"));
+                        Color32[]? h = null;
+                        if (dispFile != null)
+                        {
+                            h = TexCache.Decode(dispFile, size, true, out int hw, out int hh0);
+                            if (h != null && (hw != size || hh0 != size))
+                                h = Fit(h, hw, hh0, size, true);
+                        }
+                        yield return null;
+                        string? norFile = TexCache.Find(System.IO.Path.Combine(dir, "nor"));
+                        Color32[]? n = null;
+                        if (norFile != null)
+                        {
+                            n = TexCache.Decode(norFile, size, true, out int nw, out int nh);
+                            if (n != null && (nw != size || nh != size))
+                                n = Fit(n, nw, nh, size, true);
+                        }
+                        yield return null;
+                        var hh = h != null && h.Length == a.Length ? h : null;
+                        var nn = n != null && n.Length == a.Length ? n : null;
+                        var px = a;
+                        var work = Task.Run(() =>
+                        {
+                            double r = 0, g = 0, b = 0;
+                            for (int i = 0; i < px.Length; i++)
+                            {
+                                px[i].a = hh != null ? hh[i].r : (byte)((px[i].r + px[i].g * 2 + px[i].b) / 4);
+                                r += Linear[px[i].r]; g += Linear[px[i].g]; b += Linear[px[i].b];
+                            }
+                            var mean = new[] { (float)(r / px.Length), (float)(g / px.Length), (float)(b / px.Length) };
+                            var A = TexCache.Encode(px, size, size, false, true, mean);
+                            if (nn == null)
+                            {
+                                nn = new Color32[size * size];
+                                for (int i = 0; i < nn.Length; i++)
+                                    nn[i] = new Color32(128, 128, 255, 255);
+                            }
+                            var N = TexCache.Encode(nn, size, size, true, true);
+                            TexCache.Write(keyA, A);
+                            TexCache.Write(keyN, N);
+                            return (A, N);
+                        });
+                        while (!work.IsCompleted)
+                            yield return null;
+                        (ea, en) = work.Result;
+                    }
+                    means[layer] = ea.Extra.Length >= 3 ? new Color(ea.Extra[0], ea.Extra[1], ea.Extra[2]) : Color.gray;
+                    TexCache.ToArray(albedo, layer, ea);
+                    TexCache.ToArray(normal, layer, en);
+                    Progress = (layer + 1f) / Count;
+                    yield return null;
+                }
+                albedo.Apply(false, true);
+                normal.Apply(false, true);
+                if (Albedo != null) Object.Destroy(Albedo);
+                if (Normal != null) Object.Destroy(Normal);
+                Albedo = albedo;
+                Normal = normal;
+                System.Array.Copy(means, Means, Count);
+                _builtSize = size;
+                albedo = normal = null;
+            }
+            finally
+            {
+                if (albedo != null) Object.Destroy(albedo);
+                if (normal != null) Object.Destroy(normal);
+                LoadLog.End($"ground layers {size}");
+            }
+        }
         /// <summary>Scales texels to size x size through the GPU (a set smaller than the array).</summary>
         private static Color32[] Fit(Color32[]? px, int w, int h, int size, bool linear)
         {

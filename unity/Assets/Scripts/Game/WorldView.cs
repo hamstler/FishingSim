@@ -85,7 +85,7 @@ namespace FishingSim.Game
                 Progress = 0.3f + 0.1f * GroundLayers.Progress;
                 yield return ground.Current;
             }
-            bool photos = GroundLayers.Ready(size);
+            bool photos = GroundLayers.Albedo != null && GroundLayers.Normal != null;
             LoadLog.Begin("terrain mesh");
             MakeTerrain(xs, zs, heights, colours, weightsA, weightsB, photos ? TerrainMaterial(location) : Materials.Ground());
             LoadLog.End("terrain mesh");

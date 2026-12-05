@@ -56,6 +56,8 @@ namespace FishingSim.Game
         private readonly HashSet<string> _handedIn = new();
         private readonly List<LocationData> _locations = new();
         private int _loadedLocation = -1;
+        private int _loadedTextures = -1, _loadedPlants = -1;
+        private bool NeedsMapReload => _loadedTextures != Settings.Textures || _loadedPlants != Settings.Plants;
         private string _message = "";
         private float _messageUntil;
         private string _error = "";
@@ -206,7 +208,7 @@ namespace FishingSim.Game
         private Profile GuessProfile()
         {
             string last = Accounts.LastUser;
-            if (last.Length == 0 || !File.Exists(Accounts.ProfilePath(last)))
+            if (last.Length == 0 || !SaveFile.Exists(Accounts.ProfilePath(last)))
                 return _profile;
             try
             {
@@ -395,9 +397,10 @@ namespace FishingSim.Game
             yield return null;   // the loading screen shows first
             string name = _locations[index].DisplayName;
             LoadLog.Begin($"map {name}");
-            bool fresh = _loadedLocation != index;
+            bool fresh = _loadedLocation != index || NeedsMapReload;
             if (fresh)
             {
+                int textures = Settings.Textures, plants = Settings.Plants;
                 // the textures (usually ready from the login screen) and this fishery's models
                 _loadStep = "Wczytywanie modeli";
                 var ids = new List<string> { _rod.WantedRodModel, _rod.WantedReelModel };
@@ -491,6 +494,8 @@ namespace FishingSim.Game
                 _loadProgress = 0.86f;
                 yield return null;
                 _loadedLocation = index;
+                _loadedTextures = textures;
+                _loadedPlants = plants;
                 _warmedFor = -1;
                 _day.Water = _world.WaterMaterial;
                 _day.BuildEffects(_world.Lake);
@@ -1450,7 +1455,7 @@ namespace FishingSim.Game
         /// <summary>The account's own profile, then its fishery's loading screen.</summary>
         private void LogIn(string user)
         {
-            bool fresh = !File.Exists(Accounts.ProfilePath(user));
+            bool fresh = !SaveFile.Exists(Accounts.ProfilePath(user));
             // the progress from before accounts (profile.json) goes to the first account made
             string legacy = Path.Combine(Application.persistentDataPath, "profile.json");
             if (fresh && Accounts.Count == 1 && File.Exists(legacy))
@@ -1559,9 +1564,12 @@ namespace FishingSim.Game
             bool locked = selected.RequiredLevel > _profile.Level;
             var action = new Rect(preview.x, detail.yMax - S(64), bodyWidth, S(48));
             GUI.enabled = here || !locked;
-            if (GUI.Button(action, here ? "Wróć do łowienia" : locked ? $"Od poziomu {selected.RequiredLevel}" : "Podróżuj", _accentButton))
+            bool reload = here && NeedsMapReload;
+            string actionLabel = here ? (reload ? "Przeładuj łowisko" : "Wróć do łowienia")
+                : locked ? $"Od poziomu {selected.RequiredLevel}" : "Podróżuj";
+            if (GUI.Button(action, actionLabel, _accentButton))
             {
-                if (here)
+                if (here && !reload)
                     ClosePanel();
                 else
                 {
@@ -1792,13 +1800,14 @@ namespace FishingSim.Game
                 }
                 Shadowed(new Rect(hx, hy + S(4), tw + S(4), S(28)), what, style);
             }
-            if (Time.unscaledTime < _messageUntil)
+            if (_profile.SaveProblem || Time.unscaledTime < _messageUntil)
             {
+                string message = _profile.SaveProblem ? "Problem z zapisem postępów. Sprawdź log gry." : _message;
                 var style = new GUIStyle(_text!) { wordWrap = false, alignment = TextAnchor.MiddleCenter };
-                float mw = Mathf.Min(style.CalcSize(new GUIContent(_message)).x + S(56), w * 0.8f);
+                float mw = Mathf.Min(style.CalcSize(new GUIContent(message)).x + S(56), w * 0.8f);
                 var mr = new Rect((w - mw) / 2f, h * 0.14f, mw, S(44));
                 GUI.Box(mr, "", _panelStyle);
-                GUI.Label(mr, _message, style);
+                GUI.Label(mr, message, style);
             }
         }
 

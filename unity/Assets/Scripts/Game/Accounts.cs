@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
-using Newtonsoft.Json;
 using UnityEngine;
 
 namespace FishingSim.Game
@@ -32,21 +31,22 @@ namespace FishingSim.Game
         private static string FilePath => Path.Combine(Root, "users.json");
 
         /// <summary>The account last logged in (to fill the name on the login screen).</summary>
-        public static string LastUser => Load().Last;
+        public static string LastUser => LoadForDisplay().Last;
 
-        public static int Count => Load().Users.Count;
+        public static int Count => LoadForDisplay().Users.Count;
 
         /// <summary>Where the account's progress is saved.</summary>
         public static string ProfilePath(string user) => Path.Combine(Root, Key(user), "profile.json");
 
         private static string Key(string user) => user.Trim().ToLowerInvariant();
 
-        private static Store Load()
+        private static Store Load() => SaveFile.Read<Store>(FilePath) ?? new Store();
+
+        private static Store LoadForDisplay()
         {
             try
             {
-                if (File.Exists(FilePath))
-                    return JsonConvert.DeserializeObject<Store>(File.ReadAllText(FilePath)) ?? new Store();
+                return Load();
             }
             catch (Exception e)
             {
@@ -55,14 +55,14 @@ namespace FishingSim.Game
             return new Store();
         }
 
-        private static void Save(Store s)
+        private static string? Save(Store s)
         {
-            Directory.CreateDirectory(Root);
-            string tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonConvert.SerializeObject(s, Formatting.Indented));
-            if (File.Exists(FilePath))
-                File.Delete(FilePath);
-            File.Move(tmp, FilePath);
+            try { SaveFile.Write(FilePath, s); return null; }
+            catch (Exception e)
+            {
+                Debug.LogError($"Accounts save failed: {e.Message}");
+                return "Nie udało się zapisać danych konta.";
+            }
         }
 
         private static string Hex(byte[] b)
@@ -113,7 +113,13 @@ namespace FishingSim.Game
                 return "Hasło: co najmniej 4 znaki.";
             if (password != repeat)
                 return "Hasła się różnią.";
-            var s = Load();
+            Store s;
+            try { s = Load(); }
+            catch (InvalidDataException e)
+            {
+                Debug.LogError(e.Message);
+                return "Nie udało się odczytać danych kont.";
+            }
             if (s.Users.ContainsKey(Key(name)))
                 return "Takie konto już istnieje.";
             var salt = new byte[16];
@@ -122,21 +128,25 @@ namespace FishingSim.Game
             string saltHex = Hex(salt);
             s.Users[Key(name)] = new Record { Salt = saltHex, Hash = Hash(saltHex, password), Created = DateTime.UtcNow.ToString("o") };
             s.Last = name.Trim();
-            Save(s);
-            return null;
+            return Save(s);
         }
 
         /// <summary>Checks a login; null on success, else what is wrong.</summary>
         public static string? Login(string name, string password)
         {
-            var s = Load();
+            Store s;
+            try { s = Load(); }
+            catch (InvalidDataException e)
+            {
+                Debug.LogError(e.Message);
+                return "Nie udało się odczytać danych kont.";
+            }
             if (!s.Users.TryGetValue(Key(name), out var rec))
                 return "Nie ma takiego konta.";
             if (!SameText(rec.Hash, Hash(rec.Salt, password)))
                 return "Złe hasło.";
             s.Last = name.Trim();
-            Save(s);
-            return null;
+            return Save(s);
         }
     }
 }

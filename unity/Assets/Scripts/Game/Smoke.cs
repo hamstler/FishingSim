@@ -135,8 +135,15 @@ namespace FishingSim.Game
             }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_GROUND") == "1")
             {
+                if (!GroundLayers.Ready(GroundLayers.SizeForQuality))
+                {
+                    Debug.LogError($"SMOKE FAIL: ground textures {GroundLayers.SizeForQuality} did not load");
+                    Application.Quit(1);
+                    yield break;
+                }
                 EnterPlay();
                 yield return GroundShots();
+                Debug.Log($"SMOKE OK (ground textures {GroundLayers.SizeForQuality})");
                 Application.Quit(0);
                 yield break;
             }
@@ -1107,10 +1114,6 @@ namespace FishingSim.Game
         /// </summary>
         private IEnumerator GroundShots()
         {
-            float since = Time.realtimeSinceStartup;
-            while (!GroundLayers.Ready(GroundLayers.SizeForQuality) && Time.realtimeSinceStartup - since < 900f)
-                yield return null;
-            Debug.Log($"SMOKE ground layers {GroundLayers.SizeForQuality} ready {GroundLayers.Ready(GroundLayers.SizeForQuality)} after {Time.realtimeSinceStartup - since:0} s");
             Day.SetWeatherNow(Core.Weather.Clear);
             Day.Hour = 11f;
             Day.Apply();
