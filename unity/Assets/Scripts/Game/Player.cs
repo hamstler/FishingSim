@@ -34,7 +34,8 @@ namespace FishingSim.Game
         }
         public float Sensitivity { get; set; } = 2.2f;
 
-        private float _yaw, _pitch, _bob, _ground, _stepAt;
+        private const float StepSpacing = 1.6f / 2.2f;
+        private float _yaw, _pitch, _bobPhase, _bobAmount, _ground, _stepDistance;
 
         /// <summary>A footstep (true = on wood).</summary>
         public event System.Action<bool>? Step;
@@ -59,6 +60,7 @@ namespace FishingSim.Game
         {
             transform.position = at;
             _ground = at.y;
+            _bobPhase = _bobAmount = _stepDistance = 0f;
             _yaw = yawDegrees;
             _pitch = 5f;
             Apply();
@@ -99,6 +101,7 @@ namespace FishingSim.Game
             {
                 transform.position = Riding.Seat;
                 _ground = transform.position.y;
+                _bobAmount = Mathf.MoveTowards(_bobAmount, 0f, dt * 10f);
                 Apply();
                 return;
             }
@@ -112,21 +115,30 @@ namespace FishingSim.Game
             }
             float speed = Input.GetKey(KeyCode.LeftShift) ? 4.6f : 2.3f;
             var flat = Quaternion.Euler(0f, _yaw, 0f) * move.normalized * speed * dt;
-            var p = transform.position;
+            var start = transform.position;
+            var p = start;
             // slide along the water's edge and the map's edge: keep whichever part of the step stays walkable
             if (move != Vector3.zero)
             {
                 if (Free(p.x + flat.x, p.z + flat.z))
                     p += flat;
-                else if (Free(p.x + flat.x, p.z))
+                else if (Mathf.Abs(flat.x) > 0.00001f && Free(p.x + flat.x, p.z))
                     p.x += flat.x;
-                else if (Free(p.x, p.z + flat.z))
+                else if (Mathf.Abs(flat.z) > 0.00001f && Free(p.x, p.z + flat.z))
                     p.z += flat.z;
-                _bob += flat.magnitude * 2.2f;
-                if (_bob - _stepAt > 1.6f)
+                else
+                    p = SlideInShallows(p, flat);
+            }
+            float travelled = Vector2.Distance(new Vector2(start.x, start.z), new Vector2(p.x, p.z));
+            _bobAmount = Mathf.MoveTowards(_bobAmount, travelled > 0f ? 1f : 0f, dt * 10f);
+            if (travelled > 0f)
+            {
+                _bobPhase = Mathf.Repeat(_bobPhase + travelled * 4.4f, 2f * Mathf.PI);
+                _stepDistance += travelled;
+                if (_stepDistance >= StepSpacing)
                 {
-                    _stepAt = _bob;
-                    Step?.Invoke(Lake.OnPier(p.x, p.z));
+                    _stepDistance -= StepSpacing;
+                    Step?.Invoke(Lake.OnPier(p.x, p.z) || World.Lake.TryBridgeDeck(p.x, p.z, out _));
                 }
             }
             float floor = FloorAt(p.x, p.z);
@@ -136,11 +148,35 @@ namespace FishingSim.Game
             Apply();
         }
 
+        private Vector3 SlideInShallows(Vector3 at, Vector3 movement)
+        {
+            var lake = World.Lake;
+            if (Lake.OnPier(at.x, at.z) || lake.TryBridgeDeck(at.x, at.z, out _)
+                || lake.DepthAt(at.x, at.z) <= 0f
+                || lake.DepthAt(at.x + movement.x, at.z + movement.z) <= Lake.WadeDepth)
+                return at;
+
+            // A depth contour can be diagonal to both world axes. Keep the requested movement along it.
+            const float sample = 0.25f;
+            var gradient = new Vector3(
+                lake.DepthAt(at.x + sample, at.z) - lake.DepthAt(at.x - sample, at.z), 0f,
+                lake.DepthAt(at.x, at.z + sample) - lake.DepthAt(at.x, at.z - sample));
+            if (gradient.sqrMagnitude < 0.000001f)
+                return at;
+
+            var along = Vector3.ProjectOnPlane(movement, gradient);
+            var next = at + along;
+            // A curved contour can put the tangent just on the deep side. Bias that step back towards shore.
+            if (lake.DepthAt(next.x, next.z) > Lake.WadeDepth)
+                next -= gradient.normalized * (along.magnitude * 0.05f);
+            return Free(next.x, next.z) ? next : at;
+        }
+
         private void Apply()
         {
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             Camera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
-            Camera.transform.localPosition = new Vector3(0f, EyeHeight + Mathf.Sin(_bob * 2f) * 0.025f, 0f);
+            Camera.transform.localPosition = new Vector3(0f, EyeHeight + Mathf.Sin(_bobPhase) * _bobAmount * 0.025f, 0f);
         }
     }
 }
