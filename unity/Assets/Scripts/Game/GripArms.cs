@@ -531,7 +531,7 @@ namespace FishingSim.Game
             var v = Vector3.Cross(dir, u);
             var outward = arm.OnKnob ? -transform.right : transform.right;
             var rest = arm.OnKnob
-                ? -up * 0.85f + outward * 0.4f - transform.forward * 0.35f    // the reeling arm: elbow back by the hip
+                ? -up * 0.5f + outward * 0.85f - transform.forward * 0.1f     // the reeling arm: elbow well out from the body (the user: a freer, more natural bend)
                 : -up * 0.8f + outward * 0.45f - transform.forward * 0.2f;    // the rod arm: elbow down, a little out
             var restDir = Vector3.ProjectOnPlane(rest, dir).normalized;
             float sin = Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos));
