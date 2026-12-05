@@ -86,6 +86,9 @@ namespace FishingSim.Game
         private float _leftFree;
 
         /// <summary>Where the free left wrist hangs, in the camera's frame: by the hip, the arm down at the side.</summary>
+        /// <summary>The wrist bend (deg) a hand held by its fingertips keeps; beyond it the hand turns about its grip.</summary>
+        private const float WristEase = 12f;
+
         private static readonly Vector3 LeftHip = new(-0.24f, -0.74f, 0.08f);
         private readonly List<(Transform Bone, Quaternion AtRest)> _rest = new();
 
@@ -458,7 +461,7 @@ namespace FishingSim.Game
                         knobAt = Vector3.Lerp(knobAt, hipAt, t);
                         knobTurn = Quaternion.Slerp(knobTurn, transform.rotation * _left.HandInBody, t);
                     }
-                    RigidReach(_left, knobAt, knobTurn);
+                    RigidReach(_left, knobAt, knobTurn, Vector3.Lerp(Rod.GripLeft.position, knobAt, Mathf.SmoothStep(0f, 1f, _leftFree)));
                 }
                 return;
             }
@@ -473,7 +476,7 @@ namespace FishingSim.Game
 
         /// <summary>Two-bone IK by rotations only (the elbow on the posed side), the forearm rolled so the wrist keeps the
         /// posed twist (the skin's twist bone carries it along the forearm), the hand at its posed turn.</summary>
-        private void RigidReach(Arm arm, Vector3 wrist, Quaternion handRot)
+        private void RigidReach(Arm arm, Vector3 wrist, Quaternion handRot, Vector3? pivot = null)
         {
             // out of reach (the knob's far side): the shoulder comes forward, the clavicle turning towards the wrist
             if (arm.Clavicle != null)
@@ -488,12 +491,29 @@ namespace FishingSim.Game
             }
             var shoulder = arm.Upper.position;
             float l1 = Vector3.Distance(shoulder, arm.Lower.position), l2 = Vector3.Distance(arm.Lower.position, arm.Hand.position);
-            var to = wrist - shoulder;
-            float d = Mathf.Clamp(to.magnitude, 0.02f, l1 + l2 - 0.001f);
-            var dir = to.normalized;
-            float cos = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
-            var bend = ChooseElbow(arm, shoulder, wrist, dir, cos, l1, handRot);
-            var elbow = shoulder + (dir * cos + bend * Mathf.Sqrt(1f - cos * cos)) * l1;
+            Vector3 dir = default, elbow = default;
+            float d = 0f;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                var to = wrist - shoulder;
+                d = Mathf.Clamp(to.magnitude, 0.02f, l1 + l2 - 0.001f);
+                dir = to.normalized;
+                float cos = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
+                var bend = ChooseElbow(arm, shoulder, wrist, dir, cos, l1, handRot);
+                elbow = shoulder + (dir * cos + bend * Mathf.Sqrt(1f - cos * cos)) * l1;
+                if (pivot == null || pass == 2)
+                    break;
+                // a hand held by its fingertips (the crank's knob) may turn about them: the wrist is let straighten
+                // towards the forearm down to WristEase, so the sleeve's cuff is not folded by a bent wrist (the user)
+                var foreDir = (wrist - elbow).normalized;
+                var fw = (handRot * Quaternion.Inverse(arm.HandInLower) * arm.ForearmLocal).normalized;
+                float a = Vector3.Angle(fw, foreDir);
+                if (a <= WristEase)
+                    break;
+                var q = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(fw, foreDir), (a - WristEase) / a);
+                handRot = q * handRot;
+                wrist = pivot.Value + q * (wrist - pivot.Value);
+            }
             arm.Upper.rotation = Quaternion.FromToRotation(arm.Lower.position - shoulder, elbow - shoulder) * arm.Upper.rotation;
             var reach = shoulder + dir * d;
             arm.Lower.rotation = Quaternion.FromToRotation(arm.Hand.position - arm.Lower.position, reach - arm.Lower.position) * arm.Lower.rotation;
@@ -557,7 +577,7 @@ namespace FishingSim.Game
                 float wristBend = Vector3.Angle(foreDir, forearmWant);
                 float jump = float.IsNaN(arm.Theta) ? 0f : Mathf.Abs(Mathf.DeltaAngle(th * Mathf.Rad2Deg, arm.Theta * Mathf.Rad2Deg)) / 180f;
                 float cost = (1f - Vector3.Dot(b, restDir))
-                             + 1.5f * Mathf.Max(0f, wristBend - 35f) / 45f
+                             + 4f * Mathf.Max(0f, wristBend - 15f) / 45f   // the wrist kept nearly straight: a bent one folds the sleeve's cuff (the user)
                              + 60f * Mathf.Max(0f, -clear)
                              + 0.3f * jump;
                 if (cost < best)
