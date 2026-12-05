@@ -93,9 +93,9 @@ namespace FishingSim.Game
         /// wander, rain streaks, damp foot from the object's ground, moss on faces turned up); null without the set.
         /// </summary>
         public static Material? Weathered(string id, Color tint, float roughness = 0.85f, bool triplanar = true, float scale = 1f,
-            float weathering = 1f, float moss = 0.4f, bool twoSided = false, float normal = 1.1f, bool vertexColour = false)
+            float weathering = 1f, float moss = 0.4f, bool twoSided = false, float normal = 1.1f, bool vertexColour = false, float grain = 0.6f)
         {
-            string key = $"{id}|{tint}|{roughness}|{triplanar}|{scale}|{weathering}|{moss}|{twoSided}|{normal}|{vertexColour}|{Limit}";
+            string key = $"{id}|{tint}|{roughness}|{triplanar}|{scale}|{weathering}|{moss}|{twoSided}|{normal}|{vertexColour}|{grain}|{Limit}";
             if (Mats.TryGetValue(key, out var m))
                 return m;
             var albedo = Picture(id, "diff", false);
@@ -118,6 +118,7 @@ namespace FishingSim.Game
                 if (vertexColour)
                 {
                     m.SetFloat("_VertexColour", 1f);
+                    m.SetFloat("_Grain", grain);
                     m.SetVector("_Mean", Mean(albedo));   // already linear (SetColor would linearise it again)
                 }
             }

@@ -21,7 +21,7 @@ namespace FishingSim.Game
             "wooden_ladder", "hatchet", "wooden_axe_02", "wooden_axe_03", "rusted_spade_01", "picke_dirty_01", "wooden_broom",
             "watering_can_metal_01", "vintage_oil_lamp", "Lantern_01", "pot_enamel_01", "jug_01", "wooden_bowl_01",
             "fishermans_hat", "life_jacket", "seadogs_compass", "vintage_binocular",
-            "rock_moss_set_01", "rock_moss_set_02", "tree_stump_02", "dead_tree_trunk_02", "dry_branches_medium_01", "fern_02",
+            "dead_tree_trunk", "rock_moss_set_01", "rock_moss_set_02", "tree_stump_02", "dead_tree_trunk_02", "dry_branches_medium_01", "fern_02",
             "moss_01", "pine_roots", "nettle_plant", "shrub_03", "stone_01",
         };
 

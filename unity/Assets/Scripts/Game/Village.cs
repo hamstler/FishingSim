@@ -186,6 +186,65 @@ namespace FishingSim.Game
             return model;
         }
 
+        /// <summary>
+        /// A sheet of canvas from corner a over b and c to d (Quad's order), <paramref name="nu"/> x <paramref name="nv"/>
+        /// quads, sagging <paramref name="sag"/> metres inwards in the middle, with soft creases and darker, dirtier hems.
+        /// </summary>
+        private static void Cloth(MeshKit k, Vector3 a, Vector3 b, Vector3 c, Vector3 d, int nu, int nv, float sag, Color col, int seed, float panel,
+                                  Color? stripe = null)
+        {
+            var rng = new System.Random(seed);
+            var n0 = Vector3.Cross(b - a, d - a).normalized;
+            float ph1 = (float)rng.NextDouble() * 6.28f, ph2 = (float)rng.NextDouble() * 6.28f;
+            Vector3 At(float u, float v)
+            {
+                var p = Vector3.Lerp(Vector3.Lerp(a, b, u), Vector3.Lerp(d, c, u), v);
+                float hang = Mathf.Sin(Mathf.PI * u) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(v * 0.85f + 0.15f));
+                float crease = 0.1f * Mathf.Sin(u * 9f + v * 3f + ph1) * Mathf.Sin(v * 7f - u * 2f + ph2) * Mathf.Sin(Mathf.PI * v);
+                return p - n0 * sag * (hang + crease);
+            }
+            int start = k.Count;
+            for (int j = 0; j <= nv; j++)
+                for (int i = 0; i <= nu; i++)
+                {
+                    float u = i / (float)nu, v = j / (float)nv;
+                    const float e = 0.01f;
+                    var du = At(Mathf.Min(u + e, 1f), v) - At(Mathf.Max(u - e, 0f), v);
+                    var dv = At(u, Mathf.Min(v + e, 1f)) - At(u, Mathf.Max(v - e, 0f));
+                    var n = Vector3.Cross(du, dv).normalized;
+                    // hems darker and dirtier, the cloth's colour wandering a little
+                    float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                    // sewn from panels a little different in shade (patched, faded unevenly), darker along the seams
+                    float along = u * (b - a).magnitude / panel;
+                    int strip = Mathf.FloorToInt(along);
+                    float seam = Mathf.Abs(along - Mathf.Round(along));
+                    float panelShade = 0.88f + 0.2f * Mathf.Abs(Mathf.Sin(strip * 12.9898f + seed * 0.001f));
+                    var tone = stripe != null && (strip & 1) == 1 ? stripe.Value : col;
+                    float shade = panelShade * Mathf.Lerp(0.66f, 1f, Mathf.Clamp01(seam * 8f)) * (0.95f + 0.06f * (float)rng.NextDouble())
+                                  * Mathf.Lerp(0.78f, 1f, Mathf.Clamp01(edge * 8f)) * Mathf.Lerp(0.8f, 1f, v);
+                    k.Add(At(u, v), n, new Color(tone.r * shade, tone.g * shade, tone.b * shade, tone.a));
+                }
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    int p00 = start + j * (nu + 1) + i, p10 = p00 + 1, p01 = p00 + nu + 1, p11 = p01 + 1;
+                    k.Tri(p00, p10, p11);
+                    k.Tri(p00, p11, p01);
+                }
+        }
+
+        /// <summary>A scanned model at its real size under the holder, its bottom at <paramref name="at"/> (holder space).</summary>
+        private static void Real(string id, Transform holder, Vector3 at, float yaw)
+        {
+            var b = ModelLibrary.BoundsOf(id);
+            var t = new GameObject(id).transform;
+            t.SetParent(holder, false);
+            t.localPosition = at;
+            t.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            if (ModelLibrary.Spawn(id, t) is { } m)
+                m.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+        }
+
         private void Lamp(Transform holder, Vector3 door)
         {
             var go = new GameObject("DoorLamp");
@@ -214,10 +273,12 @@ namespace FishingSim.Game
         private void Shape(Transform holder, BuildingSpec spec)
         {
             var k = new MeshKit();
+            var sheet = new MeshKit();   // the cloth parts: woven hessian instead of planks
             var wood = Col.Lin(0.42f, 0.32f, 0.22f);
-            var dark = Col.Lin(0.25f, 0.19f, 0.13f);
-            var canvas = Col.Lin(0.78f, 0.72f, 0.6f);
-            var red = Col.Lin(0.62f, 0.2f, 0.16f);
+            var dark = Col.Lin(0.34f, 0.27f, 0.19f);   // weathered grey-brown poles (near black read as a flat colour)
+            var canvas = Col.Lin(0.66f, 0.6f, 0.48f);
+            var red = Col.Lin(0.46f, 0.27f, 0.2f);    // a faded, weathered madder, not a fresh paint
+            var green = Col.Lin(0.4f, 0.43f, 0.33f);
             var rng = new System.Random((int)(spec.Position.X * 13 + spec.Position.Y * 7));
             switch (spec.Kind)
             {
@@ -225,13 +286,15 @@ namespace FishingSim.Game
                 case BuildingKind.MarketTent:
                 {
                     float s = spec.Kind == BuildingKind.Tent ? 1f : 1.4f;
-                    var c = rng.NextDouble() < 0.5 ? canvas : red;
+                    double pick = rng.NextDouble();
+                    var c = pick < 0.45 ? canvas : pick < 0.75 ? green : red;
                     // a ridge tent: two sloping roof planes and gables
                     Vector3 P(float x, float y, float z) => new Vector3(x, y, z) * s;
-                    k.Quad(P(-1.5f, 0, -2f), P(-1.5f, 0, 2f), P(0, 2f, 2f), P(0, 2f, -2f), c);
-                    k.Quad(P(1.5f, 0, 2f), P(1.5f, 0, -2f), P(0, 2f, -2f), P(0, 2f, 2f), c * 0.9f);
-                    int a = k.Add(P(-1.5f, 0, -2f), Vector3.back, c * 0.8f); k.Add(P(0, 2f, -2f), Vector3.back, c * 0.8f); k.Add(P(1.5f, 0, -2f), Vector3.back, c * 0.8f);
-                    k.Tri(a, a + 1, a + 2);
+                    // canvas sagging between the poles, creased (a flat quad read as one solid colour)
+                    Cloth(sheet, P(-1.5f, 0, -2f), P(-1.5f, 0, 2f), P(0, 2f, 2f), P(0, 2f, -2f), 24, 10, 0.1f * s, c, rng.Next(), 0.75f * s);
+                    Cloth(sheet, P(1.5f, 0, 2f), P(1.5f, 0, -2f), P(0, 2f, -2f), P(0, 2f, 2f), 24, 10, 0.1f * s, c * 0.95f, rng.Next(), 0.75f * s);
+                    int a = sheet.Add(P(-1.5f, 0, -2f), Vector3.back, c * 0.8f); sheet.Add(P(0, 2f, -2f), Vector3.back, c * 0.8f); sheet.Add(P(1.5f, 0, -2f), Vector3.back, c * 0.8f);
+                    sheet.Tri(a, a + 1, a + 2);
                     k.Tube(P(0, 0, 2.05f), P(0, 2.1f, 2.05f), 0.05f, 0.04f, 6, dark, dark, true);
                     k.Tube(P(0, 0, -2.05f), P(0, 2.1f, -2.05f), 0.05f, 0.04f, 6, dark, dark, true);
                     break;
@@ -241,7 +304,8 @@ namespace FishingSim.Game
                     foreach (float x in new[] { -1.1f, 1.1f })
                         foreach (float z in new[] { -0.45f, 0.45f })
                             k.Tube(new Vector3(x, 0, z), new Vector3(x, 2.2f, z), 0.04f, 0.04f, 6, dark, dark, true);
-                    k.Quad(new Vector3(-1.4f, 2.1f, -0.8f), new Vector3(-1.4f, 2.3f, 0.8f), new Vector3(1.4f, 2.3f, 0.8f), new Vector3(1.4f, 2.1f, -0.8f), red);
+                    Cloth(sheet, new Vector3(-1.4f, 2.1f, -0.8f), new Vector3(-1.4f, 2.3f, 0.8f), new Vector3(1.4f, 2.3f, 0.8f), new Vector3(1.4f, 2.1f, -0.8f), 28, 8, 0.07f,
+                        rng.NextDouble() < 0.5 ? red : green, rng.Next(), 0.4f, canvas);   // an awning of sewn stripes
                     for (int i = 0; i < 6; i++)
                         k.Blob(new Vector3(-0.9f + i * 0.36f, 0.98f, 0f), new Vector3(0.14f, 0.09f, 0.14f), i, 0.3f,
                             Col.Lin(0.55f + (float)rng.NextDouble() * 0.3f, 0.45f, 0.25f), Col.Lin(0.3f, 0.25f, 0.15f), true, 1);
@@ -269,11 +333,22 @@ namespace FishingSim.Game
                     for (int i = 0; i < 5; i++)
                         k.Box(new Vector3(-1f + i * 0.5f, 1.45f, 0), new Vector3(0.05f, 0.6f, 0.9f), Quaternion.identity, Col.Lin(0.4f, 0.45f, 0.4f));
                     break;
+                case BuildingKind.Bench when ModelLibrary.Has("painted_wooden_bench"):
+                    Real("painted_wooden_bench", holder, Vector3.zero, 0f);
+                    Solids.Add((holder.position, 0.5f));
+                    return;
                 case BuildingKind.Bench:
                     k.Box(new Vector3(0, 0.45f, 0), new Vector3(1.6f, 0.06f, 0.4f), Quaternion.identity, wood);
                     foreach (float x in new[] { -0.7f, 0.7f })
                         k.Box(new Vector3(x, 0.22f, 0), new Vector3(0.08f, 0.45f, 0.35f), Quaternion.identity, dark);
                     break;
+                case BuildingKind.Crates when ModelLibrary.Has("wooden_crate_02"):
+                    // Poly Haven's scanned crates, two on the ground and one on top
+                    Real("wooden_crate_02", holder, new Vector3(-0.62f, 0f, 0f), 4f);
+                    Real("wooden_crate_02", holder, new Vector3(0.62f, 0f, 0.05f), -6f);
+                    Real("wooden_crate_02", holder, new Vector3(0f, 0.53f, 0f), 12f);
+                    Solids.Add((holder.position, 1f));
+                    return;
                 case BuildingKind.Crates:
                     for (int i = 0; i < 3; i++)
                         k.Box(new Vector3(i * 0.7f - 0.7f, 0.3f + (i == 1 ? 0.6f : 0f), 0), new Vector3(0.6f, 0.6f, 0.6f), Quaternion.Euler(0, i * 17, 0), wood);
@@ -318,12 +393,33 @@ namespace FishingSim.Game
                 default:
                     return;   // villagers are placed by the people (Npcs)
             }
-            var go = new GameObject("Shape");
+            Dress(holder, k, spec, false);
+            if (sheet.Count > 0)
+                Dress(holder, sheet, spec, true);
+            if (spec.PadRadius > 2f)
+                Solids.Add((holder.position, spec.PadRadius * 0.4f));
+            else if (spec.Kind is BuildingKind.Lamp or BuildingKind.Signpost)
+                Solids.Add((holder.position, 0.25f));   // the angler walked into the posts (the camera ended inside one)
+        }
+
+        private void Dress(Transform holder, MeshKit k, BuildingSpec spec, bool cloth)
+        {
+            var go = new GameObject(cloth ? "Cloth" : "Shape");
             go.transform.SetParent(holder, false);
             go.AddComponent<MeshFilter>().sharedMesh = k.ToMesh(spec.Kind.ToString());
-            // the props' wood in the photographed weathered planks (their colours from the mesh, the grain from the photo)
+            // every prop in a photographed set (the user: no models of one flat colour): canvas for the tents, straw for
+            // the haystack, bark for the woodpile, weathered planks for the rest; their colours from the mesh, the grain
+            // from the photo
             var mr = go.AddComponent<MeshRenderer>();
-            var weathered = Photos.Weathered("weathered_brown_planks", Color.white, 0.88f, weathering: 0.35f, moss: 0.25f, twoSided: true, vertexColour: true);
+            string set = cloth ? "hessian_230" : spec.Kind switch
+            {
+                BuildingKind.Haystack => "reed_roof_04",
+                BuildingKind.Woodpile => "pine_bark",
+                _ => "weathered_brown_planks",
+            };
+            var weathered = Photos.Weathered(set, Color.white, cloth ? 0.95f : 0.88f, scale: cloth ? 1.6f : 1f, weathering: cloth ? 1f : 0.5f,
+                                moss: cloth ? 0.08f : 0.25f, twoSided: true, normal: cloth ? 2f : 1.3f, vertexColour: true, grain: 1f)
+                            ?? Photos.Weathered("weathered_brown_planks", Color.white, 0.88f, weathering: 0.35f, moss: 0.25f, twoSided: true, vertexColour: true);
             mr.sharedMaterial = weathered ?? _lit;
             if (weathered != null)
             {
@@ -331,10 +427,6 @@ namespace FishingSim.Game
                 block.SetFloat("_BaseY", holder.position.y);
                 mr.SetPropertyBlock(block);
             }
-            if (spec.PadRadius > 2f)
-                Solids.Add((holder.position, spec.PadRadius * 0.4f));
-            else if (spec.Kind is BuildingKind.Lamp or BuildingKind.Signpost)
-                Solids.Add((holder.position, 0.25f));   // the angler walked into the posts (the camera ended inside one)
         }
     }
 }

@@ -1061,12 +1061,72 @@ namespace FishingSim.Game
             yield return Shot("village_square_day", square + new Vector3(7f, 1.7f, 5f), square + new Vector3(-2f, 0f, -2f), 11f);
             yield return Shot("village_cobbles_close", square + new Vector3(2.5f, 1.7f, 1.5f), square + new Vector3(0.5f, 0f, 0.3f), 11f);
             yield return Shot("village_square_night", square + new Vector3(10f, 1.7f, 8f), square + Vector3.up * 1.5f, 23f);
+            // every flat-coloured thing (no picture on any material) within 200 m of the square, by its path
+            {
+                var flat = new System.Collections.Generic.Dictionary<string, int>();
+                foreach (var rend in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                {
+                    if (!rend.enabled || !rend.gameObject.activeInHierarchy || rend is LineRenderer)
+                        continue;
+                    var c = rend.bounds.center;
+                    if ((new Vector2(c.x, c.z) - new Vector2(plaza.X, plaza.Y)).magnitude > 200f && Mathf.Abs(c.x) + Mathf.Abs(c.z - 0f) > 40f)
+                        continue;
+                    bool textured = false;
+                    foreach (var m in rend.sharedMaterials)
+                    {
+                        if (m == null)
+                            continue;
+                        foreach (var prop in m.GetTexturePropertyNames())
+                            if (m.GetTexture(prop) is { } tex && tex.width > 8 && prop != "_AOMap")
+                            {
+                                textured = true;
+                                break;
+                            }
+                        if (textured)
+                            break;
+                    }
+                    if (textured)
+                        continue;
+                    var path = rend.name;
+                    for (var t = rend.transform.parent; t != null && t.parent != null; t = t.parent)
+                        path = t.name + "/" + path;
+                    string shader = rend.sharedMaterial != null ? rend.sharedMaterial.shader.name : "-";
+                    path += "  [" + shader + "]";
+                    flat[path] = flat.TryGetValue(path, out int n) ? n + 1 : 1;
+                }
+                foreach (var kv in flat.OrderByDescending(k => k.Value))
+                    Debug.Log($"SMOKE flat {kv.Value}x {kv.Key}");
+                // what kinds of things the village is made of: one line per distinct path (shader, pictures)
+                var kinds = new System.Collections.Generic.Dictionary<string, int>();
+                foreach (var rend in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                {
+                    var c = rend.bounds.center;
+                    if (!rend.enabled || (new Vector2(c.x, c.z) - new Vector2(plaza.X, plaza.Y)).magnitude > 120f)
+                        continue;
+                    var t = rend.transform;
+                    string path = t.name;
+                    for (var p = t.parent; p != null && p.parent != null; p = p.parent)
+                        path = p.name + "/" + path;
+                    if (path.Contains("characters/") || path.StartsWith("Village/") && path.Contains("buildings/"))
+                        continue;
+                    // cut model internals: keep up to the first three levels
+                    var parts = path.Split('/');
+                    path = string.Join("/", parts.Take(3));
+                    var m = rend.sharedMaterial;
+                    string tex = m != null && m.HasProperty("_MainTex") && m.GetTexture("_MainTex") is { } mt ? mt.name : m != null && m.HasProperty("baseColorTexture") && m.GetTexture("baseColorTexture") is { } bt ? bt.name : "-";
+                    path += $"  [{(m != null ? m.shader.name : "-")} | {tex}]";
+                    kinds[path] = kinds.TryGetValue(path, out int n) ? n + 1 : 1;
+                }
+                foreach (var kv in kinds.OrderBy(k => k.Key))
+                    Debug.Log($"SMOKE kind {kv.Value}x {kv.Key}");
+            }
             // Poly Haven's things in the village (Dressing): each kind nearest the square, seen from 3.5 m
-            foreach (var id in new[] { "wooden_picnic_table", "wooden_barrels_01", "tree_stump_02", "painted_wooden_bench", "rock_moss_set_01", "fern_02" })
+            foreach (var id in new[] { "wooden_picnic_table", "wooden_barrels_01", "tree_stump_02", "painted_wooden_bench", "rock_moss_set_01", "fern_02",
+                                       "Tent", "MarketTent", "Stall", "Woodpile", "Crates", "NoticeBoard", "SeatLog", "Landmark chapel", "Landmark tower" })
             {
                 Transform? near = null;
                 foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
-                    if (t.name == id && t.parent != null && t.parent.name == "Dressing"
+                    if (t.name == id && t.parent != null && (t.parent.name == "Dressing" || char.IsUpper(id[0]))
                         && (near == null || (new Vector2(t.position.x, t.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude
                             < (new Vector2(near.position.x, near.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude))
                         near = t;

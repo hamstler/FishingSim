@@ -57,9 +57,26 @@ namespace FishingSim.Game
             k.Tube(new Vector3(0.8f, 0f, 0f), new Vector3(0.8f, 2.2f, 0f), 0.06f, 0.05f, 6, wood, wood, true);
             k.Box(new Vector3(0f, 1.5f, 0f), new Vector3(1.8f, 1.1f, 0.06f), Quaternion.identity, wood);
             k.Box(new Vector3(0f, 2.25f, 0.05f), new Vector3(2f, 0.08f, 0.4f), Quaternion.Euler(-12f, 0f, 0f), wood * 0.8f);
+            var notes = new MeshKit();
+            // yellowed sheets of different ages, each with lines of ink and a pin (one plain white was a flat colour)
+            var papers = new[] { Col.Lin(0.78f, 0.72f, 0.56f), Col.Lin(0.7f, 0.62f, 0.44f), Col.Lin(0.82f, 0.78f, 0.66f), Col.Lin(0.66f, 0.6f, 0.47f), Col.Lin(0.76f, 0.68f, 0.5f) };
+            var ink = Col.Lin(0.16f, 0.14f, 0.13f);
             for (int i = 0; i < 5; i++)
-                k.Box(new Vector3(-0.6f + i * 0.3f, 1.5f + (i % 2) * 0.2f, 0.04f), new Vector3(0.24f, 0.3f, 0.01f), Quaternion.Euler(0, 0, i * 4 - 8), Col.Lin(0.88f, 0.85f, 0.74f));
-            Shape(transform, "NoticeBoard", k, board, Quaternion.Euler(0f, 180f, 0f));
+            {
+                var at = new Vector3(-0.6f + i * 0.3f, 1.5f + (i % 2) * 0.2f, 0.04f);
+                var turn = Quaternion.Euler(0, 0, i * 4 - 8);
+                notes.Box(at, new Vector3(0.24f, 0.3f, 0.01f), turn, papers[i]);
+                for (int line = 0; line < 7; line++)
+                {
+                    float w = line == 0 ? 0.12f : 0.17f - 0.04f * ((line * 7 + i * 3) % 3) / 2f;
+                    float x = line == 0 ? 0f : -0.085f + w / 2f;
+                    notes.Box(at + turn * new Vector3(x, 0.1f - line * 0.03f - (line > 0 ? 0.015f : 0f), 0f), new Vector3(w, line == 0 ? 0.014f : 0.007f, 0.013f), turn, ink * (line == 0 ? 1f : 1.6f));
+                }
+                notes.Box(at + turn * new Vector3(0f, 0.13f, 0f), new Vector3(0.018f, 0.018f, 0.02f), turn, Col.Lin(0.35f, 0.3f, 0.22f));
+            }
+            // weathered planks for the board, linen-grained paper for the notes (no flat colours)
+            var boardGo = Shape(transform, "NoticeBoard", k, board, Quaternion.Euler(0f, 180f, 0f), "weathered_brown_planks");
+            Shape(boardGo.transform, "Notes", notes, board, Quaternion.Euler(0f, 180f, 0f), "rough_linen");
             // forest pickings round the trees inside the map
             var rng = new System.Random(lake.Location.SeedKey.Length * 7919);
             for (int tries = 0; tries < 4000 && Patches.Count < 42; tries++)
@@ -89,13 +106,22 @@ namespace FishingSim.Game
             return null;
         }
 
-        private GameObject Shape(Transform parent, string name, MeshKit k, Vector3 at, Quaternion rot)
+        /// <summary>A built shape in a photographed set, its colours from the mesh (the flat material only without the set).</summary>
+        private GameObject Shape(Transform parent, string name, MeshKit k, Vector3 at, Quaternion rot, string set)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(at, rot);
             go.AddComponent<MeshFilter>().sharedMesh = k.ToMesh(name);
-            go.AddComponent<MeshRenderer>().sharedMaterial = Materials.Lit(0.2f, 0.2f);
+            var mr = go.AddComponent<MeshRenderer>();
+            var photo = Photos.Weathered(set, Color.white, 0.9f, weathering: 0.6f, moss: 0.15f, twoSided: true, normal: 1.3f, vertexColour: true, grain: 1f);
+            mr.sharedMaterial = photo ?? Materials.Lit(0.2f, 0.2f);
+            if (photo != null)
+            {
+                var block = new MaterialPropertyBlock();
+                block.SetFloat("_BaseY", at.y);
+                mr.SetPropertyBlock(block);
+            }
             return go;
         }
 
@@ -126,7 +152,8 @@ namespace FishingSim.Game
                     break;
                 }
             }
-            return Shape(transform, "Forage" + kind, k, at, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f));
+            return Shape(transform, "Forage" + kind, k, at, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
+                kind == ForageKind.Blueberry ? "forest_leaves_02" : "medieval_wall_01");
         }
 
         /// <summary>Patches grow back after a game day.</summary>

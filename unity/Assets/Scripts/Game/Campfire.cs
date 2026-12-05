@@ -81,12 +81,20 @@ namespace FishingSim.Game
                 {
                     var c = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.7f;
                     var side = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)) * 0.8f;
-                    k.Tube(c - side + Vector3.up * 0.2f, c + side + Vector3.up * 0.2f, 0.2f, 0.19f, 12, Col.Lin(0.3f, 0.24f, 0.18f), Col.Lin(0.36f, 0.29f, 0.2f), true);
+                    // Poly Haven's scanned dead trunk as the seat (Godot's CampProps.SeatLog), 1.7 m long, 0.42 m thick
+                    var seat = new GameObject("SeatLog").transform;
+                    seat.SetParent(transform, false);
+                    seat.localPosition = c;
+                    seat.localRotation = Quaternion.LookRotation(side);
+                    if (ModelFit.PlaceBox("dead_tree_trunk", seat, new Vector3(0.42f, 0.4f, 1.7f), Quaternion.Euler(0f, 90f, 0f), ModelFit.Anchor.Bottom, "Trunk") == null)
+                        k.Tube(c - side + Vector3.up * 0.2f, c + side + Vector3.up * 0.2f, 0.2f, 0.19f, 12, Col.Lin(0.3f, 0.24f, 0.18f), Col.Lin(0.36f, 0.29f, 0.2f), true);
                 }
             var logs = new GameObject("Logs");
             logs.transform.SetParent(transform, false);
             logs.AddComponent<MeshFilter>().sharedMesh = k.ToMesh("Campfire");
-            logs.AddComponent<MeshRenderer>().sharedMaterial = lit;
+            // the crossed logs in pine bark, charred to the ends (the mesh's colours over the photo's grain)
+            logs.AddComponent<MeshRenderer>().sharedMaterial =
+                Photos.Weathered("pine_bark", Color.white, 0.9f, weathering: 0.2f, moss: 0f, vertexColour: true) ?? lit;
 
             // flames: four crossed quads, uv.y up
             var f = new Mesh { name = "Flames" };

@@ -93,7 +93,7 @@ namespace FishingSim.Game
                 foreach (var (surf, mesh) in k.Parts)
                 {
                     var mat = surf.Photo != null
-                        ? Photos.Weathered(surf.Photo, surf.Tint, surf.Rough, true, surf.Scale, 1f, surf.Moss, false, surf.Normal) ?? _lit
+                        ? Photos.Weathered(surf.Photo, surf.Dye ? Color.white : surf.Tint, surf.Rough, true, surf.Scale, 1f, surf.Moss, false, surf.Normal, surf.Dye) ?? _lit
                         : _lit;
                     var r = Part(root, mesh, mat, true);
                     if (surf.Photo != null && mat != _lit)
@@ -136,9 +136,12 @@ namespace FishingSim.Game
         }
 
         /// <summary>A surface: a photographed weathered set (BuildingFactory's Stone, Plaster, Wood, Timber, Roof) or a flat colour.</summary>
-        private readonly record struct Surf(string? Photo, Color Tint, float Rough, float Moss, float Normal, float Scale)
+        private readonly record struct Surf(string? Photo, Color Tint, float Rough, float Moss, float Normal, float Scale, bool Dye = false)
         {
             public Color Colour => Col.Lin(Tint);
+
+            /// <summary>The vertex colour: white under a tinted photo, the colour itself on a dyed photo or a flat surface.</summary>
+            public Color Vertex => Photo != null && !Dye ? Color.white : Colour;
         }
 
         /// <summary>One mesh per surface.</summary>
@@ -148,7 +151,19 @@ namespace FishingSim.Game
             public MeshKit this[Surf s] => Parts.TryGetValue(s, out var k) ? k : Parts[s] = new MeshKit();
         }
 
-        private static Surf C(float r, float g, float b) => new(null, new Color(r, g, b), 0.85f, 0f, 1f, 1f);
+        /// <summary>
+        /// A small coloured part (a door, a window, ivy, iron, a bell) dyed over a photographed set that suits it (the user:
+        /// no flat-coloured models): leaves for green, stone for dark and metal, slate for glass, planks for the rest.
+        /// </summary>
+        private static Surf C(float r, float g, float b)
+        {
+            float max = Mathf.Max(r, Mathf.Max(g, b));
+            string set = g > r * 1.2f && g >= b ? "forest_leaves_02"
+                : b > r * 1.1f && b >= g * 0.95f ? "roof_slates_02"
+                : max < 0.16f || r > g * 1.2f && g > b * 1.8f ? "rock_face_04"
+                : "weathered_brown_planks";
+            return new(set, new Color(r, g, b), 0.85f, set == "forest_leaves_02" ? 0f : 0.15f, 1.2f, 1f, true);
+        }
 
         /// <summary>BuildingFactory.Nudge: a pale hint of the tint over the photo's own colour.</summary>
         private static Color Nudge(Color tint)
@@ -168,7 +183,7 @@ namespace FishingSim.Game
         private static Surf Grass() => new("leafy_grass", new Color(0.95f, 1f, 0.9f), 0.95f, 0f, 1.1f, 1f);
         private static Surf Trail() => new("rocky_trail", Color.white, 0.95f, 0f, 1.1f, 1f);
 
-        private static void Box(Kit k, Vector3 size, Vector3 at, Surf s, Vector3 rot = default) => k[s].Box(at, size, Quaternion.Euler(rot), s.Photo != null ? Color.white : s.Colour);
+        private static void Box(Kit k, Vector3 size, Vector3 at, Surf s, Vector3 rot = default) => k[s].Box(at, size, Quaternion.Euler(rot), s.Vertex);
         private static void Box(MeshKit k, Vector3 size, Vector3 at, Surf s, Vector3 rot = default) => k.Box(at, size, Quaternion.Euler(rot), s.Colour);
 
         /// <summary>Godot's CylinderMesh (top radius, bottom radius, height) centred at <paramref name="at"/>.</summary>
@@ -177,7 +192,7 @@ namespace FishingSim.Game
             var q = Quaternion.Euler(rot);
             var a = at + q * Vector3.down * height * 0.5f;
             var b = at + q * Vector3.up * height * 0.5f;
-            var c = s.Photo != null ? Color.white : s.Colour;
+            var c = s.Vertex;
             kit[s].Tube(a, b, Mathf.Max(bottom, 0.001f), Mathf.Max(top, 0.001f), sides, c, c, true);
         }
 
@@ -219,7 +234,7 @@ namespace FishingSim.Game
                 Box(kit, new Vector3(w + overhang * 2f, 0.14f, len), at + new Vector3(0, h + rise / 2f, s * half / 2f), surf, new Vector3(s * slope, 0, 0));
             // the gable ends (in the wall's surface colour)
             var k = kit[surf];
-            var c = surf.Photo != null ? Color.white : surf.Colour;
+            var c = surf.Vertex;
             foreach (float e in new[] { -1f, 1f })
             {
                 var p0 = at + new Vector3(e * w / 2f, h, -d / 2f);

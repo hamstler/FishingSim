@@ -19,6 +19,7 @@ Shader "FS/Weathered"
         _Cull ("Cull", Float) = 2
         _VertexColour ("Colour from the mesh (photo for detail)", Float) = 0
         _Mean ("Photo mean (linear)", Color) = (0.5,0.5,0.5,1)
+        _Grain ("How much of the photo shows over the mesh's colour", Float) = 0.6
     }
     SubShader
     {
@@ -31,6 +32,7 @@ Shader "FS/Weathered"
         float4 _Tint;
         float _Rough, _NormalStrength, _UVScale, _Triplanar, _Weathering, _Moss, _DampHeight, _BaseY, _VertexColour;
         float4 _Mean;
+        float _Grain;
 
         struct Input { float4 color : COLOR; float3 lpos; float3 lnrm; float3 wpos; float3 wN; float3 wT; float2 uv; float face : VFACE; };
 
@@ -93,7 +95,7 @@ Shader "FS/Weathered"
                 wn = normalize(T * t.x + B * t.y + wgeo * t.z);
             }
             if (_VertexColour > 0.5)
-                col = IN.color.rgb * lerp(1.0, clamp(col / max(_Mean.rgb, 0.02), 0.65, 1.35), 0.6);   // the mesh's colour, the photo's grain both ways (saturate only ever darkened it: near-black benches)   // the mesh's colour, the photo's grain
+                col = IN.color.rgb * lerp(1.0, clamp(col / max(_Mean.rgb, 0.02), 1.0 - 0.58 * _Grain, 1.0 + 0.75 * _Grain), _Grain);   // the mesh's colour, the photo's grain both ways (saturate only ever darkened it: near-black benches)   // the mesh's colour, the photo's grain
             col *= _Tint.rgb;
             float rough = _Rough;
 
