@@ -142,3 +142,4 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Konto: bez rejestracji i haseł; jeden profil lokalny (Accounts.LocalUser/Touch, ekran startowy „GRAJ”), pod przyszłe konto Steam. Stare konta z postępem dalej się wczytują.
 - Wiosła: zbudowane proste drewniane (Boat.Oar), model props/oar już nieużywany. Noc jaśniejsza (DayCycle: księżyc, ambient, ekspozycja).
 - Smoke: FISHSIM_SMOKE_VILLAGE=1 robi zrzuty latarni (dzień/noc), wioseł, placu nocą i pomostu nocą.
+- 2026-12-05 Claude: z Meshy Agent także drogowskaz (props/signpost.glb, 39 kr.) i żarówka girlandy (props/festoon_bulb.glb, 3k trójkątów, 18 kr.): BuildingKind.Signpost używa modelu, girlanda na pomoście wiesza model na każdym haczyku (nocą świecąca kula tuż na szkle, w dzień tylko model). Drzewa omijają przedmioty bez placu (latarnie, drogowskazy: Lake.NearItem w Forest.Clear), bo po przeniesieniu wiosek rosły na nich.

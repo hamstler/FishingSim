@@ -160,6 +160,16 @@ public sealed class Lake
         return PathDistance(x, z) < 2.2f;
     }
 
+    /// <summary>Whether a village item without a pad (a street lamp, a signpost, a well...) stands within r metres.</summary>
+    public bool NearItem(float x, float z, float r)
+    {
+        var p = new Vector2(x, z);
+        foreach (var spec in Specs)
+            if (spec.PadRadius <= 0f && p.DistanceTo(spec.Position) < r)
+                return true;
+        return false;
+    }
+
     /// <summary>Signed distance (m) to the nearest building pad's edge (negative on a pad).</summary>
     public float PadDistance(float x, float z)
     {

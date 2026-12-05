@@ -228,7 +228,7 @@ namespace FishingSim.Game
         /// <summary>The user's Meshy models of the boat and the tackle (assets/models/props and tackle).</summary>
         public static readonly string[] MeshyGear =
         {
-            "props/rowboat", "props/street_lamp", "tackle/float_waggler", "tackle/feeder_cage",
+            "props/rowboat", "props/street_lamp", "props/signpost", "props/festoon_bulb", "tackle/float_waggler", "tackle/feeder_cage",
             "tackle/keepnet", "tackle/landing_net", "tackle/rodpod_bell", "tackle/rodrest_fork",
             // (float_stick, float_slider and feeder_method are in assets/models/tackle too, for later float and feeder
             // choices; not loaded until something shows them)

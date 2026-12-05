@@ -1031,6 +1031,21 @@ namespace FishingSim.Game
                 yield return Shot("village_lamp_day", from, p + Vector3.up * 1.9f, 12f);
                 yield return Shot("village_lamp_night", from, p + Vector3.up * 1.9f, 23f);
             }
+            GameObject? post = null;
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+                if (t.name == "Signpost" && t.parent != null && t.parent.name == "Signpost" && (post == null || new Vector2(t.position.x - sq.X, t.position.z - sq.Y).sqrMagnitude < new Vector2(post.transform.position.x - sq.X, post.transform.position.z - sq.Y).sqrMagnitude))
+                    post = t.gameObject;
+            Debug.Log($"SMOKE village: signpost {(post != null ? post.transform.position.ToString() : "none")}");
+            if (post != null)
+            {
+                var p = post.transform.position;
+                var from = p + new Vector3(2.4f, 0f, 2.4f);
+                from.y = lake.HeightAt(from.x, from.z) + 1.7f;
+                yield return Shot("village_signpost", from, p + Vector3.up * 1.6f, 12f);
+            }
+            var deck = WorldView.PierDeck;
+            yield return Shot("village_festoon_day", new Vector3(0f, deck + 1.7f, 2.2f), new Vector3(0f, deck + 3.9f, -0.4f), 12f);
+            yield return Shot("village_festoon_night", new Vector3(0f, deck + 1.7f, 2.2f), new Vector3(0f, deck + 3.9f, -0.4f), 23f);
             var oar = GameObject.Find("OarR");
             if (oar != null)
             {

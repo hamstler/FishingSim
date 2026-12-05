@@ -351,6 +351,8 @@ namespace FishingSim.Game
         }
 
         private Material? _bulbs;
+        private GameObject? _bulbPart;
+        private bool _bulbsModelled;
         private Light? _pierLamp;
 
         /// <summary>
@@ -427,6 +429,12 @@ namespace FishingSim.Game
             var rope = new MeshKit();
             var bulbs = new MeshKit();
             var ropeCol = Col.Lin(0.25f, 0.18f, 0.12f);
+            // the user's Meshy festoon bulb (a clear G40 bulb in a black socket, 12 cm) on every hook when it is loaded:
+            // by day its own glass shows, at night a glowing bulb of the same size lights inside it
+            bool modelBulbs = ModelLibrary.Has("props/festoon_bulb");
+            var bulbHolder = new GameObject("PierFestoon").transform;
+            bulbHolder.SetParent(transform, false);
+            _parts.Add(bulbHolder.gameObject);
             foreach (var (a, b) in new[] { (tops[0], tops[1]), (tops[1], tops[2]), (tops[0], tops[3]) })
             {
                 Vector3 P(float t) => Vector3.Lerp(a, b, t) + Vector3.down * (0.45f * 4f * t * (1f - t));
@@ -438,11 +446,24 @@ namespace FishingSim.Game
                 {
                     // a small round bulb under a dark socket on the wire (the boxes read as yellow cardboard by day)
                     var at = P(i / (float)count);
+                    if (modelBulbs)
+                    {
+                        var hook = new GameObject("Bulb").transform;
+                        hook.SetParent(bulbHolder, false);
+                        hook.position = at;
+                        hook.rotation = Quaternion.Euler(0f, i * 47f, 0f);
+                        if (ModelFit.Place("props/festoon_bulb", hook, 0.12f, Quaternion.identity, ModelFit.Anchor.Top, "BulbModel") != null)
+                        {
+                            bulbs.Blob(at + Vector3.down * 0.088f, new Vector3(0.037f, 0.038f, 0.037f), i, 0f, Color.white, Color.white, true, 2);   // just over the model's glass
+                            continue;
+                        }
+                    }
                     rope.Tube(at, at + Vector3.down * 0.045f, 0.012f, 0.011f, 6, ropeCol, ropeCol, true);
                     bulbs.Blob(at + Vector3.down * 0.075f, new Vector3(0.026f, 0.034f, 0.026f), i, 0f, Color.white, Color.white, true, 1);
                 }
             }
-            bulbs.Box(new Vector3(1.42f, top + 2.1f, 5.6f), new Vector3(0.22f, 0.26f, 0.22f), Quaternion.identity, Color.white);
+            var lantern = new MeshKit();
+            lantern.Box(new Vector3(1.42f, top + 2.1f, 5.6f), new Vector3(0.22f, 0.26f, 0.22f), Quaternion.identity, Color.white);
 
             var deckPart = Part("Pier", deck.ToMesh("PierDeck"), wood ?? _lit, true);
             var framePart = Part("PierFrame", frame.ToMesh("PierFrame"), darkWood ?? _lit, true);
@@ -453,7 +474,9 @@ namespace FishingSim.Game
             deckPart.GetComponent<MeshRenderer>().SetPropertyBlock(block);
             Part("PierRope", rope.ToMesh("PierRope"), _lit, false);
             _bulbs ??= Materials.Unlit(new Color(1f, 0.86f, 0.5f));
-            Part("PierBulbs", bulbs.ToMesh("PierBulbs"), _bulbs, false);
+            _bulbPart = Part("PierBulbs", bulbs.ToMesh("PierBulbs"), _bulbs, false);
+            Part("PierLantern", lantern.ToMesh("PierLantern"), _bulbs, false);
+            _bulbsModelled = modelBulbs;
             var lamp = new GameObject("PierLamp");
             lamp.transform.SetParent(transform, false);
             lamp.transform.position = new Vector3(1.42f, top + 1.95f, 5.6f);
@@ -469,6 +492,8 @@ namespace FishingSim.Game
         {
             if (_bulbs != null)
                 _bulbs.color = Color.Lerp(new Color(0.42f, 0.4f, 0.34f), new Color(2.4f, 1.75f, 0.8f), night);   // unlit glass by day
+            if (_bulbsModelled && _bulbPart != null)
+                _bulbPart.SetActive(night > 0.05f);   // the model's own glass by day
             if (_pierLamp != null)
             {
                 _pierLamp.intensity = 1.2f * night;

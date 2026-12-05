@@ -509,8 +509,8 @@ namespace FishingSim.Game
 
         private static bool Clear(Lake lake, float x, float z, float pad = 3f, float path = 1.8f)
         {
-            if (Lake.OnPier(x, z) || lake.Built(x, z, pad) || lake.PathDistance(x, z) <= path)
-                return false;
+            if (Lake.OnPier(x, z) || lake.Built(x, z, pad) || lake.PathDistance(x, z) <= path || lake.NearItem(x, z, pad + 1f))
+                return false;   // lamps and signposts have no pad: trees grew round them in the woods (the moved villages)
             foreach (var (rx, rz, r) in Reserved)
                 if ((x - rx) * (x - rx) + (z - rz) * (z - rz) < r * r)
                     return false;

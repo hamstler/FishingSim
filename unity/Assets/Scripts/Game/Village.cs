@@ -248,6 +248,10 @@ namespace FishingSim.Game
                     k.Box(new Vector3(0, 2.75f, 0), new Vector3(0.25f, 0.3f, 0.25f), Quaternion.identity, Col.Lin(0.9f, 0.75f, 0.4f));
                     Lamp(holder, holder.position + Vector3.up * 0.3f);
                     break;
+                case BuildingKind.Signpost when ModelFit.Place("props/signpost", holder, 2.4f, Quaternion.identity, ModelFit.Anchor.Bottom, "Signpost") != null:
+                    // the user's Meshy signpost: an old post with a little roof and three arrow boards
+                    Solids.Add((holder.position, 0.25f));
+                    return;
                 case BuildingKind.Signpost:
                     k.Tube(Vector3.zero, new Vector3(0, 2.2f, 0), 0.06f, 0.05f, 6, dark, dark, true);
                     k.Box(new Vector3(0.35f, 1.9f, 0), new Vector3(0.8f, 0.22f, 0.05f), Quaternion.identity, wood);
