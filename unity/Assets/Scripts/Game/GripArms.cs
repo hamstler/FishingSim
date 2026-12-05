@@ -165,8 +165,8 @@ namespace FishingSim.Game
                 var a = arms._right;
                 var shoulder = holder.transform.InverseTransformPoint(a.Upper.position);
                 float l1 = Vector3.Distance(a.Upper.position, a.Lower.position), l2 = Vector3.Distance(a.Lower.position, a.Hand.position);
-                var elbow = shoulder + new Vector3(0.12f, -0.85f, 0.42f).normalized * l1;
-                var fore = new Vector3(-0.1f, 0f, 1f).normalized;
+                var elbow = shoulder + new Vector3(0.2f, -0.38f, 0.9f).normalized * l1;   // forward enough that the hands show low in the view (the user)
+                var fore = new Vector3(-0.1f, 0.22f, 1f).normalized;   // the forearm rising a little to the seat, the rod still level
                 AnatomicalSeat = elbow + fore * l2;
                 AnatomicalAlong = new Vector3(-0.04f, 0f, 1f).normalized;
             }
