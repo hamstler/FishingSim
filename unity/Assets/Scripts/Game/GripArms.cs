@@ -30,11 +30,11 @@ namespace FishingSim.Game
 
         /// <summary>The retrieve angler: his reel seat where he holds it in his pose, from his eyes (down, ahead),
         /// so both hands reach it as posed; read off the model by <see cref="RetrieveOnRod"/>.</summary>
-        public static Vector3 RetrieveSeat = new(0f, -0.3f, 0.35f);
+        public static Vector3 RetrieveSeat = new(0f, -0.15f, 0.36f);
 
-        /// <summary>How far under the line of sight the retrieve angler's reel seat is shown (degrees): the hands at the
-        /// bottom of the view, the rod rising up its middle.</summary>
-        public const float ViewDrop = 21f;
+        /// <summary>The right wrist set this far further out from the handle's axis than the posed angler's (the
+        /// player's handles are thicker than his rod's: the handle went through the thumb).</summary>
+        public const float RightGripClearance = 0.012f;
         private const int ArmsLayer = 29;
         private const float CrankGripTilt = 10f;
 
@@ -120,6 +120,13 @@ namespace FishingSim.Game
             // the grip as posed (the model still lies on the rod as in the file), then the arms onto the body
             arms._right = arms.Bind("r");
             arms._left = arms.Bind("l");
+            if (retrieve && arms._right != null)
+            {
+                var o = arms._right.Offset;
+                var radial = new Vector3(o.x, 0f, o.z);   // the frame's Y is the blank's axis
+                if (radial.sqrMagnitude > 1e-8f)
+                    arms._right.Offset = o + radial.normalized * RightGripClearance;
+            }
             arms.ToBody();
             if (arms._rigid)
                 foreach (var a in new[] { arms._right, arms._left })
@@ -165,20 +172,14 @@ namespace FishingSim.Game
             // the eyes: in front of the head joint, facing the rod's tip across the ground
             var facing = Vector3.ProjectOnPlane(tip.position - head.position, Vector3.up).normalized;
             var eyes = head.position + Vector3.up * 0.085f + facing * 0.1f;
-            // he holds the seat at his waist, ~64 degrees under his line of sight: off the bottom of the screen. The
-            // body is tipped about the eyes (the view's "ahead" taken that much lower) so the seat comes ViewDrop
-            // degrees under the line of sight; the arms keep his pose, the chest only shows when looking down.
-            var posedSeat = SeatPoint(butt, tip, seat) - eyes;
-            float under = Mathf.Atan2(-Vector3.Dot(posedSeat, Vector3.up), Vector3.Dot(posedSeat, facing)) * Mathf.Rad2Deg;
-            float tilt = Mathf.Max(0f, under - ViewDrop) * Mathf.Deg2Rad;
-            var ahead = facing * Mathf.Cos(tilt) - Vector3.up * Mathf.Sin(tilt);
-            var up = facing * Mathf.Sin(tilt) + Vector3.up * Mathf.Cos(tilt);
+            // the body stands upright under the eyes (tipping it back about the eyes brought the hands into view but
+            // swung the shoulders up and forward: the arms ran flat across the screen, the elbows out to the side);
+            // the rod is held in front at the bottom of the view (RetrieveSeat) and the arms reach it from the
+            // shoulders with the elbows down (RigidReach)
             Marker(root, "Eyes", eyes);
-            Marker(root, "EyesAhead", eyes + ahead);
-            Marker(root, "EyesUp", eyes + up);
+            Marker(root, "EyesAhead", eyes + facing);
+            Marker(root, "EyesUp", eyes + Vector3.up);
             Marker(root, "KnobRef", C(knob));
-            // where he holds the seat, seen from the (tipped) eyes: the framing puts it there, shifted right on the screen
-            RetrieveSeat = new Vector3(0f, Vector3.Dot(posedSeat, up), Vector3.Dot(posedSeat, ahead));
             // his rod onto the player's: axis, reel side, seat
             var buttAt = C(butt);
             var axis = (tip.position - buttAt).normalized;
@@ -435,9 +436,14 @@ namespace FishingSim.Game
             float d = Mathf.Clamp(to.magnitude, 0.02f, l1 + l2 - 0.001f);
             var dir = to.normalized;
             float cos = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
-            // the elbow on the side where the hand's turn puts the forearm (no broken wrist), else the posed side
+            // the elbow as a person holds a rod: hanging down and a little out from the body (the anatomical pole),
+            // nudged towards where the hand's turn puts the forearm so the wrist bends little
+            var outward = arm.OnKnob ? -transform.right : transform.right;
+            var anatomical = Vector3.ProjectOnPlane(-transform.up * 0.85f + outward * 0.45f - transform.forward * 0.05f, dir);
             var idealElbow = wrist - (handRot * Quaternion.Inverse(arm.HandInLower) * arm.ForearmLocal) * l2;
-            var bend = Vector3.ProjectOnPlane(idealElbow - shoulder, dir);
+            var wristWay = Vector3.ProjectOnPlane(idealElbow - shoulder, dir);
+            var bend = (anatomical.sqrMagnitude > 1e-8f ? anatomical.normalized * 0.7f : Vector3.zero)
+                       + (wristWay.sqrMagnitude > 1e-8f ? wristWay.normalized * 0.3f : Vector3.zero);
             if (bend.sqrMagnitude < 1e-6f)
                 bend = Vector3.ProjectOnPlane(transform.TransformDirection(arm.PoleLocal), dir);
             if (bend.sqrMagnitude < 1e-8f)

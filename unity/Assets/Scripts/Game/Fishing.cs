@@ -395,12 +395,21 @@ namespace FishingSim.Game
         {
             _framed = true;
             _frameTurn = turn;
+            _framePos = position;
             if (_rodRoot != null)
             {
                 _rodRoot.localPosition = position;
                 _rodRoot.localRotation = turn;
             }
         }
+
+        private Vector3 _framePos;
+
+        /// <summary>How far back the rod goes at a full cast (degrees from where it is held): past the upright, over the
+        /// right shoulder behind the head (the user: the rod should travel back behind the head as the cast charges
+        /// 0-100 %); the hands rise with it towards the shoulder (<see cref="CastHandsUp"/>).</summary>
+        private const float CastBack = 135f;
+        private static readonly Vector3 CastHandsUp = new(0.3f, 0.12f, -0.46f);
 
         private Quaternion RestTurn(float lift) => _framed ? Quaternion.Euler(lift, 0f, 0f) * _frameTurn : RigRest(lift);
         private string _shownRod = "", _shownReel = "", _shownRodItem = "", _shownReelItem = "";
@@ -2452,11 +2461,17 @@ namespace FishingSim.Game
 
             // the rod lifts while charging and in the fight when lifting
             // charging: up to 60 degrees over half a second; the release swings it back fast (the cast's snap)
-            float lift = State == RodState.Charging && _swing < 0f ? -CastLift * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_stateTime / 0.5f))
+            // the cast: back with the power (0-100 %: the rod from where it is held to behind the head), in from the
+            // first quarter second so a quick click still shows the rod going back
+            float charge = State == RodState.Charging && _swing < 0f
+                ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f * Mathf.Clamp01(_stateTime / 0.25f))) : 0f;
+            float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
                 : Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed)
                     ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
             _rodRoot.localRotation = Quaternion.Slerp(_rodRoot.localRotation, RestTurn(lift), 1f - Mathf.Exp(-dt * rate));
+            if (_framed)
+                _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
             bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) || SmokeReel) && !Blocked;
