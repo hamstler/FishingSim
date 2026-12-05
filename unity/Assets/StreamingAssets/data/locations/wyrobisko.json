@@ -4,14 +4,14 @@
  "SeedName": "Brama Gardy",
  "Description": "Rozległa misa przechodzi w ciasne gardło pod skalnymi zboczami. Jasny żwir na półkach szybko ustępuje głębokiej wodzie.",
  "RequiredLevel": 12,
- "OutlineRx": 98,
- "OutlineRz": 46,
- "OutlineCz": -44,
+ "OutlineRx": 1176,
+ "OutlineRz": 360,
+ "OutlineCz": -204,
  "Slope": 0.25,
  "MaxDepth": 16.0,
  "HolePos": {
-  "X": 13.0,
-  "Y": -121.0
+  "X": -241.0,
+  "Y": -380.0
  },
  "HoleDepth": 8.0,
  "HoleRadius": 13.0,
@@ -72,9 +72,9 @@
  ],
  "HillScale": 1.25,
  "Landmarks": [
-  "rocks,-26,-115",
-  "rocks,42,-142",
-  "platforms,71,-12"
+  "rocks,-62,33",
+  "rocks,55,-45",
+  "platforms,-17,36"
  ],
  "BankSummit": {
   "X": -33.0,
@@ -91,5 +91,5 @@
   "Y": 0.03
  },
  "RockDensity": 1.2,
- "RockLine": 16.5
+ "RockLine": 1435.5
 }

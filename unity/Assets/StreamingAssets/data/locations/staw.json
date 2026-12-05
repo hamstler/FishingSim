@@ -2,14 +2,14 @@
  "$type": "LocationData",
  "DisplayName": "Twinbasin Reach",
  "SeedName": "Przesmyk Windermere",
- "OutlineCz": -33,
- "OutlineRx": 40,
- "OutlineRz": 35,
+ "OutlineCz": 69,
+ "OutlineRx": 763,
+ "OutlineRz": 1199,
  "Slope": 0.16,
  "MaxDepth": 9.0,
  "HolePos": {
-  "X": -6.0,
-  "Y": -88.0
+  "X": 11.0,
+  "Y": -449.0
  },
  "HoleDepth": 4.0,
  "HoleRadius": 6.0,
@@ -84,7 +84,7 @@
  "FogBoost": 0.0,
  "RimHeight": 0,
  "SnowLine": 999,
- "RockLine": 5,
+ "RockLine": 411.5,
  "HillScale": 0.42,
  "TreeDensity": 1.0,
  "TreeMix": {
@@ -153,8 +153,8 @@
   "25,-44,27,16"
  ],
  "Landmarks": [
-  "platforms,36,-22",
-  "rocks,-32,-89"
+  "platforms,12,16",
+  "rocks,-27,-65"
  ],
  "WaterClarity": 2.2,
  "WaterTemperature": 21.5,

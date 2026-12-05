@@ -4,14 +4,14 @@
  "SeedName": "Wyspy Górnej Erne",
  "Description": "Niskie, zaokrąglone wyspy dzielą wodę na odnogi. Za wierzbami otwierają się zaciszne, trzcinowe zatoczki.",
  "RequiredLevel": 6,
- "OutlineRx": 65,
- "OutlineRz": 49,
- "OutlineCz": -47,
+ "OutlineRx": 769,
+ "OutlineRz": 793,
+ "OutlineCz": -345,
  "Slope": 0.098,
  "MaxDepth": 6.0,
  "HolePos": {
-  "X": 6.0,
-  "Y": -77.0
+  "X": -440.0,
+  "Y": -94.0
  },
  "HoleDepth": 2.6,
  "HoleRadius": 11.0,
@@ -79,8 +79,7 @@
  ],
  "HillScale": 0.37,
  "Landmarks": [
-  "stilthouse,-61,-25",
-  "bridge,-21,-15,90,22"
+  "stilthouse,-35,20"
  ],
  "BankSummit": {
   "X": -21.0,
@@ -97,5 +96,5 @@
   "Y": 0.77
  },
  "RockDensity": 0.18,
- "RockLine": 5
+ "RockLine": 457.5
 }

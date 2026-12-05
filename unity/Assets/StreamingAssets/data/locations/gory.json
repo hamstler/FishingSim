@@ -4,14 +4,14 @@
  "SeedName": "Dolina Rotoiti",
  "Description": "Rynna polodowcowa wchodzi między zalesione stoki. Z bocznej zatoki widać strome zbocze nad głęboką wodą.",
  "RequiredLevel": 4,
- "OutlineCz": -65,
- "OutlineRx": 43,
- "OutlineRz": 67,
+ "OutlineCz": -198,
+ "OutlineRx": 849,
+ "OutlineRz": 1199,
  "Slope": 0.27,
  "MaxDepth": 16.0,
  "HolePos": {
-  "X": -9.0,
-  "Y": -104.0
+  "X": 449.0,
+  "Y": -29.0
  },
  "HoleDepth": 6.0,
  "HoleRadius": 10.0,
@@ -92,7 +92,7 @@
  "FogBoost": 0.0015,
  "RimHeight": 0,
  "SnowLine": 999,
- "RockLine": 15.5,
+ "RockLine": 782.0,
  "HillScale": 1.45,
  "TreeDensity": 1.25,
  "TreeMix": {
@@ -153,8 +153,8 @@
  ],
  "Islands": [],
  "Landmarks": [
-  "rocks,-36,-79",
-  "rocks,38,-103"
+  "rocks,-27,-66",
+  "rocks,3,72"
  ],
  "WaterClarity": 6.0,
  "WaterTemperature": 11.5,

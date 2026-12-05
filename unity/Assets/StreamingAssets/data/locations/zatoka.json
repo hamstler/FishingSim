@@ -2,14 +2,14 @@
  "$type": "LocationData",
  "DisplayName": "Reedmantle Bay",
  "SeedName": "Szuwary Tihany",
- "OutlineCz": -32,
- "OutlineRx": 74,
- "OutlineRz": 34,
+ "OutlineCz": 221,
+ "OutlineRx": 1025,
+ "OutlineRz": 849,
  "Slope": 0.069,
  "MaxDepth": 3.8,
  "HolePos": {
-  "X": 51.0,
-  "Y": -47.0
+  "X": 422.0,
+  "Y": -156.0
  },
  "HoleDepth": 1.3,
  "HoleRadius": 7.0,
@@ -88,7 +88,7 @@
  "FogBoost": 0.0035,
  "RimHeight": 0,
  "SnowLine": 999,
- "RockLine": 5,
+ "RockLine": 696.5,
  "HillScale": 0.68,
  "TreeDensity": 0.61,
  "TreeMix": {
@@ -152,8 +152,8 @@
  ],
  "Islands": [],
  "Landmarks": [
-  "platforms,-55,-11",
-  "stilthouse,79,-19"
+  "platforms,-12,-16",
+  "stilthouse,33,23"
  ],
  "WaterClarity": 1.6,
  "WaterTemperature": 19.5,

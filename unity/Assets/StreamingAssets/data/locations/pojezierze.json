@@ -4,14 +4,14 @@
  "SeedName": "Sosnowe Szkiery Inari",
  "Description": "Sosny wyrastają z kamienistych wysepek. Między nimi biegną głębokie przejścia, a przy cyplach dno znów jest płytkie.",
  "RequiredLevel": 16,
- "OutlineRx": 101,
- "OutlineRz": 62,
- "OutlineCz": -60,
+ "OutlineRx": 928,
+ "OutlineRz": 849,
+ "OutlineCz": -268,
  "Slope": 0.2,
  "MaxDepth": 13.0,
  "HolePos": {
-  "X": 15.0,
-  "Y": -98.0
+  "X": -143.0,
+  "Y": -224.0
  },
  "HoleDepth": 6.0,
  "HoleRadius": 14.0,
@@ -82,9 +82,9 @@
  ],
  "HillScale": 0.95,
  "Landmarks": [
-  "rocks,-45,-34",
-  "rocks,34,-89",
-  "rocks,17,-128"
+  "rocks,33,-62",
+  "rocks,-72,-5",
+  "rocks,72,-38"
  ],
  "BankSummit": {
   "X": -25.0,
@@ -101,5 +101,5 @@
   "Y": 0.08
  },
  "RockDensity": 1.5,
- "RockLine": 5
+ "RockLine": 212.5
 }
