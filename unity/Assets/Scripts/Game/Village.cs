@@ -269,6 +269,9 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>The user's Meshy fish stalls (one generated group, cut into three and turned to face +Z).</summary>
+        public static readonly string[] StallModels = { "props/stall_red", "props/stall_grey", "props/stall_yellow" };
+
         // ------------------------------------------------------------------ small things built from shapes
         private void Shape(Transform holder, BuildingSpec spec)
         {
@@ -299,6 +302,12 @@ namespace FishingSim.Game
                     k.Tube(P(0, 0, -2.05f), P(0, 2.1f, -2.05f), 0.05f, 0.04f, 6, dark, dark, true);
                     break;
                 }
+                case BuildingKind.Stall when ModelFit.Place(StallModels[(int)(((uint)rng.Next()) % StallModels.Length)], holder, 3.1f,
+                                                            Quaternion.identity, ModelFit.Anchor.Bottom, "StallModel") != null:
+                    // the user's Meshy fish stalls (red with nets and floats, grey "Fersk fisk", yellow with barrels): a little
+                    // shed with a sloping counter of fish on ice in front, the counter towards the street (+Z)
+                    Solids.Add((holder.position, 1.2f));
+                    return;
                 case BuildingKind.Stall:
                     k.Box(new Vector3(0, 0.45f, 0), new Vector3(2.4f, 0.9f, 1f), Quaternion.identity, wood);
                     foreach (float x in new[] { -1.1f, 1.1f })
@@ -318,6 +327,18 @@ namespace FishingSim.Game
                             k.Tube(new Vector3(x, y, -0.5f), new Vector3(x, y, 0.5f), 0.13f, 0.13f, 8, wood, wood, true);
                         }
                     break;
+                case BuildingKind.Cart when ModelLibrary.Has("wooden_crate_02"):
+                    // goods waiting for the carter (Poly Haven scans; the box-and-disc cart was too crude and no free CC0 cart
+                    // exists): crates stacked, a basket and a bucket beside them (wooden_barrels_01 scatters broken staves)
+                    Real("wooden_crate_02", holder, new Vector3(-0.32f, 0f, 0f), -8f);
+                    Real("wooden_crate_02", holder, new Vector3(0.36f, 0f, 0.12f), 6f);
+                    Real("wooden_crate_02", holder, new Vector3(0.02f, 0.53f, 0.05f), 14f);
+                    if (ModelLibrary.Has("wicker_basket_02"))
+                        Real("wicker_basket_02", holder, new Vector3(1.05f, 0f, 0.3f), 40f);
+                    if (ModelLibrary.Has("wooden_bucket_02"))
+                        Real("wooden_bucket_02", holder, new Vector3(-1f, 0f, 0.35f), 0f);
+                    Solids.Add((holder.position, 1.2f));
+                    return;
                 case BuildingKind.Cart:
                     k.Box(new Vector3(0, 0.75f, 0), new Vector3(1.4f, 0.12f, 2.4f), Quaternion.identity, wood);
                     k.Box(new Vector3(0.68f, 0.98f, 0), new Vector3(0.06f, 0.4f, 2.4f), Quaternion.identity, wood);
@@ -330,8 +351,17 @@ namespace FishingSim.Game
                     foreach (float x in new[] { -1.4f, 1.4f })
                         k.Tube(new Vector3(x, 0, 0), new Vector3(x, 1.9f, 0), 0.06f, 0.05f, 6, dark, dark, true);
                     k.Tube(new Vector3(-1.5f, 1.8f, 0), new Vector3(1.5f, 1.8f, 0), 0.04f, 0.04f, 6, wood, wood, true);
-                    for (int i = 0; i < 5; i++)
-                        k.Box(new Vector3(-1f + i * 0.5f, 1.45f, 0), new Vector3(0.05f, 0.6f, 0.9f), Quaternion.identity, Col.Lin(0.4f, 0.45f, 0.4f));
+                    // fishing nets thrown over the bar to dry, hanging down both sides (were five flat painted boards)
+                    // three nets of different age and length, a gap between them, each sagging and folded
+                    var nets = new[] { Col.Lin(0.46f, 0.42f, 0.33f), Col.Lin(0.36f, 0.38f, 0.32f), Col.Lin(0.52f, 0.46f, 0.36f) };
+                    for (int n = 0; n < 3; n++)
+                    {
+                        float x0 = -1.25f + n * 0.85f, x1 = x0 + 0.72f, low = 0.75f + 0.25f * ((n * 7) % 3);
+                        Cloth(sheet, new Vector3(x0, low, 0.16f), new Vector3(x1, low + 0.06f, 0.16f), new Vector3(x1, 1.82f, 0.02f), new Vector3(x0, 1.82f, 0.02f),
+                              8, 8, 0.05f, nets[n], rng.Next(), 0.24f);
+                        Cloth(sheet, new Vector3(x1, low + 0.3f, -0.14f), new Vector3(x0, low + 0.25f, -0.14f), new Vector3(x0, 1.82f, -0.02f), new Vector3(x1, 1.82f, -0.02f),
+                              8, 8, 0.04f, nets[n] * 0.9f, rng.Next(), 0.24f);
+                    }
                     break;
                 case BuildingKind.Bench when ModelLibrary.Has("painted_wooden_bench"):
                     Real("painted_wooden_bench", holder, Vector3.zero, 0f);
