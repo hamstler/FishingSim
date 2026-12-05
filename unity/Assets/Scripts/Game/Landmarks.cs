@@ -46,6 +46,11 @@ namespace FishingSim.Game
                     continue;
                 float x = n[0], z = n[1];
                 float depth = lake.DepthAt(x, z), ground = lake.HeightAt(x, z);
+                if (kind is "chapel" or "tower" && ground < 0f)
+                {
+                    Debug.LogWarning($"Landmark {kind} skipped at ({x}, {z}) on {loc.DisplayName}: land required, ground {ground:F2} m.");
+                    continue;
+                }
                 float size = n.Length >= 4 ? n[3] : depth;
                 float y = kind switch
                 {

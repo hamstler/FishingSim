@@ -1,6 +1,6 @@
 # Local Unity build and test on Windows (the same steps as .github/workflows/unity.yml):
 #   1. converts the models and pictures for Unity (Python venv with Pillow and NumPy),
-#   2. builds the game with Unity 6000.0.64f1 in batch mode (BuildGame.Build),
+#   2. builds the game with the project's editor in batch mode (BuildGame.Build),
 #   3. optionally runs the smoke test and saves full-size screenshots.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\unity\build_local.ps1            # convert + build
@@ -12,7 +12,7 @@ param(
     [switch]$Run,
     [switch]$Pictures,
     [int]$Quality = 3,
-    [string]$Unity = "C:\Program Files\Unity\Hub\Editor\6000.0.64f1\Editor\Unity.exe"
+    [string]$Unity = ""
 )
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -20,7 +20,9 @@ Set-Location $Root
 $Out = Join-Path $Root "build\local"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 
-if (-not (Test-Path $Unity)) { throw "Unity 6000.0.64f1 not found at $Unity (install it in Unity Hub, or pass -Unity <path to Unity.exe>)" }
+$editor = ((Get-Content 'unity/ProjectSettings/ProjectVersion.txt' -TotalCount 1) -split ':\s*', 2)[1]
+if (-not $Unity) { $Unity = "C:\Program Files\Unity\Hub\Editor\$editor\Editor\Unity.exe" }
+if (-not (Test-Path $Unity)) { throw "Unity $editor not found at $Unity (install it in Unity Hub, or pass -Unity <path to Unity.exe>)" }
 
 if (-not $SkipConvert) {
     Write-Host "== converting models and pictures"
@@ -60,9 +62,20 @@ if ($Smoke) {
     Write-Host "== smoke test (screenshots in build\local\shots)"
     $env:FISHSIM_SMOKE = "1"; $env:FISHSIM_NO_SAVE = "1"
     $env:FISHSIM_SMOKE_DIR = Join-Path $Out "shots"; $env:FISHSIM_SMOKE_QUALITY = "$Quality"; $env:FISHSIM_SMOKE_VIEW = "2"
-    $g = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @("-screen-fullscreen", "0", "-screen-width", "1600", "-screen-height", "900", "-logFile", "`"$Out\smoke.log`"")
-    Remove-Item Env:FISHSIM_SMOKE, Env:FISHSIM_NO_SAVE, Env:FISHSIM_SMOKE_DIR, Env:FISHSIM_SMOKE_QUALITY, Env:FISHSIM_SMOKE_VIEW
-    Select-String -Path "$Out\smoke.log" -Pattern "SMOKE|LOAD |Exception" | Where-Object { $_.Line -notmatch "SMOKE JPEG" } | ForEach-Object { $_.Line }
+    $log = Join-Path $Out 'smoke.log'
+    if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log }
+    try {
+        $g = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @("-screen-fullscreen", "0", "-screen-width", "1600", "-screen-height", "900", "-logFile", "`"$log`"")
+    } finally {
+        Remove-Item Env:FISHSIM_SMOKE, Env:FISHSIM_NO_SAVE, Env:FISHSIM_SMOKE_DIR, Env:FISHSIM_SMOKE_QUALITY, Env:FISHSIM_SMOKE_VIEW
+    }
+    if (Test-Path -LiteralPath $log) {
+        Select-String -LiteralPath $log -Pattern "SMOKE|LOAD |Exception" | Where-Object { $_.Line -notmatch "SMOKE JPEG" } | ForEach-Object { $_.Line }
+    }
+    if ($g.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $log) -or
+        -not (Select-String -LiteralPath $log -Pattern '^SMOKE OK( |$)' -Quiet)) {
+        throw "Smoke test failed (exit $($g.ExitCode)); see $log"
+    }
     Write-Host "== smoke exit $($g.ExitCode); screenshots: $Out\shots"
 }
 if ($Pictures) {

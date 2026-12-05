@@ -32,7 +32,6 @@ namespace FishingSimSetup
         public const string Publisher = "Krystian Naskręski";
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\FishingSim";
         public const string Uninstaller = "Odinstaluj.exe";
-        public const long NeedBytes = 3300L * 1024 * 1024;   // the unpacked game (~2.7 GB) and a margin
 
         public static string Version
         {
@@ -114,10 +113,17 @@ namespace FishingSimSetup
             get { return Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location); }
         }
 
+        public const int PartCount = 3;
+
         public static List<string> FindParts()
         {
-            List<string> parts = new List<string>(Directory.GetFiles(Here, "FishingSim-" + Info.Version + "-Windows-czesc*.zip"));
-            parts.Sort(StringComparer.OrdinalIgnoreCase);
+            List<string> parts = new List<string>();
+            for (int i = 1; i <= PartCount; i++)
+            {
+                string path = Path.Combine(Here, "FishingSim-" + Info.Version + "-Windows-czesc" + i + ".zip");
+                if (File.Exists(path))
+                    parts.Add(path);
+            }
             return parts;
         }
 
@@ -133,73 +139,17 @@ namespace FishingSimSetup
 
         public static void Run(List<string> parts, string dir, bool desktopLink, Progress progress)
         {
-            // three parts since 0.16.0 (czesc3 = the 8K ground textures)
-            if (parts.Count < 3)
-                throw new Exception("Brakuje plików z danymi gry. Pobierz z wydania wszystkie pliki (setup.exe oraz "
-                                    + "FishingSim-" + Info.Version + "-Windows-czesc1.zip, czesc2.zip i czesc3.zip) do jednego folderu.");
+            if (parts.Count != PartCount)
+                throw new Exception("Brakuje wymaganych części instalacji. Pobierz czesc1.zip, czesc2.zip i czesc3.zip.");
             dir = Path.GetFullPath(dir);
-            string root = Path.GetPathRoot(dir);
-            DriveInfo drive = new DriveInfo(root);
-            long have = Directory.Exists(Path.Combine(dir, "FishingSim_Data")) ? Info.NeedBytes : 0;   // an update reuses its space
-            if (drive.AvailableFreeSpace + have < Info.NeedBytes)
-                throw new Exception("Za mało miejsca na dysku " + root + " (potrzeba ok. " + (Info.NeedBytes >> 30) + " GB).");
-
-            long total = 0;
-            foreach (string p in parts)
-                using (ZipArchive z = ZipFile.OpenRead(p))
-                    foreach (ZipArchiveEntry e in z.Entries)
-                        total += e.Length;
-
-            // an older version's files go first (renamed or dropped files would linger)
-            string data = Path.Combine(dir, "FishingSim_Data");
-            if (Directory.Exists(data))
-            {
-                if (progress != null) progress(0, "Usuwanie poprzedniej wersji...");
-                Directory.Delete(data, true);
-            }
-            Directory.CreateDirectory(dir);
-
-            long done = 0;
-            byte[] buffer = new byte[1 << 20];
-            foreach (string p in parts)
-            {
-                using (ZipArchive z = ZipFile.OpenRead(p))
-                {
-                    foreach (ZipArchiveEntry e in z.Entries)
-                    {
-                        string rel = Relative(e.FullName);
-                        if (rel.Length == 0) continue;
-                        string target = Path.GetFullPath(Path.Combine(dir, rel));
-                        if (!target.StartsWith(dir, StringComparison.OrdinalIgnoreCase))
-                            continue;   // never outside the game's folder
-                        if (rel.EndsWith("/"))
-                        {
-                            Directory.CreateDirectory(target);
-                            continue;
-                        }
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        using (Stream from = e.Open())
-                        using (FileStream to = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
-                        {
-                            int n;
-                            while ((n = from.Read(buffer, 0, buffer.Length)) > 0)
-                            {
-                                to.Write(buffer, 0, n);
-                                done += n;
-                                if (progress != null)
-                                    progress(total > 0 ? (double)done / total : 1, "Kopiowanie: " + rel);
-                            }
-                        }
-                    }
-                }
-            }
+            if (Path.GetPathRoot(dir).TrimEnd(Path.DirectorySeparatorChar) == dir.TrimEnd(Path.DirectorySeparatorChar))
+                throw new IOException("Wybierz folder gry na dysku.");
+            dir = dir.TrimEnd(Path.DirectorySeparatorChar);
+            long total = InstallFiles(parts, dir, progress);
 
             if (progress != null) progress(1, "Tworzenie skrótów...");
             string exe = Path.Combine(dir, Info.Exe);
-            if (!File.Exists(exe))
-                throw new Exception("Po rozpakowaniu nie ma " + Info.Exe + " - pliki z danymi są uszkodzone, pobierz je ponownie.");
             string uninstaller = Path.Combine(dir, Info.Uninstaller);
-            File.Copy(Assembly.GetExecutingAssembly().Location, uninstaller, true);
             Info.RemoveOldLinks();
             Shortcut(Info.StartMenuLink, exe, dir);
             if (desktopLink)
@@ -222,6 +172,120 @@ namespace FishingSimSetup
             }
         }
 
+        internal static long InstallFiles(List<string> parts, string dir, Progress progress)
+        {
+            long total = 0;
+            foreach (string p in parts)
+                using (ZipArchive archive = ZipFile.OpenRead(p))
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                        total = checked(total + entry.Length);
+
+            var drive = new DriveInfo(Path.GetPathRoot(dir));
+            if (drive.AvailableFreeSpace < total + (64L << 20))
+                throw new IOException("Za mało miejsca na bezpieczną instalację. Potrzeba " +
+                    ((total + (64L << 20)) >> 20) + " MiB wolnego miejsca.");
+
+            string stage = dir + ".install-" + Guid.NewGuid().ToString("N");
+            string backup = stage + ".backup";
+            Directory.CreateDirectory(stage);
+            bool retainBackup = false;
+            try
+            {
+                string stageRoot = stage + Path.DirectorySeparatorChar;
+                long done = 0;
+                byte[] buffer = new byte[1 << 20];
+                foreach (string p in parts)
+                    using (ZipArchive archive = ZipFile.OpenRead(p))
+                        foreach (ZipArchiveEntry entry in archive.Entries)
+                        {
+                            string rel = Relative(entry.FullName);
+                            if (rel.Length == 0) continue;
+                            string target = Path.GetFullPath(Path.Combine(stage, rel));
+                            if (!target.StartsWith(stageRoot, StringComparison.OrdinalIgnoreCase))
+                                throw new IOException("Nieprawidłowa ścieżka w archiwum: " + entry.FullName);
+                            if (rel.EndsWith("/"))
+                            {
+                                Directory.CreateDirectory(target);
+                                continue;
+                            }
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            using (Stream from = entry.Open())
+                            using (FileStream to = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            {
+                                int n;
+                                long copied = 0;
+                                while ((n = from.Read(buffer, 0, buffer.Length)) > 0)
+                                {
+                                    to.Write(buffer, 0, n);
+                                    copied += n;
+                                    done += n;
+                                    if (progress != null) progress(total > 0 ? (double)done / total : 1, "Kopiowanie: " + rel);
+                                }
+                                if (copied != entry.Length)
+                                    throw new IOException("Niepełny plik w archiwum: " + entry.FullName);
+                            }
+                        }
+
+                if (!File.Exists(Path.Combine(stage, Info.Exe)) || !Directory.Exists(Path.Combine(stage, "FishingSim_Data")))
+                    throw new IOException("W archiwach brakuje plików gry.");
+                File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(stage, Info.Uninstaller), true);
+                Directory.CreateDirectory(dir);
+                Directory.CreateDirectory(backup);
+                var installed = new List<string>();
+                var previous = new List<string>();
+                try
+                {
+                    foreach (string source in Directory.GetFileSystemEntries(stage))
+                    {
+                        string name = Path.GetFileName(source);
+                        string target = Path.Combine(dir, name);
+                        if (File.Exists(target) || Directory.Exists(target))
+                        {
+                            MovePath(target, Path.Combine(backup, name));
+                            previous.Add(name);
+                        }
+                        MovePath(source, target);
+                        installed.Add(name);
+                    }
+                }
+                catch
+                {
+                    retainBackup = true;
+                    try
+                    {
+                        foreach (string name in installed)
+                            MovePath(Path.Combine(dir, name), Path.Combine(stage, name));
+                        foreach (string name in previous)
+                            MovePath(Path.Combine(backup, name), Path.Combine(dir, name));
+                        retainBackup = false;
+                    }
+                    catch (Exception e)
+                    {
+                        throw new IOException("Odzyskiwanie poprzedniej wersji przerwane. Kopia: " + backup, e);
+                    }
+                    throw;
+                }
+            }
+            finally
+            {
+                CleanupStage(stage);
+                if (!retainBackup) CleanupStage(backup);
+            }
+            return total;
+        }
+
+        static void MovePath(string source, string destination)
+        {
+            if (Directory.Exists(source)) Directory.Move(source, destination);
+            else File.Move(source, destination);
+        }
+
+        static void CleanupStage(string path)
+        {
+            try { if (Directory.Exists(path)) Directory.Delete(path, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         // a .lnk through the Windows Script Host (late bound: no COM reference needed)
         static void Shortcut(string link, string target, string workDir)
         {
@@ -403,16 +467,16 @@ namespace FishingSimSetup
             Controls.Add(_cancel);
 
             _found = Installer.FindParts();
-            if (_found.Count >= 2)
+            if (_found.Count == Installer.PartCount)
             {
                 long size = 0;
                 foreach (string p in _found) size += new FileInfo(p).Length;
-                _parts.Text = "Znalezione pliki z danymi: " + _found.Count + " (" + (size >> 20) + " MB). Gra zajmie ok. 2,7 GB.";
+                _parts.Text = "Znalezione pliki z danymi: " + _found.Count + " (" + (size >> 20) + " MB).";
             }
             else
             {
                 _parts.ForeColor = Color.Firebrick;
-                _parts.Text = "Brakuje plików z danymi. Pobierz z wydania setup.exe oraz oba pliki FishingSim-" + Info.Version
+                _parts.Text = "Brakuje plików z danymi. Pobierz z wydania setup.exe oraz wszystkie trzy pliki FishingSim-" + Info.Version
                               + "-Windows-czesc*.zip do jednego folderu i uruchom setup.exe ponownie.";
             }
             Refresh();
@@ -433,7 +497,7 @@ namespace FishingSimSetup
 
         new void Refresh()
         {
-            _install.Enabled = !_busy && (_finished || (_accept.Checked && _found.Count >= 2));
+            _install.Enabled = !_busy && (_finished || (_accept.Checked && _found.Count == Installer.PartCount));
         }
 
         void Browse()
