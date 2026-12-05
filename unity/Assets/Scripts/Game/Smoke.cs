@@ -481,13 +481,26 @@ namespace FishingSim.Game
                 Rod.SmokeStrike();
                 Rod.SmokeReel = true;
                 t = 0f;
+                float nextLog = 0f;
+                string after = species;
+                float afterWeight = weight;
                 while (Rod.State == RodState.Fight && t < 90f)
                 {
+                    if (Rod.Species?.SpeciesName is { } now)
+                    {
+                        after = now;
+                        afterWeight = Rod.Weight;
+                    }
+                    if (t >= nextLog && Rod.Fight is { } fl)
+                    {
+                        nextLog += 5f;
+                        Debug.Log($"SMOKE fight {t:0} s: out {fl.LineOut:0.0} m, distance {fl.Distance:0.0} m, tension {fl.Tension:0.00} kg (peak {fl.PeakPull:0.00}), stamina {fl.Stamina:0.00}, running {fl.Running}, slipping {fl.Slipping}, slack {fl.LineSlack}, reel {fl.ReelRate:0.00} m/s, reeling {Rod.Reeling}");
+                    }
                     t += Time.unscaledDeltaTime;
                     yield return null;
                 }
                 Rod.SmokeReel = false;
-                Debug.Log($"SMOKE cast {n}: {species} {weight:0.000} kg, fight {t:0.0} s -> {Rod.State}");
+                Debug.Log($"SMOKE cast {n}: {species} {weight:0.000} kg, fight {t:0.0} s -> {Rod.State}" + (after != species ? $" (taken by a predator: {after} {afterWeight:0.000} kg)" : ""));
                 if (Rod.State == RodState.Landed)
                 {
                     landed++;
@@ -499,6 +512,7 @@ namespace FishingSim.Game
                     Rod.Reset();
                 yield return null;
             }
+            Debug.Log($"SMOKE predators: presence {Rod.SmokePredatorPresence:0.00}, a hooked prey fish is taken at {Core.Methods.PreyAttack.ChancePerSecond(Rod.SmokePredatorPresence) * 100f:0.00} % a second");
             Debug.Log($"SMOKE landed {landed} of 2, fps {1f / Mathf.Max(Time.smoothDeltaTime, 0.0001f):0}");
             // the line's own physics: at rest after a cast, and in the middle of a fast swing of the rod (it must lag
             // and bow, not swing round as a rigid stick)
@@ -812,6 +826,8 @@ namespace FishingSim.Game
             }
             Debug.Log($"SMOKE capacity: {pairs} reel + line pairs");
             ok &= DragGates();
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FIGHTS") == "1")
+                FightDurations();
 
             // balance: the same cast at three frame rates
             if (GameObject.Find("Village") is { } village)
@@ -1010,6 +1026,56 @@ namespace FishingSim.Game
                     WriteWav(System.IO.Path.Combine(dir, $"drag_{payOut:0.0}ms.wav".Replace(',', '.')), buffer, rate);
             }
             return ok;
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_FIGHTS=1: the fight model alone with the starter kit (Hokuto Sora 1000, drag 55 %, reeling all the
+        /// time, unbreakable), every species at four weights from its smallest up, 20 fights each: how long a fight lasts
+        /// (median, 90th percentile, longest) and the longest one's course.
+        /// </summary>
+        private static void FightDurations()
+        {
+            var reel = Tackle.Reel("mlynek1000")!;
+            const float dt = 1f / 60f, drag = 0.55f;
+            var gear = new Core.FightGear(reel.DragMax, 2.7f, 0.3f, reel.ReelSpeed, 306f, Core.Physics.SpoolCapacity.CoreRatio(1000f));
+            Debug.Log($"SMOKE fights: reel {reel.ItemId} drag max {reel.DragMax:0.00} kg at {drag:P0}, speed {reel.ReelSpeed:0.00} m/s");
+            int seed = 1;
+            foreach (var sp in Tackle.AllSpecies)
+            {
+                foreach (float share in new[] { 0f, 0.05f, 0.15f, 0.4f })
+                {
+                    float weight = Mathf.Lerp(sp.MinWeight, sp.MaxWeight, share);
+                    var times = new System.Collections.Generic.List<float>();
+                    string worst = "";
+                    float longest = -1f;
+                    for (int n = 0; n < 20; n++)
+                    {
+                        var trace = new StringBuilder();
+                        var model = new Core.FightModel(Core.FishProfile.From(sp, weight), gear, new Core.SystemRng(seed++), 15f, 0f, drag) { Unbreakable = true };
+                        var outcome = Core.FightOutcome.Ongoing;
+                        float t = 0f, nextLog = 0f;
+                        for (; t < 240f && outcome == Core.FightOutcome.Ongoing; t += dt)
+                        {
+                            if (t >= nextLog)
+                            {
+                                nextLog += 10f;
+                                trace.Append($" | {t:0}s out {model.LineOut:0.0} st {model.Stamina:0.00} T {model.Tension:0.00} {(model.Running ? "run" : "rest")}{(model.Slipping ? " slip" : "")}");
+                            }
+                            outcome = model.Step(dt, drag, true);
+                        }
+                        times.Add(t);
+                        if (t > longest)
+                        {
+                            longest = t;
+                            worst = $"{outcome}{trace}";
+                        }
+                    }
+                    times.Sort();
+                    float median = times[times.Count / 2], p90 = times[(int)(times.Count * 0.9f)];
+                    var profile = Core.FishProfile.From(sp, weight);
+                    Debug.Log($"SMOKE fights {sp.SpeciesName} {weight:0.000} kg (pull {profile.PeakPull:0.00} kg, burst {profile.BurstSpeed:0.00} m/s): median {median:0} s, p90 {p90:0} s, longest {longest:0} s" + (longest > 60f ? $" ; longest: {worst}" : ""));
+                }
+            }
         }
 
         private static void WriteWav(string path, float[] samples, int rate)

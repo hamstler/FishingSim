@@ -30,8 +30,10 @@ public static class PreyAttack
     public static bool IsPrey(string species, float weightKg) => weightKg <= MaxPreyKg && Prey.Contains(species);
 
     /// <summary>The chance per second that a predator grabs the hooked prey, given how many predators the water holds
-    /// (the sum of their abundance x tendency, about 1 in a pike lake).</summary>
-    public static float ChancePerSecond(float predatorPresence) => 0.008f * Math.Clamp(predatorPresence, 0f, 3f);
+    /// (the sum of their abundance x tendency, about 1 in a pike lake). 0.003 a second per unit: about one fight in ten
+    /// on a lake full of predators (presence 2.4, a 15 s fight); 0.008 took every third little fish, so most small-fish
+    /// fights turned into a long fight with a pike on the starter kit.</summary>
+    public static float ChancePerSecond(float predatorPresence) => 0.003f * Math.Clamp(predatorPresence, 0f, 3f);
 
     /// <summary>How well the predator holds on (it has the fish, not the hook).</summary>
     public const float Hold = 0.45f;

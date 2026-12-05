@@ -2363,6 +2363,8 @@ namespace FishingSim.Game
         }
 
         /// <summary>How many predators the lake holds (tendency x abundance of PreyAttack.Predators).</summary>
+        internal float SmokePredatorPresence => PredatorPresence();
+
         private float PredatorPresence()
         {
             float sum = 0f;
