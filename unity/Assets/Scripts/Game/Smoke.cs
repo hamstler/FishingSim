@@ -79,6 +79,11 @@ namespace FishingSim.Game
                 yield return TackleFit();
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_GRIP") == "1")
+            {
+                yield return GripTurn();
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LINE") == "1")
             {
                 yield return LineBalance();
@@ -766,6 +771,79 @@ namespace FishingSim.Game
             }
             Destroy(close.gameObject);
             Debug.Log(ok ? "SMOKE OK (tackle fit)" : "SMOKE FAIL (tackle fit)");
+            Application.Quit(ok ? 0 : 1);
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_GRIP=1 (stage 1's grip gate): twelve shots from the angler's eyes, the crank turned 30 degrees
+        /// between them; the left hand must stay within 5 mm of its place on the knob and the knob in view.
+        /// </summary>
+        private IEnumerator GripTurn()
+        {
+            EnterPlay();
+            float since = Time.realtimeSinceStartup;
+            while ((!ModelLibrary.Has("rods/float_ostoja") || !ModelLibrary.Has("reels/small_hokuto") || GameObject.Find("AnglerArms") == null)
+                   && Time.realtimeSinceStartup - since < 90f)
+                yield return null;
+            if (GameObject.Find("Village") is { } village)
+                village.SetActive(false);
+            if (GameObject.Find("People") is { } people)
+                people.SetActive(false);
+            Rod.ApplyTackle();
+            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Look(180f, 22f);
+            Day.Hour = 12f;
+            Day.Apply();
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            var arms = GameObject.Find("AnglerArms")?.GetComponent<GripArms>();
+            bool ok = arms != null;
+            if (arms == null)
+                Debug.Log("SMOKE FAIL grip: no GripArms on AnglerArms");
+            // the shots from the angler's eyes looking down at the reel (in play the reel sits at the screen's bottom edge)
+            var eyes = new GameObject("GripEyes").AddComponent<Camera>();
+            eyes.depth = Player.Camera.depth + 1f;
+            eyes.cullingMask = Player.Camera.cullingMask;
+            eyes.nearClipPlane = 0.01f;
+            eyes.fieldOfView = 45f;
+            eyes.allowHDR = true;
+            eyes.depthTextureMode |= DepthTextureMode.Depth;
+            eyes.gameObject.AddComponent<PostFx>();
+            float worst = 0f, drift = 0f;
+            Vector3? knobInHand0 = null;
+            var leftHand = arms != null ? arms.LeftHand : null;
+            for (int step = 0; step < 12 && arms != null; step++)
+            {
+                float angle = step * 30f * Mathf.Deg2Rad;
+                Rod.SmokeReelPose(angle, false);
+                var eye = Player.Camera.transform.position;
+                var at = Rod.SmokeReelSeat.position;
+                eyes.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye, Player.Camera.transform.up));
+                for (int i = 0; i < 4; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                float gap = arms.LeftKnobGap;
+                // the knob's place in the left hand: it must not wander as the crank goes round
+                var knobInHand = leftHand != null ? leftHand.InverseTransformPoint(Rod.GripLeft.position) : Vector3.zero;
+                knobInHand0 ??= knobInHand;
+                float moved = Vector3.Distance(knobInHand, knobInHand0.Value) * (leftHand != null ? leftHand.lossyScale.x : 1f);
+                var view = eyes.WorldToViewportPoint(Rod.GripLeft.position);
+                bool seen = view.z > 0f && view.x is > 0f and < 1f && view.y is > 0f and < 1f;
+                bool fits = gap >= 0f && gap <= 0.005f && moved <= 0.005f && seen;
+                ok &= fits;
+                worst = Mathf.Max(worst, gap);
+                drift = Mathf.Max(drift, moved);
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, $"grip_crank_{step * 30:000}");
+                Destroy(shot);
+                Debug.Log($"SMOKE grip crank {step * 30,3} deg: wrist {gap * 1000f:0.0} mm off its place, knob moved {moved * 1000f:0.0} mm in the hand, knob in view {seen}, ok {fits}");
+            }
+            Destroy(eyes.gameObject);
+            if (arms != null)
+                Debug.Log($"SMOKE grip arms: {arms.Report()}");
+            Rod.SmokeReelPose(0f, false);
+            string summary = $"grip, wrist worst {worst * 1000f:0.0} mm, knob moved in the hand at most {drift * 1000f:0.0} mm";
+            Debug.Log(ok ? $"SMOKE OK ({summary})" : $"SMOKE FAIL ({summary})");
             Application.Quit(ok ? 0 : 1);
         }
 

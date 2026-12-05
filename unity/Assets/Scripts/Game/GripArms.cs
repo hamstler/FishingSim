@@ -705,6 +705,24 @@ namespace FishingSim.Game
             arm.Lower.rotation = Quaternion.FromToRotation(arm.Hand.position - elbow, wrist - elbow) * arm.Lower.rotation;
         }
 
+        /// <summary>
+        /// How far the left hand is from its place on the crank's knob (m): the wrist against where the knob, as posed in
+        /// the fist, puts it (rigid arms) or the crank grip's wrist (posed arms). -1 without a left arm.
+        /// </summary>
+        /// <summary>The left hand's bone (for the grip test), null without a left arm.</summary>
+        public Transform? LeftHand => _left?.Hand;
+
+        public float LeftKnobGap
+        {
+            get
+            {
+                if (_left == null || Rod?.GripLeft == null)
+                    return -1f;
+                var want = _rigid ? Rod.GripLeft.position + _frame.rotation * _left.Offset : CrankWrist(_left);
+                return Vector3.Distance(_left.Hand.position, want);
+            }
+        }
+
         public string Report()
         {
             string Off(Arm? arm, Vector3 want) => arm == null ? "-" : $"{Vector3.Distance(arm.Hand.position, want) * 1000f:F1} mm";
