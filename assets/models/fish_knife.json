@@ -1,0 +1,14 @@
+{
+ "id": "fish_knife",
+ "name": "Fish Knife",
+ "authors": [
+  "Mateusz Sadek"
+ ],
+ "size_m": [
+  0.029,
+  0.016,
+  0.216
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/fish_knife"
+}

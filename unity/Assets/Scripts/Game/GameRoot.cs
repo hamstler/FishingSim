@@ -247,6 +247,7 @@ namespace FishingSim.Game
                     if (!id.StartsWith("characters/angler_") && id != "characters/player_angler")
                         ids.Add(id);
                 ids.Add("stone_fire_pit");
+                ids.AddRange(Dressing.ModelIds);
                 ids.AddRange(Anglers.ModelIds);
             }
             foreach (var sp in Tackle.AllSpecies)

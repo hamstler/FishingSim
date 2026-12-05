@@ -1,0 +1,14 @@
+{
+ "id": "wooden_ladder",
+ "name": "Wooden Ladder",
+ "authors": [
+  "Miroslav Turura"
+ ],
+ "size_m": [
+  0.959,
+  0.5,
+  1.335
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/wooden_ladder"
+}

@@ -1,0 +1,14 @@
+{
+ "id": "painted_wooden_bench",
+ "name": "Painted Wooden Bench",
+ "authors": [
+  "Kirill Sannikov"
+ ],
+ "size_m": [
+  1.165,
+  0.497,
+  0.889
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/painted_wooden_bench"
+}

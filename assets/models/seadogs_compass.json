@@ -1,0 +1,14 @@
+{
+ "id": "seadogs_compass",
+ "name": "Seadogs Compass",
+ "authors": [
+  "Benny Weimer"
+ ],
+ "size_m": [
+  0.081,
+  0.15,
+  0.087
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/seadogs_compass"
+}

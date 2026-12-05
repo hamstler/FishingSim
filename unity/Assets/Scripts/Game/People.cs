@@ -365,10 +365,21 @@ namespace FishingSim.Game
         private readonly List<Vector3> _standing = new();
         private Lake _lake = null!;
         private Walkmap? _walk;
+        private List<(Vector3 At, float Radius)> _solids = new();
 
         /// <summary>Ground a person may stand on: dry land, outside the walls.</summary>
-        private bool Standable(Vector3 p) =>
-            _lake.IsWalkable(p.x, p.z, 0f) && _lake.HeightAt(p.x, p.z) > 0.3f && (_walk == null || !_walk.IsBlocked(p.x, p.z));
+        private bool Standable(Vector3 p)
+        {
+            if (!_lake.IsWalkable(p.x, p.z, 0f) || _lake.HeightAt(p.x, p.z) <= 0.3f || _walk != null && _walk.IsBlocked(p.x, p.z))
+                return false;
+            foreach (var (at, r) in _solids)
+            {
+                float dx = p.x - at.x, dz = p.z - at.z;
+                if (dx * dx + dz * dz < (r + 0.25f) * (r + 0.25f))
+                    return false;
+            }
+            return true;
+        }
 
         /// <summary>The nearest standable point to <paramref name="at"/> (a spiral of 0.5 m steps), clear of the others.</summary>
         private Vector3 Clear(Vector3 at, float apart = 0.9f)
@@ -382,7 +393,7 @@ namespace FishingSim.Game
                         continue;
                     bool crowded = false;
                     foreach (var o in _standing)
-                        if ((o - p).sqrMagnitude < apart * apart)
+                        if ((o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) < apart * apart)
                             crowded = true;
                     if (crowded)
                         continue;
@@ -408,6 +419,7 @@ namespace FishingSim.Game
             _standing.Clear();
             _lake = lake;
             _walk = village.Walk.Count > 0 ? village.Walk : null;
+            _solids = village.Solids;
             var rng = new System.Random(lake.Location.SeedKey.GetHashCode() & 0xffff);
             string Pick(bool woman) => woman ? Women[rng.Next(Women.Length)] : Men[rng.Next(Men.Length)];
             var plaza = new Vector3(lake.Location.PlazaCenter.X, 0f, lake.Location.PlazaCenter.Y);

@@ -1,0 +1,15 @@
+{
+ "id": "nettle_plant",
+ "name": "Nettle Plant",
+ "authors": [
+  "Rob Tuytel",
+  "Rico Cilliers"
+ ],
+ "size_m": [
+  1.084,
+  0.095,
+  0.219
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/nettle_plant"
+}

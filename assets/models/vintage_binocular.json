@@ -1,0 +1,14 @@
+{
+ "id": "vintage_binocular",
+ "name": "Vintage Binoculars",
+ "authors": [
+  "Luke"
+ ],
+ "size_m": [
+  0.194,
+  0.199,
+  0.068
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/vintage_binocular"
+}

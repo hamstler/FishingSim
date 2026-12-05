@@ -1061,6 +1061,41 @@ namespace FishingSim.Game
             yield return Shot("village_square_day", square + new Vector3(7f, 1.7f, 5f), square + new Vector3(-2f, 0f, -2f), 11f);
             yield return Shot("village_cobbles_close", square + new Vector3(2.5f, 1.7f, 1.5f), square + new Vector3(0.5f, 0f, 0.3f), 11f);
             yield return Shot("village_square_night", square + new Vector3(10f, 1.7f, 8f), square + Vector3.up * 1.5f, 23f);
+            // Poly Haven's things in the village (Dressing): each kind nearest the square, seen from 3.5 m
+            foreach (var id in new[] { "wooden_picnic_table", "wooden_barrels_01", "tree_stump_02", "painted_wooden_bench", "rock_moss_set_01", "fern_02" })
+            {
+                Transform? near = null;
+                foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+                    if (t.name == id && t.parent != null && t.parent.name == "Dressing"
+                        && (near == null || (new Vector2(t.position.x, t.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude
+                            < (new Vector2(near.position.x, near.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude))
+                        near = t;
+                if (near == null)
+                    continue;
+                // from the side with the most open ground (the camera ended in a wall or a trunk)
+                var eye = near.position;
+                for (int k = 0; k < 8; k++)
+                {
+                    var e = near.position + Quaternion.Euler(0f, 35f + k * 45f, 0f) * near.forward * 3.2f;
+                    if (Physics.Linecast(near.position + Vector3.up * 0.8f, e + Vector3.up * 1.6f) || !lake.IsWalkable(e.x, e.z, 0f)
+                        || Player.Grounds != null && Player.Grounds.IsBlocked(e.x, e.z))
+                        continue;
+                    bool clear = true;
+                    foreach (var tr in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                        if (tr.bounds.Contains(e + Vector3.up * 1.6f) && tr.bounds.size.magnitude < 15f && !tr.transform.IsChildOf(near))
+                        {
+                            clear = false;
+                            break;
+                        }
+                    if (clear)
+                    {
+                        eye = e;
+                        break;
+                    }
+                }
+                eye.y = lake.HeightAt(eye.x, eye.z) + 1.6f;
+                yield return Shot("village_prop_" + id, eye, near.position + Vector3.up * 0.4f, 11f);
+            }
             // the trades' keepers: the user's Meshy fisherman
             var keeper = FindObjectsByType<Person>(FindObjectsSortMode.None)
                 .Where(p => p.name == "Villager " + Person.Fisherman)

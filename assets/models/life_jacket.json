@@ -1,0 +1,14 @@
+{
+ "id": "life_jacket",
+ "name": "Life Jacket",
+ "authors": [
+  "PierreB3D"
+ ],
+ "size_m": [
+  0.696,
+  0.184,
+  0.992
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/life_jacket"
+}

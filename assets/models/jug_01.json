@@ -1,0 +1,14 @@
+{
+ "id": "jug_01",
+ "name": "Jug 01",
+ "authors": [
+  "Kuutti Siitonen"
+ ],
+ "size_m": [
+  0.275,
+  0.168,
+  0.211
+ ],
+ "licence": "CC0 1.0 (public domain)",
+ "source": "https://polyhaven.com/a/jug_01"
+}

@@ -137,6 +137,14 @@ namespace FishingSim.Game
                     Lamp(holder, door);
                 }
             }
+            try
+            {
+                Dressing.Build(this, lake, transform);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);   // the village stands without its odds and ends
+            }
         }
 
         private static string Name(BuildingKind k) => k switch

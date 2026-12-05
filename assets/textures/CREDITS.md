@@ -34,19 +34,50 @@ Wszystkie na licencji CC0 1.0 (domena publiczna): wolno ich używać w każdym c
 
 | id | nazwa | autorzy | licencja | źródło |
 |---|---|---|---|---|
-| boulder_01 | Boulder 01 | Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/boulder_01 |
+| Lantern_01 | Lantern 01 | Rajil Jose Macatangay | CC0 1.0 (public domain) | https://polyhaven.com/a/Lantern_01 |
 | dead_tree_trunk | Dead Tree Trunk | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/dead_tree_trunk |
-| rock_07 | Rock 07 | Jenelle van Heerden | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_07 |
-| rock_09 | Rock 09 | Jenelle van Heerden | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_09 |
-| rock_face_01 | Rock Face 01 | Dario Barresi | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_face_01 |
-| rock_face_02 | Rock Face 02 | Dario Barresi, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_face_02 |
+| dead_tree_trunk_02 | Dead Tree Trunk 02 | Jenelle van Heerden, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/dead_tree_trunk_02 |
+| dry_branches_medium_01 | Dry Branches Medium 01 | Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/dry_branches_medium_01 |
+| fern_02 | Fern 02 | Rob Tuytel, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/fern_02 |
+| fish_knife | Fish Knife | Mateusz Sadek | CC0 1.0 (public domain) | https://polyhaven.com/a/fish_knife |
+| fishermans_hat | Fishermans Hat | PierreB3D | CC0 1.0 (public domain) | https://polyhaven.com/a/fishermans_hat |
+| folding_wooden_stool | Folding Wooden Stool | Ulan Cabanilla | CC0 1.0 (public domain) | https://polyhaven.com/a/folding_wooden_stool |
+| hatchet | Hatchet | James Ray Cock, Ulan Cabanilla | CC0 1.0 (public domain) | https://polyhaven.com/a/hatchet |
+| jug_01 | Jug 01 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/jug_01 |
+| life_jacket | Life Jacket | PierreB3D | CC0 1.0 (public domain) | https://polyhaven.com/a/life_jacket |
+| moss_01 | Moss 01 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/moss_01 |
+| nettle_plant | Nettle Plant | Rob Tuytel, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/nettle_plant |
+| painted_wooden_bench | Painted Wooden Bench | Kirill Sannikov | CC0 1.0 (public domain) | https://polyhaven.com/a/painted_wooden_bench |
+| picke_dirty_01 | Picke Dirty 01 | Dennis Halbeck | CC0 1.0 (public domain) | https://polyhaven.com/a/picke_dirty_01 |
+| pine_roots | Pine Roots | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/pine_roots |
+| pot_enamel_01 | Pot Enamel 01 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/pot_enamel_01 |
 | rock_moss_set_01 | Rock Moss Set 01 | Kless Gyzen | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_moss_set_01 |
 | rock_moss_set_02 | Rock Moss Set 02 | Kless Gyzen | CC0 1.0 (public domain) | https://polyhaven.com/a/rock_moss_set_02 |
+| rusted_spade_01 | Rusted Spade 01 | Blemonade | CC0 1.0 (public domain) | https://polyhaven.com/a/rusted_spade_01 |
+| seadogs_compass | Seadogs Compass | Benny Weimer | CC0 1.0 (public domain) | https://polyhaven.com/a/seadogs_compass |
+| shrub_03 | Shrub 03 | Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/shrub_03 |
 | stone_01 | Stone 01 | Dario Barresi, Rico Cilliers | CC0 1.0 (public domain) | https://polyhaven.com/a/stone_01 |
 | stone_fire_pit | Stone Fire Pit | Sebastian Platen | CC0 1.0 (public domain) | https://polyhaven.com/a/stone_fire_pit |
 | tree_stump_01 | Tree Stump 01 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/tree_stump_01 |
+| tree_stump_02 | Tree Stump 02 | Rob Tuytel | CC0 1.0 (public domain) | https://polyhaven.com/a/tree_stump_02 |
+| vintage_binocular | Vintage Binoculars | Luke | CC0 1.0 (public domain) | https://polyhaven.com/a/vintage_binocular |
+| vintage_oil_lamp | Vintage Oil Lamp | Monsta3D | CC0 1.0 (public domain) | https://polyhaven.com/a/vintage_oil_lamp |
+| watering_can_metal_01 | Watering Can Metal 01 | Charles Nderitu | CC0 1.0 (public domain) | https://polyhaven.com/a/watering_can_metal_01 |
 | wicker_basket_01 | Wicker Basket 01 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wicker_basket_01 |
+| wicker_basket_02 | Wicker Basket 02 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wicker_basket_02 |
 | wine_barrel_01 | Wine Barrel 01 | James Ray Cock | CC0 1.0 (public domain) | https://polyhaven.com/a/wine_barrel_01 |
+| wooden_axe_02 | Wooden Axe 02 | Ulan Cabanilla | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_axe_02 |
+| wooden_axe_03 | Wooden Axe 03 | Ulan Cabanilla | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_axe_03 |
+| wooden_barrels_01 | Wooden Barrels 01 | James Ray Cock | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_barrels_01 |
+| wooden_bowl_01 | Wooden Bowl 01 | Oliver Harries | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_bowl_01 |
+| wooden_broom | Wooden Broom | Balen | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_broom |
 | wooden_bucket_01 | Wooden Bucket 01 | James Ray Cock | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_bucket_01 |
+| wooden_bucket_02 | Wooden Bucket 02 | James Ray Cock | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_bucket_02 |
 | wooden_crate_01 | Wooden Crate 01 | James Ray Cock | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_crate_01 |
+| wooden_crate_02 | Wooden Crate 02 | James Ray Cock, Jurita Burger | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_crate_02 |
+| wooden_cutting_board | Wooden Cutting Board | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_cutting_board |
+| wooden_ladder | Wooden Ladder | Miroslav Turura | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_ladder |
 | wooden_lantern_01 | Wooden Lantern 01 | James Ray Cock | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_lantern_01 |
+| wooden_picnic_table | Wooden Picnic Table | Ulan Cabanilla | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_picnic_table |
+| wooden_stool_01 | Wooden Stool 01 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_stool_01 |
+| wooden_stool_02 | Wooden Stool 02 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_stool_02 |
