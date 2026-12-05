@@ -69,7 +69,7 @@ jobs:
         with:
           projectPath: unity
           targetPlatform: ${{ matrix.target }}
-          unityVersion: 6000.0.64f1
+          unityVersion: auto
           buildName: FishingSim
           buildMethod: FishingSim.EditorTools.BuildGame.Build
           versioning: None
@@ -84,10 +84,11 @@ jobs:
           FISHSIM_SMOKE=1 FISHSIM_NO_SAVE=1 timeout 900 xvfb-run -a -s "-screen 0 640x360x24" "$exe" -force-glcore -screen-fullscreen 0 -screen-width 640 -screen-height 360 -logFile "$RUNNER_TEMP/smoke.log"
           code=$?
           set -e
-          grep -E -A6 "SMOKE|Exception|ERROR|Shader|shader" "$RUNNER_TEMP/smoke.log" | grep -v "SMOKE JPEG" | cut -c1-400 | head -200
+          grep -E -A6 "SMOKE|Exception|ERROR|Shader|shader" "$RUNNER_TEMP/smoke.log" | grep -v "SMOKE JPEG" | cut -c1-400 | head -200 || true
           grep "SMOKE JPEG" "$RUNNER_TEMP/smoke.log" || true
           echo "exit $code"
-          grep -q "SMOKE OK" "$RUNNER_TEMP/smoke.log"
+          test "$code" -eq 0
+          grep -Eq '^SMOKE OK( |$)' "$RUNNER_TEMP/smoke.log"
       - uses: actions/upload-artifact@v4
         with:
           name: FishingSim-unity-${{ matrix.target }}

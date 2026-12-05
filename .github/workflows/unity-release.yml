@@ -1,8 +1,5 @@
-# Builds the Unity version (unity/) for Windows and Linux and publishes a GitHub release:
-#   FishingSim-<ver>-windows-setup.exe (Inno Setup), FishingSim-<ver>-windows-x86_64.zip,
-#   fishingsim_<ver>_amd64.deb, FishingSim-<ver>-linux-x86_64.tar.gz
-# Runs by hand (Actions -> Unity release -> Run workflow) or on a push whose commit message holds [unity-release].
-# The version is the input's or tools/release/VERSION. Needs the UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD secrets.
+# Builds the Unity players and packages them with the same tools as a local release.
+# Manual dispatch or a commit message containing [unity-release].
 name: Unity release
 
 on:
@@ -67,7 +64,7 @@ jobs:
           rm -rf assets
           du -sh unity/Assets/StreamingAssets/Models
           df -h /
-      - uses: game-ci/unity-builder@v4
+      - name: Set requested player version        if: inputs.version != ''        env:          RELEASE_INPUT: ${{ inputs.version }}        run: |          [[ "$RELEASE_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]          printf '%s\n' "$RELEASE_INPUT" > tools/release/VERSION      - uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -75,7 +72,7 @@ jobs:
         with:
           projectPath: unity
           targetPlatform: ${{ matrix.target }}
-          unityVersion: 6000.0.64f1
+          unityVersion: auto
           buildName: FishingSim
           buildMethod: FishingSim.EditorTools.BuildGame.Build
           versioning: None
@@ -90,10 +87,11 @@ jobs:
           FISHSIM_SMOKE=1 FISHSIM_NO_SAVE=1 timeout 900 xvfb-run -a -s "-screen 0 640x360x24" "$exe" -force-glcore -screen-fullscreen 0 -screen-width 640 -screen-height 360 -logFile "$RUNNER_TEMP/smoke.log"
           code=$?
           set -e
-          grep -E -A6 "SMOKE|Exception|ERROR|Shader|shader" "$RUNNER_TEMP/smoke.log" | grep -v "SMOKE JPEG" | cut -c1-400 | head -200
+          grep -E -A6 "SMOKE|Exception|ERROR|Shader|shader" "$RUNNER_TEMP/smoke.log" | grep -v "SMOKE JPEG" | cut -c1-400 | head -200 || true
           grep "SMOKE JPEG" "$RUNNER_TEMP/smoke.log" || true
           echo "exit $code"
-          grep -q "SMOKE OK" "$RUNNER_TEMP/smoke.log"
+          test "$code" -eq 0
+          grep -Eq '^SMOKE OK( |$)' "$RUNNER_TEMP/smoke.log"
       - uses: actions/upload-artifact@v4
         with:
           name: game-${{ matrix.target }}
@@ -115,9 +113,12 @@ jobs:
             README.md
       - name: Version
         id: ver
+        env:
+          RELEASE_INPUT: ${{ inputs.version }}
         run: |
-          v="${{ github.event.inputs.version }}"
+          v="$RELEASE_INPUT"
           if [ -z "$v" ]; then v="$(tr -d ' \n' < tools/release/VERSION)"; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
@@ -128,22 +129,21 @@ jobs:
           name: game-StandaloneWindows64
           path: build/windows
       - name: Packages
+        env:
+          PACKAGE_VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          ls -la build/linux build/windows
-          rm -rf build/linux/*_BurstDebugInformation_DoNotShip build/windows/*_BurstDebugInformation_DoNotShip
           cp LICENSE build/linux/ && cp LICENSE build/windows/
-          chmod +x build/linux/FishingSim.x86_64
-          bash tools/release/package_linux.sh "${{ steps.ver.outputs.version }}" build/linux build/dist
-          (cd build/windows && zip -qr9 "../dist/FishingSim-${{ steps.ver.outputs.version }}-windows-x86_64.zip" .)
+          python3 tools/release/package_unity.py linux --source build/linux --out build/dist/linux --version "$PACKAGE_VERSION"
+          python3 tools/release/package_unity.py windows --source build/windows --out build/dist/windows --version "$PACKAGE_VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-linux
-          path: build/dist
+          path: build/dist/linux
           retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-files
-          path: build/windows
+          name: dist-windows
+          path: build/dist/windows
           retention-days: 3
 
   installer:
@@ -158,19 +158,17 @@ jobs:
             LICENSE
       - uses: actions/download-artifact@v4
         with:
-          name: windows-files
-          path: build/windows
-      - name: Inno Setup
+          name: dist-windows
+          path: build/release/${{ needs.package.outputs.version }}
+      - name: Fishfold installer
         shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
-          & $iscc "/DAppVersion=${{ needs.package.outputs.version }}" "/DSourceDir=$PWD\build\windows" "/DOutDir=$PWD\build\dist" tools\release\FishingSim.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        env:
+          PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+        run: ./tools/release/build_installer.ps1 -Version $env:PACKAGE_VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-windows
-          path: build/dist
+          name: dist-installer
+          path: build/release/setup/*-Setup.exe
           retention-days: 3
 
   publish:
@@ -189,12 +187,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Fishing Sim ${{ needs.package.outputs.version }} (Unity)
           body: |
-            Fishing Sim ${{ needs.package.outputs.version }}: pierwsza wersja na silniku Unity 6.
-
-            **Windows:** pobierz `FishingSim-${{ needs.package.outputs.version }}-windows-setup.exe` i uruchom instalator (albo rozpakuj `.zip` i uruchom `FishingSim.exe`).
-            **Linux:** `sudo apt install ./fishingsim_${{ needs.package.outputs.version }}_amd64.deb` (uruchom: `fishingsim`), albo rozpakuj `.tar.gz` i uruchom `FishingSim.x86_64`.
-
-            Grafika: DirectX 11 (Windows) / Vulkan lub OpenGL (Linux). Zapis gry i ustawienia: folder użytkownika Unity (Windows: `%USERPROFILE%\AppData\LocalLow\Krystian Naskreski\Fishing Sim`), tam też `logs/errors.txt` i `Player.log`.
-            © 2026 Krystian Naskręski, wszelkie prawa zastrzeżone (zob. LICENSE).
+            **Windows** — pobierz Setup.exe i wszystkie trzy pliki Windows-czesc*.zip do tego samego folderu.
+            **Linux** — pobierz wszystkie części Linux.tar.gz.part-*, SHA256SUMS oraz install.sh do tego samego folderu.
+            Uruchom `chmod +x install.sh && ./install.sh`. Gra uruchamia się poleceniem `fishingsim`.
           files: dist/*
           fail_on_unmatched_files: true
