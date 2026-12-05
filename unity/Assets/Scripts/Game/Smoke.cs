@@ -1122,7 +1122,7 @@ namespace FishingSim.Game
             }
             // Poly Haven's things in the village (Dressing): each kind nearest the square, seen from 3.5 m
             foreach (var id in new[] { "wooden_picnic_table", "wooden_barrels_01", "tree_stump_02", "painted_wooden_bench", "rock_moss_set_01", "fern_02",
-                                       "Tent", "MarketTent", "Stall", "Woodpile", "Crates", "Cart", "Fence", "DryingRack", "NoticeBoard", "SeatLog", "Landmark chapel", "Landmark tower" })
+                                       "Tent", "MarketTent", "Stall", "Crates", "NoticeBoard", "SeatLog", "Landmark chapel", "Landmark tower" })
             {
                 Transform? near = null;
                 foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))

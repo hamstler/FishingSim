@@ -319,50 +319,6 @@ namespace FishingSim.Game
                         k.Blob(new Vector3(-0.9f + i * 0.36f, 0.98f, 0f), new Vector3(0.14f, 0.09f, 0.14f), i, 0.3f,
                             Col.Lin(0.55f + (float)rng.NextDouble() * 0.3f, 0.45f, 0.25f), Col.Lin(0.3f, 0.25f, 0.15f), true, 1);
                     break;
-                case BuildingKind.Woodpile:
-                    for (int row = 0; row < 4; row++)
-                        for (int i = 0; i < 8 - row; i++)
-                        {
-                            float x = -1.2f + i * 0.3f + row * 0.15f, y = 0.14f + row * 0.26f;
-                            k.Tube(new Vector3(x, y, -0.5f), new Vector3(x, y, 0.5f), 0.13f, 0.13f, 8, wood, wood, true);
-                        }
-                    break;
-                case BuildingKind.Cart when ModelLibrary.Has("wooden_crate_02"):
-                    // goods waiting for the carter (Poly Haven scans; the box-and-disc cart was too crude and no free CC0 cart
-                    // exists): crates stacked, a basket and a bucket beside them (wooden_barrels_01 scatters broken staves)
-                    Real("wooden_crate_02", holder, new Vector3(-0.32f, 0f, 0f), -8f);
-                    Real("wooden_crate_02", holder, new Vector3(0.36f, 0f, 0.12f), 6f);
-                    Real("wooden_crate_02", holder, new Vector3(0.02f, 0.53f, 0.05f), 14f);
-                    if (ModelLibrary.Has("wicker_basket_02"))
-                        Real("wicker_basket_02", holder, new Vector3(1.05f, 0f, 0.3f), 40f);
-                    if (ModelLibrary.Has("wooden_bucket_02"))
-                        Real("wooden_bucket_02", holder, new Vector3(-1f, 0f, 0.35f), 0f);
-                    Solids.Add((holder.position, 1.2f));
-                    return;
-                case BuildingKind.Cart:
-                    k.Box(new Vector3(0, 0.75f, 0), new Vector3(1.4f, 0.12f, 2.4f), Quaternion.identity, wood);
-                    k.Box(new Vector3(0.68f, 0.98f, 0), new Vector3(0.06f, 0.4f, 2.4f), Quaternion.identity, wood);
-                    k.Box(new Vector3(-0.68f, 0.98f, 0), new Vector3(0.06f, 0.4f, 2.4f), Quaternion.identity, wood);
-                    foreach (float x in new[] { -0.8f, 0.8f })
-                        k.Tube(new Vector3(x, 0.5f, -0.02f), new Vector3(x, 0.5f, 0.02f), 0.5f, 0.5f, 14, dark, dark, true);
-                    k.Tube(new Vector3(0, 0.7f, 1.2f), new Vector3(0, 0.45f, 3f), 0.05f, 0.04f, 6, wood, wood, true);
-                    break;
-                case BuildingKind.DryingRack:
-                    foreach (float x in new[] { -1.4f, 1.4f })
-                        k.Tube(new Vector3(x, 0, 0), new Vector3(x, 1.9f, 0), 0.06f, 0.05f, 6, dark, dark, true);
-                    k.Tube(new Vector3(-1.5f, 1.8f, 0), new Vector3(1.5f, 1.8f, 0), 0.04f, 0.04f, 6, wood, wood, true);
-                    // fishing nets thrown over the bar to dry, hanging down both sides (were five flat painted boards)
-                    // three nets of different age and length, a gap between them, each sagging and folded
-                    var nets = new[] { Col.Lin(0.46f, 0.42f, 0.33f), Col.Lin(0.36f, 0.38f, 0.32f), Col.Lin(0.52f, 0.46f, 0.36f) };
-                    for (int n = 0; n < 3; n++)
-                    {
-                        float x0 = -1.25f + n * 0.85f, x1 = x0 + 0.72f, low = 0.75f + 0.25f * ((n * 7) % 3);
-                        Cloth(sheet, new Vector3(x0, low, 0.16f), new Vector3(x1, low + 0.06f, 0.16f), new Vector3(x1, 1.82f, 0.02f), new Vector3(x0, 1.82f, 0.02f),
-                              8, 8, 0.05f, nets[n], rng.Next(), 0.24f);
-                        Cloth(sheet, new Vector3(x1, low + 0.3f, -0.14f), new Vector3(x0, low + 0.25f, -0.14f), new Vector3(x0, 1.82f, -0.02f), new Vector3(x1, 1.82f, -0.02f),
-                              8, 8, 0.04f, nets[n] * 0.9f, rng.Next(), 0.24f);
-                    }
-                    break;
                 case BuildingKind.Bench when ModelLibrary.Has("painted_wooden_bench"):
                     Real("painted_wooden_bench", holder, Vector3.zero, 0f);
                     Solids.Add((holder.position, 0.5f));
@@ -382,9 +338,6 @@ namespace FishingSim.Game
                 case BuildingKind.Crates:
                     for (int i = 0; i < 3; i++)
                         k.Box(new Vector3(i * 0.7f - 0.7f, 0.3f + (i == 1 ? 0.6f : 0f), 0), new Vector3(0.6f, 0.6f, 0.6f), Quaternion.Euler(0, i * 17, 0), wood);
-                    break;
-                case BuildingKind.Haystack:
-                    k.Blob(new Vector3(0, 1f, 0), new Vector3(1.6f, 1.3f, 1.6f), 5, 0.25f, Col.Lin(0.75f, 0.62f, 0.32f), Col.Lin(0.45f, 0.36f, 0.18f), true, 2);
                     break;
                 case BuildingKind.Lamp when ModelFit.Place("props/street_lamp", holder, 3f, Quaternion.identity, ModelFit.Anchor.Bottom, "StreetLamp") is { } lampModel:
                 {
@@ -411,15 +364,11 @@ namespace FishingSim.Game
                     k.Tube(Vector3.zero, new Vector3(0, 2.2f, 0), 0.06f, 0.05f, 6, dark, dark, true);
                     k.Box(new Vector3(0.35f, 1.9f, 0), new Vector3(0.8f, 0.22f, 0.05f), Quaternion.identity, wood);
                     break;
-                case BuildingKind.Fence:
-                    for (int i = 0; i < 6; i++)
-                        k.Tube(new Vector3(i * 1.2f - 3f, 0, 0), new Vector3(i * 1.2f - 3f, 1.1f, 0), 0.05f, 0.05f, 6, dark, dark, true);
-                    k.Box(new Vector3(0, 0.95f, 0), new Vector3(7f, 0.08f, 0.04f), Quaternion.identity, wood);
-                    k.Box(new Vector3(0, 0.5f, 0), new Vector3(7f, 0.08f, 0.04f), Quaternion.identity, wood);
-                    break;
-                case BuildingKind.Boat:
-                    k.Blob(new Vector3(0, 0.25f, 0), new Vector3(0.7f, 0.3f, 2.1f), 2, 0f, Col.Lin(0.85f, 0.85f, 0.82f), Col.Lin(0.2f, 0.18f, 0.15f), true, 2);
-                    break;
+                case BuildingKind.Woodpile or BuildingKind.Cart or BuildingKind.DryingRack or BuildingKind.Fence
+                     or BuildingKind.Haystack or BuildingKind.Boat:
+                    // left out (the user): built from simple shapes or stood in for by mismatched free scans, their
+                    // textures did not fit the Meshy village; the places stay empty until there are proper models
+                    return;
                 default:
                     return;   // villagers are placed by the people (Npcs)
             }
@@ -443,8 +392,6 @@ namespace FishingSim.Game
             var mr = go.AddComponent<MeshRenderer>();
             string set = cloth ? "hessian_230" : spec.Kind switch
             {
-                BuildingKind.Haystack => "reed_roof_04",
-                BuildingKind.Woodpile => "pine_bark",
                 _ => "weathered_brown_planks",
             };
             var weathered = Photos.Weathered(set, Color.white, cloth ? 0.95f : 0.88f, scale: cloth ? 1.6f : 1f, weathering: cloth ? 1f : 0.5f,
