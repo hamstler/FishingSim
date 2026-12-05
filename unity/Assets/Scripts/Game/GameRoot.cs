@@ -228,7 +228,7 @@ namespace FishingSim.Game
         /// <summary>The user's Meshy models of the boat and the tackle (assets/models/props and tackle).</summary>
         public static readonly string[] MeshyGear =
         {
-            "props/rowboat", "props/oar", "tackle/float_waggler", "tackle/feeder_cage",
+            "props/rowboat", "props/street_lamp", "tackle/float_waggler", "tackle/feeder_cage",
             "tackle/keepnet", "tackle/landing_net", "tackle/rodpod_bell", "tackle/rodrest_fork",
             // (float_stick, float_slider and feeder_method are in assets/models/tackle too, for later float and feeder
             // choices; not loaded until something shows them)
@@ -1390,49 +1390,19 @@ namespace FishingSim.Game
             GUI.color = old;
             GUI.Label(new Rect(x, y + S(78), S(700), S(28)), "Symulator wędkarstwa", _small);
             y += S(150);
-            // logging in or a new account: two text tabs
-            float tw = S(160);
-            if (GUI.Button(new Rect(x, y, tw, S(38)), "LOGOWANIE", _registering ? _tab : _tabOn))
-            {
-                _registering = false;
-                _loginError = "";
-            }
-            if (GUI.Button(new Rect(x + tw + S(8), y, tw, S(38)), "NOWE KONTO", _registering ? _tabOn : _tab))
-            {
-                _registering = true;
-                _loginError = "";
-            }
-            y += S(60);
-            GUI.Label(new Rect(x, y, cw, S(20)), "NAZWA KONTA", _label);
-            GUI.SetNextControlName("login_name");
-            _loginName = GUI.TextField(new Rect(x, y + S(22), cw, S(48)), _loginName, 20, _field!);
-            y += S(86);
-            GUI.Label(new Rect(x, y, cw, S(20)), "HASŁO", _label);
-            GUI.SetNextControlName("login_pass");
-            _loginPass = GUI.PasswordField(new Rect(x, y + S(22), cw, S(48)), _loginPass, '•', 64, _field!);
-            y += S(86);
-            if (_registering)
-            {
-                GUI.Label(new Rect(x, y, cw, S(20)), "POWTÓRZ HASŁO", _label);
-                // named: an unnamed field reads as "nothing focused", and the auto-focus below threw the click to the password
-                GUI.SetNextControlName("login_repeat");
-                _loginRepeat = GUI.PasswordField(new Rect(x, y + S(22), cw, S(48)), _loginRepeat, '•', 64, _field!);
-                y += S(86);
-            }
-            if (_loginError.Length > 0)
-                GUI.Label(new Rect(x, y - S(4), cw, S(28)), $"<color=#F2806E>{_loginError}</color>", _small);
-            y += S(30);
+            // one local profile, no accounts to make or passwords (the user: Steam's account will come later)
+            string local = Accounts.LocalUser();
+            bool known = File.Exists(Accounts.ProfilePath(local));
+            GUI.Label(new Rect(x, y, cw, S(28)), known ? $"Profil lokalny: {local}" : "Nowa gra", _label);
+            y += S(36);
             bool enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter);
-            if (GUI.Button(new Rect(x, y, cw, S(52)), _registering ? "UTWÓRZ KONTO I GRAJ" : "ZALOGUJ", _accentButton) || enter)
+            if (GUI.Button(new Rect(x, y, cw, S(56)), known ? "GRAJ" : "ROZPOCZNIJ", _accentButton) || enter)
             {
-                _loginError = (_registering ? Accounts.Register(_loginName, _loginPass, _loginRepeat) : Accounts.Login(_loginName, _loginPass)) ?? "";
-                if (_loginError.Length == 0)
-                    LogIn(_loginName.Trim());
+                Accounts.Touch(local);
+                LogIn(local);
             }
-            y += S(66);
-            GUI.Label(new Rect(x, y, cw, S(48)), _registering
-                ? "Konto i postępy zapisują się na tym komputerze. Hasło nie jest nigdzie zapisane wprost."
-                : "Pierwszy raz? Wybierz „Nowe konto”.", _small);
+            y += S(70);
+            GUI.Label(new Rect(x, y, cw, S(48)), "Postępy zapisują się na tym komputerze.", _small);
             // the foot: the background work, the version, settings and quit
             if (!_prepared && _prepareStep.Length > 0)
             {
@@ -1447,9 +1417,6 @@ namespace FishingSim.Game
             }
             if (GUI.Button(new Rect(w - S(56) - S(144), h - S(80), S(144), S(44)), "Wyjdź", _button))
                 Application.Quit();
-            // the name field has the focus at first (or the password when the name is remembered)
-            if (Event.current.type == EventType.Repaint && GUIUtility.keyboardControl == 0 && GUI.GetNameOfFocusedControl().Length == 0)
-                GUI.FocusControl(_loginName.Length > 0 ? "login_pass" : "login_name");
         }
 
         /// <summary>The account's own profile, then its fishery's loading screen.</summary>
@@ -1474,7 +1441,7 @@ namespace FishingSim.Game
             GUI.FocusControl(null);
             if (_locations.Count > 0)
                 StartCoroutine(LoadMap(Mathf.Clamp(_profile.Location, 0, _locations.Count - 1), true));
-            Say($"Witaj, {user}!");
+            Say("Witaj nad wodą!");
         }
 
         /// <summary>The reel seat stays low and right of centre while the blank extends towards the aim.</summary>
@@ -1597,7 +1564,7 @@ namespace FishingSim.Game
             GUI.Label(new Rect(x, y, S(600), S(40)), "PAUZA", _title);
             GUI.Label(new Rect(x, y + S(38), S(600), S(24)), $"{_user}  ·  poziom {_profile.Level}  ·  {_profile.Money} zł", _small);
             y += S(86);
-            string[] labels = { "Wróć do gry", "Wybór łowiska", "Sklep wędkarski (T)", "Siatka z rybami (K)", "Rekordy (J)", "Sterowanie (F1)", "Ustawienia", "Wyloguj", "Wyjdź z gry" };
+            string[] labels = { "Wróć do gry", "Wybór łowiska", "Sklep wędkarski (T)", "Siatka z rybami (K)", "Rekordy (J)", "Sterowanie (F1)", "Ustawienia", "Menu główne", "Wyjdź z gry" };
             for (int i = 0; i < labels.Length; i++)
             {
                 if (i == 7)

@@ -231,6 +231,18 @@ namespace FishingSim.Game
                 case BuildingKind.Haystack:
                     k.Blob(new Vector3(0, 1f, 0), new Vector3(1.6f, 1.3f, 1.6f), 5, 0.25f, Col.Lin(0.75f, 0.62f, 0.32f), Col.Lin(0.45f, 0.36f, 0.18f), true, 2);
                     break;
+                case BuildingKind.Lamp when ModelFit.Place("props/street_lamp", holder, 3f, Quaternion.identity, ModelFit.Anchor.Bottom, "StreetLamp") is { } lampModel:
+                {
+                    // the user's Meshy lantern on its wooden post (3 m): the light hangs in the lantern, on the arm's side
+                    var b = new Bounds(holder.position, Vector3.zero);
+                    foreach (var r in lampModel.GetComponentsInChildren<Renderer>())
+                        b.Encapsulate(r.bounds);
+                    var side = b.center - holder.position;
+                    side.y = 0f;
+                    Lamp(holder, holder.position + side * 2f + Vector3.up * (b.size.y - 0.6f - 2.4f));   // Lamp lifts it 2.4 m
+                    Solids.Add((holder.position, 0.25f));
+                    return;
+                }
                 case BuildingKind.Lamp:
                     k.Tube(Vector3.zero, new Vector3(0, 2.6f, 0), 0.06f, 0.05f, 6, dark, dark, true);
                     k.Box(new Vector3(0, 2.75f, 0), new Vector3(0.25f, 0.3f, 0.25f), Quaternion.identity, Col.Lin(0.9f, 0.75f, 0.4f));

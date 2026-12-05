@@ -136,3 +136,9 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - 2026-12-05 Claude: wędka w spoczynku płasko, równolegle do ziemi, w stronę rzutu (AnatomicalSeat/Along: ramię zwisa lekko do przodu, przedramię poziomo, wędka (-0.04,0,1)); gniazdo kołowrotka 0.45 m pod oczami; zamach CastBack 170° (z poziomu za głowę), dłonie przy zamachu CastHandsUp (0.3,0.37,-0.46) do prawego barku. Prawa: łokieć 104°, nadgarstek 21°, luz 7 mm.
 - 2026-12-05 Claude: spoczynek wyżej w kadrze (prośba użytkownika): łokieć prawej ręki bardziej do przodu (0.2,-0.38,0.9), przedramię lekko w górę (-0.1,0.22,1), wędka dalej poziomo; gniazdo (0.21,-0.25,0.30) pod oczami; CastHandsUp (0.3,0.16,-0.75). Prawa: łokieć 136°, nadgarstek 15°, luz 6 mm.
 - 2026-12-05 Claude: ręce gracza = poza użytkownika z Blendera 1:1 (GripArms.FramePosed): wędka gracza kładziona dokładnie tam, gdzie leży wędka w pozie (z oczu modelu), spoczynek łokci = łokcie z pozy (PoleLocal), bez odciągania nadgarstka. Nadgarstki 3°/1°, wędka wznosi się 13°. Cała postać z wędką przesunięta w kadrze o ViewLift (0, 0,28, 0,1), żeby kołowrotek był w kadrze (poza bez zmian). CastBack 135°, CastHandsUp jak w 0.16.
+
+## 2026-12-05 (Claude)
+- Latarnia uliczna z Meshy (aplikacja Meshy Agent użytkownika, 33 kredyty): assets/models/props/street_lamp.glb (60k trójkątów, 2K), BuildingKind.Lamp używa jej przez ModelFit (StreetLamp), światło w latarni; bez modelu zostaje stary słup.
+- Konto: bez rejestracji i haseł; jeden profil lokalny (Accounts.LocalUser/Touch, ekran startowy „GRAJ”), pod przyszłe konto Steam. Stare konta z postępem dalej się wczytują.
+- Wiosła: zbudowane proste drewniane (Boat.Oar), model props/oar już nieużywany. Noc jaśniejsza (DayCycle: księżyc, ambient, ekspozycja).
+- Smoke: FISHSIM_SMOKE_VILLAGE=1 robi zrzuty latarni (dzień/noc), wioseł, placu nocą i pomostu nocą.

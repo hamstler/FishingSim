@@ -227,7 +227,7 @@ namespace FishingSim.Game
             _sun.shadows = _cloud < 0.75f && day > 0.02f ? LightShadows.Soft : LightShadows.None;
             _moon.transform.rotation = Quaternion.LookRotation(LightTravel(elDeg, 150f));
             _moon.color = new Color(0.58f, 0.68f, 1f);
-            _moon.intensity = 0.25f * (0.2f + 0.8f * FishingSim.Core.Methods.Moon.Illumination(MoonPhase)) * Mathf.Clamp01(-el * 2.5f) * (1f - _cloud * 0.6f);
+            _moon.intensity = 0.5f * (0.3f + 0.8f * FishingSim.Core.Methods.Moon.Illumination(MoonPhase)) * Mathf.Clamp01(-el * 2.5f) * (1f - _cloud * 0.6f);
             _moon.enabled = _moon.intensity > 0.001f;
 
             _sky.SetFloat("_CloudCover", cover);
@@ -245,7 +245,7 @@ namespace FishingSim.Game
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
             float golden = Mathf.Clamp01(1f - Mathf.Abs(el - 0.12f) / 0.16f) * (1f - _cloud * 0.8f);
-            float energy = Mathf.Lerp(0.75f, 0.72f, day) * (1f - 0.18f * golden);
+            float energy = Mathf.Lerp(0.98f, 0.72f, day) * (1f - 0.18f * golden);   // nights a little lighter (the user: one should see something)
             var fixedAmb = Color.Lerp(new Color(0.36f, 0.45f, 0.66f), new Color(0.3f, 0.42f, 0.7f), golden);
             float skyShare = Mathf.Lerp(0.35f, 1f, day);
             var skyTop = Color.Lerp(top, grey, cover * 0.6f) * Mathf.Lerp(0.15f, 1f, day);
@@ -259,11 +259,11 @@ namespace FishingSim.Game
             RenderSettings.reflectionIntensity = Mathf.Lerp(0.06f, 1f, day * day) * (1f - 0.35f * _cloud);
             // light shafts: weak by day, strong at the golden hour, more in the morning mist (ShaftStrength x golden)
             Shader.SetGlobalFloat("_ShaftStrength", el > -0.02f ? (Mathf.Lerp(0.05f, 0.25f, Mathf.Clamp01(el * 3f)) + 0.6f * golden * (0.4f + 0.6f * MistAt(hour, Wind, _rain))) * (1f - _cloud * 0.8f) : 0f);
-            Shader.SetGlobalFloat("_SceneExposure", Mathf.Lerp(1.9f, 1.05f, day) + 0.12f * golden);
+            Shader.SetGlobalFloat("_SceneExposure", Mathf.Lerp(2.5f, 1.05f, day) + 0.12f * golden);
 
             // fog: haze lit by the sky; denser with cloud, rain and the morning mist
             float mist = MistAt(hour, Wind, _rain);
-            float hazeLight = Mathf.Clamp(day + 0.3f * twilight, 0.06f, 1f);
+            float hazeLight = Mathf.Clamp(day + 0.3f * twilight, 0.09f, 1f);
             float fogFactor = Settings.FogFactor;
             RenderSettings.fog = fogFactor > 0f;
             RenderSettings.fogMode = FogMode.Exponential;

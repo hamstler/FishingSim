@@ -92,6 +92,39 @@ namespace FishingSim.Game
             return diff == 0;
         }
 
+        /// <summary>
+        /// The one local profile the game plays now (the user: no accounts to make, the game goes to Steam later and its
+        /// account will name the profile): the last account played if it has progress, else any account with progress
+        /// (older builds had several), else "gracz".
+        /// </summary>
+        public static string LocalUser()
+        {
+            var s = LoadForDisplay();
+            if (s.Last.Length > 0 && File.Exists(ProfilePath(s.Last)))
+                return s.Last;
+            foreach (var name in s.Users.Keys)
+                if (File.Exists(ProfilePath(name)))
+                    return name;
+            return "gracz";
+        }
+
+        /// <summary>Remembers the local profile as the last one played (no password: the computer's own user is the account).</summary>
+        public static void Touch(string user)
+        {
+            try
+            {
+                var s = Load();
+                s.Last = user.Trim();
+                if (!s.Users.ContainsKey(Key(user)))
+                    s.Users[Key(user)] = new Record { Created = DateTime.UtcNow.ToString("o") };
+                Save(s);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Accounts: {e.Message}");
+            }
+        }
+
         /// <summary>Why a name cannot be an account's (null = it can).</summary>
         public static string? NameProblem(string name)
         {

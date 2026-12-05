@@ -41,8 +41,10 @@ namespace FishingSim.Game
                 mat.SetFloat("_Cull", 0f);
             }
             _hull.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
-            _oarL = Oar(-1f, mat);
-            _oarR = Oar(1f, mat);
+            // plain straight wooden oars like an old rowboat's (the user: the Meshy oars did not fit)
+            var oarWood = Photos.Weathered("weathered_brown_planks", Color.white, 0.75f, weathering: 0.6f, moss: 0f, twoSided: true, vertexColour: true) ?? mat;
+            _oarL = Oar(-1f, oarWood);
+            _oarR = Oar(1f, oarWood);
             UseModel();
         }
 
@@ -64,17 +66,6 @@ namespace FishingSim.Game
             _modelled = true;
             if (_hull.GetComponent<MeshRenderer>() is { } built)
                 built.enabled = false;
-            foreach (var pivot in new[] { _oarL, _oarR })
-            {
-                float side = pivot == _oarL ? -1f : 1f;
-                // the model's blade is at its +x end: the right oar as it is, the left turned round
-                var oar = ModelFit.Place("props/oar", pivot, 2.4f, Quaternion.Euler(0f, side < 0f ? 180f : 0f, 0f), ModelFit.Anchor.Centre, "OarModel");
-                if (oar == null)
-                    continue;
-                oar.localPosition = new Vector3(side * 0.55f, 0f, 0f);     // the handle inboard, the loom through the rowlock
-                if (pivot.Find("Shaft") is { } shaft && shaft.GetComponent<MeshRenderer>() is { } r)
-                    r.enabled = false;
-            }
         }
 
         private Transform Oar(float side, Material mat)
@@ -83,14 +74,45 @@ namespace FishingSim.Game
             pivot.SetParent(_hull, false);
             pivot.localPosition = new Vector3(side * 0.62f, 0.62f, 0.15f);
             var k = new MeshKit();
-            var wood = Col.Lin(0.62f, 0.5f, 0.34f);
-            k.Tube(new Vector3(-side * 0.7f, 0f, 0f), new Vector3(side * 1.6f, 0f, 0f), 0.022f, 0.02f, 6, wood, wood, true);
-            k.Box(new Vector3(side * 1.85f, 0f, 0f), new Vector3(0.5f, 0.02f, 0.13f), Quaternion.identity, wood);
+            var wood = Col.Lin(0.5f, 0.37f, 0.24f);
+            var worn = Col.Lin(0.36f, 0.26f, 0.17f);
+            var collar = Col.Lin(0.3f, 0.2f, 0.12f);
+            // one straight ash oar 2.7 m: a round grip inboard, a slim loom with a leather collar at the rowlock, a long
+            // narrow flat blade with parallel sides and a rounded tip (an old wooden rowboat's, the user)
+            k.Tube(new Vector3(-side * 0.78f, 0f, 0f), new Vector3(-side * 0.58f, 0f, 0f), 0.017f, 0.018f, 10, worn, worn, true);
+            k.Tube(new Vector3(-side * 0.58f, 0f, 0f), new Vector3(-side * 0.55f, 0f, 0f), 0.018f, 0.028f, 10, worn, wood);
+            k.Tube(new Vector3(-side * 0.55f, 0f, 0f), new Vector3(side * 1.15f, 0f, 0f), 0.028f, 0.023f, 10, wood, wood);
+            k.Tube(new Vector3(-side * 0.1f, 0f, 0f), new Vector3(side * 0.12f, 0f, 0f), 0.031f, 0.031f, 10, collar, collar);
+            k.Tube(new Vector3(side * 1.15f, 0f, 0f), new Vector3(side * 1.3f, 0f, 0f), 0.023f, 0.012f, 10, wood, wood);
+            // the blade: stations along the oar (distance, half width), 1.4 cm thick, thinning to the tip
+            var st = new (float X, float W, float T)[] { (1.24f, 0.02f, 0.012f), (1.36f, 0.055f, 0.009f), (1.5f, 0.068f, 0.008f), (1.85f, 0.07f, 0.007f), (1.92f, 0.062f, 0.006f), (1.96f, 0.04f, 0.005f), (1.975f, 0.01f, 0.004f) };
+            for (int i = 0; i + 1 < st.Length; i++)
+            {
+                var (x0, w0, t0) = st[i];
+                var (x1, w1, t1) = st[i + 1];
+                Vector3 P(float x, float w, float t) => new(side * x, t, w);
+                // top and bottom faces (the oar's x runs outwards: keep the winding by the side)
+                Face(k, side, P(x0, -w0, t0), P(x1, -w1, t1), P(x1, w1, t1), P(x0, w0, t0), wood);
+                Face(k, side, P(x0, w0, -t0), P(x1, w1, -t1), P(x1, -w1, -t1), P(x0, -w0, -t0), wood);
+                // the edges
+                Face(k, side, P(x0, w0, t0), P(x1, w1, t1), P(x1, w1, -t1), P(x0, w0, -t0), worn);
+                Face(k, side, P(x0, -w0, -t0), P(x1, -w1, -t1), P(x1, -w1, t1), P(x0, -w0, t0), worn);
+            }
+            var (xe, we, te) = st[^1];
+            Face(k, side, new Vector3(side * xe, te, -we), new Vector3(side * xe, te, we), new Vector3(side * xe, -te, we), new Vector3(side * xe, -te, -we), worn);
             var go = new GameObject("Shaft");
             go.transform.SetParent(pivot, false);
             go.AddComponent<MeshFilter>().sharedMesh = k.ToMesh("Oar");
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             return pivot;
+        }
+
+        private static void Face(MeshKit k, float side, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        {
+            if (side < 0f)
+                k.Quad(a, b, c, d, col);
+            else
+                k.Quad(d, c, b, a, col);
         }
 
         /// <summary>A pointed-both-ends hull: white sides, tarred bottom, bare wood inside, thwarts and floorboards.</summary>

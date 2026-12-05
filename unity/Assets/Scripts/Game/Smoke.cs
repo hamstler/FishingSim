@@ -151,6 +151,14 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_VILLAGE") == "1")
+            {
+                EnterPlay();
+                yield return VillageShots();
+                Debug.Log("SMOKE OK (village)");
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_RETRIEVE") == "1")
             {
                 EnterPlay();
@@ -980,6 +988,65 @@ namespace FishingSim.Game
         /// back and forward), the bail shut, a fast retrieve with the rod raised. Every other step is filmed from the side,
         /// at the reel and from the angler's eyes: retrieve_&lt;kind&gt;_&lt;camera&gt;_&lt;nnn&gt;.
         /// </summary>
+        /// <summary>
+        /// FISHSIM_SMOKE_VILLAGE=1: a street lamp by day and night, the rowboat's oars, the village from above and the pier
+        /// at night (village_*.png).
+        /// </summary>
+        private IEnumerator VillageShots()
+        {
+            var lake = Player.World.Lake;
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            Day.SetWeatherNow(Core.Weather.Clear);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            IEnumerator Shot(string name, Vector3 eye, Vector3 target, float hour)
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                var d = target - eye;
+                float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                float pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+                Player.Place(eye - Vector3.up * (Player.Eye.y - Player.transform.position.y), yaw);
+                Player.Look(yaw, pitch);
+                for (int frame = 0; frame < 30; frame++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(tex, name);
+                Destroy(tex);
+            }
+            // the street lamp nearest the square
+            GameObject? lamp = null;
+            var sq = lake.Location.PlazaCenter;
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+                if (t.name == "StreetLamp" && (lamp == null || new Vector2(t.position.x - sq.X, t.position.z - sq.Y).sqrMagnitude < new Vector2(lamp.transform.position.x - sq.X, lamp.transform.position.z - sq.Y).sqrMagnitude))
+                    lamp = t.gameObject;
+            Debug.Log($"SMOKE village: street lamp {(lamp != null ? lamp.transform.position.ToString() : "none")}");
+            if (lamp != null)
+            {
+                var p = lamp.transform.position;
+                var from = p + new Vector3(3.2f, 0f, 3.2f);
+                from.y = lake.HeightAt(from.x, from.z) + 1.7f;
+                yield return Shot("village_lamp_day", from, p + Vector3.up * 1.9f, 12f);
+                yield return Shot("village_lamp_night", from, p + Vector3.up * 1.9f, 23f);
+            }
+            var oar = GameObject.Find("OarR");
+            if (oar != null)
+            {
+                var p = oar.transform.position;
+                yield return Shot("village_oars", new Vector3(p.x + 4f, WorldView.PierDeck + 1.7f, p.z - 1f), p, 12f);
+            }
+            var plaza = lake.Location.PlazaCenter;
+            var square = new Vector3(plaza.X, lake.HeightAt(plaza.X, plaza.Y), plaza.Y);
+            var high = square + new Vector3(30f, 25f, 30f);
+            yield return Shot("village_above", high, square, 12f);
+            yield return Shot("village_square_night", square + new Vector3(10f, 1.7f, 8f), square + Vector3.up * 1.5f, 23f);
+            yield return Shot("village_pier_night", new Vector3(0f, WorldView.PierDeck + 1.7f, 4f), new Vector3(0f, 1f, -30f), 23f);
+            GameRoot.HideHud = false;
+            Rod.ShowRod(true);
+        }
+
         private IEnumerator RetrieveShots()
         {
             string[] kinds = { "spinning", "feeder", "casting" };
