@@ -79,6 +79,11 @@ namespace FishingSim.Game
                 yield return TackleFit();
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LINE") == "1")
+            {
+                yield return LineBalance();
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FISHERIES") == "1")
             {
                 yield return Fisheries();
@@ -747,6 +752,120 @@ namespace FishingSim.Game
             }
             Destroy(close.gameObject);
             Debug.Log(ok ? "SMOKE OK (tackle fit)" : "SMOKE FAIL (tackle fit)");
+            Application.Quit(ok ? 0 : 1);
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_LINE=1 (stage 1's gates): the line's balance (a cast to 30 m drawn back in at 30, 60 and 120
+        /// frames a second: the metres the crank wound equal the line that came in, within 1 %, and the retrieve takes the
+        /// same game time at every rate) and the spool's capacity (the formula against the table of typical spools within
+        /// 10 %, every shop reel with every shop line: a size from the name and a plausible number of metres).
+        /// </summary>
+        private IEnumerator LineBalance()
+        {
+            EnterPlay();
+            bool ok = true;
+            // capacity: the doc's table (reel size, line mm, metres)
+            foreach (var (size, d, metres) in new (float, float, float)[]
+            {
+                (1000f, 0.16f, 305f), (1000f, 0.25f, 125f), (1000f, 0.30f, 87f), (1000f, 0.35f, 64f),
+                (2500f, 0.16f, 480f), (2500f, 0.25f, 195f), (2500f, 0.30f, 137f), (2500f, 0.35f, 100f),
+                (4000f, 0.16f, 715f), (4000f, 0.25f, 290f), (4000f, 0.30f, 205f), (4000f, 0.35f, 150f),
+                (5000f, 0.16f, 970f), (5000f, 0.25f, 395f), (5000f, 0.30f, 275f), (5000f, 0.35f, 200f),
+            })
+            {
+                float got = Core.Physics.SpoolCapacity.Metres(size, d);
+                bool fits = Mathf.Abs(got - metres) <= metres * 0.1f;
+                ok &= fits;
+                if (!fits)
+                    Debug.Log($"SMOKE FAIL capacity {size:0} / {d:0.00} mm: {got:0} m, table {metres:0} m");
+            }
+            int pairs = 0;
+            foreach (var reel in Tackle.Reels)
+            {
+                float size = Core.Physics.SpoolCapacity.SizeFromName(reel.DisplayName, reel.LineCapacity);
+                bool named = System.Text.RegularExpressions.Regex.IsMatch(reel.DisplayName ?? "", @"\d{3,5}");
+                float thin = float.MaxValue, thick = 0f;
+                foreach (var line in Tackle.Lines)
+                {
+                    float m = Fishing.CapacityFor(reel, line.Diameter);
+                    thin = Mathf.Min(thin, m);
+                    thick = Mathf.Max(thick, m);
+                    pairs++;
+                    // every pair holds enough for a long cast (a thin braid on a big spool may hold kilometres: the
+                    // spool's volume, real anglers back it with mono), and the volume holds: metres x d^2 is the same
+                    // for every line on this reel
+                    float volume = m * line.Diameter * line.Diameter;
+                    float expected = Core.Physics.SpoolCapacity.Metres(size, 0.25f) * 0.0625f;
+                    if (m < 40f || Mathf.Abs(volume - expected) > expected * 0.02f)
+                    {
+                        ok = false;
+                        Debug.Log($"SMOKE FAIL capacity {reel.ItemId} + {line.ItemId} ({line.Diameter:0.000} mm): {m:0} m");
+                    }
+                }
+                if (!named)
+                {
+                    ok = false;
+                    Debug.Log($"SMOKE FAIL capacity {reel.ItemId}: no size in the name");
+                }
+                Debug.Log($"SMOKE capacity {reel.ItemId} \"{reel.DisplayName}\": size {size:0}{(named ? "" : " (not in the name)")}, {thin:0}..{thick:0} m");
+            }
+            Debug.Log($"SMOKE capacity: {pairs} reel + line pairs");
+
+            // balance: the same cast at three frame rates
+            if (GameObject.Find("Village") is { } village)
+                village.SetActive(false);
+            if (GameObject.Find("People") is { } people)
+                people.SetActive(false);
+            Day.Hour = 12f;
+            QualitySettings.vSyncCount = 0;
+            float firstTime = -1f;
+            foreach (int fps in new[] { 30, 60, 120 })
+            {
+                Time.captureDeltaTime = 1f / fps;
+                Rod.Reset();
+                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+                Player.Look(180f, 4f);
+                for (int i = 0; i < 10; i++)
+                    yield return null;
+                Rod.SmokeNoBites = true;
+                Rod.SmokeCast(Player.transform.position + Player.transform.forward * 30f);
+                for (int i = 0; i < fps; i++)
+                    yield return null;
+                if (Rod.State != RodState.Waiting)
+                {
+                    ok = false;
+                    Debug.Log($"SMOKE FAIL line {fps} fps: not waiting after the cast ({Rod.State})");
+                    continue;
+                }
+                float start = Rod.SmokeLineLength, last = start, spoolLeft = Rod.SpoolLeft, capacity = Rod.SpoolCapacityNow;
+                Rod.SmokeWound = 0;
+                double woundAtLast = 0;
+                Rod.SmokeNoBites = true;
+                Rod.SmokeReel = true;
+                float t = 0f;
+                while (Rod.State == RodState.Waiting && t < 120f)
+                {
+                    last = Rod.SmokeLineLength;
+                    woundAtLast = Rod.SmokeWound;
+                    t += Time.deltaTime;
+                    yield return null;
+                }
+                Rod.SmokeReel = false;
+                Rod.SmokeNoBites = false;
+                float came = start - last;
+                float error = came > 0.01f ? Mathf.Abs((float)woundAtLast - came) / came : 1f;
+                bool fits = error < 0.01f && Rod.State != RodState.Waiting && Mathf.Abs(capacity - spoolLeft - start) < 0.05f;
+                if (firstTime < 0f)
+                    firstTime = t;
+                else
+                    fits &= Mathf.Abs(t - firstTime) <= firstTime * 0.03f;
+                ok &= fits;
+                Debug.Log($"SMOKE line {fps} fps: line {start:0.00} -> {last:0.00} m, wound {woundAtLast:0.00} m, error {error * 100f:0.00} %, retrieve {t:0.00} s (game), spool {capacity:0} m, left {spoolLeft:0.0} m, {Rod.State}, ok {fits}");
+                Rod.Reset();
+            }
+            Time.captureDeltaTime = 0f;
+            Debug.Log(ok ? "SMOKE OK (line)" : "SMOKE FAIL (line)");
             Application.Quit(ok ? 0 : 1);
         }
 

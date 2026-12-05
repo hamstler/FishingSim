@@ -1643,22 +1643,17 @@ namespace FishingSim.Game
 
         /// <summary>
         /// FishingRod.TakeUpSlack: reeling in <paramref name="amount"/> metres of line takes up the slack lying on the water
-        /// first (twice as fast: a slack line offers no resistance); what is left moves the end tackle.
+        /// first; what is left moves the end tackle. Every metre the spool winds is a metre off the line outside (the
+        /// line's balance: slack offers no resistance, but the reel still lays only its metres a turn).
         /// </summary>
         private float TakeUpSlack(float amount)
         {
             float slack = _lineLength - TipDistance();
-            if (slack > 0.01f && slack < 0.25f && amount > 0f && _drawTight > 0.5f)
+            if (slack > 0.005f && amount > 0f)
             {
-                _lineLength = TipDistance() + 0.005f;
-                return amount;
-            }
-            if (slack > 0.03f && amount > 0f)
-            {
-                // a slack line offers nothing to the reel: it comes in four times as fast as the end tackle would
-                float take = Mathf.Min(slack - 0.02f, amount * 4f);
+                float take = Mathf.Min(slack - 0.005f, amount);
                 _lineLength -= take;
-                amount -= take / 4f;
+                amount -= take;
             }
             return Mathf.Max(amount, 0f);
         }
@@ -1719,10 +1714,11 @@ namespace FishingSim.Game
 
         /// <summary>
         /// Metres of line one turn of the crank lays on the spool: the reel's gear (ReelData.ReelSpeed, about 0.84 m a turn
-        /// on a full spool of a 3.5) times how full the spool is (a spool run low has a smaller diameter, so it brings in
-        /// less a turn: down to 70 %).
+        /// on a full spool of a 3.5) times the wound line's radius rho(l) as a share of the full spool's (Core.Physics.
+        /// SpoolCapacity.WoundRatio: a spool run low has a smaller diameter, so it brings in less a turn, down to the
+        /// core's ~68 %).
         /// </summary>
-        public float MetresPerTurn => (Reel?.ReelSpeed ?? 3f) * 0.24f * (0.7f + 0.3f * Mathf.Clamp01(_spoolFill < 0f ? 1f : _spoolFill));
+        public float MetresPerTurn => (Reel?.ReelSpeed ?? 3f) * 0.24f * WoundRadius(_spoolFill < 0f ? 1f : _spoolFill);
 
         /// <summary>Line brought in a second while cranking (m/s).</summary>
         public float RetrieveRate => CrankTurns * MetresPerTurn;
@@ -1860,6 +1856,15 @@ namespace FishingSim.Game
         // ------------------------------------------------------------------ automated test (Smoke)
         /// <summary>Held down by the smoke test: reels as if the left button were held.</summary>
         public bool SmokeReel { get; set; }
+
+        /// <summary>For the smoke test: metres the crank has wound onto the spool while drawing the end tackle in.</summary>
+        internal double SmokeWound { get; set; }
+
+        /// <summary>For the smoke test: no bites while the line's balance is measured.</summary>
+        internal bool SmokeNoBites { get; set; }
+
+        /// <summary>For the smoke test: the line outside the reel (tip to end tackle, slack included), metres.</summary>
+        internal float SmokeLineLength => _lineLength;
 
         /// <summary>The smoke test hooks a fish on the end tackle in the water (a fight to photograph the HUD in).</summary>
         public void SmokeHook(string species, float weight)
@@ -2010,8 +2015,20 @@ namespace FishingSim.Game
                     return;
                 }
                 // the slack lying on the water is taken up first; only then does the end tackle come in
+                SmokeWound += speed * dt;
                 float pull = TakeUpSlack(speed * dt);
-                p += toAngler.normalized * pull;
+                if (pull > 0f && _tip != null)
+                {
+                    // the wound metres shorten the line from the tip; the end tackle comes in along the water by as much
+                    // as keeps it on that shorter line (a little more than the metres: the line slants down from the tip)
+                    var tip = _tip.position;
+                    float drop = Mathf.Abs(p.y - tip.y);
+                    float along = Mathf.Max(TipDistance() - pull, drop + 0.01f);
+                    float flatNow = Flat(p - tip).magnitude;
+                    float flatNew = Mathf.Sqrt(Mathf.Max(along * along - drop * drop, 0f));
+                    p += toAngler.normalized * Mathf.Max(flatNow - flatNew, 0f);
+                    _lineLength = Mathf.Max(_lineLength - pull, along);
+                }
                 // a spinning lure twists the line as it is drawn (a swivel takes most of it out)
                 if (Method == FishingMethod.Spinning && Bait != null && pull > 0f)
                 {
@@ -2051,7 +2068,7 @@ namespace FishingSim.Game
                     _biteTimer -= dt * ConditionPace * BaitPace * GroundbaitPace;
                 if (rmbDown && Method != FishingMethod.Spinning)
                     Said?.Invoke("Nic nie bierze.");
-                if (_biteTimer <= 0f)
+                if (_biteTimer <= 0f && !SmokeNoBites)
                 {
                     Species = BiteModel.Pick(SpeciesHere, Context(DepthHere), _rng);
                     if (Species == null)
