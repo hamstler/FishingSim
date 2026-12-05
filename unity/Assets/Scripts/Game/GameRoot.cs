@@ -422,6 +422,7 @@ namespace FishingSim.Game
                     yield return null;
                 }
                 LoadLog.Mark("models ready");
+                Village.RegisterReach();   // the doors in front of the models, before the map's paths are laid
                 _rod.ApplyTackle();
                 _loadStep = "Budowanie łowiska";
                 var build = _world.Build(_locations[index]);
@@ -479,6 +480,7 @@ namespace FishingSim.Game
                 }
                 LoadLog.End("camp and people");
                 _player.Solids.Clear();
+                _player.Grounds = village ? _village.Walk : null;
                 _player.Solids.AddRange(_village.Solids);
                 _player.Solids.AddRange(_world.Solids);
                 try

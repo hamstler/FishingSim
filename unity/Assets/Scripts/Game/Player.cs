@@ -20,10 +20,28 @@ namespace FishingSim.Game
         /// <summary>Buildings and other solids (centre, radius) the angler cannot walk into.</summary>
         public System.Collections.Generic.List<(Vector3 At, float Radius)> Solids { get; } = new();
 
+        /// <summary>The village's buildings: walls to stop at, stairs and porches to stand on.</summary>
+        public Walkmap? Grounds { get; set; }
+
+        /// <summary>The highest step the angler climbs at once (stairs yes, a porch's edge or a railing no).</summary>
+        private const float StepUp = 0.42f;
+
         private bool Free(float x, float z)
         {
             if (!World.Lake.IsWalkable(x, z))
                 return false;
+            if (Grounds != null && Grounds.Count > 0)
+            {
+                if (Grounds.IsBlocked(x, z))
+                    return false;
+                float raised = Grounds.FloorAt(x, z);
+                if (raised > float.NegativeInfinity)
+                {
+                    var here = transform.position;
+                    if (raised - FloorAt(here.x, here.z) > StepUp)
+                        return false;
+                }
+            }
             foreach (var (at, r) in Solids)
             {
                 float dx = x - at.x, dz = z - at.z;
@@ -84,6 +102,8 @@ namespace FishingSim.Game
                 h = Mathf.Max(h, WorldView.PierDeck);
             if (World.Lake.TryBridgeDeck(x, z, out float deck))
                 h = Mathf.Max(h, deck);
+            if (Grounds != null)
+                h = Mathf.Max(h, Grounds.FloorAt(x, z));
             return Mathf.Max(h, -Lake.WadeDepth);
         }
 
@@ -114,7 +134,13 @@ namespace FishingSim.Game
                 if (Input.GetKey(KeyCode.A)) move.x -= 1f;
             }
             float speed = Input.GetKey(KeyCode.LeftShift) ? 4.6f : 2.3f;
-            var flat = Quaternion.Euler(0f, _yaw, 0f) * move.normalized * speed * dt;
+            Walk(Quaternion.Euler(0f, _yaw, 0f) * move.normalized * speed * dt, dt);
+        }
+
+        /// <summary>One step of walking by <paramref name="flat"/> (also the smoke test's walk up a house's stairs).</summary>
+        public void Walk(Vector3 flat, float dt)
+        {
+            var move = flat;
             var start = transform.position;
             var p = start;
             // slide along the water's edge and the map's edge: keep whichever part of the step stays walkable

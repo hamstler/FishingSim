@@ -1009,8 +1009,10 @@ namespace FishingSim.Game
                 float pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
                 Player.Place(eye - Vector3.up * (Player.Eye.y - Player.transform.position.y), yaw);
                 Player.Look(yaw, pitch);
+                Player.enabled = false;   // its walking would pull the camera down to the ground
                 for (int frame = 0; frame < 30; frame++)
                     yield return null;
+                Player.enabled = true;
                 yield return new WaitForEndOfFrame();
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(tex, name);
@@ -1059,6 +1061,56 @@ namespace FishingSim.Game
             yield return Shot("village_square_day", square + new Vector3(7f, 1.7f, 5f), square + new Vector3(-2f, 0f, -2f), 11f);
             yield return Shot("village_cobbles_close", square + new Vector3(2.5f, 1.7f, 1.5f), square + new Vector3(0.5f, 0f, 0.3f), 11f);
             yield return Shot("village_square_night", square + new Vector3(10f, 1.7f, 8f), square + Vector3.up * 1.5f, 23f);
+            // the trades' keepers: the user's Meshy fisherman
+            var keeper = FindObjectsByType<Person>(FindObjectsSortMode.None)
+                .Where(p => p.name == "Villager " + Person.Fisherman)
+                .OrderBy(p => (new Vector2(p.transform.position.x, p.transform.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude)
+                .FirstOrDefault();
+            Debug.Log($"SMOKE village: keepers {FindObjectsByType<Person>(FindObjectsSortMode.None).Count(p => p.name == "Villager " + Person.Fisherman)}");
+            if (keeper != null)
+            {
+                var k = keeper.transform;
+                var front = k.position + k.forward * 2.6f + k.right * 0.8f;
+                front.y = k.position.y + 1.65f;
+                yield return Shot("village_keeper", front, k.position + Vector3.up * 1.15f, 11f);
+            }
+            // the angler walks from a house's door path straight at the house: up its stairs, stopped by its wall
+            var house = FindObjectsByType<Transform>(FindObjectsSortMode.None)
+                .Where(t => t.parent != null && t.parent.parent == null && t.parent.name == "Village"
+                            && (t.name == "House" || t.name == "Office" || t.name == "Tackle" || t.name == "General"))
+                .OrderBy(t => (new Vector2(t.position.x, t.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude)
+                .FirstOrDefault();
+            if (house != null)
+            {
+                var fwd = house.forward;
+                fwd.y = 0f;
+                fwd.Normalize();
+                var startAt = house.position + fwd * 9f;
+                startAt.y = lake.HeightAt(startAt.x, startAt.z);
+                Day.Hour = 12f;
+                Day.Apply();
+                Player.Place(startAt, Mathf.Atan2(-fwd.x, -fwd.z) * Mathf.Rad2Deg);
+                Player.enabled = false;
+                for (int i = 0; i < 300; i++)
+                {
+                    Player.Walk(-fwd * 2.3f * (1f / 60f), 1f / 60f);
+                    if (i % 30 == 0)
+                    {
+                        var q = Player.transform.position;
+                        Debug.Log($"SMOKE village walk {house.name}: {(new Vector2(q.x, q.z) - new Vector2(house.position.x, house.position.z)).magnitude:0.00} m from its middle, feet {q.y - house.position.y:+0.00;-0.00} m (ground {lake.HeightAt(q.x, q.z) - house.position.y:+0.00;-0.00}), floor {Player.Grounds?.FloorAt(q.x, q.z) - house.position.y:0.00}");
+                    }
+                    if (i % 10 == 0)
+                        yield return null;
+                }
+                Player.Look(Mathf.Atan2(-fwd.x, -fwd.z) * Mathf.Rad2Deg + 150f, 15f);
+                for (int frame = 0; frame < 20; frame++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var stairs = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(stairs, "village_stairs");
+                Destroy(stairs);
+                Player.enabled = true;
+            }
             yield return Shot("village_pier_night", new Vector3(0f, WorldView.PierDeck + 1.7f, 4f), new Vector3(0f, 1f, -30f), 23f);
             GameRoot.HideHud = false;
             Rod.ShowRod(true);

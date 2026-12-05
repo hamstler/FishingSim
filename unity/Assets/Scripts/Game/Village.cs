@@ -69,6 +69,37 @@ namespace FishingSim.Game
         public List<Light> Lamps { get; } = new();
         public List<(Vector3 At, float Radius)> Solids { get; } = new();
 
+        /// <summary>The Meshy buildings' walls and floors (stairs, porches) for the angler and the people.</summary>
+        public Walkmap Walk { get; } = new();
+
+        /// <summary>
+        /// Puts the doors in front of the Meshy models (BuildingSpec.ModelReach: the model's half depth + 1.3 m), so the
+        /// door paths, the keepers and the E prompts end outside the walls (the fixed 5.2 m lay inside the deeper models).
+        /// Call once the models are loaded, before the map is built.
+        /// </summary>
+        public static void RegisterReach()
+        {
+            foreach (var (kind, look) in Meshy)
+            {
+                if (!ModelLibrary.Has(look.Id))
+                {
+                    BuildingSpec.ModelReach.Remove(kind);
+                    continue;
+                }
+                var (_, d, k) = Fit(look);
+                BuildingSpec.ModelReach[kind] = d * k * 0.5f + 1.3f;
+            }
+        }
+
+        private static (float W, float D, float K) Fit(Look look)
+        {
+            var b = ModelLibrary.BoundsOf(look.Id);
+            bool across = Mathf.Abs(Mathf.Sin(look.Yaw * Mathf.Deg2Rad)) > 0.7f;
+            float w = across ? b.size.z : b.size.x, d = across ? b.size.x : b.size.z;
+            float k = look.ByHeight ? look.Size / Mathf.Max(b.size.y, 1e-3f) : look.Size / Mathf.Max(Mathf.Max(w, d), 1e-3f);
+            return (w, d, k);
+        }
+
         private Material _lit = null!;
 
         /// <summary>The Meshy buildings this map's village needs (loaded before it is built).</summary>
@@ -82,6 +113,8 @@ namespace FishingSim.Game
             Doors.Clear();
             Lamps.Clear();
             Solids.Clear();
+            Walk.Clear();
+            RegisterReach();
             _lit = Materials.Lit(0.15f, 0.3f);
             var plaza = lake.Location.PlazaCenter;
             foreach (var spec in lake.Specs)
@@ -121,19 +154,28 @@ namespace FishingSim.Game
 
         private void Model(Transform holder, Look look, BuildingSpec spec)
         {
+            var (w, d, k) = Fit(look);
+            if (Place(holder, look, k) == null)
+                return;
+            // walls and floors measured from the model itself; the old circle only when its meshes cannot be read
+            if (Walkmap.For(look.Id, k, probe => Place(probe, look, k)) is { } grid)
+                Walk.Add(holder, grid);
+            else
+                Solids.Add((holder.position, Mathf.Min(w, d) * k * 0.43f));
+        }
+
+        private static GameObject? Place(Transform holder, Look look, float k)
+        {
             var b = ModelLibrary.BoundsOf(look.Id);
-            bool across = Mathf.Abs(Mathf.Sin(look.Yaw * Mathf.Deg2Rad)) > 0.7f;
-            float w = across ? b.size.z : b.size.x, d = across ? b.size.x : b.size.z;
-            float k = look.ByHeight ? look.Size / Mathf.Max(b.size.y, 1e-3f) : look.Size / Mathf.Max(Mathf.Max(w, d), 1e-3f);
             var model = ModelLibrary.Spawn(look.Id, holder);
             if (model == null)
-                return;
+                return null;
             // glTF is mirrored on its way into Unity (x flipped), so the Godot table's extra yaw turns the other way
             model.transform.localRotation = Quaternion.Euler(0f, -look.Yaw, 0f);
             model.transform.localScale = Vector3.one * k;
             var centre = Quaternion.Euler(0f, -look.Yaw, 0f) * new Vector3(b.center.x, b.min.y, b.center.z) * k;
             model.transform.localPosition = new Vector3(-centre.x, -centre.y - 0.05f, -centre.z);
-            Solids.Add((holder.position, Mathf.Min(w, d) * k * 0.43f));
+            return model;
         }
 
         private void Lamp(Transform holder, Vector3 door)
