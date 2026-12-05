@@ -36,6 +36,7 @@ Shader "FS/Terrain"
         float _LayerRough[7];
         float4 _DarkGrassTint;
         float _Tile, _Bump, _Wetness, _SnowLine, _RockLine, _Daylight;
+        float4 _Plaza;      // the village square: centre xz, radius (its stones laid in arcs round the centre)
 
         struct Input
         {
@@ -43,6 +44,7 @@ Shader "FS/Terrain"
             float3 wN;
             float3 wT;
             float4 wts;
+            float cobble;   // the mesh's vertex colour alpha: the village's cobbled streets, door paths and square
         };
 
         void vert(inout appdata_full v, out Input o)
@@ -52,6 +54,7 @@ Shader "FS/Terrain"
             o.wN = UnityObjectToWorldNormal(v.normal);
             o.wT = UnityObjectToWorldDir(v.tangent.xyz);
             o.wts = float4(v.texcoord.xy, v.texcoord1.xy);
+            o.cobble = v.color.a;
         }
 
         float2 turn(float2 p, float a)
@@ -113,6 +116,92 @@ Shader "FS/Terrain"
         float4 SampleA(float2 uv, float L, float2 dx, float2 dy) { return _GroundAlb.SampleGrad(sampler_GroundAlb, float3(uv, L), dx, dy); }
         float4 SampleN(float2 uv, float L, float2 dx, float2 dy) { return _GroundNrm.SampleGrad(sampler_GroundNrm, float3(uv, L), dx, dy); }
 #endif
+
+        // ---- cobbles: one stone round a point. edge = metres to the stone's rim, offset = the point from the stone's
+        // middle (world xz, m), id = the stone's random number
+        void StreetStone(float2 p, out float edge, out float2 offset, out float id)
+        {
+            // rounded fieldstones ("kocie łby"): a jittered Voronoi of ~19 cm stones
+            const float cell = 0.19;
+            float2 q = p / cell;
+            float2 b = floor(q);
+            float d1 = 9.0, d2 = 9.0;
+            float2 c1 = 0;
+            [unroll] for (int y = -1; y <= 1; y++)
+            [unroll] for (int x = -1; x <= 1; x++)
+            {
+                float2 g = b + float2(x, y);
+                float2 c = g + 0.5 + (hash2(g) - 0.5) * 0.78;
+                float d = distance(q, c);
+                if (d < d1) { d2 = d1; d1 = d; c1 = c; }
+                else if (d < d2) d2 = d;
+            }
+            edge = (d2 - d1) * 0.5 * cell;
+            offset = (q - c1) * cell;
+            id = hash2(c1 * 1.37 + 3.1).x;
+        }
+
+        void PlazaStone(float2 p, out float edge, out float2 offset, out float id)
+        {
+            // setts in rings round the square's middle (each ring offset by half a stone): a rosette, not a grid
+            const float ring = 0.17;
+            float2 q = p - _Plaza.xy;
+            float r = max(length(q), 1e-3);
+            float ri = floor(r / ring);
+            float n = max(6.0, round(6.2831853 * (ri + 0.5) * ring / 0.2));
+            float a = atan2(q.y, q.x) / 6.2831853 + 0.5;
+            float u = a * n + frac(ri * 0.5);
+            float ui = floor(u);
+            float fu = frac(u) - 0.5, fr = frac(r / ring) - 0.5;
+            float len = 6.2831853 * r / n;
+            edge = min((0.5 - abs(fu)) * len, (0.5 - abs(fr)) * ring);
+            float2 radial = q / r, tang = float2(-radial.y, radial.x);
+            offset = radial * fr * ring + tang * fu * len;
+            id = hash2(float2(ri, fmod(ui, n)) + 7.7).x;
+        }
+
+        // the cobbles' colour, tilt and roughness laid over the ground's own (the earth shows in the joints)
+        void Cobbles(float2 p, float weight, float mid, float fine, inout float3 base, inout float3 tilt, inout float rough)
+        {
+            float edge, id; float2 offset;
+            // hand-laid, not machine-cut: the pattern wanders a few centimetres
+            float2 pw = p + (float2(tex2D(_Noise, p * 1.9).r, tex2D(_Noise, p * 1.9 + 0.5).r) - 0.5) * 0.07;
+            float fromMiddle = distance(p, _Plaza.xy);
+            float inPlaza = 1.0 - step(_Plaza.z - 0.55, fromMiddle);
+            if (inPlaza > 0.5) PlazaStone(pw, edge, offset, id); else StreetStone(pw, edge, offset, id);
+            // a kerb ring of long dark stones where the square's rosette meets the streets
+            float kerb = 1.0 - smoothstep(0.1, 0.13, abs(fromMiddle - (_Plaza.z - 0.42)));
+            if (kerb > 0.5)
+            {
+                float2 q = p - _Plaza.xy;
+                float u = (atan2(q.y, q.x) / 6.2831853 + 0.5) * 6.2831853 * fromMiddle / 0.45;
+                edge = min((0.5 - abs(frac(u) - 0.5)) * 0.45, (0.13 - abs(fromMiddle - (_Plaza.z - 0.42))));
+                offset = 0;
+                id = 0.07 + hash2(float2(floor(u), 1.3)).x * 0.05;
+            }
+            float fw = length(fwidth(p));
+            float stone = smoothstep(0.01, 0.022 + fw, edge);
+            float3 h3 = frac(float3(id, id * 7.13, id * 13.7));
+            // linear colours (the sRGB greys of granite and field stone)
+            float3 granite = lerp(float3(0.075, 0.074, 0.072), float3(0.16, 0.15, 0.135), h3.y);
+            granite = lerp(granite, float3(0.17, 0.115, 0.085), step(0.8, h3.x));    // a warm reddish stone here and there
+            granite = lerp(granite, float3(0.045, 0.046, 0.05), step(h3.x, 0.15));   // and a dark one
+            float grain = tex2D(_Noise, p * 5.3 + id * 9.0).r * 0.45 + tex2D(_Noise, p * 17.0).r * 0.3 + 0.55;
+            float rim = lerp(0.5, 1.0, smoothstep(0.0, 0.04, edge));                 // the rounded rim falls into shadow
+            float worn = 1.0 + 0.15 * smoothstep(0.035, 0.09, edge);                  // polished crowns
+            float3 stoneCol = granite * grain * worn * rim;
+            float3 joint = base * 0.32;
+            joint = lerp(joint, float3(0.022, 0.03, 0.012), smoothstep(0.55, 0.75, mid + fine * 0.2) * 0.6);   // moss in the joints
+            float pattern = 1.0 - smoothstep(0.03, 0.09, fw);                        // far away: the mean, no shimmering
+            float3 cob = lerp(joint, stoneCol, stone);
+            cob = lerp(cob, lerp(joint, granite * 0.85, 0.8), 1.0 - pattern);
+            // domed stones: the tilt grows towards the rim
+            float rr = length(offset);
+            float2 dome = offset / max(rr, 1e-4) * smoothstep(0.015, 0.09, rr) * 1.3 * pattern;
+            base = lerp(base, cob, weight);
+            tilt = lerp(tilt, float3(dome.x, 0, dome.y), weight);
+            rough = lerp(rough, lerp(0.92, 0.72, stone), weight);
+        }
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
@@ -243,6 +332,9 @@ Shader "FS/Terrain"
             float luma = dot(base, float3(0.299, 0.587, 0.114));
             base = lerp(base, luma, 0.22 * green);
             base *= lerp(1.0, float3(1.02, 0.95, 0.84), w[0]);
+            float cobble = smoothstep(0.3, 0.7, IN.cobble + (fine - 0.5) * 0.35) * (1.0 - rock) * (1.0 - snow);
+            if (cobble > 0.002)
+                Cobbles(wpos.xz, cobble, mid, fine, base, tilt, rough);
 
             float height = wpos.y;
             float wet = 1.0 - smoothstep(0.02, 0.45 + mid * 0.2, height);

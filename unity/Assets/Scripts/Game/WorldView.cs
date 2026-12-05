@@ -60,7 +60,9 @@ namespace FishingSim.Game
                     {
                         float h = lake.HeightAt(xs[i], zs[j]);
                         heights[j * xs.Count + i] = h;
-                        colours[j * xs.Count + i] = Lin(lake.ColorAt(xs[i], zs[j], h));
+                        var col = Lin(lake.ColorAt(xs[i], zs[j], h));
+                        col.a = lake.CobbleAt(xs[i], zs[j], h);    // the terrain shader's cobbles
+                        colours[j * xs.Count + i] = col;
                         var g = lake.GroundAt(xs[i], zs[j], h);
                         weightsA[j * xs.Count + i] = new Vector2(g.Sand, g.Path);
                         weightsB[j * xs.Count + i] = new Vector2(g.Forest, g.Bed);
@@ -248,6 +250,7 @@ namespace FishingSim.Game
             m.SetVector("_DarkGrassTint", GroundLayers.Photo(GroundLayers.Calm(Gamma(loc.DarkGrassColor)), GroundLayers.Grass, 0.6f));
             m.SetFloat("_SnowLine", loc.SnowLine);
             m.SetFloat("_RockLine", loc.RockLine);
+            m.SetVector("_Plaza", new Vector4(loc.PlazaCenter.X, loc.PlazaCenter.Y, 7f, 0f));
             return m;
         }
 

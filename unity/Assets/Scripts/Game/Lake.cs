@@ -47,6 +47,7 @@ public sealed class Lake
     private readonly List<(Vector2 P, float R)> _flat = new();
     private readonly List<(Vector2 C, float R, float H)> _pads = new();
     private readonly List<(Vector2 A, Vector2 B)> _paths = new();
+    private readonly List<(Vector2 A, Vector2 B, float Half)> _cobbles = new();
     private readonly List<(float X, float Z, float R)> _reach = new();
     private readonly List<(float X, float Z, float Cos, float Sin, float HalfLength, float Deck)> _bridges = new();
 
@@ -100,6 +101,9 @@ public sealed class Lake
             if (LocationData.Numbers(entry) is { Length: >= 4 } n)
                 streets.Add((new Vector2(n[0], n[1]), new Vector2(n[2], n[3])));
         _paths.AddRange(streets);
+        // cobbled: the streets (1.6 m either side) and every door's path to its street (0.9 m), the square whole
+        foreach (var (a, b) in streets)
+            _cobbles.Add((a, b, 1.6f));
         foreach (var spec in Specs)
         {
             if (!spec.IsFunctional && !spec.IsDwelling)
@@ -114,6 +118,7 @@ public sealed class Lake
                     (best, to) = (door.DistanceTo(q), q);
             }
             _paths.Add((to, door));
+            _cobbles.Add((to, door, 0.9f));
         }
 
         // what may be visited further from the water: the square, every building with a margin round it, the map's sights
@@ -210,6 +215,22 @@ public sealed class Lake
             forest /= sum;
         }
         return (sand, path, forest, wetland * (1f - Smooth(0.05f, 0.8f, h)) * (1f - sand - path - forest));
+    }
+
+    /// <summary>
+    /// How much of a point is cobbled (0..1): the village's streets, the paths from the doors and the square (the
+    /// user: cobbled paths from door to door); the lane from the pier to the square stays earth. The terrain shader
+    /// lays the stones (rounded fieldstones on the streets, arcs round the square).
+    /// </summary>
+    public float CobbleAt(float x, float z, float h)
+    {
+        if (h < 0.4f)
+            return 0f;
+        var plaza = Location.PlazaCenter;
+        float c = 1f - Smooth(6.5f, 7.5f, new Vector2(x, z).DistanceTo(plaza));
+        foreach (var (a, b, half) in _cobbles)
+            c = MathF.Max(c, 1f - Smooth(half - 0.25f, half + 0.25f, SegmentDistance(x, z, a.X, a.Y, b.X, b.Y)));
+        return c;
     }
 
     /// <summary>Distance (m) to the nearest path or street.</summary>

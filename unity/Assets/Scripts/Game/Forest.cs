@@ -1201,7 +1201,7 @@ namespace FishingSim.Game
                     if (Hash(ix, iz, 3) < edge * 0.75f)
                         continue;
                     float h = lake.HeightAt(x, z);
-                    if (h < 0.6f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 1.1f || lake.PadDistance(x, z) < 0.5f)
+                    if (h < 0.6f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 1.1f || lake.PadDistance(x, z) < 0.5f || lake.CobbleAt(x, z, h) > 0.3f)
                         continue;
                     float slope = MathF.Abs(lake.HeightAt(x + 0.6f, z) - h) + MathF.Abs(lake.HeightAt(x, z + 0.6f) - h);
                     if (slope > 0.55f)

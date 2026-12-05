@@ -1056,6 +1056,8 @@ namespace FishingSim.Game
             var square = new Vector3(plaza.X, lake.HeightAt(plaza.X, plaza.Y), plaza.Y);
             var high = square + new Vector3(30f, 25f, 30f);
             yield return Shot("village_above", high, square, 12f);
+            yield return Shot("village_square_day", square + new Vector3(7f, 1.7f, 5f), square + new Vector3(-2f, 0f, -2f), 11f);
+            yield return Shot("village_cobbles_close", square + new Vector3(2.5f, 1.7f, 1.5f), square + new Vector3(0.5f, 0f, 0.3f), 11f);
             yield return Shot("village_square_night", square + new Vector3(10f, 1.7f, 8f), square + Vector3.up * 1.5f, 23f);
             yield return Shot("village_pier_night", new Vector3(0f, WorldView.PierDeck + 1.7f, 4f), new Vector3(0f, 1f, -30f), 23f);
             GameRoot.HideHud = false;
