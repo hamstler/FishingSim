@@ -74,6 +74,11 @@ namespace FishingSim.Game
         private Light _fill = null!;
         private bool _rigid, _retrieve;
         private Arm? _right, _left;
+
+        /// <summary>0 the left hand on the crank's knob .. 1 on the butt: with the bail open (the cast, the flight) the
+        /// left hand has no business at the crank (the user); it takes the butt for the two-handed cast and comes back
+        /// to the knob as the bail shuts.</summary>
+        private float _leftFree;
         private readonly List<(Transform Bone, Quaternion AtRest)> _rest = new();
 
         public static GripArms? Create(Camera camera, Fishing rod)
@@ -403,7 +408,24 @@ namespace FishingSim.Game
                 if (_right != null)
                     RigidReach(_right, _frame.TransformPoint(_right.Offset), _frame.rotation * _right.Turn);
                 if (_left != null && Rod.GripLeft != null)
-                    RigidReach(_left, Rod.GripLeft.position + _frame.rotation * _left.Offset, _frame.rotation * _left.Turn);
+                {
+                    float want = Rod.BailOpen ? 1f : 0f;
+                    _leftFree = Mathf.MoveTowards(_leftFree, want, Time.deltaTime * 4f);
+                    var knobAt = Rod.GripLeft.position + _frame.rotation * _left.Offset;
+                    var knobTurn = _frame.rotation * _left.Turn;
+                    if (_leftFree > 0f && _right != null)
+                    {
+                        // the butt: the wrist a hand's width above the butt cap, on the handle's far side from the right
+                        // hand's, the hand's turn the right one's rolled half round the handle
+                        float t = Mathf.SmoothStep(0f, 1f, _leftFree);
+                        var o = _right.Offset;
+                        var buttAt = _frame.TransformPoint(new Vector3(-o.x, Fishing.ButtY + 0.07f, o.z));
+                        var buttTurn = _frame.rotation * Quaternion.AngleAxis(180f, Vector3.up) * _right.Turn;
+                        knobAt = Vector3.Lerp(knobAt, buttAt, t);
+                        knobTurn = Quaternion.Slerp(knobTurn, buttTurn, t);
+                    }
+                    RigidReach(_left, knobAt, knobTurn);
+                }
                 return;
             }
             if (_right != null)

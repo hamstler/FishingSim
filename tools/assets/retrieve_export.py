@@ -3,6 +3,8 @@ Blender.
 
     blender -b Spinning-Retrieve-v3.blend --python tools/assets/retrieve_export.py -- OUT.glb [body_tris] [part_tris]
 
+(body_tris: the body without the arms; the forearms and hands keep their full detail)
+
 - the finger curl shape key is baked in, the pose becomes the rest pose (the game turns bones from it: identity = the
   user's retrieve pose), the body is decimated to body_tris (60k) with its skin kept;
 - the rod and the reel keep their hierarchy (Kolowrotek/Rotor, /Korba, /Szpula, Kablak, Galka-korby, Wedka/Szczytowka,
@@ -58,12 +60,36 @@ for pb in arm.pose.bones:
 m = body.modifiers.new(name, "ARMATURE")
 m.object = arm
 tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
-if tris > BODY:
+# the forearms and hands (what the player sees of himself) keep their scanned detail, the upper arms half of it; only
+# the rest of the body, hardly seen from his own eyes, comes down to BODY triangles (a uniform cut to 60k left the
+# hands faceted and blurred, the user found them too coarse)
+detail = body.vertex_groups.new(name="detail")
+names = {g.index: g.name for g in body.vertex_groups}
+arm_tris = 0
+for v in body.data.vertices:
+    w = 0.0
+    for e in v.groups:
+        n = names.get(e.group, "")
+        if "ForeArm" in n or "Hand" in n:
+            w += e.weight
+        elif n in ("LeftArm", "RightArm"):
+            w += 0.5 * e.weight
+    if w > 0.02:
+        detail.add([v.index], min(1.0, w), "REPLACE")
+gi = detail.index
+kept = {v.index for v in body.data.vertices for e in v.groups if e.group == gi and e.weight > 0.5}
+arm_tris = sum(len(p.vertices) - 2 for p in body.data.polygons if all(i in kept for i in p.vertices))
+print("RETRIEVE arms keep", arm_tris, "of", tris)
+if tris > BODY + arm_tris:
     d = body.modifiers.new("dec", "DECIMATE")
-    d.ratio = BODY / tris
+    d.ratio = (BODY + arm_tris) / tris
+    d.vertex_group = "detail"
+    d.vertex_group_factor = 8.0
+    d.invert_vertex_group = True      # weight 1 = kept (tested: without the inversion the arms went first)
     with ctx.temp_override(object=body, active_object=body, selected_objects=[body]):
         bpy.ops.object.modifier_move_to_index(modifier="dec", index=0)
     apply_mod(body, d)
+body.vertex_groups.remove(body.vertex_groups["detail"])   # not a bone: kept out of the skin
 body.name = "Angler"
 
 # ---- the rod and reel: dense parts decimated
