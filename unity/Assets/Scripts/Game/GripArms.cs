@@ -30,7 +30,7 @@ namespace FishingSim.Game
 
         /// <summary>The retrieve angler: his reel seat where he holds it in his pose, from his eyes (down, ahead),
         /// so both hands reach it as posed; read off the model by <see cref="RetrieveOnRod"/>.</summary>
-        public static Vector3 RetrieveSeat = new(0f, -0.15f, 0.36f);
+        public static Vector3 RetrieveSeat = new(0f, -0.17f, 0.31f);
 
         /// <summary>The right wrist set this far further out from the handle's axis than the posed angler's (the
         /// player's handles are thicker than his rod's: the handle went through the thumb).</summary>
@@ -69,6 +69,10 @@ namespace FishingSim.Game
             public Vector3 ForearmLocal;     // elbow to wrist in the forearm's own space (rigid arms)
             public Transform? Clavicle;      // swung forward when the hand must reach further (rigid arms)
             public Transform? Twist;         // half way down the forearm (retrieve_export.py): takes most of the wrist's turn
+            public Quaternion HandInBody;    // the posed hand's turn in the body's frame (the left one hangs so at the hip)
+            public float Theta = float.NaN;  // the chosen elbow angle round the shoulder-wrist line (kept steady frame to frame)
+            // the last solve, for the anatomy report: elbow bend, wrist bend (deg) and the arm's clearance from the rod (m)
+            public float ElbowBend, WristBend, Clearance;
         }
 
         private Transform _model = null!, _frame = null!;
@@ -80,6 +84,9 @@ namespace FishingSim.Game
         /// left hand has no business at the crank (the user); it takes the butt for the two-handed cast and comes back
         /// to the knob as the bail shuts.</summary>
         private float _leftFree;
+
+        /// <summary>Where the free left wrist hangs, in the camera's frame: by the hip, the arm down at the side.</summary>
+        private static readonly Vector3 LeftHip = new(-0.24f, -0.74f, 0.08f);
         private readonly List<(Transform Bone, Quaternion AtRest)> _rest = new();
 
         public static GripArms? Create(Camera camera, Fishing rod)
@@ -141,11 +148,26 @@ namespace FishingSim.Game
                         var mid = (a.Upper.position + a.Hand.position) * 0.5f;
                         a.PoleLocal = holder.transform.InverseTransformDirection(a.Lower.position - mid);
                         a.HandInLower = Quaternion.Inverse(a.Lower.rotation) * a.Hand.rotation;
+                        a.HandInBody = Quaternion.Inverse(holder.transform.rotation) * a.Hand.rotation;
                         a.ForearmLocal = a.Lower.InverseTransformDirection(a.Hand.position - a.Lower.position).normalized;
                         a.Clavicle = a.Upper.parent;
                         if (a.Clavicle != null)
                             arms._rest.Add((a.Clavicle, a.Clavicle.localRotation));
                     }
+            if (retrieve && arms._right != null)
+            {
+                // the rod as an extension of the forearm (as anglers hold it): the upper arm forward and down from the
+                // shoulder, the forearm rising to the reel seat, the rod along it raised a little so the butt lies under
+                // the sleeve, not through it
+                var a = arms._right;
+                var shoulder = holder.transform.InverseTransformPoint(a.Upper.position);
+                float l1 = Vector3.Distance(a.Upper.position, a.Lower.position), l2 = Vector3.Distance(a.Lower.position, a.Hand.position);
+                var elbow = shoulder + new Vector3(0.25f, -0.55f, 0.8f).normalized * l1;
+                var fore = new Vector3(-0.12f, 0.57f, 0.81f).normalized;
+                var side = Vector3.Cross(fore, Vector3.up).normalized;
+                AnatomicalSeat = elbow + fore * l2;
+                AnatomicalAlong = Quaternion.AngleAxis(12f, side) * fore;
+            }
             FrameRod(camera, rod);
             return arms;
         }
@@ -377,6 +399,9 @@ namespace FishingSim.Game
         /// The rod where the user wants it: upright on the screen, ShiftRight of the width right of the middle, the reel
         /// seat low (SeatOnScreen) and a fixed aim for the standard rod. Different lengths move the tip in the view.
         /// </summary>
+        /// <summary>The retrieve angler's own seat and rod direction (camera space), from his arm (Create).</summary>
+        private static Vector3? AnatomicalSeat, AnatomicalAlong;
+
         private static void FrameRod(Camera camera, Fishing rod)
         {
             var frame = rod.Frame!;
@@ -385,6 +410,12 @@ namespace FishingSim.Game
             float reach = Fishing.DefaultRodLength + Fishing.ButtY - 0.1f;
             float zt = seat.z + Mathf.Sqrt(Mathf.Max(reach * reach - seat.x * seat.x - seat.y * seat.y, 0.01f));
             var along = (new Vector3(0f, 0f, zt) - seat).normalized;
+            if (AnatomicalSeat is { } aSeat && AnatomicalAlong is { } aAlong)
+            {
+                seat = aSeat;
+                along = aAlong;
+                zt = seat.z + along.z * reach;
+            }
             var down = Vector3.ProjectOnPlane(Vector3.down, along).normalized;
             // the rod's frame: +Y along the blank, the reel on its -Z side
             var frameTurn = Quaternion.LookRotation(-down, along);
@@ -414,19 +445,18 @@ namespace FishingSim.Game
                 if (_left != null && Rod.GripLeft != null)
                 {
                     float want = Rod.BailOpen ? 1f : 0f;
-                    _leftFree = Mathf.MoveTowards(_leftFree, want, Time.deltaTime * 4f);
+                    // down fast as the bail opens, up from the hip to the knob as it shuts (the user: it must rise from
+                    // the hips, not come in from the wrong side of the screen)
+                    _leftFree = Mathf.MoveTowards(_leftFree, want, Time.deltaTime * (want > _leftFree ? 4f : 2.5f));
                     var knobAt = Rod.GripLeft.position + _frame.rotation * _left.Offset;
                     var knobTurn = _frame.rotation * _left.Turn;
-                    if (_leftFree > 0f && _right != null)
+                    if (_leftFree > 0f)
                     {
-                        // the butt: the wrist a hand's width above the butt cap, on the handle's far side from the right
-                        // hand's, the hand's turn the right one's rolled half round the handle
+                        // hanging relaxed by the left hip, out of view below the screen
                         float t = Mathf.SmoothStep(0f, 1f, _leftFree);
-                        var o = _right.Offset;
-                        var buttAt = _frame.TransformPoint(new Vector3(-o.x, Fishing.ButtY + 0.07f, o.z));
-                        var buttTurn = _frame.rotation * Quaternion.AngleAxis(180f, Vector3.up) * _right.Turn;
-                        knobAt = Vector3.Lerp(knobAt, buttAt, t);
-                        knobTurn = Quaternion.Slerp(knobTurn, buttTurn, t);
+                        var hipAt = transform.TransformPoint(LeftHip);
+                        knobAt = Vector3.Lerp(knobAt, hipAt, t);
+                        knobTurn = Quaternion.Slerp(knobTurn, transform.rotation * _left.HandInBody, t);
                     }
                     RigidReach(_left, knobAt, knobTurn);
                 }
@@ -462,19 +492,7 @@ namespace FishingSim.Game
             float d = Mathf.Clamp(to.magnitude, 0.02f, l1 + l2 - 0.001f);
             var dir = to.normalized;
             float cos = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
-            // the elbow as a person holds a rod: hanging down and a little out from the body (the anatomical pole),
-            // nudged towards where the hand's turn puts the forearm so the wrist bends little
-            var outward = arm.OnKnob ? -transform.right : transform.right;
-            var anatomical = Vector3.ProjectOnPlane(-transform.up * 0.85f + outward * 0.45f - transform.forward * 0.05f, dir);
-            var idealElbow = wrist - (handRot * Quaternion.Inverse(arm.HandInLower) * arm.ForearmLocal) * l2;
-            var wristWay = Vector3.ProjectOnPlane(idealElbow - shoulder, dir);
-            var bend = (anatomical.sqrMagnitude > 1e-8f ? anatomical.normalized * 0.7f : Vector3.zero)
-                       + (wristWay.sqrMagnitude > 1e-8f ? wristWay.normalized * 0.3f : Vector3.zero);
-            if (bend.sqrMagnitude < 1e-6f)
-                bend = Vector3.ProjectOnPlane(transform.TransformDirection(arm.PoleLocal), dir);
-            if (bend.sqrMagnitude < 1e-8f)
-                bend = Vector3.ProjectOnPlane(-transform.up, dir);
-            bend.Normalize();
+            var bend = ChooseElbow(arm, shoulder, wrist, dir, cos, l1, handRot);
             var elbow = shoulder + (dir * cos + bend * Mathf.Sqrt(1f - cos * cos)) * l1;
             arm.Upper.rotation = Quaternion.FromToRotation(arm.Lower.position - shoulder, elbow - shoulder) * arm.Upper.rotation;
             var reach = shoulder + dir * d;
@@ -495,6 +513,100 @@ namespace FishingSim.Game
             else
                 arm.Lower.rotation = Quaternion.AngleAxis(roll, axis) * arm.Lower.rotation;
             arm.Hand.rotation = handRot;
+        }
+
+        /// <summary>
+        /// The elbow's place round the shoulder-wrist line, chosen like a person would hold it: of 36 places, the one
+        /// with the least (a) departure from the anatomical rest (the elbow low by the hip: the left one also back, so
+        /// the reeling hand comes up from the hip; the right one a little out), (b) wrist bend beyond the joint's easy
+        /// range (35 deg), (c) arm through the rod's handle or the reel (the upper arm and the forearm as capsules, the
+        /// hand's last 8 cm left out: it holds them) and (d) jump from the last frame's place.
+        /// </summary>
+        private Vector3 ChooseElbow(Arm arm, Vector3 shoulder, Vector3 wrist, Vector3 dir, float cos, float l1, Quaternion handRot)
+        {
+            var up = transform.up;
+            var u = Vector3.ProjectOnPlane(-up, dir);
+            if (u.sqrMagnitude < 1e-6f) u = Vector3.ProjectOnPlane(transform.forward, dir);
+            u.Normalize();
+            var v = Vector3.Cross(dir, u);
+            var outward = arm.OnKnob ? -transform.right : transform.right;
+            var rest = arm.OnKnob
+                ? -up * 0.85f + outward * 0.4f - transform.forward * 0.35f    // the reeling arm: elbow back by the hip
+                : -up * 0.8f + outward * 0.45f - transform.forward * 0.2f;    // the rod arm: elbow down, a little out
+            var restDir = Vector3.ProjectOnPlane(rest, dir).normalized;
+            float sin = Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos));
+            var forearmWant = (handRot * Quaternion.Inverse(arm.HandInLower) * arm.ForearmLocal).normalized;
+            // what the arm must keep out of: the handle from the butt to the blank, and the reel's body under the seat
+            var hA = _frame.TransformPoint(new Vector3(0f, Fishing.ButtY, 0f));
+            var hB = _frame.TransformPoint(new Vector3(0f, Fishing.BlankStart, 0f));
+            var reel = _frame.TransformPoint(new Vector3(0f, 0.1f, -0.07f));
+            float best = float.MaxValue, bestTheta = 0f;
+            Vector3 bestBend = u;
+            for (int k = 0; k < 36; k++)
+            {
+                float th = k * (Mathf.PI * 2f / 36f);
+                var b = u * Mathf.Cos(th) + v * Mathf.Sin(th);
+                var elbow = shoulder + (dir * cos + b * sin) * l1;
+                var fore = wrist - elbow;
+                float foreLen = fore.magnitude;
+                var foreDir = fore / Mathf.Max(foreLen, 1e-4f);
+                var foreEnd = elbow + foreDir * Mathf.Max(0f, foreLen - 0.08f);
+                float clear = Mathf.Min(
+                    Mathf.Min(SegmentDistance(elbow, foreEnd, hA, hB) - 0.045f - 0.02f, SegmentDistance(shoulder, elbow, hA, hB) - 0.055f - 0.02f),
+                    Mathf.Min(SegmentDistance(elbow, foreEnd, reel, reel) - 0.045f - 0.045f, SegmentDistance(shoulder, elbow, reel, reel) - 0.055f - 0.045f));
+                float wristBend = Vector3.Angle(foreDir, forearmWant);
+                float jump = float.IsNaN(arm.Theta) ? 0f : Mathf.Abs(Mathf.DeltaAngle(th * Mathf.Rad2Deg, arm.Theta * Mathf.Rad2Deg)) / 180f;
+                float cost = (1f - Vector3.Dot(b, restDir))
+                             + 1.5f * Mathf.Max(0f, wristBend - 35f) / 45f
+                             + 60f * Mathf.Max(0f, -clear)
+                             + 0.3f * jump;
+                if (cost < best)
+                {
+                    best = cost;
+                    bestTheta = th;
+                    bestBend = b;
+                    arm.WristBend = wristBend;
+                    arm.Clearance = clear;
+                    arm.ElbowBend = 180f - Vector3.Angle(elbow - shoulder, fore);
+                }
+            }
+            arm.Theta = bestTheta;
+            return bestBend;
+        }
+
+        /// <summary>The shortest distance between segments p1-q1 and p2-q2.</summary>
+        private static float SegmentDistance(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)
+        {
+            var d1 = q1 - p1;
+            var d2 = q2 - p2;
+            var r = p1 - p2;
+            float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
+            float s, t;
+            if (a <= 1e-8f && e <= 1e-8f)
+                return r.magnitude;
+            if (a <= 1e-8f)
+            {
+                s = 0f;
+                t = Mathf.Clamp01(f / e);
+            }
+            else
+            {
+                float c = Vector3.Dot(d1, r);
+                if (e <= 1e-8f)
+                {
+                    t = 0f;
+                    s = Mathf.Clamp01(-c / a);
+                }
+                else
+                {
+                    float bb = Vector3.Dot(d1, d2), denom = a * e - bb * bb;
+                    s = denom > 1e-8f ? Mathf.Clamp01((bb * f - c * e) / denom) : 0f;
+                    t = (bb * s + f) / e;
+                    if (t < 0f) { t = 0f; s = Mathf.Clamp01(-c / a); }
+                    else if (t > 1f) { t = 1f; s = Mathf.Clamp01((bb - c) / a); }
+                }
+            }
+            return ((p1 + d1 * s) - (p2 + d2 * t)).magnitude;
         }
 
         private Quaternion CrankGripRotation => Quaternion.AngleAxis(CrankGripTilt, transform.forward) * _frame.rotation;
@@ -545,8 +657,10 @@ namespace FishingSim.Game
             string Angle(Arm? arm) => arm == null ? "-" : $"{Vector3.Angle(arm.Hand.position - arm.Lower.position, arm.Hand.rotation * arm.PalmAxis):F1} deg";
             if (_right == null && _left == null)
                 return "posed arms (no bones)";
+            string Anatomy(Arm? arm, string name) => arm == null ? "" :
+                $"; {name}: elbow bend {arm.ElbowBend:0} deg, wrist bend {arm.WristBend:0} deg, clearance from the rod {arm.Clearance * 1000f:0} mm";
             if (_rigid)
-                return $"measured arms (rotations only); right wrist {Off(_right, _right != null ? _frame.TransformPoint(_right.Offset) : default)} off its place on the handle, "
+                return Anatomy(_right, "right") + Anatomy(_left, "left") + $"; measured arms (rotations only); right wrist {Off(_right, _right != null ? _frame.TransformPoint(_right.Offset) : default)} off its place on the handle, "
                     + $"left {Off(_left, _left != null ? Rod.GripLeft.position + _frame.rotation * _left.Offset : default)} off its place at the knob";
             return $"posed arms; right wrist {Off(_right, _right != null ? HandleWrist(_right, HandleGripRoll(_right)) : default)} off the handle, "
                 + $"left {Off(_left, _left != null ? CrankWrist(_left) : default)} off the knob"
