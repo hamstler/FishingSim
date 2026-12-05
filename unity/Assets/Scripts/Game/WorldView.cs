@@ -175,7 +175,10 @@ namespace FishingSim.Game
             Ready = true;
         }
 
-        /// <summary>Grid lines over the playable area, coarser in the forest just outside it.</summary>
+        /// <summary>Grid lines over the playable area, coarser in the forest just outside it. On the big 1:1 maps
+        /// (tools/terrain/real_lake.py, kilometres across) the lines also spread out beyond <see cref="FineReach"/> from the
+        /// pier, to 6 m at the far shores: a uniform 2 m grid over Lake Bled was ~1.9 M triangles of ground and as many of
+        /// water, the frame went from ~7 to ~15 ms with nothing else changed.</summary>
         private static List<float> GridLines(float min, float max, float step)
         {
             var list = new List<float>();
@@ -185,7 +188,9 @@ namespace FishingSim.Game
             {
                 list.Add(x);
                 float d = x < min ? min - x : x > max ? x - max : 0f;
-                float next = x + (d == 0f ? step : Mathf.Clamp(2.5f + d * .06f, 2.5f, 14f));
+                float far = Mathf.Max(0f, Mathf.Abs(x) - FineReach);
+                float inner = Mathf.Min(step * (1f + far / 250f), Mathf.Max(6f, step));
+                float next = x + (d == 0f ? inner : Mathf.Clamp(Mathf.Max(2.5f, inner) + d * .06f, 2.5f, 14f));
                 if (x < min && next > min && step != 2.5f)
                     next = min;
                 if (x < max && next > max && step != 2.5f)
@@ -195,6 +200,9 @@ namespace FishingSim.Game
             list.Add(hi);
             return list;
         }
+
+        /// <summary>How far from the pier (m, along each axis) the ground and water keep the raster's own spacing.</summary>
+        private const float FineReach = 220f;
 
         private GameObject Part(string name, Mesh mesh, Material mat, bool shadows)
         {
@@ -277,18 +285,22 @@ namespace FishingSim.Game
         private void MakeWater(Data.LocationData loc)
         {
             float step = Lake.HasBakedTerrain ? Lake.TerrainStep : 1f;
-            float x0 = Lake.XMin - 40f, x1 = Lake.XMax + 40f, z0 = Lake.ZMin - 40f, z1 = Lake.ZMax + 40f;
-            int nx = Mathf.CeilToInt((x1 - x0) / step) + 1, nz = Mathf.CeilToInt((z1 - z0) / step) + 1;
+            // the ground's own lines (the raster's spacing by the pier, wider towards far shores), 5 m more round the edge
+            var xs = GridLines(Lake.XMin, Lake.XMax, step);
+            var zs = GridLines(Lake.ZMin, Lake.ZMax, step);
+            xs.Insert(0, xs[0] - 5f); xs.Add(xs[^1] + 5f);
+            zs.Insert(0, zs[0] - 5f); zs.Add(zs[^1] + 5f);
+            int nx = xs.Count, nz = zs.Count;
             var verts = new Vector3[nx * nz];
             for (int j = 0; j < nz; j++)
                 for (int i = 0; i < nx; i++)
-                    verts[j * nx + i] = new Vector3(x0 + i * step, 0f, z0 + j * step);
+                    verts[j * nx + i] = new Vector3(xs[i], 0f, zs[j]);
             var tris = new List<int>();
             for (int j = 0; j < nz - 1; j++)
                 for (int i = 0; i < nx - 1; i++)
                 {
                     // only cells near or over the water
-                    float cx = x0 + (i + 0.5f) * step, cz = z0 + (j + 0.5f) * step;
+                    float cx = (xs[i] + xs[i + 1]) * 0.5f, cz = (zs[j] + zs[j + 1]) * 0.5f;
                     if (Lake.InsideMetres(cx, cz) < -6f)
                         continue;
                     int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;

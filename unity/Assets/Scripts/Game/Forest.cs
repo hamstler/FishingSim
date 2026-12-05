@@ -18,7 +18,12 @@ namespace FishingSim.Game
     public sealed class Forest : MonoBehaviour
     {
         private const float Cell = 64f, TreeNearRange = 130f;
-        private const float TreeModelCell = 16f;
+        private const float TreeModelCell = 32f;
+
+        /// <summary>The far trees' last distance (m): on the 1:1 maps (kilometres across) every far tree of the whole
+        /// map was drawn each frame (~25k on Lake Bled, +8 ms); beyond this the terrain's painted canopy carries the
+        /// forest. The small maps never reach it.</summary>
+        private static float FarTreeRange => 900f * ViewFactor;
         private static readonly float[] ModelHeights = { 4.9f, 5.1f, 5.6f, 7f, 4.8f };
         private static readonly Dictionary<string, (Mesh Mesh, Material Material)> TreeModels = new();
         private static readonly string[] Kinds = { "spruce", "oak", "birch", "pine", "willow" };
@@ -313,13 +318,13 @@ namespace FishingSim.Game
                     }
                     else
                         AddCells(models, tree.Mesh, null, tree.Material, cutoff, cutoff, true, TreeModelCell, cutoff, true);
-                    AddCells(modelTrunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, float.MaxValue, true, TreeModelCell, cutoff);
-                    AddCells(modelCrowns, near.Crown, far.Crown, crownMat, range, float.MaxValue, true, TreeModelCell, cutoff);
+                    AddCells(modelTrunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTreeRange, true, TreeModelCell, cutoff);
+                    AddCells(modelCrowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true, TreeModelCell, cutoff);
                     Debug.Log($"TREE {Kinds[k]}: {models.Count} close-range placements, first scale {(models.Count > 0 ? models[0].M.lossyScale : Vector3.zero)}, near trunk lift {near.TrunkLift}");
                 }
                 if (near.Trunk != null)
-                    AddCells(trunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, float.MaxValue, true);
-                AddCells(crowns, near.Crown, far.Crown, crownMat, range, float.MaxValue, true);
+                    AddCells(trunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTreeRange, true);
+                AddCells(crowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true);
                 yield return null;
             }
             // shrubs: near the angler every other one is a plant model (wild rose, elder, dogwood, juniper; hazel), the rest
@@ -358,7 +363,7 @@ namespace FishingSim.Game
                     var modelled = new List<Item>();
                     var others = new List<Item>();
                     for (int i = 0; i < keep.Count; i++) (i % 2 == 0 ? modelled : others).Add(keep[i]);
-                    AddCells(modelled, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, float.MaxValue, true, TreeModelCell, shrubCut);
+                    AddCells(modelled, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, FarTreeRange, true, TreeModelCell, shrubCut);
                     rest = others;
                 }
                 AddCells(rest, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, 0f, true);

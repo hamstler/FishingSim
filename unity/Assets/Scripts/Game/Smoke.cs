@@ -87,13 +87,15 @@ namespace FishingSim.Game
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_BELLCLIFF") == "1")
             {
                 var lake = Player.World.Lake;
-                float cliff = lake.NaturalHeight(-70f, -73f);
-                float island = lake.NaturalHeight(12f, -55f);
+                // Bellcliff is Lake Bled 1:1 (tools/terrain/real_lake.py, docs/terrain/jezioro.md): the castle's cliff,
+                // the church island, the shallows off the pier and the western basin's 30.6 m
+                float cliff = lake.NaturalHeight(619f, 298f);
+                float island = lake.NaturalHeight(-175f, -527f);
                 float shallows = lake.DepthAt(0f, -10f);
-                float trench = lake.DepthAt(-31f, -73f);
+                float trench = lake.DepthAt(-654f, -476f);
                 bool terrainOk = lake.HasBakedTerrain && lake.IsWalkable(0f, 4.5f)
                     && GameObject.Find("Landmark chapel") != null && GameObject.Find("Landmark tower") != null
-                    && island > 2f && cliff > 16f && shallows is > 1f and < 4.5f && trench > 6f;
+                    && island > 2f && cliff > 16f && shallows is > 0.3f and < 8f && trench > 25f;
                 Debug.Log($"BELLCLIFF baked={lake.HasBakedTerrain}, island={island:F2}m, cliff={cliff:F2}m, shallows={shallows:F2}m, trench={trench:F2}m");
                 if (!terrainOk)
                 {
@@ -111,6 +113,8 @@ namespace FishingSim.Game
                 foreach (var (name, at, yaw, pitch) in new (string, Vector3, float, float)[]
                 {
                     ("bellcliff_pier", new Vector3(0f, WorldView.PierDeck, -2.8f), 186f, 1f),
+                    ("bellcliff_island", new Vector3(0f, WorldView.PierDeck, -2.8f), 198f, -1f),
+                    ("bellcliff_castle", new Vector3(0f, WorldView.PierDeck, -2.8f), 64f, -9f),
                     ("bellcliff_shore", new Vector3(3.2f, lake.HeightAt(3.2f, 3.7f), 3.7f), 185f, 1f),
                 })
                 {
@@ -1111,6 +1115,19 @@ namespace FishingSim.Game
             while (!GroundLayers.Ready(GroundLayers.SizeForQuality) && Time.realtimeSinceStartup - since < 900f)
                 yield return null;
             Debug.Log($"SMOKE ground layers {GroundLayers.SizeForQuality} ready {GroundLayers.Ready(GroundLayers.SizeForQuality)} after {Time.realtimeSinceStartup - since:0} s");
+            // the frame time at the pier, looking over the water and back at the land (200 frames each)
+            foreach (var (label, yaw) in new[] { ("lake", 180f), ("land", 0f) })
+            {
+                Player.Place(new Vector3(0f, WorldView.PierDeck, 3f), yaw);
+                Player.Look(yaw, 4f);
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                float t0 = Time.realtimeSinceStartup;
+                for (int i = 0; i < 200; i++)
+                    yield return null;
+                float ms = (Time.realtimeSinceStartup - t0) / 200f * 1000f;
+                Debug.Log($"SMOKE frame {label}: {ms:0.0} ms ({1000f / ms:0} fps), terrain {Player.World.Lake.XMax - Player.World.Lake.XMin:0} x {Player.World.Lake.ZMax - Player.World.Lake.ZMin:0} m");
+            }
             Day.SetWeatherNow(Core.Weather.Clear);
             Day.Hour = 11f;
             Day.Apply();
