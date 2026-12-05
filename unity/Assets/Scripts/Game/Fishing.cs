@@ -408,8 +408,8 @@ namespace FishingSim.Game
         /// <summary>How far back the rod goes at a full cast (degrees from where it is held): past the upright, over the
         /// right shoulder behind the head (the user: the rod should travel back behind the head as the cast charges
         /// 0-100 %); the hands rise with it towards the shoulder (<see cref="CastHandsUp"/>).</summary>
-        private const float CastBack = 170f;   // from the flat rest up past the upright to behind the head (under 180: the release swings it back over the top, not under)
-        private static readonly Vector3 CastHandsUp = new(0.3f, 0.16f, -0.75f);   // from the flat rest at the hip up to the right shoulder
+        private const float CastBack = 135f;   // from the flat rest up past the upright to behind the head (under 180: the release swings it back over the top, not under)
+        private static readonly Vector3 CastHandsUp = new(0.3f, 0.12f, -0.46f);   // from the flat rest at the hip up to the right shoulder
 
         private Quaternion RestTurn(float lift) => _framed ? Quaternion.Euler(lift, 0f, 0f) * _frameTurn : RigRest(lift);
         private string _shownRod = "", _shownReel = "", _shownRodItem = "", _shownReelItem = "";

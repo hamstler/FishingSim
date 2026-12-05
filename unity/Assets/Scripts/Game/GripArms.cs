@@ -143,6 +143,8 @@ namespace FishingSim.Game
                 if (radial.sqrMagnitude > 1e-8f)
                     arms._right.Offset = o + radial.normalized * RightGripClearance;
             }
+            // the user's pose 1:1: where his rod lies in his body's frame (the model still lies on the player's rod)
+            var frameInModel = (model.transform.InverseTransformPoint(rod.Frame.position), Quaternion.Inverse(model.transform.rotation) * rod.Frame.rotation);
             arms.ToBody();
             if (arms._rigid)
                 foreach (var a in new[] { arms._right, arms._left })
@@ -157,20 +159,10 @@ namespace FishingSim.Game
                         if (a.Clavicle != null)
                             arms._rest.Add((a.Clavicle, a.Clavicle.localRotation));
                     }
-            if (retrieve && arms._right != null)
-            {
-                // at rest the rod lies flat, level with the ground, pointing where the cast goes (the user); held as an
-                // extension of the forearm: the upper arm hanging a little forward from the shoulder, the elbow by the
-                // side, the forearm level and forward to the reel seat, so the butt lies along it under the sleeve
-                var a = arms._right;
-                var shoulder = holder.transform.InverseTransformPoint(a.Upper.position);
-                float l1 = Vector3.Distance(a.Upper.position, a.Lower.position), l2 = Vector3.Distance(a.Lower.position, a.Hand.position);
-                var elbow = shoulder + new Vector3(0.2f, -0.38f, 0.9f).normalized * l1;   // forward enough that the hands show low in the view (the user)
-                var fore = new Vector3(-0.1f, 0.22f, 1f).normalized;   // the forearm rising a little to the seat, the rod still level
-                AnatomicalSeat = elbow + fore * l2;
-                AnatomicalAlong = new Vector3(-0.04f, 0f, 1f).normalized;
-            }
-            FrameRod(camera, rod);
+            if (retrieve)
+                FramePosed(camera, rod, model.transform.TransformPoint(frameInModel.Item1), model.transform.rotation * frameInModel.Item2);
+            else
+                FrameRod(camera, rod);
             return arms;
         }
 
@@ -395,7 +387,14 @@ namespace FishingSim.Game
             _model.SetParent(transform, false);
             _model.localRotation = turn;
             _model.localPosition = -(turn * Vector3.Scale(e, _model.localScale));
+            if (_retrieve)
+                _model.localPosition += ViewLift;
         }
+
+        /// <summary>The posed angler with his rod moved up and forward in the view as one piece (the pose untouched; the
+        /// head is hidden, so the eyes sitting lower than the camera shows nowhere): his reel is 47 cm under his eyes, out of
+        /// a 70 deg view looking ahead, and the user wants it on the screen.</summary>
+        private static readonly Vector3 ViewLift = new(0f, 0.28f, 0.1f);
 
         /// <summary>
         /// The rod where the user wants it: upright on the screen, ShiftRight of the width right of the middle, the reel
@@ -403,6 +402,29 @@ namespace FishingSim.Game
         /// </summary>
         /// <summary>The retrieve angler's own seat and rod direction (camera space), from his arm (Create).</summary>
         private static Vector3? AnatomicalSeat, AnatomicalAlong;
+
+        /// <summary>
+        /// The user's posed angler 1:1 (the user: the Meshy scan posed in Blender is exact, use it): the player's rod is
+        /// put where his rod lies in his pose, seen from his eyes, so both hands are on it exactly as he posed them; the
+        /// arms only follow the rod and the crank from there, with his own elbows as their rest.
+        /// </summary>
+        private static void FramePosed(Camera camera, Fishing rod, Vector3 framePosition, Quaternion frameRotation)
+        {
+            var frame = rod.Frame!;
+            var root = frame;
+            while (root.parent != null && root.parent != camera.transform)
+                root = root.parent;
+            var relRot = Quaternion.Inverse(root.rotation) * frame.rotation;
+            var relPos = root.InverseTransformPoint(frame.position);
+            var rootRot = frameRotation * Quaternion.Inverse(relRot);
+            var rootPos = framePosition - rootRot * relPos;
+            var localRot = Quaternion.Inverse(camera.transform.rotation) * rootRot;
+            var localPos = camera.transform.InverseTransformPoint(rootPos);
+            rod.SetFraming(localPos, localRot);
+            var seat = camera.transform.InverseTransformPoint(frame.TransformPoint(new Vector3(0f, 0.1f, 0f)));
+            var along = camera.transform.InverseTransformDirection(frame.up);
+            Debug.Log($"GRIPARMS posed 1:1: the reel seat at {seat}, the rod rising {Mathf.Asin(Mathf.Clamp(along.y, -1f, 1f)) * Mathf.Rad2Deg:0} deg");
+        }
 
         private static void FrameRod(Camera camera, Fishing rod)
         {
@@ -460,7 +482,7 @@ namespace FishingSim.Game
                         knobAt = Vector3.Lerp(knobAt, hipAt, t);
                         knobTurn = Quaternion.Slerp(knobTurn, transform.rotation * _left.HandInBody, t);
                     }
-                    RigidReach(_left, knobAt, knobTurn, Vector3.Lerp(Rod.GripLeft.position, knobAt, Mathf.SmoothStep(0f, 1f, _leftFree)));
+                    RigidReach(_left, knobAt, knobTurn);   // the hand as the user posed it on the knob
                 }
                 return;
             }
@@ -549,7 +571,8 @@ namespace FishingSim.Game
             u.Normalize();
             var v = Vector3.Cross(dir, u);
             var outward = arm.OnKnob ? -transform.right : transform.right;
-            var rest = arm.OnKnob
+            var rest = _retrieve ? transform.TransformDirection(arm.PoleLocal)      // the user's own posed elbow
+                : arm.OnKnob
                 ? -up * 0.5f + outward * 0.85f - transform.forward * 0.1f     // the reeling arm: elbow well out from the body (the user: a freer, more natural bend)
                 : -up * 0.8f + outward * 0.45f - transform.forward * 0.2f;    // the rod arm: elbow down, a little out
             var restDir = Vector3.ProjectOnPlane(rest, dir).normalized;
