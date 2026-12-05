@@ -677,6 +677,7 @@ namespace FishingSim.Game
                         (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line);
                         _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
                         if (_spoolMover != null && _spoolMover.name != "SpoolMove") _spoolMover = null;
+                        _spoolMoverRot = _spoolMover != null ? _spoolMover.localRotation : Quaternion.identity;
                         _rotorLocal = rotorAt;
                         if (_spoolRenderer != null)
                         {
@@ -815,6 +816,37 @@ namespace FishingSim.Game
 
         private MeshRenderer? _spoolRenderer;
         private Transform? _spoolMover;
+        private Quaternion _spoolMoverRot = Quaternion.identity;
+        private float _spoolTurn;
+
+        /// <summary>Clicks of the drag's ratchet a turn of the spool.</summary>
+        public const float DragTeeth = 16f;
+
+        /// <summary>The drag's clicks a second now: the spool's turns as the drag pays out line, times its ratchet's teeth.</summary>
+        public float DragClicks { get; private set; }
+
+        /// <summary>The wound line's radius now (m): the size's full winding times rho(l)'s share.</summary>
+        public float SpoolRadiusNow => Core.Physics.SpoolCapacity.Spool(_capSize).R * 0.001f * WoundRadius(_spoolFill < 0f ? 1f : _spoolFill);
+
+        /// <summary>For the smoke test: the spool's turn (radians) from the drag paying out line.</summary>
+        internal float SmokeSpoolTurn => _spoolTurn;
+
+        /// <summary>
+        /// The spool: up and down with the crank (the oscillation) and turned about its axis by the line the drag pays out
+        /// (a model's spool turns in its mover about the rotor's axis; the built one's wound line about its own).
+        /// </summary>
+        private void PlaceSpool()
+        {
+            var turn = Quaternion.AngleAxis(-_rotorSign * _spoolTurn * Mathf.Rad2Deg, Vector3.up);
+            if (_spoolMover != null)
+            {
+                var c = Vector3.Scale(_spoolMover.localScale, new Vector3(_rotorLocal.x, 0f, _rotorLocal.z));
+                _spoolMover.localRotation = _spoolMoverRot * turn;
+                _spoolMover.localPosition = new Vector3(0f, SpoolStroke * Mathf.Sin(_crankAngle), 0f) + _spoolMoverRot * (c - turn * c);
+            }
+            if (_builtSpoolLine != null)
+                _builtSpoolLine.localRotation = Quaternion.AngleAxis(-_builtRotorSign * _spoolTurn * Mathf.Rad2Deg, Vector3.up);
+        }
         private Vector3 _rotorLocal;
         private Vector2 _spoolBand;
         private float _spoolStroke;
@@ -1157,8 +1189,7 @@ namespace FishingSim.Game
             _crankAngle = angle;
             if (_crank != null) _crank.localRotation = Quaternion.Euler(_crankSign * angle * Mathf.Rad2Deg, 0f, 0f);
             if (_rotor != null) _rotor.localRotation = Quaternion.Euler(0f, _rotorSign * angle * 5.2f * Mathf.Rad2Deg, 0f);
-            if (_spoolMover != null)
-                _spoolMover.localPosition = new Vector3(0f, SpoolStroke * Mathf.Sin(angle), 0f);
+            PlaceSpool();
             _builtCrank.localRotation = Quaternion.Euler(_builtCrankSign * angle * Mathf.Rad2Deg, 0f, 0f);
             _builtRotor.localRotation = Quaternion.Euler(0f, _builtRotorSign * angle * 5.2f * Mathf.Rad2Deg, 0f);
         }
@@ -1860,6 +1891,9 @@ namespace FishingSim.Game
         /// <summary>For the smoke test: metres the crank has wound onto the spool while drawing the end tackle in.</summary>
         internal double SmokeWound { get; set; }
 
+        /// <summary>For the smoke test: metres the spool gave without the crank (the end tackle drifting, the tip swaying).</summary>
+        internal double SmokePaid { get; set; }
+
         /// <summary>For the smoke test: no bites while the line's balance is measured.</summary>
         internal bool SmokeNoBites { get; set; }
 
@@ -2055,8 +2089,13 @@ namespace FishingSim.Game
             _bobber.position = new Vector3(p.x, y, p.z);
             // a lifting bite lays the float flat on the water
             _bobber.rotation = Quaternion.Euler(_tilt * 85f, 0f, 0f);
-            // the line never stretches: when the end tackle drifts off, the line follows
-            _lineLength = Mathf.Max(_lineLength, TipDistance());
+            // the line never stretches: when the end tackle drifts off (waves, the tip swaying), the line follows off the spool
+            float tipDistance = TipDistance();
+            if (tipDistance > _lineLength)
+            {
+                SmokePaid += tipDistance - _lineLength;
+                _lineLength = tipDistance;
+            }
 
             // the bite clock runs while the bait waits (a lure only while it is drawn)
             if (State == RodState.Waiting)
@@ -2179,7 +2218,7 @@ namespace FishingSim.Game
             var line = LineItem!;
             var rod = Rod!;
             float shock = Mathf.Min(rod.ShockAbsorb + 0.12f * line.Stretch, 0.5f);
-            var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow);
+            var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
             var to = Flat(_bobber.position - Player.transform.position);
             _origin = Player.transform.position;
             _hookHold = hold;
@@ -2373,7 +2412,7 @@ namespace FishingSim.Game
             var rod = Rod!;
             var line = LineItem!;
             float shock = Mathf.Min(rod.ShockAbsorb + 0.12f * line.Stretch, 0.5f);
-            var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow);
+            var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
             Fight = new FightModel(FishProfile.From(predator, Weight), gear, _rng, Mathf.Max(old.Distance, 2.5f), old.FishAngle, DragSetting)
             {
                 HookHold = PreyAttack.Hold,
@@ -2524,6 +2563,15 @@ namespace FishingSim.Game
             float capacity = Mathf.Max(SpoolCapacityNow, 10f);
             bool outside = State is not (RodState.Idle or RodState.Charging or RodState.Landed);
             SetSpoolFill(1f - (outside ? Mathf.Min(Fight?.LineOut ?? _lineLength, capacity) : 0f) / capacity);
+            // the drag pays out line: the spool turns at the line's speed over its radius and the ratchet clicks with it
+            float payOut = State == RodState.Fight && Fight != null ? Fight.PayOut : 0f;
+            float radius = Mathf.Max(SpoolRadiusNow, 0.005f);
+            DragClicks = payOut / (2f * Mathf.PI * radius) * DragTeeth;
+            if (payOut > 0f)
+            {
+                _spoolTurn = Mathf.Repeat(_spoolTurn + payOut * dt / radius, 2f * Mathf.PI * 64f);
+                PlaceSpool();
+            }
 
             // the line inside the rod: from the spool's lip through the guides to the tip-top, bending with the blank
             if (_inRodLine != null && _inRodLine.gameObject.activeSelf)

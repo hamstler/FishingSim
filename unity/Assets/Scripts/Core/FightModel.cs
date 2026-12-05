@@ -56,7 +56,9 @@ public readonly record struct FishProfile(
 /// <param name="RodShock">0..0.5, how much of a burst the rod absorbs.</param>
 /// <param name="ReelSpeed">Retrieve speed in m/s.</param>
 /// <param name="MaxLine">Metres of line on the spool.</param>
-public readonly record struct FightGear(float DragMax, float EffectiveLimit, float RodShock, float ReelSpeed, float MaxLine);
+/// <param name="CoreRatio">The spool's core radius as a share of the full winding's (Core.Physics.SpoolCapacity.CoreRatio):
+/// the retrieve slows as line goes out, down to this share with the spool run empty. 1 = always the full speed.</param>
+public readonly record struct FightGear(float DragMax, float EffectiveLimit, float RodShock, float ReelSpeed, float MaxLine, float CoreRatio = 1f);
 
 /// <summary>
 /// Simulation of one hooked fish (kg-force units, metres, seconds) on the water plane, with the angler at the origin.
@@ -168,6 +170,29 @@ public sealed class FightModel
 
     public float Fatigue => 1f + MathF.Pow(Elapsed / FatigueSeconds, 2f);
 
+    /// <summary>Metres a second the drag is paying out right now (0 when it holds): the spool turns and clicks at this rate.</summary>
+    public float PayOut { get; private set; }
+
+    /// <summary>
+    /// Test hook: the fish pulls this steadily (kg) instead of its AI's effort (the drag test: set 1 kg, a fish pulling
+    /// 1.2 kg takes line, one pulling 0.8 kg does not).
+    /// </summary>
+    public float? SteadyPull { get; set; }
+
+    /// <summary>
+    /// The retrieve's speed now: the reel's speed times the wound line's radius rho(l) as a share of the full spool's
+    /// (less line on the spool, a smaller diameter, fewer metres a turn of the crank).
+    /// </summary>
+    public float ReelRate
+    {
+        get
+        {
+            float c = Math.Clamp(_gear.CoreRatio, 0f, 1f);
+            float fill = _gear.MaxLine > 0f ? Math.Clamp(1f - LineOut / _gear.MaxLine, 0f, 1f) : 1f;
+            return _gear.ReelSpeed * MathF.Sqrt(c * c + fill * (1f - c * c));
+        }
+    }
+
     /// <summary>Small fish dart often, big fish surge less often but harder; species set the overall rate.</summary>
     private float NextBurstInterval() =>
         _rng.Range(0.8f, 2f) / (_fish.BurstRate * Mathf.Lerp(1.4f, 0.8f, _fish.SizeRatio));
@@ -263,12 +288,13 @@ public sealed class FightModel
         // --- the pull on the line: the part of the fish's effort directed away from the angler ---
         var radial = Position.LengthSquared() > 1e-6f ? Position.Normalized() : new Vector2(0f, 1f);
         float away = MathF.Max(dir.Dot(radial), 0f);
-        float fishPull = _fish.PeakPull * effort * (0.35f + 0.65f * away);
+        float fishPull = SteadyPull ?? _fish.PeakPull * effort * (0.35f + 0.65f * away);
         float raw = fishPull + (reeling ? 0.35f * _fish.PeakPull * staminaFactor : 0f) + (lifting ? 0.3f * _fish.PeakPull * staminaFactor : 0f);
 
         float dragLimit = dragSetting * _gear.DragMax;
         float slack = LineOut - Distance;
         float excess;
+        PayOut = 0f;
         if (slack > 0.3f)
         {
             // Loose line: no load beyond the line's own drag; the fish swims free and cranking takes up the slack.
@@ -277,7 +303,7 @@ public sealed class FightModel
             Slipping = false;
             Position += _velocity * dt;
             if (reeling)
-                LineOut = MathF.Max(LineOut - _gear.ReelSpeed * dt, Distance);
+                LineOut = MathF.Max(LineOut - ReelRate * dt, Distance);
         }
         else
         {
@@ -294,7 +320,8 @@ public sealed class FightModel
             float outward = Slipping ? MathF.Max(radialSpeed, 0.15f) * MathF.Sqrt(Math.Clamp(excess / MathF.Max(raw, 0.01f), 0f, 1f)) : 0f;
             float give = 1f - Math.Clamp(fishPull / MathF.Max(dragLimit, 0.05f), 0f, 0.9f);
             float resistance = 1f - 0.8f * staminaFactor * Mathf.Lerp(0.6f, 1f, _fish.SizeRatio);
-            float reelIn = reeling && !Slipping ? _gear.ReelSpeed * resistance * give : 0f;
+            float reelIn = reeling && !Slipping ? ReelRate * resistance * give : 0f;
+            PayOut = outward;
             if (lifting && !Slipping)
                 reelIn += 0.6f * give;                                // pumping gains line
             LineOut = MathF.Max(LineOut + (outward - reelIn) * dt, 0f);
@@ -333,7 +360,11 @@ public sealed class FightModel
             return FightOutcome.LineBroke;
 
         if (LineOut >= _gear.MaxLine)
+        {
+            // the spool is empty: the line ends at its knot on the core and snaps there
+            LineOut = _gear.MaxLine;
             return FightOutcome.SpooledOut;
+        }
         if (LineOut <= LandDistance)
             return FightOutcome.Landed;
         return FightOutcome.Ongoing;

@@ -811,6 +811,7 @@ namespace FishingSim.Game
                 Debug.Log($"SMOKE capacity {reel.ItemId} \"{reel.DisplayName}\": size {size:0}{(named ? "" : " (not in the name)")}, {thin:0}..{thick:0} m");
             }
             Debug.Log($"SMOKE capacity: {pairs} reel + line pairs");
+            ok &= DragGates();
 
             // balance: the same cast at three frame rates
             if (GameObject.Find("Village") is { } village)
@@ -840,7 +841,8 @@ namespace FishingSim.Game
                 }
                 float start = Rod.SmokeLineLength, last = start, spoolLeft = Rod.SpoolLeft, capacity = Rod.SpoolCapacityNow;
                 Rod.SmokeWound = 0;
-                double woundAtLast = 0;
+                Rod.SmokePaid = 0;
+                double woundAtLast = 0, paidAtLast = 0;
                 Rod.SmokeNoBites = true;
                 Rod.SmokeReel = true;
                 float t = 0f;
@@ -848,25 +850,186 @@ namespace FishingSim.Game
                 {
                     last = Rod.SmokeLineLength;
                     woundAtLast = Rod.SmokeWound;
+                    paidAtLast = Rod.SmokePaid;
                     t += Time.deltaTime;
                     yield return null;
                 }
                 Rod.SmokeReel = false;
                 Rod.SmokeNoBites = false;
                 float came = start - last;
-                float error = came > 0.01f ? Mathf.Abs((float)woundAtLast - came) / came : 1f;
-                bool fits = error < 0.01f && Rod.State != RodState.Waiting && Mathf.Abs(capacity - spoolLeft - start) < 0.05f;
+                // the balance: what the crank wound less what the spool gave without it (waves, the tip's sway) is what
+                // came in; the line given without the crank stays small
+                float error = came > 0.01f ? Mathf.Abs((float)(woundAtLast - paidAtLast) - came) / came : 1f;
+                bool fits = error < 0.01f && paidAtLast < came * 0.03f && Rod.State != RodState.Waiting && Mathf.Abs(capacity - spoolLeft - start) < 0.05f;
                 if (firstTime < 0f)
                     firstTime = t;
                 else
                     fits &= Mathf.Abs(t - firstTime) <= firstTime * 0.03f;
                 ok &= fits;
-                Debug.Log($"SMOKE line {fps} fps: line {start:0.00} -> {last:0.00} m, wound {woundAtLast:0.00} m, error {error * 100f:0.00} %, retrieve {t:0.00} s (game), spool {capacity:0} m, left {spoolLeft:0.0} m, {Rod.State}, ok {fits}");
+                Debug.Log($"SMOKE line {fps} fps: line {start:0.00} -> {last:0.00} m, wound {woundAtLast:0.00} m, given without the crank {paidAtLast:0.000} m, error {error * 100f:0.00} %, retrieve {t:0.00} s (game), spool {capacity:0} m, left {spoolLeft:0.0} m, {Rod.State}, ok {fits}");
                 Rod.Reset();
+            }
+            // the drag in a real fight: a strong fish against a light drag turns the spool and clicks at the line's speed
+            Time.captureDeltaTime = 1f / 60f;
+            Rod.Reset();
+            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            Rod.SmokeCast(Player.transform.position + Player.transform.forward * 15f);
+            Rod.SmokeBiteNow();
+            float wait = 0f;
+            while (Rod.State != RodState.Bite && wait < 30f)
+            {
+                if (Rod.State == RodState.Waiting)
+                    Rod.SmokeBiteNow();
+                wait += Time.deltaTime;
+                yield return null;
+            }
+            if (Rod.State == RodState.Bite)
+            {
+                float oldDrag = Rod.DragSetting;
+                Rod.DragSetting = 0.1f;
+                Rod.SmokeStrike();
+                float turnStart = Rod.SmokeSpoolTurn, expected = 0f, clicks = 0f, frames = 0f, paid = 0f;
+                for (float tt = 0f; tt < 3f && Rod.State == RodState.Fight && Rod.Fight is { } fight; tt += Time.deltaTime)
+                {
+                    fight.Unbreakable = true;
+                    fight.SteadyPull = 4f;
+                    yield return null;
+                    if (Rod.Fight is { } f2)
+                    {
+                        expected += f2.PayOut * Time.deltaTime / Mathf.Max(Rod.SpoolRadiusNow, 0.005f);
+                        paid += f2.PayOut * Time.deltaTime;
+                        if (f2.PayOut > 0f)
+                        {
+                            clicks += Rod.DragClicks;
+                            frames++;
+                        }
+                    }
+                }
+                float turned = Rod.SmokeSpoolTurn - turnStart;
+                bool spun = paid > 0.5f && Mathf.Abs(turned - expected) <= expected * 0.05f && frames > 0f && clicks / frames > 1f;
+                ok &= spun;
+                Debug.Log($"SMOKE drag spool: paid out {paid:0.00} m, spool turned {turned / (2f * Mathf.PI):0.0} turns (expected {expected / (2f * Mathf.PI):0.0}), radius {Rod.SpoolRadiusNow * 1000f:0.0} mm, clicks {(frames > 0f ? clicks / frames : 0f):0}/s, ok {spun}");
+                Rod.DragSetting = oldDrag;
+                Rod.Reset();
+            }
+            else
+            {
+                ok = false;
+                Debug.Log($"SMOKE FAIL drag spool: no bite ({Rod.State})");
             }
             Time.captureDeltaTime = 0f;
             Debug.Log(ok ? "SMOKE OK (line)" : "SMOKE FAIL (line)");
             Application.Quit(ok ? 0 : 1);
+        }
+
+        /// <summary>
+        /// Stage 1's drag and spool gates on the fight model alone: drag set to 1 kg, a fish pulling 1.2 kg takes line and
+        /// one pulling 0.8 kg does not; a fish that takes the whole spool snaps the line at the core (never more line out
+        /// than the spool holds); the retrieve slows with the wound radius rho(l); the drag's ratchet clicks at the rate the
+        /// spool turns (two tempos written as WAV files to FISHSIM_SMOKE_DIR, their period measured).
+        /// </summary>
+        private static bool DragGates()
+        {
+            bool ok = true;
+            var fish = new Core.FishProfile(PeakPull: 1.5f, SizeRatio: 0.5f, Aggression: 0.5f, StaminaDrain: 1f, RunLengthMult: 1f,
+                BurstMult: 1.5f, BurstRate: 1f, BurstSpeed: 1.2f, CruiseSpeed: 0.42f, TurnRate: 1.5f, Agility: 3f);
+            const float dt = 1f / 60f;
+            foreach (float pull in new[] { 1.2f, 0.8f })
+            {
+                var gear = new Core.FightGear(DragMax: 2f, EffectiveLimit: 10f, RodShock: 0.3f, ReelSpeed: 1f, MaxLine: 300f);
+                var model = new Core.FightModel(fish, gear, new Core.SystemRng(), 20f, 0f, 0.5f) { Unbreakable = true, SteadyPull = pull };
+                float start = model.LineOut, most = start;
+                for (float t = 0f; t < 20f; t += dt)
+                {
+                    model.Step(dt, 0.5f, false);
+                    most = Mathf.Max(most, model.LineOut);
+                }
+                float given = most - start;
+                bool fits = pull > 1f ? given > 0.5f : given < 0.01f;
+                ok &= fits;
+                Debug.Log($"SMOKE drag 1.0 kg, fish pulls {pull:0.0} kg: line given {given:0.00} m in 20 s, ok {fits}");
+            }
+            {
+                var gear = new Core.FightGear(DragMax: 2f, EffectiveLimit: 10f, RodShock: 0.3f, ReelSpeed: 1f, MaxLine: 40f);
+                var model = new Core.FightModel(fish, gear, new Core.SystemRng(), 20f, 0f, 0.5f) { Unbreakable = true, SteadyPull = 3f };
+                var outcome = Core.FightOutcome.Ongoing;
+                float most = 0f, t = 0f;
+                for (; t < 300f && outcome == Core.FightOutcome.Ongoing; t += dt)
+                {
+                    outcome = model.Step(dt, 0.5f, false);
+                    most = Mathf.Max(most, model.LineOut);
+                }
+                bool fits = outcome == Core.FightOutcome.SpooledOut && most <= 40f + 1e-3f;
+                ok &= fits;
+                Debug.Log($"SMOKE core break: {outcome} after {t:0.0} s, most line out {most:0.00} of 40 m, ok {fits}");
+            }
+            {
+                float c = Core.Physics.SpoolCapacity.CoreRatio(2500f);
+                var gear = new Core.FightGear(2f, 10f, 0.3f, 1f, 300f, c);
+                var full = new Core.FightModel(fish, gear, new Core.SystemRng(), 4f, 0f, 0.5f);
+                var low = new Core.FightModel(fish, gear, new Core.SystemRng(), 290f, 0f, 0.5f);
+                float wantFull = Mathf.Sqrt(c * c + (1f - 4f / 300f) * (1f - c * c));
+                float wantLow = Mathf.Sqrt(c * c + (1f - 290f / 300f) * (1f - c * c));
+                bool fits = Mathf.Abs(full.ReelRate - wantFull) < 0.01f && Mathf.Abs(low.ReelRate - wantLow) < 0.01f && low.ReelRate < full.ReelRate * 0.75f;
+                ok &= fits;
+                Debug.Log($"SMOKE retrieve rho(l): 2500 core {c:0.00}, full spool {full.ReelRate:0.000} m/s, 10 m left {low.ReelRate:0.000} m/s of 1, ok {fits}");
+            }
+            string? dir = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
+            foreach (float payOut in new[] { 0.3f, 2f })
+            {
+                const int rate = 22050;
+                float radius = 0.02f;
+                float clicks = payOut / (2f * Mathf.PI * radius) * Fishing.DragTeeth;
+                var synth = new Core.Audio.Synth(rate);
+                synth.Levels = new Core.Audio.AmbientLevels { Drag = 1f, DragRate = clicks };
+                var buffer = new float[rate * 2];
+                synth.Generate(buffer);
+                // the period: the autocorrelation's highest peak between half and twice the expected lag
+                // (the shortest lag within 10 % of the highest: a multiple of the period correlates as well)
+                int expect = Mathf.RoundToInt(rate / clicks), best = 0;
+                var sums = new double[expect * 2 + 1];
+                double top = double.MinValue;
+                for (int lag = expect / 2; lag <= expect * 2; lag++)
+                {
+                    double sum = 0;
+                    for (int i = rate / 4; i + lag < buffer.Length; i++)
+                        sum += buffer[i] * buffer[i + lag];
+                    sums[lag] = sum;
+                    top = Math.Max(top, sum);
+                }
+                for (int lag = expect / 2 + 1; lag < expect * 2 && best == 0; lag++)
+                    if (sums[lag] >= 0.9 * top && sums[lag] >= sums[lag - 1] && sums[lag] >= sums[lag + 1])
+                        best = lag;
+                float measured = best > 0 ? rate / (float)best : 0f;
+                bool fits = Mathf.Abs(measured - clicks) <= clicks * 0.1f;
+                ok &= fits;
+                Debug.Log($"SMOKE drag sound {payOut:0.0} m/s: {clicks:0} clicks/s expected, {measured:0} measured, ok {fits}");
+                if (!string.IsNullOrEmpty(dir))
+                    WriteWav(System.IO.Path.Combine(dir, $"drag_{payOut:0.0}ms.wav".Replace(',', '.')), buffer, rate);
+            }
+            return ok;
+        }
+
+        private static void WriteWav(string path, float[] samples, int rate)
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            using var w = new System.IO.BinaryWriter(System.IO.File.Create(path));
+            w.Write(Encoding.ASCII.GetBytes("RIFF"));
+            w.Write(36 + samples.Length * 2);
+            w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16);
+            w.Write((short)1);
+            w.Write((short)1);
+            w.Write(rate);
+            w.Write(rate * 2);
+            w.Write((short)2);
+            w.Write((short)16);
+            w.Write(Encoding.ASCII.GetBytes("data"));
+            w.Write(samples.Length * 2);
+            foreach (float x in samples)
+                w.Write((short)Mathf.Clamp(x * 32767f, -32768f, 32767f));
         }
 
         private bool TryShoreView(Lake lake, out Vector3 bank, out float yaw)

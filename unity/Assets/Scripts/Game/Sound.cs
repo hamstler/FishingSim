@@ -58,6 +58,7 @@ namespace FishingSim.Game
             L.Crickets = Mathf.Clamp01(1f - day * 2f) * (1f - rain);
             L.Reel = Rod.Reeling ? 1f : 0f;
             L.Drag = Mathf.MoveTowards(L.Drag, Rod.Fight is { Slipping: true } ? 1f : 0f, dt * 8f);
+            L.DragRate = Rod.DragClicks;
             L.Fire = Mathf.MoveTowards(L.Fire, Campfire.NearestHeat(p), dt * 2f);
             float dusk = Mathf.Clamp01(1f - day * 1.6f);
             L.Frogs = dusk * shore * (1f - rain * 0.7f) * 0.9f;

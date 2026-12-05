@@ -16,6 +16,7 @@ public struct AmbientLevels
     public float Rain;
     public float Reel;      // reel handle turning
     public float Drag;      // drag giving line (the "scream")
+    public float DragRate;  // the drag's clicks a second (the spool's turns x its ratchet's teeth); 0 = the old buzz
     public float Fire;      // a campfire nearby (crackle and hiss)
     public float Frogs;     // evening and night by the water: croaking frogs
     public float Reeds;     // wind through the reeds and the grass near the shore
@@ -170,9 +171,12 @@ public sealed class Synth
             // Drag: a rasping buzz while line is pulled off the spool.
             if (L.Drag > 0.01f)
             {
-                _dragPhase += dt * (55f + 35f * L.Drag);
-                float saw = (_dragPhase - MathF.Floor(_dragPhase)) * 2f - 1f;
-                _dragLp += (Noise() * 0.6f + saw - _dragLp) * 0.3f;
+                // the clicks follow the spool: a slow run ticks, a fast one screams
+                _dragPhase += dt * (L.DragRate > 1f ? MathF.Min(L.DragRate, 900f) : 55f + 35f * L.Drag);
+                float frac = _dragPhase - MathF.Floor(_dragPhase);
+                float saw = frac * 2f - 1f;
+                float tick = frac < 0.22f ? Noise() * (1f - frac / 0.22f) * 1.6f : 0f;
+                _dragLp += (Noise() * 0.4f + saw * 0.6f + tick - _dragLp) * 0.3f;
                 s += _dragLp * L.Drag * 0.22f;
             }
 
