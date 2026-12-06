@@ -389,6 +389,24 @@ namespace FishingSim.Game
                     tris.Add(a); tris.Add(c); tris.Add(b);
                     tris.Add(b); tris.Add(c); tris.Add(d);
                 }
+            // a flat ring out to 4 km round the grid: the 1:1 lakes go on past the map's edge, and where the grid stopped
+            // the sky's floor showed under the horizon (a beige band at the golden hour); land beyond covers it
+            var all = new List<Vector3>(verts);
+            float gx0 = xs[0], gx1 = xs[^1], gz0 = zs[0], gz1 = zs[^1];
+            float ox0 = gx0 - 4000f, ox1 = gx1 + 4000f, oz0 = gz0 - 4000f, oz1 = gz1 + 4000f;
+            void Flat(float x0, float x1, float z0, float z1)
+            {
+                int a = all.Count;
+                all.Add(new Vector3(x0, 0f, z0)); all.Add(new Vector3(x1, 0f, z0));
+                all.Add(new Vector3(x0, 0f, z1)); all.Add(new Vector3(x1, 0f, z1));
+                tris.Add(a); tris.Add(a + 2); tris.Add(a + 1);
+                tris.Add(a + 1); tris.Add(a + 2); tris.Add(a + 3);
+            }
+            Flat(ox0, ox1, oz0, gz0);
+            Flat(ox0, ox1, gz1, oz1);
+            Flat(ox0, gx0, gz0, gz1);
+            Flat(gx1, ox1, gz0, gz1);
+            verts = all.ToArray();
             var mesh = new Mesh { name = "Water", indexFormat = IndexFormat.UInt32 };
             mesh.vertices = verts;
             mesh.SetTriangles(tris, 0);

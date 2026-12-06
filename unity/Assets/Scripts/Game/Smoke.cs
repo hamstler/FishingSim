@@ -647,10 +647,32 @@ namespace FishingSim.Game
                     yield break;
                 }
                 Day.SetWeatherNow(Core.Weather.Clear);
-                Day.Hour = 10.4f;
+                Day.Hour = 17.33f;
                 Day.Apply();
                 GameRoot.HideHud = true;
                 Rod.ShowRod(false);
+                // the evening first (17:20, low sun), then the morning shots below at 10:00
+                Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
+                Player.Look(180f, 1f);
+                for (int frame = 0; frame < 24; frame++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var eve = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(eve, id + "_1720_fpp");
+                Destroy(eve);
+                if (TryShoreView(lake, out var evBank, out float evYaw))
+                {
+                    Player.Place(evBank, evYaw);
+                    Player.Look(evYaw, 9f);
+                    for (int frame = 0; frame < 32; frame++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    eve = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(eve, id + "_1720_bank");
+                    Destroy(eve);
+                }
+                Day.Hour = 10f;
+                Day.Apply();
                 Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
                 Player.Look(180f, 1f);
                 for (int frame = 0; frame < 24; frame++)

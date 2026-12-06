@@ -151,6 +151,10 @@ Shader "FS/Water"
                 float below = thickness * clamp(V.y, 0.05, 1.0);
                 float2 muv = (i.wpos.xz - _MapRect.xy) / _MapRect.zw;
                 float bed = tex2D(_DepthMap, muv).r * _MaxDepth;
+                // beyond the depth map (the far water ring to the horizon) the water is open and deep: read as the
+                // map's edge (dry land) it turned clear and showed the sky under the horizon as a beige band at dusk
+                float2 outside = max(-muv, muv - 1.0);
+                bed = lerp(bed, _MaxDepth, smoothstep(0.0, 0.02, max(outside.x, outside.y)));
                 // At a grazing angle the view ray can hit deep water beyond a thin layer on the shore.
                 // Limit its optical depth with the local lake bed and let waves run up the wet ground.
                 float localDepth = max(bed + i.wpos.y, 0.0);
@@ -223,7 +227,10 @@ Shader "FS/Water"
                         if (clip.w <= 0.0) { sp = -1; break; }
                         float4 sp4 = ComputeScreenPos(clip);
                         sp = sp4.xy / sp4.w;
-                        if (sp.x < 0 || sp.x > 1 || sp.y < 0 || sp.y > 1) { sp = -1; break; }
+                        if (sp.y < 0 || sp.y > 1) { sp = -1; break; }
+                        // sideways past the screen: read its edge column (fading it to the plain sky colour drew a
+                        // lighter strip down both sides of the water)
+                        sp.x = clamp(sp.x, 0.002, 0.998);
                         float3 pr = normalize(p - cam);
                         float sd = scene_dist(sp, pr);
                         // Preserve the hit height for this UV before advancing the ray.
@@ -233,10 +240,12 @@ Shader "FS/Water"
                     if (sp.x >= 0)
                     {
                         float above = smoothstep(i.wpos.y + 0.05, i.wpos.y + 1.2, sceneY);
-                        float2 edge = smoothstep(0.0, 0.06, sp) * (1.0 - smoothstep(0.94, 1.0, sp));
-                        wfar = edge.x * edge.y * above * (1.0 - hit);
+                        float edge = smoothstep(0.0, 0.06, sp.y) * (1.0 - smoothstep(0.94, 1.0, sp.y));
+                        wfar = edge * above * (1.0 - hit);
                         float4 g4 = ComputeGrabScreenPos(clip);
-                        farCol = tex2Dlod(_WaterGrab, float4(g4.xy / g4.w, 0, 1.5 + saturate(dist / 150.0) * 2.5)).rgb;
+                        float2 gp = g4.xy / g4.w;
+                        gp.x = clamp(gp.x, 0.002, 0.998);
+                        farCol = tex2Dlod(_WaterGrab, float4(gp, 0, 1.5 + saturate(dist / 150.0) * 2.5)).rgb;
                     }
                 }
 
