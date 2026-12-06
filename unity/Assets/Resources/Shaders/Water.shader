@@ -48,6 +48,9 @@ Shader "FS/Water"
             float4 _SkyTop, _SkyHorizon, _SunTint;
             float3 _SunDirection;
             float _WaterDebug;
+            // WaterSky: the live sky (FS/Sky without the sun's disk) in a mipmapped HDR cubemap; 0 until the first capture
+            samplerCUBE _WaterSkyCube;
+            float _WaterSkyOn;
 
             struct v2f
             {
@@ -104,12 +107,28 @@ Shader "FS/Water"
                 return eye / max(dot(rayDir, fwd), 0.05);
             }
 
-            float3 sky_colour(float3 r)
+            // The sky in the mirrored direction r, read lod mips blurrier (wind-roughened water spreads each reflected
+            // point over a cone). The real sky (WaterSky's cubemap: the sunset glow on the sun's side, the clouds, the
+            // blue zenith overhead) once it is captured; before that the old two-colour guess.
+            float3 sky_colour(float3 r, float lod)
             {
-                // Godot reflects its sky's radiance cubemap, which is darker and bluer than the haze at the horizon
-                // (the Jezioro reference: navy water under a pale sky): the reflected horizon leans to the zenith.
-                float3 sky = lerp(_SkyHorizon.rgb, _SkyTop.rgb, 0.45 + 0.55 * pow(saturate(r.y), 0.55)) * 0.6;
-                return sky;
+                if (_WaterSkyOn > 0.5)
+                {
+                    // a ray mirrored below the horizon (a steep wave's back) sees the sky just above it, not the ground
+                    float3 up = normalize(float3(r.x, max(r.y, 0.02), r.z));
+                    return texCUBElod(_WaterSkyCube, float4(up, lod)).rgb;
+                }
+                return lerp(_SkyHorizon.rgb, _SkyTop.rgb, 0.45 + 0.55 * pow(saturate(r.y), 0.55)) * 0.6;
+            }
+
+            // A screen read smeared along the screen's vertical: ripples stretch every reflection into streaks towards
+            // the viewer (more with the wind, less far away where the ripples are sub-pixel anyway).
+            float3 grab_streak(float2 uv, float spread)
+            {
+                float3 c = tex2Dlod(_WaterGrab, float4(uv, 0, 0)).rgb * 0.5;
+                c += tex2Dlod(_WaterGrab, float4(uv + float2(0, spread), 0, 0)).rgb * 0.25;
+                c += tex2Dlod(_WaterGrab, float4(uv - float2(0, spread), 0, 0)).rgb * 0.25;
+                return c;
             }
 
             float4 frag(v2f i) : SV_Target
@@ -125,7 +144,11 @@ Shader "FS/Water"
                 float footprint = max(length(ddx(i.wpos.xz)), length(ddy(i.wpos.xz)));
                 float restFootprint = max(length(ddx(rest)), length(ddy(rest)));
                 float shortWaves = nearw * (1.0 - smoothstep(0.10, 0.38, restFootprint));
-                float2 s = gerstner_slope(rest, 0, VERTEX_WAVES).xy;
+                // far out a pixel spans several of the 3-9 m swells: their slopes read at one point per pixel alias into
+                // white speckles along the horizon. Fade them as the footprint nears their length (the glint and the
+                // sky's mip take over as roughness).
+                float swellFade = 1.0 - smoothstep(0.6, 3.0, restFootprint);
+                float2 s = gerstner_slope(rest, 0, VERTEX_WAVES).xy * swellFade;
                 s += gerstner_slope(rest, VERTEX_WAVES, WAVES).xy * (0.6 + 2.4 * nearw) * shortWaves;
                 float2 wd = normalize(_WaterDir + float2(1e-5, 0));
                 float2 across = float2(-wd.y, wd.x);
@@ -186,6 +209,8 @@ Shader "FS/Water"
                 float hit = 0;
                 float wfar = 0;
                 float3 R = reflect(-V, n);
+                // calm water mirrors sharply, wind blurs and streaks the image
+                float streak = (0.0015 + 0.011 * _Wind + 0.006 * _Rain) / (1.0 + dist * 0.035);
                 if (_SsrSteps > 0 && fresnel > 0.03)
                 {
                     float t = 0.4 + dist * 0.01;
@@ -208,8 +233,9 @@ Shader "FS/Water"
                             float2 edge = smoothstep(0.0, 0.08, sp) * (1.0 - smoothstep(0.92, 1.0, sp));
                             hit = edge.x * edge.y * (1.0 - k / _SsrSteps);
                             float4 g4 = ComputeGrabScreenPos(clip);
-                            // read softer further out: a sharp read of the shore on far ripples made broken black dashes
-                            reflected = tex2Dlod(_WaterGrab, float4(g4.xy / g4.w, 0, saturate(dist / 120.0) * 3.0)).rgb;
+                            // streaked by the ripples; softer further out (a sharp read of the shore on far ripples
+                            // made broken black dashes)
+                            reflected = grab_streak(g4.xy / g4.w, streak + saturate(dist / 120.0) * 0.004);
                             break;
                         }
                         t *= 1.32;
@@ -247,11 +273,14 @@ Shader "FS/Water"
                         float4 g4 = ComputeGrabScreenPos(clip);
                         float2 gp = g4.xy / g4.w;
                         gp.x = clamp(gp.x, 0.002, 0.998);
-                        farCol = tex2Dlod(_WaterGrab, float4(gp, 0, 1.5 + saturate(dist / 150.0) * 2.5)).rgb;
+                        farCol = grab_streak(gp, streak + 0.002 + saturate(dist / 150.0) * 0.004);
                     }
                 }
 
-                float3 sky = sky_colour(R);
+                // the mirrored sky: sharp clouds on calm water, a soft glow in the wind and far out (where the waves are
+                // sub-pixel and each pixel averages many slopes)
+                float skyLod = 0.6 + 3.2 * _Wind + 1.5 * _Rain + 2.0 * smoothstep(0.02, 0.3, footprint);
+                float3 sky = sky_colour(R, skyLod);
                 float3 reflection = reflected * hit + farCol * wfar + sky * (1.0 - hit - wfar);
                 // Keep the sky as a luminance floor for steeper views into the foreground.
                 // Grazing views keep the full contrast of the reflected shoreline.
@@ -261,42 +290,76 @@ Shader "FS/Water"
                 // far off the haze over the water lifts the reflected shore too (no dark lines across distant water)
                 reflection += sky * (missingSky / max(skyLuma, 1e-5)) * max(smoothstep(0.08, 0.22, V.y), 0.55 * smoothstep(40.0, 220.0, dist));
 
-                // foam at the shore, white caps in a strong wind
+                // foam at the shore, white caps in a strong wind. A slow, large noise warps where the foam pictures are
+                // read, so their 3 m and 0.6 m repeats never line up into a grid; the fine read is folded into a web
+                // (bubbles gather along thin bands, as a lapping wave leaves them), the coarse one gives the patches.
+                float ft = _WaterTime;
+                float2 fp = i.wpos.xz;
+                float2 warp = float2(tex2D(_FoamNoise, fp * 0.043 + ft * 0.003).r,
+                                     tex2D(_FoamNoise, fp.yx * 0.051 + float2(0.37, 0.61) - ft * 0.002).r) - 0.5;
+                float2 wp = fp + warp * 5.0;
                 float swash = water_height(i.wpos.xz) / max(_WaterAmp, 0.0001);
                 float lap = 0.045 + 0.03 * swash * clamp(_WaterAmp * 12.0, 0.2, 1.0);
-                float foamTex = tex2D(_FoamNoise, i.wpos.xz * 0.35 + _WaterTime * 0.02).r;
-                float foamFine = tex2D(_FoamNoise, i.wpos.xz * 1.6 - float2(_WaterTime * 0.03, 0)).r;
-                float foam = (1.0 - smoothstep(0.0, max(lap, 0.01), below)) * smoothstep(0.5, 0.8, foamTex) * smoothstep(0.35, 0.65, foamFine) * 0.6;
+                float foamTex = tex2D(_FoamNoise, wp * 0.35 + ft * 0.02).r;
+                float foamFine = tex2D(_FoamNoise, wp * float2(1.6, 1.47) - float2(ft * 0.03, 0)).r;
+                float lace = 1.0 - abs(foamFine * 2.0 - 1.0);
+                float band = 1.0 - smoothstep(0.0, max(lap, 0.01), below);
+                float bubbles = smoothstep(0.6, 0.9, lace) * smoothstep(0.3, 0.65, foamTex);
+                float sheet = smoothstep(0.55, 0.85, foamTex) * smoothstep(0.25, 0.6, foamFine);
+                float foam = band * saturate(bubbles * 0.8 + sheet * band * 0.6) * 0.65;
                 foam *= smoothstep(0.004, 0.036, below);
+                // white caps: on the crests, in streaks along the wind
+                float2 capUv = float2(dot(wp, wd) * 0.09, dot(wp, across) * 0.24) - float2(ft * 0.045, 0);
                 float caps = smoothstep(0.55, 0.95, _Wind) * smoothstep(0.72, 0.95, i.crest)
-                    * smoothstep(0.62, 0.8, tex2D(_FoamNoise, i.wpos.xz * 0.21 - wd * _WaterTime * 0.05).r) * nearw;
+                    * smoothstep(0.6, 0.82, tex2D(_FoamNoise, capUv).r) * (0.55 + 0.45 * lace) * nearw;
                 foam = max(foam, caps * 0.8);
                 float shore = smoothstep(0.0, 0.14, below);
 
-                // lighting: the water's own colour lit by the sun and the sky, the refraction and the reflections
+                // lighting: the water's own colour is light scattered back from inside it, lit by what comes down into
+                // the water (the sun by its height, the sky above), not by the ripples' facets
                 float3 L = normalize(_SunDirection);
                 float ndl = saturate(dot(n, L));
-                float3 ambient = ShadeSH9(float4(n, 1));
+                float3 down = _LightColor0.rgb * saturate(L.y) + ShadeSH9(float4(0, 1, 0, 1));
                 float transmit = 1.0 - fresnel * shore;
-                float3 albedo = lerp(body * (1.0 - seen) * transmit * shore, float3(0.85, 0.88, 0.88), foam);
-                float3 col = albedo * (_LightColor0.rgb * ndl + ambient);
+                float3 col = body * (1.0 - seen) * transmit * shore * down * (1.0 - foam);
+                col += float3(0.85, 0.88, 0.88) * foam * (_LightColor0.rgb * saturate(L.y * 0.8 + 0.2 * ndl) + ShadeSH9(float4(n, 1)));
                 col += (refracted * lerp(1.0, through, shore) * transmit + reflection * fresnel * shore) * (1.0 - foam);
-                // The sun's glint.
+
+                // sunlight through the waves: looking towards a low sun, the thin tops of the waves glow with the
+                // water's own colour (light that went in on the far side and out towards the eye)
+                float3 Lt = normalize(L + n * 0.6);
+                float sss = pow(saturate(dot(V, -Lt)), 4.0) + 0.25 * pow(saturate(dot(V.xz, -L.xz) / max(length(V.xz) * length(L.xz), 1e-4)), 6.0);
+                float thin = saturate(i.crest * 1.3 - 0.25) * saturate(_WaterAmp * 14.0);
+                float3 glow = normalize(_Shallow.rgb + 1e-4) * (0.4 + 0.6 * dot(_Shallow.rgb, float3(0.3, 0.6, 0.1)));
+                col += _LightColor0.rgb * glow * sss * thin * (1.0 - fresnel) * shore * (1.0 - foam) * (1.0 - smoothstep(0.35, 0.8, L.y)) * 0.6;
+
+                // The sun's glint: a microfacet lobe (GGX with Smith shadowing, Fresnel on the half vector) over the
+                // rippled normals, so a low sun draws a long path of sparkles near and a smooth column far out
+                // (where the normals are filtered: rougher), capped so the HDR stays within what bloom can carry.
                 float glintFilter = max(smoothstep(15.0, 100.0, dist), smoothstep(0.02, 0.18, footprint));
                 float rough = 0.035 + _Wind * 0.06 + _Rain * 0.08;
                 rough = lerp(lerp(rough, max(rough, 0.24), glintFilter), 0.8, foam);
                 float3 H = normalize(L + V);
-                float a2 = rough * rough * rough * rough;
+                float ga = rough * rough;
+                float a2 = ga * ga;
                 float ndh = saturate(dot(n, H));
                 float dd = ndh * ndh * (a2 - 1.0) + 1.0;
-                float ggx = a2 / (3.14159 * dd * dd + 1e-5);
-                col += _LightColor0.rgb * ggx * fresnel * ndl * shore * (1.0 - foam) * 0.25;
+                float ggx = a2 / (3.14159 * dd * dd + 1e-7);
+                float fh = 0.02 + 0.98 * pow(1.0 - saturate(dot(V, H)), 5.0);
+                float gk = ga * 0.5 + 0.0005;
+                float gs = ndl / (ndl * (1.0 - gk) + gk) * cosv / (cosv * (1.0 - gk) + gk);
+                float spec = ggx * fh * gs / (4.0 * max(cosv, 0.02));
+                col += min(_LightColor0.rgb * spec * 0.12, 22.0) * shore * (1.0 - foam);
                 if (_WaterDebug > 0.5)
                 {
                     if (_WaterDebug < 1.5) return float4(saturate(thickness / 10.0).xxx, 1);
                     if (_WaterDebug < 2.5) return float4(refracted, 1);
                     if (_WaterDebug < 3.5) return float4(fresnel.xxx, 1);
-                    return float4(saturate(LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(suv, 0, 0))) / 50.0).xxx, 1);
+                    if (_WaterDebug < 4.5) return float4(saturate(LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(suv, 0, 0))) / 50.0).xxx, 1);
+                    // 5 the reflection, 6 SSR hit / far-read weight / Fresnel, 7 the mirrored sky alone
+                    if (_WaterDebug < 5.5) return float4(reflection, 1);
+                    if (_WaterDebug < 6.5) return float4(hit, wfar, fresnel, 1);
+                    return float4(sky, 1);
                 }
                 UNITY_APPLY_FOG(i.fogCoord, col);
                 return float4(col, 1.0);
