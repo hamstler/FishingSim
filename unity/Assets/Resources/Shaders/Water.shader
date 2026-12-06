@@ -16,6 +16,7 @@ Shader "FS/Water"
         _Detail ("Ripple detail", Float) = 1
         _SsrSteps ("Reflection steps", Float) = 20
         _MaxDepth ("Max depth", Float) = 16
+        _OpenDepth ("Open water depth past the map", Float) = 16
         _MapRect ("Depth map rect", Vector) = (-170,-200,340,240)
         _DepthMap ("Depth map", 2D) = "black" {}
         _Ripples ("Ripple normals", 2D) = "gray" {}
@@ -44,7 +45,7 @@ Shader "FS/Water"
             float4 _WaterGrab_TexelSize;
             sampler2D _DepthMap, _Ripples, _FoamNoise;
             float4 _Shallow, _Deep, _Extinction, _MapRect;
-            float _Clarity, _Wind, _Rain, _Detail, _SsrSteps, _MaxDepth;
+            float _Clarity, _Wind, _Rain, _Detail, _SsrSteps, _MaxDepth, _OpenDepth;
             float4 _SkyTop, _SkyHorizon, _SunTint;
             float3 _SunDirection;
             float _WaterDebug;
@@ -176,10 +177,12 @@ Shader "FS/Water"
                 float below = thickness * clamp(V.y, 0.05, 1.0);
                 float2 muv = (i.wpos.xz - _MapRect.xy) / _MapRect.zw;
                 float bed = tex2D(_DepthMap, muv).r * _MaxDepth;
-                // beyond the depth map (the far water ring to the horizon) the water is open and deep: read as the
-                // map's edge (dry land) it turned clear and showed the sky under the horizon as a beige band at dusk
+                // beyond the depth map (the far water ring to the horizon) the water is open: read as the map's edge
+                // (dry land) it turned clear and showed the sky under the horizon as a beige band at dusk; as the
+                // chart's full 16 m it was a dark band over a shallow lake's horizon (Tihany, 4 m), so it takes the
+                // map's own deepest water, eased in
                 float2 outside = max(-muv, muv - 1.0);
-                bed = lerp(bed, _MaxDepth, smoothstep(0.0, 0.02, max(outside.x, outside.y)));
+                bed = lerp(bed, max(bed, _OpenDepth), smoothstep(0.0, 0.08, max(outside.x, outside.y)));
                 // At a grazing angle the view ray can hit deep water beyond a thin layer on the shore.
                 // Limit its optical depth with the local lake bed and let waves run up the wet ground.
                 float localDepth = max(bed + i.wpos.y, 0.0);

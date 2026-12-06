@@ -441,6 +441,11 @@ namespace FishingSim.Game
             WaterMaterial.SetTexture("_DepthMap", dm);
             WaterMaterial.SetVector("_MapRect", new Vector4(Lake.XMin, Lake.ZMin, dw * cell, dh * cell));
             WaterMaterial.SetFloat("_MaxDepth", maxDepth);
+            // the open water past the map's edge: as deep as the map's deepest water
+            ushort deepest = 0;
+            foreach (var v in depth)
+                if (v > deepest) deepest = v;
+            WaterMaterial.SetFloat("_OpenDepth", Mathf.Max(1f, deepest / (float)ushort.MaxValue * maxDepth));
             // the wind waves' map (depth and fetch) and the ripples round the camera
             Waves.SetMap(depth, dw, dh, Lake.XMin, Lake.ZMin, cell, maxDepth, Lake.Seed);
             WaterRipples.Ensure();

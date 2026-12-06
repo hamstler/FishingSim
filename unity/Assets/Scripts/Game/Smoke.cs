@@ -158,6 +158,13 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_HORIZON") == "1")
+            {
+                yield return Horizon();
+                Debug.Log("SMOKE OK (horizon)");
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_PERF") == "1")
             {
                 EnterPlay();
@@ -2057,6 +2064,77 @@ namespace FishingSim.Game
         /// FISHSIM_SMOKE_PERF=1: the frame at the pier looking at the land, measured whole and with one part of the
         /// scene left out at a time (SMOKE perf lines: ms, main-thread ms, batches, triangles), to see what the land costs.
         /// </summary>
+        /// <summary>Diagnostics: the pier's view over the water with each part of the scene hidden in turn.</summary>
+        private IEnumerator Horizon()
+        {
+            float started = Time.realtimeSinceStartup;
+            while (!Ready() && Time.realtimeSinceStartup - started < 90f)
+                yield return null;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 10f;
+            Day.Apply();
+            yield return null;
+            yield return null;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
+            Player.Look(180f, 1f);
+            var lake = Player.World.Lake;
+            Debug.Log($"SMOKE horizon map x {lake.XMin}..{lake.XMax} z {lake.ZMin}..{lake.ZMax}");
+            foreach (var mf in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r == null || !r.enabled || mf.sharedMesh == null)
+                    continue;
+                var bb = r.bounds;
+                if (bb.size.x > 300f || bb.size.z > 300f)
+                    Debug.Log($"SMOKE horizon big renderer {mf.name} ({mf.sharedMesh.name}) bounds {bb.min} .. {bb.max} mat {r.sharedMaterial?.shader?.name}");
+            }
+            var terrain = GameObject.Find("Terrain");
+            if (terrain != null)
+            {
+                var m = terrain.GetComponent<MeshFilter>().sharedMesh;
+                var vs = m.vertices;
+                float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+                foreach (var v in vs) { x0 = Mathf.Min(x0, v.x); x1 = Mathf.Max(x1, v.x); z0 = Mathf.Min(z0, v.z); z1 = Mathf.Max(z1, v.z); }
+                float hiEdge = float.MinValue, loEdge = float.MaxValue;
+                foreach (var v in vs)
+                    if (v.x - x0 < 0.5f || x1 - v.x < 0.5f || v.z - z0 < 0.5f || z1 - v.z < 0.5f)
+                    { hiEdge = Mathf.Max(hiEdge, v.y); loEdge = Mathf.Min(loEdge, v.y); }
+                Debug.Log($"SMOKE horizon terrain x {x0}..{x1} z {z0}..{z1}, edge heights {loEdge:0.0}..{hiEdge:0.0}");
+            }
+            var water = GameObject.Find("Water");
+            var forest = FindFirstObjectByType<Forest>();
+            var post = Player.Camera.GetComponent<PostFx>();
+            var steps = new (string Name, Action On, Action Off)[]
+            {
+                ("all", () => { }, () => { }),
+                ("nowater", () => water!.SetActive(false), () => water!.SetActive(true)),
+                ("noterrain", () => terrain!.SetActive(false), () => terrain!.SetActive(true)),
+                ("noforest", () => forest!.enabled = false, () => forest!.enabled = true),
+                ("nopost", () => post!.enabled = false, () => post!.enabled = true),
+                ("noao", () => Settings.AO = 0, () => Settings.AO = 1),
+                ("nofog", () => { Settings.VolumetricFog = false; Day.Apply(); }, () => { Settings.VolumetricFog = true; Day.Apply(); }),
+                ("noshafts", () => Settings.SunShafts = false, () => Settings.SunShafts = true),
+                ("nobloom", () => Settings.Bloom = false, () => Settings.Bloom = true),
+            };
+            foreach (var (name, on, off) in steps)
+            {
+                if ((name == "nowater" && water == null) || (name == "noterrain" && terrain == null)
+                    || (name == "noforest" && forest == null) || (name == "nopost" && post == null))
+                    continue;
+                on();
+                for (int i = 0; i < 24; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(tex, "horizon_" + name);
+                Destroy(tex);
+                off();
+            }
+        }
+
         private IEnumerator PerfBreakdown()
         {
             var cam = Player.Camera;

@@ -61,7 +61,7 @@ Shader "Hidden/FS/Post"
     {
         float3 p = ViewPos(i.uv);
         float d = p.z;
-        if (d > 250) return 1;
+        if (!(d > 0.01 && d < 250)) return 1;
         // normal from the nearer neighbour on each axis (no halo along depth edges)
         float2 tx = float2(_MainTex_TexelSize.x * 2, 0), ty = float2(0, _MainTex_TexelSize.y * 2);
         float3 px1 = ViewPos(i.uv + tx) - p, px0 = p - ViewPos(i.uv - tx);
@@ -86,8 +86,14 @@ Shader "Hidden/FS/Post"
             float falloff = saturate(1 - len2 / (_AORadius * _AORadius * 4));
             ao += max(dot(n, v) - 0.02 * d - 0.03, 0) / (len2 + 0.05) * falloff;
         }
-        ao = saturate(1 - ao / 12.0 * _AOStrength);
-        return ao;
+        // faded out with distance and for surfaces seen nearly edge-on: there the depth buffer's precision left the
+        // rebuilt normal noisy and far grazing ground (a shallow lake's bed under the water, Tihany) took the samples
+        // as rising over it, a dark band along the whole horizon
+        float facing = saturate(dot(n, normalize(-p)) * 8.0);
+        float reach = 1.0 - smoothstep(70.0, 160.0, d);
+        ao = 1 - ao / 12.0 * _AOStrength * facing * reach;
+        // (a NaN from a degenerate normal read as black after saturate)
+        return isnan(ao) ? 1 : saturate(ao);
     }
 
     // 7: blur the occlusion (a 4x4 box matching the rotation pattern, depth-aware)
@@ -104,7 +110,8 @@ Shader "Hidden/FS/Post"
                 sum += tex2D(_MainTex, uv).r * w;
                 wsum += w;
             }
-        return sum / max(wsum, 1e-3);
+        // no neighbour at the centre's depth (a depth the weights cannot compare, far ground): unshaded, not black
+        return wsum > 1e-3 ? sum / wsum : 1;
     }
 
     float3 Aces(float3 c, float white)
