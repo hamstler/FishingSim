@@ -43,6 +43,7 @@ namespace FishingSim.Game
         {
             _sky = Materials.Sky();
             RenderSettings.skybox = _sky;
+            gameObject.AddComponent<WaterSky>();   // the live sky the lake reflects
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;

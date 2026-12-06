@@ -33,6 +33,7 @@ Shader "FS/Sky"
             sampler2D _CloudNoise;
             float _CloudCover, _Night, _Stars, _Twilight, _Turbidity, _SunEnergy, _SunOn, _Stylize, _CloudDrift;
             float _SkyFogBlend, _SkyFogHeight;   // DayCycle: how much and how high the horizon melts into the fog's colour
+            float _SkyNoDisk;                    // WaterSky: 1 while the water's sky cubemap is captured (the water draws its own glint)
             float4 _SunFlat, _SunDir, _SunColor;
 
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -97,7 +98,7 @@ Shader "FS/Sky"
                     lin *= lerp(1.0, pow(max(sun_energy * ((brt + bmt) / (rb + mb)) * extinction, 0), 0.5), saturate(pow(1.0 - zenith_angle, 5.0)));
                     lin *= lerp(ground_color, 1.0, smoothstep(-0.1, 0.1, dot(UP, eye)));
                     float size = 0.0093;
-                    float sundisk = smoothstep(cos(size), cos(size * 0.5), cos_theta) * (1.0 - _CloudCover * 0.9);
+                    float sundisk = smoothstep(cos(size), cos(size * 0.5), cos_theta) * (1.0 - _CloudCover * 0.9) * (1.0 - _SkyNoDisk);
                     float3 l0 = (sun_energy * 1900.0 * extinction) * sundisk * lightCol + 0.1 * extinction;
                     color = (lin + l0) * 0.04;
                     color = pow(max(color, 0), 1.0 / (1.2 + 1.2 * sun_fade));
