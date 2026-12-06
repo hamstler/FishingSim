@@ -378,6 +378,7 @@ namespace FishingSim.Game
             BuildLine();
             var fish = new GameObject("HookedFish");
             _fish = fish.transform;
+            WaterRipples.Track(_fish, 0.18f, 0.03f, 0.45f);
             var built = new GameObject("Built");
             built.transform.SetParent(_fish, false);
             _fishMesh = built.AddComponent<MeshFilter>();
@@ -1466,6 +1467,7 @@ namespace FishingSim.Game
             _bobberRenderer = go.AddComponent<MeshRenderer>();
             _bobberRenderer.sharedMaterial = Materials.Lit(0.4f, 0f);
             _bobber = go.transform;
+            WaterRipples.Track(_bobber, 0.06f, 0.15f, 0.25f, false);
             // A painted waggler antenna. Only its width is compensated at distance, so bite depth and tilt stay legible.
             var antenna = new MeshKit();
             var orange = Col.Lin(1f, .31f, .025f);
@@ -1910,6 +1912,7 @@ namespace FishingSim.Game
                 // a little slack on landing (more for a float than for a lure); the bail snaps shut
                 _lineLength = TipDistance() * (Method == FishingMethod.Spinning ? 1.02f : 1.07f);
                 Cue?.Invoke(Method == FishingMethod.Bottom ? Core.Audio.OneShot.Splash : Core.Audio.OneShot.SmallSplash, 0.8f);
+                WaterRipples.Splash(p, Method == FishingMethod.Bottom ? 0.22f : 0.12f, Mathf.Clamp(0.01f + TackleWeightKg * 0.6f, 0.012f, 0.06f));
                 // the splash frightens the fish round it (less in rain and wind)
                 Disturbance.Add(Disturbance.Splash(Method, TackleWeightKg * 1000f, DepthHere) * NoiseMasking);
                 Lure = Method == FishingMethod.Spinning && Bait != null
@@ -1929,6 +1932,9 @@ namespace FishingSim.Game
         // ------------------------------------------------------------------ automated test (Smoke)
         /// <summary>Held down by the smoke test: reels as if the left button were held.</summary>
         public bool SmokeReel { get; set; }
+
+        /// <summary>For the smoke test: where the float, lure or feeder is.</summary>
+        public Vector3 SmokeEndTackleAt => _bobber.position;
 
         /// <summary>For the smoke test: metres the crank has wound onto the spool while drawing the end tackle in.</summary>
         internal double SmokeWound { get; set; }
