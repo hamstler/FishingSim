@@ -7,6 +7,8 @@ namespace FishingSim.Game
     public sealed partial class GameRoot
     {
         internal static bool ShowMapForShot;
+        /// <summary>Smoke shots: the map's cursor held over this world point (x, z).</summary>
+        internal static Vector2? ChartHoverForShot;
         private Texture2D? _lakeChart;
         private static readonly Color32 DeckColour = new(204, 170, 116, 255), HouseColour = new(215, 193, 157, 255);
 
@@ -34,6 +36,12 @@ namespace FishingSim.Game
                         float band = depth % 1f;
                         if (depth > .5f && (band < .06f || band > .94f))
                             tint *= Mathf.Round(depth) % 5f == 0f ? .72f : .86f;
+                        // drop-offs (where the edge hunters wait): rust hatching where the bed falls steeply
+                        float gx = lake.HeightAt(x + 1.5f, z) - lake.HeightAt(x - 1.5f, z);
+                        float gz = lake.HeightAt(x, z + 1.5f) - lake.HeightAt(x, z - 1.5f);
+                        float edge = FishingSim.Core.Methods.Structure.EdgeFrom(Mathf.Sqrt(gx * gx + gz * gz) / 3f);
+                        if (edge > .55f && (col + row) % 3 == 0)
+                            tint = Color.Lerp(tint, new Color(.78f, .42f, .22f), Mathf.Clamp01((edge - .55f) / .3f) * .8f);
                     }
                     else
                     {
@@ -65,15 +73,53 @@ namespace FishingSim.Game
             _lakeChart.Apply(false, true);
         }
 
+        private Vector2Int _chartCell = new(int.MinValue, 0);
+        private string _chartReadout = "";
+
+        /// <summary>The map's line for a place on the water: depth, what lies there, and the bites with the tackle in hand.</summary>
+        private string ChartReadout(Lake lake, float x, float z)
+        {
+            float depth = lake.DepthAt(x, z);
+            if (depth < 0.05f || lake.HeightAt(x, z) >= 0f) return "";
+            var (_, edge) = _rod.StructureAt(x, z);
+            var what = new System.Collections.Generic.List<string>();
+            if (_rod.WeedsAt(x, z) > 0.3f) what.Add("zielsko");
+            if (_rod.WoodAt(x, z) > 0.3f) what.Add("zatopione drzewo");
+            if (edge > 0.55f) what.Add("spadek dna");
+            if (what.Count == 0) what.Add(edge < 0.15f ? "równe dno" : "łagodny stok");
+            var (wait, species) = _rod.SpotReading(new Vector3(x, 0f, z));
+            return $"Głębokość {depth:0.0} m  ·  {string.Join(", ", what)}  ·  brania: {Fishing.WaitWord(wait)}"
+                   + (species.Length > 0 && wait < 240f ? $"  ·  {species}" : "");
+        }
+
+        private Lake? _noteLake;
+        private string _note = "";
+
+        /// <summary>The fishery in a line: its cover, its deepest water and where the fish of this model hold.</summary>
+        private string FisheryNote(Lake lake)
+        {
+            if (_noteLake == lake) return _note;
+            _noteLake = lake;
+            var parts = new System.Collections.Generic.List<string>
+            {
+                Forest.WeedBeds.Count > 0 ? $"łany roślin: {Forest.WeedBeds.Count}" : "bez roślin wodnych",
+                Forest.SunkenWood.Count > 0 ? $"zatopione drzewa: {Forest.SunkenWood.Count}" : "bez zatopionych drzew",
+                $"najgłębiej {lake.ChartDepth:0} m",
+            };
+            _note = string.Join("  ·  ", parts)
+                    + "  ·  w dzień ryby w osłonie i na spadkach, o świcie i zmierzchu na płyciznach";
+            return _note;
+        }
+
         private void DrawLakeChart(float w, float h)
         {
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
             var lake = _world.Lake;
-            float pad = S(20), scale = Mathf.Min((w - 4 * pad) / lake.Width, (h - S(200)) / lake.Length);
+            float pad = S(20), scale = Mathf.Min((w - 4 * pad) / lake.Width, (h - S(260)) / lake.Length);
             float width = lake.Width * scale, height = lake.Length * scale;
-            var chart = new Rect((w - width) / 2, (h - height) / 2, width, height);
-            var panel = new Rect(chart.x - pad, chart.y - S(64), chart.width + 2 * pad, chart.height + S(152));
+            var chart = new Rect((w - width) / 2, (h - height - S(214)) / 2 + S(64), width, height);
+            var panel = new Rect(chart.x - pad, chart.y - S(64), chart.width + 2 * pad, chart.height + S(214));
             GUI.Box(panel, GUIContent.none, _inventorySurface);
             GUI.Label(new Rect(chart.x, panel.y + S(12), chart.width - S(106), S(46)), _world.Lake.Location.DisplayName, _title);
             if (GUI.Button(new Rect(chart.xMax - S(105), panel.y + S(14), S(105), S(36)), "Zamknij", _button))
@@ -92,7 +138,7 @@ namespace FishingSim.Game
             foreach (var (bx, bz, br) in Forest.WeedBeds)
             {
                 var p = Project(bx, bz);
-                float r = Mathf.Max(br * scale, S(3));
+                float r = Mathf.Max(br * scale, S(6));
                 Mark(new Rect(p.x - r, p.y - r * .45f, 2f * r, r * .9f), new Color(.38f, .55f, .22f, .75f));
             }
             foreach (var (wx, wz, _) in Forest.SunkenWood)
@@ -119,10 +165,31 @@ namespace FishingSim.Game
             GUI.Label(new Rect(chart.x + pad, chart.y + S(8), S(110), S(32)), "↑  N", _text);
             Mark(new Rect(chart.x + pad, chart.yMax - S(13), scale * 50, S(2)), Color.white);
             GUI.Label(new Rect(chart.x + pad, chart.yMax - S(44), S(76), S(28)), "50 m", _text);
-            GUI.Label(new Rect(chart.x, chart.yMax + S(8), chart.width, S(26)),
-                $"Twoja pozycja   X {here.x:0} m   Z {here.z:0} m", _text);
+            // under the cursor: what the water there offers the tackle in hand (a 2 m cell, read once per cell)
+            string readout = $"Twoja pozycja   X {here.x:0} m   Z {here.z:0} m";
+            var mouse = ChartHoverForShot is { } hover ? Project(hover.x, hover.y) : Event.current.mousePosition;
+            if (chart.Contains(mouse))
+            {
+                float mx = lake.XMin + (mouse.x - chart.x) / scale, mz = lake.ZMin + (chart.yMax - mouse.y) / scale;
+                var cell = new Vector2Int(Mathf.RoundToInt(mx / 2f), Mathf.RoundToInt(mz / 2f));
+                if (cell != _chartCell)
+                {
+                    _chartCell = cell;
+                    _chartReadout = ChartReadout(lake, mx, mz);
+                }
+                if (_chartReadout.Length > 0) readout = _chartReadout;
+            }
+            if (ChartHoverForShot is { } shown)
+            {
+                // the cursor the shot stands in for
+                var c = Project(shown.x, shown.y);
+                Mark(new Rect(c.x - S(9), c.y - S(1), S(18), S(2)), Color.white);
+                Mark(new Rect(c.x - S(1), c.y - S(9), S(2), S(18)), Color.white);
+            }
+            GUI.Label(new Rect(chart.x, chart.yMax + S(8), chart.width, S(26)), readout, _text);
             GUI.Label(new Rect(chart.x, chart.yMax + S(34), chart.width, S(48)),
-                "Złoty · gracz   ·   Beż · zabudowa i pomosty   ·   Linie co 1 m głębi i 2 m wysokości\nZielone plamy · roślinność wodna   ·   Brązowy krzyżyk · zatopione drzewo   ·   Przyciemnione · poza zasięgiem", _small);
+                "Złoty · gracz   ·   Beż · zabudowa i pomosty   ·   Linie co 1 m głębi i 2 m wysokości   ·   Rdzawe kreski · spadki dna\nZielone plamy · roślinność wodna   ·   Brązowy krzyżyk · zatopione drzewo   ·   Przyciemnione · poza zasięgiem   ·   Kursor na wodzie · brania na obecny zestaw", _small);
+            GUI.Label(new Rect(chart.x, chart.yMax + S(84), chart.width, S(26)), FisheryNote(lake), _small);
         }
     }
 }

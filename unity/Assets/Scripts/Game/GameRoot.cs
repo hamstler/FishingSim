@@ -200,6 +200,7 @@ namespace FishingSim.Game
                 smoke.Rod = _rod;
                 smoke.Player = _player;
                 smoke.Day = _day;
+                smoke.Boat = _boat;
             }
         }
 
@@ -1727,12 +1728,7 @@ namespace FishingSim.Game
                 Shadowed(new Rect(x0, y0 + S(74), S(520), S(22)), $"{meal.Name}: {(_profile.MealUntil - _profile.Clock):0.0} godz.", new GUIStyle(_small!) { wordWrap = false });
 
             if (Boat.Aboard && _profile.HasAccessory("echosonda"))
-            {
-                var er = new Rect(S(28), h * 0.42f, S(190), S(76));
-                GUI.Box(er, "", _panelStyle);
-                GUI.Label(new Rect(er.x + S(14), er.y + S(8), er.width, S(18)), "ECHOSONDA", _label);
-                GUI.Label(new Rect(er.x + S(14), er.y + S(28), er.width, S(40)), $"<size={(int)S(28)}>{_boat.DepthUnder:0.0} m</size>", _text);
-            }
+                DrawEchoSounder(h);
             // a small dot in the middle
             if (_panel == Panel.None && _rod.State != RodState.Landed)
             {
@@ -1778,6 +1774,70 @@ namespace FishingSim.Game
                 GUI.Box(mr, "", _panelStyle);
                 GUI.Label(mr, message, style);
             }
+        }
+
+        // the echo sounder's trace: 96 soundings at 8 a second (depth, weeds, sunken wood), newest on the right
+        private const int EchoSamples = 96;
+        private readonly float[] _echoDepth = new float[EchoSamples], _echoWeeds = new float[EchoSamples], _echoWood = new float[EchoSamples];
+        private int _echoHead;
+        private float _echoNext, _echoEdge;
+
+        /// <summary>
+        /// The echo sounder (accessory, aboard): the depth under the hull, the bottom's profile as it scrolls past,
+        /// weeds standing up from it in green, sunken branches in brown, and a word for the bottom here.
+        /// </summary>
+        private void DrawEchoSounder(float h)
+        {
+            var at = _boat.transform.position;
+            if (Event.current.type == EventType.Repaint && Time.time >= _echoNext)
+            {
+                _echoNext = Time.time + 0.125f;
+                _echoHead = (_echoHead + 1) % EchoSamples;
+                _echoDepth[_echoHead] = Mathf.Max(_boat.DepthUnder, 0f);
+                _echoWeeds[_echoHead] = _rod.WeedsAt(at.x, at.z);
+                _echoWood[_echoHead] = _rod.WoodAt(at.x, at.z);
+                _echoEdge = _rod.StructureAt(at.x, at.z).Edge;
+            }
+            var er = new Rect(S(28), h * 0.36f, S(300), S(214));
+            GUI.Box(er, "", _panelStyle);
+            GUI.Label(new Rect(er.x + S(14), er.y + S(8), er.width, S(18)), "ECHOSONDA", _label);
+            GUI.Label(new Rect(er.x + S(150), er.y + S(2), S(140), S(36)), $"<size={(int)S(26)}>{_boat.DepthUnder:0.0} m</size>", _text);
+            var screen = new Rect(er.x + S(14), er.y + S(40), er.width - S(28), S(130));
+            var old = GUI.color;
+            GUI.color = new Color(0.04f, 0.1f, 0.14f, 0.9f);
+            GUI.DrawTexture(screen, White);
+            float maxDepth = 2f;
+            foreach (float d in _echoDepth) maxDepth = Mathf.Max(maxDepth, d * 1.15f);
+            float column = screen.width / EchoSamples;
+            for (int i = 0; i < EchoSamples; i++)
+            {
+                int k = (_echoHead + 1 + i) % EchoSamples;
+                float d = _echoDepth[k];
+                if (d <= 0f) continue;
+                float x = screen.x + i * column, bed = screen.y + screen.height * Mathf.Clamp01(d / maxDepth);
+                GUI.color = new Color(0.55f, 0.36f, 0.2f, 1f);
+                GUI.DrawTexture(new Rect(x, bed, column + 0.5f, screen.yMax - bed), White);
+                GUI.color = new Color(0.95f, 0.75f, 0.35f, 1f);
+                GUI.DrawTexture(new Rect(x, bed - S(1.5f), column + 0.5f, S(2)), White);
+                if (_echoWeeds[k] > 0.05f)
+                {
+                    float tall = screen.height * Mathf.Clamp01(Mathf.Min(d * 0.7f, 1.6f) * _echoWeeds[k] / maxDepth);
+                    GUI.color = new Color(0.35f, 0.75f, 0.3f, 0.85f);
+                    GUI.DrawTexture(new Rect(x, bed - tall, Mathf.Max(column * 0.6f, 1f), tall), White);
+                }
+                if (_echoWood[k] > 0.05f && i % 3 == 0)
+                {
+                    float tall = screen.height * Mathf.Clamp01(Mathf.Min(d * 0.5f, 1.2f) * _echoWood[k] / maxDepth);
+                    GUI.color = new Color(0.4f, 0.25f, 0.12f, 1f);
+                    GUI.DrawTexture(new Rect(x, bed - tall, S(2), tall), White);
+                }
+            }
+            GUI.color = old;
+            GUI.Label(new Rect(screen.xMax - S(60), screen.yMax - S(20), S(58), S(18)), $"{maxDepth:0} m", _small);
+            int now = _echoHead;
+            string bottom = _echoWeeds[now] > 0.3f ? "zielsko" : _echoWood[now] > 0.3f ? "zatopione gałęzie"
+                : _echoEdge > 0.55f ? "spadek dna" : _echoEdge < 0.15f ? "równe dno" : "łagodny stok";
+            GUI.Label(new Rect(er.x + S(14), screen.yMax + S(6), er.width - S(28), S(22)), $"Pod łodzią: {bottom}", _small);
         }
 
         /// <summary>

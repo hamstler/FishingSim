@@ -22,6 +22,7 @@ namespace FishingSim.Game
         public Fishing Rod { get; set; } = null!;
         public Player Player { get; set; } = null!;
         public DayCycle Day { get; set; } = null!;
+        public Boat Boat { get; set; } = null!;
 
         public static bool Enabled => Environment.GetEnvironmentVariable("FISHSIM_SMOKE") == "1";
 
@@ -87,6 +88,11 @@ namespace FishingSim.Game
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LINE") == "1")
             {
                 yield return LineBalance();
+                yield break;
+            }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_CHART") == "1")
+            {
+                yield return ChartShots();
                 yield break;
             }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_HABITAT") == "1")
@@ -692,7 +698,8 @@ namespace FishingSim.Game
         /// </summary>
         private IEnumerator Habitats()
         {
-            var maps = new (int Index, string Name)[] { (2, "Tihany"), (3, "Rotoiti"), (7, "Inari") };
+            var maps = new (int Index, string Name)[] { (2, "Tihany"), (3, "Rotoiti"), (7, "Inari"), (0, "Bellcliff"), (1, "Twinbasin"),
+                (4, "Willowdrum"), (5, "Lowbank"), (6, "Limestone"), (8, "Caldera"), (9, "Gravelbend") };
             bool ok = true;
             Rod.Profile.Bait = "worm";
             Rod.FloatDepth = 1.2f;
@@ -774,6 +781,83 @@ namespace FishingSim.Game
             }
             Debug.Log(ok ? "SMOKE OK (habitat)" : "SMOKE FAIL (habitat)");
             Application.Quit(ok ? 0 : 1);
+        }
+
+        /// <summary>
+        /// The map (M) with its cursor over the weed bed nearest the pier and over a drop-off (the readout under the map),
+        /// then the echo sounder aboard the boat drawn from open water over that weed bed (FISHSIM_SMOKE_CHART=1), on
+        /// Bellcliff and Tihany.
+        /// </summary>
+        private IEnumerator ChartShots()
+        {
+            foreach (var (index, name) in new[] { (0, "Bellcliff"), (2, "Tihany") })
+            {
+                if (index > 0)
+                {
+                    LoadMap(index);
+                    yield return null;
+                }
+                float started = Time.realtimeSinceStartup;
+                while (!Ready() && Time.realtimeSinceStartup - started < 120f)
+                    yield return null;
+                for (int frame = 0; frame < 30; frame++)
+                    yield return null;
+                var lake = Player.World.Lake;
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = 10f;
+                Day.Apply();
+                var bed = Forest.WeedBeds.OrderBy(b => b.X * b.X + b.Z * b.Z).FirstOrDefault();
+                Vector2 edge = default;
+                float bestEdge = 0f;
+                for (float x = -150f; x <= 150f; x += 2f)
+                    for (float z = -150f; z <= 150f; z += 2f)
+                    {
+                        float depth = lake.DepthAt(x, z);
+                        if (depth < 1f || depth > 10f) continue;
+                        float e = Rod.StructureAt(x, z).Edge - 0.002f * Mathf.Sqrt(x * x + z * z);
+                        if (e > bestEdge) { bestEdge = e; edge = new Vector2(x, z); }
+                    }
+                GameRoot.ShowMapForShot = true;
+                foreach (var (what, at) in new[] { ("weed", new Vector2(bed.X, bed.Z)), ("edge", edge) })
+                {
+                    GameRoot.ChartHoverForShot = at;
+                    for (int frame = 0; frame < 4; frame++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, $"chart_{name}_{what}");
+                    Destroy(shot);
+                }
+                GameRoot.ShowMapForShot = false;
+                GameRoot.ChartHoverForShot = null;
+                // aboard: row (by hand) from 25 m off the bed in the open over its middle, 6 s
+                Rod.Profile.Owned.Add("echosonda");
+                Rod.ShowRod(false);
+                Boat.Board();
+                Player.Riding = Boat;
+                var target = new Vector3(bed.X, 0f, bed.Z);
+                var away = new Vector2(bed.X, bed.Z).normalized;
+                var from = target + new Vector3(away.x, 0f, away.y) * (bed.Radius + 25f);
+                if (lake.DepthAt(from.x, from.z) < 0.6f)
+                    from = target - new Vector3(away.x, 0f, away.y) * (bed.Radius + 25f);
+                float t0 = Time.time;
+                while (Time.time - t0 < 7f)
+                {
+                    float k = Mathf.Clamp01((Time.time - t0) / 6f);
+                    Boat.transform.position = Vector3.Lerp(from, target, k);
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                var echo = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(echo, $"echo_{name}");
+                Destroy(echo);
+                Player.Riding = null;
+                Boat.ResetToMooring();
+                Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
+                Debug.Log($"SMOKE chart {name}: weed bed ({bed.X:0},{bed.Z:0}) r {bed.Radius:0}, drop-off ({edge.x:0},{edge.y:0})");
+            }
+            Debug.Log("SMOKE OK (chart)");
+            Application.Quit(0);
         }
 
         private static float Spread(float[] bites)

@@ -1980,6 +1980,37 @@ namespace FishingSim.Game
         /// <summary>Makes the bite clock run out now.</summary>
         public void SmokeBiteNow() => _biteTimer = 0f;
 
+        /// <summary>How thick the sunken wood at (x, z) is (0 open .. 1 among the branches).</summary>
+        public float WoodAt(float x, float z)
+        {
+            float wood = 0f;
+            foreach (var (wx, wz, r) in Forest.SunkenWood)
+                wood = Mathf.Max(wood, Structure.WoodAt(new[] { new SunkenWood(wx, wz, r) }, x, z));
+            return wood;
+        }
+
+        /// <summary>
+        /// The map's readout for a place on the water with the tackle in hand now: the mean bite wait in real seconds
+        /// (a lure's ordinary play counted in) and the three likeliest species.
+        /// </summary>
+        public (float Wait, string Species) SpotReading(Vector3 at)
+        {
+            var (wait, _) = SmokeBiteWait(at, Method);
+            if (Method == FishingMethod.Spinning && Rod != null)
+                wait /= 2f * FishingSim.Core.Methods.Method.LureRodMatch(Rod.Kind);
+            return (wait, SmokeTopSpecies(at, Method, names: true));
+        }
+
+        /// <summary>A word for a mean bite wait on the map.</summary>
+        public static string WaitWord(float wait) => wait switch
+        {
+            < 25f => "bardzo dobre",
+            < 45f => "dobre",
+            < 90f => "średnie",
+            < 240f => "słabe",
+            _ => "prawie żadnych",
+        };
+
         /// <summary>
         /// Stage 2's habitat test: the mean bite wait (real seconds) with the bait waiting at <paramref name="at"/> by
         /// <paramref name="method"/>, as NewBiteTimer and the bite clock's pace work it out (the wait's mean, the bait's
@@ -2033,15 +2064,15 @@ namespace FishingSim.Game
         }
 
         /// <summary>The three likeliest species at the spot, with their weights and every factor of the leader (smoke).</summary>
-        internal string SmokeTopSpecies(Vector3 at, FishingMethod method)
+        internal string SmokeTopSpecies(Vector3 at, FishingMethod method, bool names = false)
         {
             var keepMethod = Method;
             var keepAt = _bobber.position;
             Method = method;
             _bobber.position = at;
             var ctx = Context(World.Lake.DepthAt(at.x, at.z));
-            var text = string.Join(", ", BiteModel.Chances(SpeciesHere, ctx).Take(3)
-                .Select(c => $"{c.Species.SpeciesName} {c.Weight:0.000}"));
+            var text = string.Join(", ", BiteModel.Chances(SpeciesHere, ctx).Where(c => c.Share > 0.04f).Take(3)
+                .Select(c => names ? c.Species.SpeciesName.ToLowerInvariant() : $"{c.Species.SpeciesName} {c.Weight:0.000}"));
             Method = keepMethod;
             _bobber.position = keepAt;
             return text;
