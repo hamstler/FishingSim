@@ -145,12 +145,17 @@ namespace FishingSim.Game
             if (_equip != null)
                 _pivot = _equip.InverseTransformPoint(_right != null ? _right.Lower.position : (Find("Wedka/Chwyt-dloni") ?? _equip).position);
             // Work in the actor's chest frame, including on imports whose root faces either way.
-            if (_left != null && _right != null)
+            if (_right != null)
             {
-                var across = Vector3.ProjectOnPlane(_right.Upper.position - _left.Upper.position, transform.up).normalized;
-                var forward = Vector3.Cross(across, transform.up);
-                var upper = (forward + across * 0.60f - transform.up * 0.12f).normalized;
-                var forearm = Vector3.ProjectOnPlane(transform.up, upper).normalized;
+                // Lift in the plane of the authored grip. Keeping the shoulder near its
+                // skinned pose avoids pulling the short jacket gusset out towards the side.
+                var restUpper = (_right.Lower.position - _right.Upper.position).normalized;
+                var wristOffset = _right.Hand.position - _right.Upper.position;
+                var gripForward = Vector3.ProjectOnPlane(wristOffset, transform.up).normalized;
+                var upper = Vector3.RotateTowards(restUpper, gripForward, 32f * Mathf.Deg2Rad, 0f);
+                var upright = Vector3.ProjectOnPlane(transform.up, upper).normalized;
+                // Slightly close the elbow past square at the top of the backswing.
+                var forearm = Vector3.RotateTowards(upright, -upper, 6f * Mathf.Deg2Rad, 0f);
                 _right.Upper.rotation = Quaternion.FromToRotation(_right.Lower.position - _right.Upper.position, upper) * _right.Upper.rotation;
                 _right.Lower.rotation = Quaternion.FromToRotation(_right.Hand.position - _right.Lower.position, forearm) * _right.Lower.rotation;
                 _castUpper = _right.Upper.localRotation;
