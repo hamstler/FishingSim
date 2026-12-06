@@ -206,6 +206,7 @@ namespace FishingSim.Game
         /// hardly show in the forest's own shade.
         /// </summary>
         private static float ShadowReach => ShadowReachForTest ?? QualitySettings.shadowDistance * 0.55f;
+        private static readonly int TreeShadowReachId = Shader.PropertyToID("_TreeShadowReach");
         /// <summary>For the smoke test: instances and triangles drawn per mesh/material/near-far (null = not counted).</summary>
         internal static Dictionary<string, (long Instances, long Triangles, bool Shadows)>? Stats;
         private readonly Plane[] _planes = new Plane[6];
@@ -1363,6 +1364,8 @@ namespace FishingSim.Game
             if (cam == null)
                 return;
             var eye = cam.transform.position;
+            // where the crowns stop casting shadows (the bark shader shades the trunks beyond it itself)
+            Shader.SetGlobalFloat(TreeShadowReachId, QualitySettings.shadows == ShadowQuality.Disable ? 0f : ShadowReach);
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             UpdateGrass(eye);
             foreach (var b in _batches)
