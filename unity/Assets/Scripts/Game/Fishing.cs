@@ -211,7 +211,7 @@ namespace FishingSim.Game
 
         /// <summary>
         /// The bite clock's mean wait: 16 s at an attraction of 1 for bait (a spot suiting every fish of the lake), ~35 s
-        /// at a good spot (0.45), up to 13 minutes where nothing lives (the attraction's floor 0.02); a lure 8 s x 0.6.
+        /// at a good spot (0.45), up to 13 minutes where nothing lives (the attraction's floor 0.02); a lure 2.7 s.
         /// A bottom rig in a weed bed hides its bait (Structure.BuriedInWeeds); a float shows in clear bright water
         /// (LineShyness.FloatShadow).
         /// </summary>
@@ -221,7 +221,9 @@ namespace FishingSim.Game
                 attraction *= Structure.BuriedInWeeds(WeedsAt(at.x, at.z));
             if (method == FishingMethod.Float)
                 vis *= LineShyness.FloatShadow(Clarity, Day.Light);
-            float baseWait = method == FishingMethod.Spinning ? 8f * 0.6f : 16f;
+            // a lure's base: only predators take it, so its attraction runs lower (0.05-0.5); 2.7 s keeps the mean over the
+            // stage-2 test spots and lures at the old ~22 s (it was 4.8 s, then 1.8x slower on average)
+            float baseWait = method == FishingMethod.Spinning ? 2.7f : 16f;
             return baseWait * vis / Mathf.Clamp(attraction, BiteModel.MinWait, BiteModel.MaxWaitDivisor) / (1f + BiteBonus());
         }
 
@@ -2000,6 +2002,34 @@ namespace FishingSim.Game
             Method = keepMethod;
             _bobber.position = keepAt;
             return (wait, attraction);
+        }
+
+        /// <summary>
+        /// Spinning at <paramref name="at"/> with the current bait (a lure): the bait part of the mean wait as the bite
+        /// clock worked it out before stage 2 (attraction over all 66 species, floor 0.2) and now, and the attraction now.
+        /// The lure's own pace (BitePace, rod match, colours) multiplies both alike and is left out.
+        /// </summary>
+        internal (float Old, float New, float Attraction) SmokeSpinWaits(Vector3 at)
+        {
+            var keepMethod = Method;
+            var keepAt = _bobber.position;
+            Method = FishingMethod.Spinning;
+            _bobber.position = at;
+            var ctx = Context(World.Lake.DepthAt(at.x, at.z));
+            float rarity = 0f, sum = 0f;
+            foreach (var sp in SpeciesHere)
+            {
+                rarity += sp.Rarity;
+                sum += BiteModel.Weight(sp, ctx);
+            }
+            float oldAttraction = rarity > 0f ? sum / rarity : 1f;
+            float attraction = BiteModel.Attraction(SpeciesHere, ctx);
+            float vis = LineShyness.Effective(LineItem?.Visibility ?? 1f, Clarity, Day.Light);
+            float old = 8f * 0.6f * vis / Mathf.Clamp(oldAttraction, 0.2f, 2f) / (1f + BiteBonus());
+            float now = MeanWait(FishingMethod.Spinning, attraction, vis, at);
+            Method = keepMethod;
+            _bobber.position = keepAt;
+            return (old, now, attraction);
         }
 
         /// <summary>The three likeliest species at the spot, with their weights and every factor of the leader (smoke).</summary>

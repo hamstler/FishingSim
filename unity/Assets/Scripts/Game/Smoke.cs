@@ -739,6 +739,24 @@ namespace FishingSim.Game
                     floatSum += floatBites[i];
                     bottomSum += bottomBites[i];
                 }
+                // spinning (measured, not gated): the bait part of the mean wait before stage 2 and now
+                foreach (string lure in new[] { "l_spinner_round_8_tygrysia_fluo", "l_spoon_classic_8_okoniowa", "l_wobbler_shad_12_pstrag", "l_softbait_ripper_5_motor_oil" })
+                {
+                    Rod.Profile.Bait = lure;
+                    var parts = new StringBuilder();
+                    float oldSum = 0f, newSum = 0f;
+                    foreach (var s in spots)
+                    {
+                        var (was, now, attr) = Rod.SmokeSpinWaits(s.At);
+                        parts.Append($" {s.Kind} {was:0}->{now:0} s ({attr:0.000});");
+                        oldSum += 1f / was;
+                        newSum += 1f / now;
+                    }
+                    string spin = $"SMOKE habitat {name} spin {lure}: mean wait over the spots {spots.Count / oldSum:0} -> {spots.Count / newSum:0} s;{parts}";
+                    Debug.Log(spin);
+                    report.AppendLine(spin);
+                }
+                Rod.Profile.Bait = "worm";
                 float spread = Spread(floatBites), spreadB = Spread(bottomBites);
                 bool spreadOk = spots.Count >= 4 && Mathf.Max(spread, spreadB) >= 2f;
                 bool methodOk = name switch { "Rotoiti" => bottomSum > floatSum, "Tihany" => floatSum > bottomSum, _ => true };
