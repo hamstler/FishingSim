@@ -7,7 +7,7 @@ namespace FishingSim.Game
     /// retrieve pose is the rest pose) brought to life: the crank turns (Kolowrotek/Korba about its hub), the rotor turns
     /// 5.2 times as fast, the spool slides in and out once per crank turn, the bail swings open on its two pivots, the
     /// rod follows the right arm during a cast. The left hand follows the knob while reeling and travels to the hip
-    /// on the backswing. Both poses use the same two-bone arm solve.
+    /// on the backswing, blending into a relaxed A stance.
     /// </summary>
     public sealed class RetrieveRig : MonoBehaviour
     {
@@ -17,6 +17,7 @@ namespace FishingSim.Game
         private Quaternion _korba0, _rotor0, _bail0, _equip0;
         private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip, _pivot, _knobInKorba, _leftFromKnob;
         private Vector3 _bodyRight, _bodyForward;
+        private Quaternion _relaxedUpper, _relaxedLower;
         private bool _baitcaster;
         private float _clock, _nextCast;
         private uint _seed;
@@ -29,7 +30,7 @@ namespace FishingSim.Game
         public float Bail { get; set; }
         public float Lift { get; set; }
         public float Stroke { get; set; } = 0.007f;
-        /// <summary>0 on the crank knob, 1 at the left hip. Retains the original cast control for the rig callers.</summary>
+        /// <summary>0 on the crank knob, 1 in the relaxed A stance. Retains the original cast control for the rig callers.</summary>
         public float ButtHold { get; set; }
         /// <summary>A local angler's own loop (<see cref="Anglers"/>): slow reeling, now and then a new cast; drawn
         /// still beyond <see cref="AnimateRange"/> from the camera.</summary>
@@ -148,6 +149,16 @@ namespace FishingSim.Game
                 var across = Vector3.ProjectOnPlane(_right.Upper.position - _left.Upper.position, transform.up).normalized;
                 _bodyRight = transform.InverseTransformDirection(across);
                 _bodyForward = transform.InverseTransformDirection(Vector3.Cross(across, transform.up));
+                // Retrieve assets bake the gripping pose into the skeleton. Reconstruct the relaxed
+                // A stance once, with a small elbow bend and no additional axial roll at the wrist.
+                var forward = transform.TransformDirection(_bodyForward);
+                var upperDirection = (-transform.up - across * 0.39f).normalized;
+                var lowerDirection = (-transform.up - across * 0.20f + forward * 0.15f).normalized;
+                _left.Upper.rotation = Quaternion.FromToRotation(_left.Lower.position - _left.Upper.position, upperDirection) * _left.Upper.rotation;
+                _left.Lower.rotation = Quaternion.FromToRotation(_left.Hand.position - _left.Lower.position, lowerDirection) * _left.Lower.rotation;
+                _relaxedUpper = _left.Upper.localRotation;
+                _relaxedLower = _left.Lower.localRotation;
+                Reset(_left);
             }
             _baitcaster = _rotor == null;
             // the turns the right way round, whatever the parts' axes: the crank forwards, over the top towards the rod's
@@ -346,23 +357,20 @@ namespace FishingSim.Game
                 // wrist's own distance, so the knob slid out of the fist)
                 var t = _korba.TransformPoint(_knobInKorba) + transform.TransformDirection(_leftFromKnob);
                 var hand = transform.rotation * _leftRotInRoot;
-                if (ButtHold > 0f && _bodyRight.sqrMagnitude > 0.5f)
+                float release = _bodyRight.sqrMagnitude > 0.5f ? Mathf.Clamp01(ButtHold) : 0f;
+                // While the arm is free there is no wrist target. Blend local bone rotations so
+                // the elbow and hand follow their parent, even at full extension.
+                if (release < 1f)
+                    Solve(_left, t, hand);
+                LeftMiss = Vector3.Distance(_left.Hand.position, t) * (1f - release);
+                if (release > 0f)
                 {
-                    var side = transform.TransformDirection(_bodyRight);
-                    var forward = transform.TransformDirection(_bodyForward);
-                    var towardsHip = (-transform.up - side * 0.14f + forward * 0.18f).normalized;
-                    // Nearly extended, with a little bend left in the elbow beside the hip.
-                    const float bend = 30f * Mathf.Deg2Rad;
-                    float reach = Mathf.Sqrt(_left.A * _left.A + _left.B * _left.B
-                        + 2f * _left.A * _left.B * Mathf.Cos(bend));
-                    var hip = _left.Upper.position + towardsHip * reach;
-                    t = Vector3.Lerp(t, hip, ButtHold);
-                    var restForearm = hand * Quaternion.Inverse(_left.HandInLower) * _left.ForearmLocal;
-                    var wristTurn = Quaternion.FromToRotation(restForearm, towardsHip);
-                    hand = Quaternion.Slerp(Quaternion.identity, wristTurn, ButtHold) * hand;
+                    if (_left.Clavicle != null)
+                        _left.Clavicle.localRotation = Quaternion.Slerp(_left.Clavicle.localRotation, _left.C0, release);
+                    _left.Upper.localRotation = Quaternion.Slerp(_left.Upper.localRotation, _relaxedUpper, release);
+                    _left.Lower.localRotation = Quaternion.Slerp(_left.Lower.localRotation, _relaxedLower, release);
+                    _left.Hand.localRotation = Quaternion.Slerp(_left.Hand.localRotation, _left.H0, release);
                 }
-                Solve(_left, t, hand);
-                LeftMiss = Vector3.Distance(_left.Hand.position, t);
                 if (Tracing)
                 {
                     Trace += $" L reach {Vector3.Distance(_left.Upper.position, t):0.000}/{_left.A + _left.B:0.000}";
