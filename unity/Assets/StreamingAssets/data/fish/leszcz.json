@@ -25,7 +25,7 @@
   "fly": 0.0
  },
  "MinDepth": 2.0,
- "MaxDepth": 7.0,
+ "MaxDepth": 15.0,
  "DayActivity": 0.6,
  "NightActivity": 1.0,
  "TwilightBonus": 1.4,
