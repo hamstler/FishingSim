@@ -2,7 +2,9 @@ using FishingSim.Compat;
 
 namespace FishingSim.Tournaments;
 
-/// <summary>A tournament definition. Add one by adding a .tres in data/tournaments/ and listing it in <see cref="TournamentManager"/>.</summary>
+public sealed record TournamentRecord(string Name, int Rank, int Entrants, float Score, int PrizeMoney, int PrizeXp);
+
+/// <summary>A tournament definition loaded from data/tournaments/.</summary>
 [GlobalClass]
 public partial class TournamentData : Resource
 {

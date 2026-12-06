@@ -25,7 +25,7 @@ namespace FishingSim.Game
         // the account first (a still picture: nothing of the world is drawn), then the fishery's loading screen (still
         // too), then play; another fishery is chosen in the game (Panel.Travel), like in modern fishing games
         private enum Screen { Login, Loading, Play }
-        private enum Panel { None, Pause, Shop, Settings, Help, Keepnet, Records, Smokehouse, Cooking, Notices, Travel, Inventory, Map }
+        private enum Panel { None, Pause, Shop, Settings, Help, Keepnet, Records, Smokehouse, Cooking, Notices, Tournaments, Travel, Inventory, Map }
 
         private Screen _screen = Screen.Login;
         private Panel _panel = Panel.None;
@@ -131,7 +131,11 @@ namespace FishingSim.Game
             _rod.Day = _day;
             _rod.Profile = _profile;
             _rod.Said += Say;
-            _rod.Landed += () => SetCursor(false);
+            _rod.Landed += () =>
+            {
+                _tournament?.AddPlayerCatch(_rod.Weight);
+                SetCursor(false);
+            };
             _boat.World = _world;
             _boat.Day = _day;
             _sound = _player.Camera.gameObject.AddComponent<Sound>();
@@ -386,6 +390,7 @@ namespace FishingSim.Game
             if (_loading)
                 yield break;
             _loading = true;
+            _tournament = null;
             _screen = Screen.Loading;
             _panel = Panel.None;
             _loadingIndex = index;
@@ -648,6 +653,7 @@ namespace FishingSim.Game
         {
             if (_screen != Screen.Play)
                 return;
+            TickTournament(Time.unscaledDeltaTime);
             _profile.Hour = _day.Hour;
             _profile.Clock += _day.LastStepHours;
             if (_panel == Panel.None)
@@ -1236,6 +1242,7 @@ namespace FishingSim.Game
                         case Panel.Smokehouse: DrawSmokehouse(w, h); break;
                         case Panel.Cooking: DrawCooking(w, h); break;
                         case Panel.Notices: DrawNotices(w, h); break;
+                        case Panel.Tournaments: DrawTournaments(w, h); break;
                         case Panel.Travel: DrawTravel(w, h); break;
                         case Panel.Map: DrawLakeChart(w, h); break;
                     }
@@ -1455,6 +1462,7 @@ namespace FishingSim.Game
 
         private void LogOut()
         {
+            _tournament = null;
             _rod.Reset();
             _profile.Save();
             _user = null;
@@ -1727,6 +1735,7 @@ namespace FishingSim.Game
             if (_profile.ActiveMeal is { } meal)
                 Shadowed(new Rect(x0, y0 + S(74), S(520), S(22)), $"{meal.Name}: {(_profile.MealUntil - _profile.Clock):0.0} godz.", new GUIStyle(_small!) { wordWrap = false });
 
+            DrawTournamentClock(w);
             if (Boat.Aboard && _profile.HasAccessory("echosonda"))
                 DrawEchoSounder(h);
             // a small dot in the middle
@@ -2201,7 +2210,9 @@ namespace FishingSim.Game
         private void DrawNotices(float w, float h)
         {
             var r = Centre(w, h, S(820), S(660));
-            GUI.Label(new Rect(r.x, r.y, r.width, S(46)), "TABLICA OGŁOSZEŃ", _title);
+            GUI.Label(new Rect(r.x, r.y, r.width - S(132), S(46)), "TABLICA OGŁOSZEŃ", _title);
+            if (GUI.Button(new Rect(r.xMax - S(122), r.y + S(4), S(122), S(36)), "Zawody", _button))
+                OpenPanel(Panel.Tournaments);
             var notes = Camp.Notices(_world.Lake, _profile, _profile.Location);
             int day = (int)(_profile.Clock / 24f);
             float y = r.y + S(60);

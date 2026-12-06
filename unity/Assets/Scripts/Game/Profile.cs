@@ -28,6 +28,7 @@ public sealed class Profile
 
     public int Money { get; set; } = StartMoney;
     public int Xp { get; set; }
+    public Tournaments.TournamentRecord? LastTournament { get; set; }
 
     /// <summary>The level curve the XP was earned on: missing (null) = the old 60 (L-1)^2, 2 = Core/Career's (0.15).</summary>
     public int? XpCurve { get; set; }
