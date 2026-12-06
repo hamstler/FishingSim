@@ -184,6 +184,8 @@ namespace FishingSim.Game
             _rings[slot].transform.localScale = new Vector3(size, 1f, size);
             _ringAge[slot] = age;
             _rings[slot].enabled = true;
+            if (age <= 0f)
+                WaterRipples.Splash(new Vector3(x, 0f, z), 0.06f + size * 0.04f, 0.006f);
         }
 
         private void UpdateRings(float dt, Vector3 eye)

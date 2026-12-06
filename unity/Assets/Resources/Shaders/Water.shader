@@ -65,6 +65,7 @@ Shader "FS/Water"
                 float3 w = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float3 d = gerstner(w.xz, 0, VERTEX_WAVES);
                 w += d;
+                w.y += ripple_height(w.xz);
                 o.wpos = w;
                 o.crest = saturate(d.y / max(_WaterAmp * 0.9, 0.0001) * 0.5 + 0.5);
                 o.pos = UnityWorldToClipPos(w);
@@ -137,6 +138,7 @@ Shader "FS/Water"
                 if (_Rain > 0.01)
                     s += rain_slope(i.wpos.xz) * (1.0 - smoothstep(6.0, 25.0, dist))
                         * (1.0 - smoothstep(0.015, 0.05, footprint));
+                s += ripple_slope(i.wpos.xz);
                 float3 n = normalize(float3(-s.x, 1.0, -s.y));
 
                 float cosv = saturate(dot(n, V));

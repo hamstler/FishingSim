@@ -213,6 +213,13 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (RippleSmoke.Enabled)
+            {
+                EnterPlay();
+                yield return RippleSmoke.Run(Rod, Player, Day, Boat);
+                Application.Quit(0);
+                yield break;
+            }
             // the interface: the login screen, the loading screen, the fisheries' panel, the play view
             Settings.Quality = 3;
             Settings.Apply(Player.Camera);

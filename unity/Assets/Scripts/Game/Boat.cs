@@ -21,7 +21,9 @@ namespace FishingSim.Game
         public float Speed => _velocity.magnitude;
 
         private Vector3 _velocity;
-        private float _yaw = 180f, _turn, _strokeL, _strokeR;
+        private float _yaw = 180f, _turn, _strokeL, _strokeR, _wasDriveL, _wasDriveR;
+        /// <summary>The smoke test rows with these (-1..1) instead of the keys.</summary>
+        public static float SmokeRow, SmokeTurn;
         private Vector3 _anchorAt;
         private Transform _oarL = null!, _oarR = null!, _hull = null!;
 
@@ -282,6 +284,11 @@ namespace FishingSim.Game
             float w = canRow && Aboard && Input.GetKey(KeyCode.W) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.S) ? -1f : 0f;
             float turn = canRow && Aboard && Input.GetKey(KeyCode.D) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.A) ? -1f : 0f;
             float hard = Input.GetKey(KeyCode.LeftShift) ? 1.5f : 1f;
+            if (Aboard && (SmokeRow != 0f || SmokeTurn != 0f))
+            {
+                w = SmokeRow;
+                turn = SmokeTurn;
+            }
             var forward = Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward;
             var right = Quaternion.Euler(0f, _yaw, 0f) * Vector3.right;
             // each oar's stroke: the drive is the pushing half of a sine
@@ -338,6 +345,30 @@ namespace FishingSim.Game
             float swingL = oarL != 0f ? Mathf.Cos(_strokeL) * 30f : 0f, swingR = oarR != 0f ? Mathf.Cos(_strokeR) * 30f : 0f;
             _oarL.localRotation = Quaternion.Euler(0f, swingL, oarL != 0f ? 12f - driveL * 14f : 6f);
             _oarR.localRotation = Quaternion.Euler(0f, -swingR, oarR != 0f ? -12f + driveR * 14f : -6f);
+            // the water it stirs (WaterRipples): a bow wave and a wake behind the moving hull, each blade in its drive
+            // and a splash where it bites in
+            float v = _velocity.magnitude;
+            if (v > 0.05f)
+            {
+                WaterRipples.Stir(p + forward * 1.7f, 0.3f, 0.06f * v);
+                WaterRipples.Stir(p - forward * 1.5f + right * 0.45f, 0.3f, 0.03f * v);
+                WaterRipples.Stir(p - forward * 1.5f - right * 0.45f, 0.3f, 0.03f * v);
+            }
+            float bladeL = oarL != 0f ? driveL : 0f, bladeR = oarR != 0f ? driveR : 0f;
+            Blade(_oarL, -1f, bladeL, ref _wasDriveL);
+            Blade(_oarR, 1f, bladeR, ref _wasDriveR);
+        }
+
+        private static void Blade(Transform oar, float side, float drive, ref float was)
+        {
+            var blade = oar.TransformPoint(new Vector3(side * 1.65f, 0f, 0f));
+            if (drive > 0f && was <= 0f)
+                WaterRipples.Splash(blade, 0.16f, 0.012f);
+            else if (drive <= 0f && was > 0f)
+                WaterRipples.Splash(blade, 0.12f, 0.006f);
+            if (drive > 0f)
+                WaterRipples.Stir(blade, 0.22f, 0.05f * drive);
+            was = drive;
         }
     }
 }
