@@ -37,6 +37,7 @@ if (-not $SkipConvert) {
     & $py -I tools\unity\convert_glb.py assets\fish\meshy "$sa\Models\fish" --fish --max 2048
     & $py -I tools\unity\convert_glb.py assets\models "$sa\Models" --max 4096
     & $py -I tools\unity\convert_glb.py assets\characters "$sa\Models\characters" --max 2048
+    & $py -I tools\unity\convert_glb.py assets\unity_lite\buildings "$sa\Models\buildings_lod" --max 1024
     & $py -I tools\unity\convert_textures.py assets\characters\textures "$sa\Models\characters\textures" --max 2048
     Get-ChildItem assets\textures -Directory | ForEach-Object {
         $dst = Join-Path "$sa\Textures" $_.Name

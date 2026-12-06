@@ -33,6 +33,7 @@ if [ "$CONVERT" = 1 ]; then
   $PY -I tools/unity/convert_glb.py assets/fish/meshy "$SA/Models/fish" --fish --max 2048
   $PY -I tools/unity/convert_glb.py assets/models "$SA/Models" --max 4096
   $PY -I tools/unity/convert_glb.py assets/characters "$SA/Models/characters" --max 2048
+  $PY -I tools/unity/convert_glb.py assets/unity_lite/buildings "$SA/Models/buildings_lod" --max 1024
   $PY -I tools/unity/convert_textures.py assets/characters/textures "$SA/Models/characters/textures" --max 2048
   for d in assets/textures/*/; do
     id=$(basename "$d")

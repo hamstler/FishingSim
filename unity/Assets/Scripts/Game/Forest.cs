@@ -24,6 +24,9 @@ namespace FishingSim.Game
         /// map was drawn each frame (~25k on Lake Bled, +8 ms); beyond this the terrain's painted canopy carries the
         /// forest. The small maps never reach it.</summary>
         private static float FarTreeRange => 900f * ViewFactor;
+        /// <summary>Far trunks end sooner than the crowns: past ~350 m a trunk is a pixel under its crown (76 k far trunks
+        /// on Limestone Gate drew for nothing).</summary>
+        private static float FarTrunkRange => 320f * ViewFactor;
         private static readonly float[] ModelHeights = { 4.9f, 5.1f, 5.6f, 7f, 4.8f };
         private static readonly Dictionary<string, (Mesh Mesh, Material Material)> TreeModels = new();
         private static readonly string[] Kinds = { "spruce", "oak", "birch", "pine", "willow" };
@@ -176,6 +179,8 @@ namespace FishingSim.Game
             public Vector2 CellCentre;
             public bool CloseModel;
             public bool Shadows;
+            /// <summary>A thinner copy of <see cref="Near"/> that casts the shadows in its place (null = Near casts).</summary>
+            public Mesh? ShadowNear;
             public readonly List<Matrix4x4[]> Chunks = new();
             public readonly List<int> Counts = new();
             public readonly List<MaterialPropertyBlock> Props = new();
@@ -192,6 +197,17 @@ namespace FishingSim.Game
 
         /// <summary>For the smoke test: only the close plant models drawn (the built trees and crowns hidden).</summary>
         internal static bool OnlyModels;
+        /// <summary>For the smoke test: cells further than this cast no shadows (metres; null = <see cref="ShadowReach"/>).</summary>
+        internal static float? ShadowReachForTest;
+
+        /// <summary>
+        /// Trees and shrubs cast shadows only this near (cells by their nearest point): beyond about half the shadow
+        /// distance their shadows were 4-5 ms of the land view on High (every crown into each of the four cascades) and
+        /// hardly show in the forest's own shade.
+        /// </summary>
+        private static float ShadowReach => ShadowReachForTest ?? QualitySettings.shadowDistance * 0.55f;
+        /// <summary>For the smoke test: instances and triangles drawn per mesh/material/near-far (null = not counted).</summary>
+        internal static Dictionary<string, (long Instances, long Triangles, bool Shadows)>? Stats;
         private readonly Plane[] _planes = new Plane[6];
         private Lake _lake = null!;
         private Material? _foliage, _needles, _rock, _grassMat;
@@ -318,12 +334,12 @@ namespace FishingSim.Game
                     }
                     else
                         AddCells(models, tree.Mesh, null, tree.Material, cutoff, cutoff, true, TreeModelCell, cutoff, true);
-                    AddCells(modelTrunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTreeRange, true, TreeModelCell, cutoff);
+                    AddCells(modelTrunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTrunkRange, true, TreeModelCell, cutoff);
                     AddCells(modelCrowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true, TreeModelCell, cutoff);
                     Debug.Log($"TREE {Kinds[k]}: {models.Count} close-range placements, first scale {(models.Count > 0 ? models[0].M.lossyScale : Vector3.zero)}, near trunk lift {near.TrunkLift}");
                 }
                 if (near.Trunk != null)
-                    AddCells(trunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTreeRange, true);
+                    AddCells(trunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTrunkRange, true);
                 AddCells(crowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true);
                 yield return null;
             }
@@ -430,6 +446,7 @@ namespace FishingSim.Game
             {
                 var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange,
                     Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel,
+                    ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
                 Fill(b, list);
                 _batches.Add(b);
@@ -466,6 +483,81 @@ namespace FishingSim.Game
         }
 
         private static Vector4 Tint(Color c, float t) => new(c.r + t, c.g + t, c.b + t, 1f);
+
+        private static readonly Dictionary<Mesh, Mesh?> ShadowProxies = new();
+
+        /// <summary>Share of a tree model's small pieces (leaf cards and twigs) that cast shadows, and how much each grows.</summary>
+        private const float ProxyKeep = 0.35f, ProxyGrow = 1.6f;
+
+        /// <summary>
+        /// The tree model's shadow caster: about a third of its small pieces (the leaf cards: connected triangles under
+        /// 200), each grown about its middle to cover about as much, and every bigger piece (trunk, boughs) whole. The
+        /// close tree models (pine 48 k leaf triangles) drawn into all four cascades were the land view's largest
+        /// cost; null for a model too small to bother.
+        /// </summary>
+        private static Mesh? ShadowProxy(Mesh source)
+        {
+            if (ShadowProxies.TryGetValue(source, out var cached))
+                return cached;
+            Mesh? proxy = null;
+            if (source.isReadable && source.subMeshCount == 1 && source.GetIndexCount(0) / 3 > 8000)
+            {
+                var tris = source.triangles;
+                var verts = source.vertices;
+                var parent = new int[verts.Length];
+                for (int i = 0; i < parent.Length; i++) parent[i] = i;
+                int Find(int x)
+                {
+                    while (parent[x] != x) x = parent[x] = parent[parent[x]];
+                    return x;
+                }
+                for (int t = 0; t < tris.Length; t += 3)
+                {
+                    int a = Find(tris[t]), b = Find(tris[t + 1]);
+                    parent[b] = a;
+                    int c = Find(tris[t + 2]);
+                    parent[c] = Find(a);
+                }
+                var count = new int[verts.Length];
+                var centre = new Vector3[verts.Length];
+                var members = new int[verts.Length];
+                for (int t = 0; t < tris.Length; t += 3)
+                    count[Find(tris[t])]++;
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    int r = Find(v);
+                    centre[r] += verts[v];
+                    members[r]++;
+                }
+                bool Small(int r) => count[r] <= 200;
+                bool Keep(int r) => !Small(r) || (uint)r * 2654435761u % 1000u < ProxyKeep * 1000f;
+                var kept = new List<int>(tris.Length / 2);
+                for (int t = 0; t < tris.Length; t += 3)
+                    if (Keep(Find(tris[t])))
+                    {
+                        kept.Add(tris[t]); kept.Add(tris[t + 1]); kept.Add(tris[t + 2]);
+                    }
+                var grown = new Vector3[verts.Length];
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    int r = Find(v);
+                    if (count[r] == 0 || !Small(r))
+                    {
+                        grown[v] = verts[v];
+                        continue;
+                    }
+                    var mid = centre[r] / members[r];
+                    grown[v] = mid + (verts[v] - mid) * ProxyGrow;
+                }
+                proxy = UnityEngine.Object.Instantiate(source);
+                proxy.name = source.name + " (shadow)";
+                proxy.SetVertices(grown);
+                proxy.SetTriangles(kept, 0, true);
+                Debug.Log($"TREE shadow proxy {source.name}: {tris.Length / 3} -> {kept.Count / 3} triangles");
+            }
+            ShadowProxies[source] = proxy;
+            return proxy;
+        }
 
         /// <summary>
         /// A boulder's colour: the grey is meant in sRGB (0.38-0.56 is an ordinary weathered rock), the shader multiplies
@@ -1294,9 +1386,24 @@ namespace FishingSim.Game
                 return;
             var mesh = near ? b.Near : b.Far!;
             if (b.CloseModel) CloseDrawn++;
-            var shadows = near && b.Shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            var shadows = near && b.Shadows && d < ShadowReach ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            var proxy = shadows == ShadowCastingMode.On ? b.ShadowNear : null;
+            if (proxy != null)
+                shadows = ShadowCastingMode.Off;
             for (int i = 0; i < b.Chunks.Count; i++)
+            {
                 Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true, 0);
+                if (proxy != null)
+                    Graphics.DrawMeshInstanced(proxy, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.ShadowsOnly, false, 0);
+            }
+            if (Stats != null)
+            {
+                string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : "far")}{(b.CloseModel ? "/model" : "")}";
+                Stats.TryGetValue(key, out var st);
+                long n = 0;
+                foreach (int c in b.Counts) n += c;
+                Stats[key] = (st.Instances + n, st.Triangles + n * (long)(mesh.GetIndexCount(0) / 3), shadows == ShadowCastingMode.On);
+            }
         }
     }
 }

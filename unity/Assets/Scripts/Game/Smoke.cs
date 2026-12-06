@@ -158,6 +158,14 @@ namespace FishingSim.Game
                 Application.Quit(0);
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_PERF") == "1")
+            {
+                EnterPlay();
+                yield return PerfBreakdown();
+                Debug.Log("SMOKE OK (perf)");
+                Application.Quit(0);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_GROUND") == "1")
             {
                 if (!GroundLayers.Ready(GroundLayers.SizeForQuality))
@@ -2036,6 +2044,111 @@ namespace FishingSim.Game
             Debug.Log($"SMOKE retrieve: {n} local anglers filmed");
             Destroy(shot);
             rt.Release();
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_PERF=1: the frame at the pier looking at the land, measured whole and with one part of the
+        /// scene left out at a time (SMOKE perf lines: ms, main-thread ms, batches, triangles), to see what the land costs.
+        /// </summary>
+        private IEnumerator PerfBreakdown()
+        {
+            var cam = Player.Camera;
+            // the same light everywhere: a clear afternoon (sun shadows on; a cloudy draw left them off and halved the cost)
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 14f;
+            Day.Apply();
+            // (the jump in time is past the next weather change, which rolls in the next frame: clear it again after)
+            yield return null;
+            yield return null;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Player.Place(new Vector3(0f, WorldView.PierDeck, 3f), 0f);
+            Player.Look(0f, 4f);
+            for (int i = 0; i < 600; i++)
+                yield return null;
+            // the buildings' far copies laid on the full models (box centres and sizes should agree within centimetres)
+            foreach (var g in FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
+            {
+                var lods = g.GetLODs();
+                if (lods.Length != 2 || !g.name.StartsWith("buildings/"))
+                    continue;
+                Bounds Box(Renderer[] rs) { var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds); return b; }
+                var a = Box(lods[0].renderers);
+                var b = Box(lods[1].renderers);
+                Debug.Log($"SMOKE perf lod {g.name}: centre off {(a.center - b.center).magnitude:0.00} m, size {a.size} vs {b.size}");
+            }
+            // the land view with the trees' shadows everywhere and as the game draws them (to compare)
+            foreach (var (shot, reach) in new[] { ("perf_land_allshadows", (float?)float.MaxValue), ("perf_land", null) })
+            {
+                Forest.ShadowReachForTest = reach;
+                for (int i = 0; i < 20; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(tex, shot);
+                Destroy(tex);
+            }
+            Forest.ShadowReachForTest = null;
+            var forest = FindFirstObjectByType<Forest>();
+            var post = cam.GetComponent<PostFx>();
+            var terrain = GameObject.Find("Terrain");
+            var shadows = QualitySettings.shadows;
+            float far = cam.farClipPlane;
+            var steps = new (string Name, Action On, Action Off)[]
+            {
+                ("all", () => { }, () => { }),
+                ("no forest", () => forest!.enabled = false, () => forest!.enabled = true),
+                ("no shadows", () => QualitySettings.shadows = ShadowQuality.Disable, () => QualitySettings.shadows = shadows),
+                ("no post", () => post!.enabled = false, () => post!.enabled = true),
+                ("no terrain", () => terrain!.SetActive(false), () => terrain!.SetActive(true)),
+                ("far 400 m", () => cam.farClipPlane = 400f, () => cam.farClipPlane = far),
+                ("forest only models", () => Forest.OnlyModels = true, () => Forest.OnlyModels = false),
+                ("forest no shadows", () => Forest.ShadowReachForTest = -1f, () => Forest.ShadowReachForTest = null),
+                ("forest shadows everywhere", () => Forest.ShadowReachForTest = float.MaxValue, () => Forest.ShadowReachForTest = null),
+                ("all again", () => { }, () => { }),
+            };
+            using var main = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "Main Thread", 240);
+            using var batches = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Batches Count");
+            using var tris = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
+            using var shadowCasters = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Shadow Casters Count");
+            Forest.Stats = new System.Collections.Generic.Dictionary<string, (long, long, bool)>();
+            yield return null;   // (two frames: after the screenshot the first resumes before the forest draws)
+            yield return null;
+            foreach (var (key, st) in Forest.Stats.OrderByDescending(kv => kv.Value.Triangles).Take(14))
+                Debug.Log($"SMOKE perf forest {key}: {st.Instances} instances, {st.Triangles / 1e6:0.00} M triangles{(st.Shadows ? ", shadows" : "")}");
+            Forest.Stats = null;
+            // the scene's own renderers seen by a camera this frame, by their top object
+            var seen = new System.Collections.Generic.Dictionary<string, (int Count, long Triangles)>();
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                if (!r.isVisible || !r.TryGetComponent<MeshFilter>(out var mf) || mf.sharedMesh == null)
+                    continue;
+                long t = 0;
+                for (int sm = 0; sm < mf.sharedMesh.subMeshCount; sm++) t += mf.sharedMesh.GetIndexCount(sm) / 3;
+                string key = r.transform.root.name + "/" + (r.transform.parent != null ? r.transform.parent.name : r.name)
+                             + (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off ? " (shadows)" : "");
+                seen.TryGetValue(key, out var v);
+                seen[key] = (v.Count + 1, v.Triangles + t);
+            }
+            foreach (var (key, v) in seen.OrderByDescending(kv => kv.Value.Triangles).Take(16))
+                Debug.Log($"SMOKE perf scene {key}: {v.Count} renderers, {v.Triangles / 1e6:0.00} M triangles");
+            foreach (var (name, on, off) in steps)
+            {
+                if ((name == "no forest" && forest == null) || (name == "no post" && post == null) || (name == "no terrain" && terrain == null))
+                    continue;
+                on();
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                float t0 = Time.realtimeSinceStartup;
+                double mainSum = 0;
+                for (int i = 0; i < 200; i++)
+                {
+                    yield return null;
+                    mainSum += main.LastValue * 1e-6;
+                }
+                float ms = (Time.realtimeSinceStartup - t0) / 200f * 1000f;
+                Debug.Log($"SMOKE perf {name}: {ms:0.0} ms, main thread {mainSum / 200:0.0} ms, batches {batches.LastValue}, triangles {tris.LastValue / 1e6:0.00} M, shadow casters {shadowCasters.LastValue}");
+                off();
+            }
         }
 
         /// <summary>

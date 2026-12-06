@@ -55,6 +55,7 @@ jobs:
           # the full-look models, as in the Godot game (read at run time by glTFast, never imported by the editor)
           "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_glb.py assets/models unity/Assets/StreamingAssets/Models --max 4096
           "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_glb.py assets/characters unity/Assets/StreamingAssets/Models/characters --max 2048
+          "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_glb.py assets/unity_lite/buildings unity/Assets/StreamingAssets/Models/buildings_lod --max 1024
           "$RUNNER_TEMP/cv/bin/python" -I tools/unity/convert_textures.py assets/characters/textures unity/Assets/StreamingAssets/Models/characters/textures --max 2048
           for d in assets/textures/*/; do
             id=$(basename "$d")
