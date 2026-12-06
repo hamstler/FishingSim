@@ -89,6 +89,11 @@ namespace FishingSim.Game
                 yield return LineBalance();
                 yield break;
             }
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_HABITAT") == "1")
+            {
+                yield return Habitats();
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FISHERIES") == "1")
             {
                 yield return Fisheries();
@@ -676,6 +681,139 @@ namespace FishingSim.Game
             }
             Debug.Log($"SMOKE OK ({Locations} fisheries)");
             Application.Quit(0);
+        }
+
+        /// <summary>
+        /// Stage 2 (docs/WSPOLPRACA.md): where the fish hold. On Tihany (zatoka), Rotoiti (gory) and Inari (pojezierze)
+        /// five spots are picked from the chart (the thickest weed bed, sunken wood, the steepest drop-off, the deepest
+        /// water, a bare shallow flat) and two game hours (8-10 h, clear) of waiting with a worm are summed up from the
+        /// bite clock's mean wait, by float (1.2 m) and on the bottom. Gates: on every map the best spot gets at least
+        /// twice the bites of the worst (either method); on Rotoiti the bottom beats the float, on Tihany the float wins.
+        /// </summary>
+        private IEnumerator Habitats()
+        {
+            var maps = new (int Index, string Name)[] { (2, "Tihany"), (3, "Rotoiti"), (7, "Inari") };
+            bool ok = true;
+            Rod.Profile.Bait = "worm";
+            Rod.FloatDepth = 1.2f;
+            var report = new StringBuilder();
+            foreach (var (index, name) in maps)
+            {
+                LoadMap(index);
+                yield return null;
+                float started = Time.realtimeSinceStartup;
+                while (!Ready() && Time.realtimeSinceStartup - started < 120f)
+                    yield return null;
+                for (int frame = 0; frame < 10; frame++)
+                    yield return null;
+                var lake = Player.World.Lake;
+                Day.SetWeatherNow(Core.Weather.Clear);
+                var spots = HabitatSpots(lake);
+                float[] floatBites = new float[spots.Count], bottomBites = new float[spots.Count];
+                for (float hour = 8f; hour < 10f - 1e-3f; hour += 0.1f)
+                {
+                    Day.Hour = hour + 0.05f;
+                    // 0.1 game hours = 20 real seconds (day 06-18 lasts 40 minutes)
+                    for (int i = 0; i < spots.Count; i++)
+                    {
+                        floatBites[i] += 20f / Rod.SmokeBiteWait(spots[i].At, Core.Methods.FishingMethod.Float).Wait;
+                        bottomBites[i] += 20f / Rod.SmokeBiteWait(spots[i].At, Core.Methods.FishingMethod.Bottom).Wait;
+                    }
+                }
+                Day.Hour = 9f;
+                float floatSum = 0f, bottomSum = 0f;
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    var s = spots[i];
+                    var (cover, edge) = Rod.StructureAt(s.At.x, s.At.z);
+                    var (_, attrF) = Rod.SmokeBiteWait(s.At, Core.Methods.FishingMethod.Float);
+                    var (_, attrB) = Rod.SmokeBiteWait(s.At, Core.Methods.FishingMethod.Bottom);
+                    string line = $"SMOKE habitat {name} {s.Kind,-6} ({s.At.x:0},{s.At.z:0}) depth {lake.DepthAt(s.At.x, s.At.z):0.0} m, "
+                                  + $"cover {cover:0.00}, edge {edge:0.00}: float {floatBites[i]:0.0} bites (attr {attrF:0.000}), "
+                                  + $"bottom {bottomBites[i]:0.0} (attr {attrB:0.000})";
+                    Debug.Log(line);
+                    report.AppendLine(line);
+                    string top = $"SMOKE habitat   float: {Rod.SmokeTopSpecies(s.At, Core.Methods.FishingMethod.Float)} | bottom: {Rod.SmokeTopSpecies(s.At, Core.Methods.FishingMethod.Bottom)}";
+                    Debug.Log(top);
+                    report.AppendLine(top);
+                    floatSum += floatBites[i];
+                    bottomSum += bottomBites[i];
+                }
+                float spread = Spread(floatBites), spreadB = Spread(bottomBites);
+                bool spreadOk = spots.Count >= 4 && Mathf.Max(spread, spreadB) >= 2f;
+                bool methodOk = name switch { "Rotoiti" => bottomSum > floatSum, "Tihany" => floatSum > bottomSum, _ => true };
+                string verdict = $"SMOKE habitat {name}: {spots.Count} spots, best/worst float x{spread:0.00}, bottom x{spreadB:0.00}, "
+                                 + $"float {floatSum:0} vs bottom {bottomSum:0} bites, ok {spreadOk && methodOk}";
+                Debug.Log(verdict);
+                report.AppendLine(verdict);
+                ok &= spreadOk && methodOk;
+            }
+            string? dir = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
+            if (!string.IsNullOrEmpty(dir))
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "habitat.txt"), report.ToString());
+            }
+            Debug.Log(ok ? "SMOKE OK (habitat)" : "SMOKE FAIL (habitat)");
+            Application.Quit(ok ? 0 : 1);
+        }
+
+        private static float Spread(float[] bites)
+        {
+            float best = 0f, worst = float.MaxValue;
+            foreach (float b in bites)
+            {
+                best = Mathf.Max(best, b);
+                worst = Mathf.Min(worst, b);
+            }
+            return worst > 1e-3f ? best / worst : 99f;
+        }
+
+        /// <summary>Five kinds of water on the map's chart (a kind the map lacks is left out).</summary>
+        private System.Collections.Generic.List<(string Kind, Vector3 At)> HabitatSpots(Lake lake)
+        {
+            (float Score, Vector3 At) weed = (0f, default), wood = (0f, default), edge = (0f, default),
+                deep = (0f, default), flat = (-9f, default);
+            for (float x = lake.XMin; x <= lake.XMax; x += 2f)
+                for (float z = lake.ZMin; z <= lake.ZMax; z += 2f)
+                {
+                    float depth = lake.DepthAt(x, z);
+                    // within a cast from the bank (45 m), inside the playable map
+                    if (depth < 0.6f || lake.PlayDistance(x, z) > -2f || lake.InsideMetres(x, z) > 45f)
+                        continue;
+                    var at = new Vector3(x, 0f, z);
+                    float weeds = 0f, sunk = 0f;
+                    foreach (var (bx, bz, r) in Forest.WeedBeds)
+                        weeds = Mathf.Max(weeds, Core.Methods.Structure.CoverAt(new[] { new Core.Methods.WeedBed(bx, bz, r) }, x, z));
+                    foreach (var (wx, wz, r) in Forest.SunkenWood)
+                        sunk = Mathf.Max(sunk, Core.Methods.Structure.WoodAt(new[] { new Core.Methods.SunkenWood(wx, wz, r) }, x, z));
+                    var (_, e) = Rod.StructureAt(x, z);
+                    float cover = Mathf.Max(weeds, sunk);
+                    if (weeds - 0.01f * depth > weed.Score) weed = (weeds - 0.01f * depth, at);
+                    if (sunk > wood.Score) wood = (sunk, at);
+                    if (cover < 0.05f && depth is > 1f and < 10f && e + 0.01f * depth > edge.Score) edge = (e + 0.01f * depth, at);
+                    if (cover < 0.01f && depth is > 0.8f and < 1.6f && -e > flat.Score) flat = (-e, at);
+                }
+            // the deepest reachable water at least 30 m from the drop-off spot (a second pass, once that is known)
+            for (float x = lake.XMin; x <= lake.XMax; x += 2f)
+                for (float z = lake.ZMin; z <= lake.ZMax; z += 2f)
+                {
+                    float depth = lake.DepthAt(x, z);
+                    var at = new Vector3(x, 0f, z);
+                    if (depth < 0.6f || depth >= 10f || depth <= deep.Score || lake.PlayDistance(x, z) > -2f
+                        || lake.InsideMetres(x, z) > 45f || (at - edge.At).sqrMagnitude < 900f)
+                        continue;
+                    var (c, _) = Rod.StructureAt(x, z);
+                    if (c < 0.05f)
+                        deep = (depth, at);
+                }
+            var spots = new System.Collections.Generic.List<(string, Vector3)>();
+            if (weed.Score > 0.5f) spots.Add(("weed", weed.At));
+            if (wood.Score > 0.5f) spots.Add(("wood", wood.At));
+            if (edge.Score > 0f) spots.Add(("edge", edge.At));
+            if (deep.Score > 0f) spots.Add(("deep", deep.At));
+            if (flat.Score > -9f) spots.Add(("flat", flat.At));
+            return spots;
         }
 
         private IEnumerator TackleFit()

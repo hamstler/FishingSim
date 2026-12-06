@@ -91,7 +91,11 @@ public static class WaterTemperature
 
     /// <summary>The temperature a species feeds best at, and how many degrees off it still feeds well.</summary>
     public static (float Optimum, float Tolerance) Preference(string species) =>
-        Cold.Contains(species) ? (11f, 5f) : Warm.Contains(species) ? (22f, 6f) : (17f, 7f);
+        Deep.Contains(species) ? (8.5f, 5f) : Cold.Contains(species) ? (11f, 5f) : Warm.Contains(species) ? (22f, 6f) : (17f, 7f);
+
+    /// <summary>The cold lakes' deep fish (char, lake trout, whitefish, vendace, burbot): they live under the
+    /// thermocline in summer, so their best feeding is in water cooler than the trout's.</summary>
+    private static readonly HashSet<string> Deep = new() { "Palia", "Troć jeziorowa", "Sieja", "Sielawa", "Miętus" };
 
     /// <summary>
     /// How fast a fish of this species tires in a keepnet at this water temperature (1 = an ordinary fish at 17 degrees):

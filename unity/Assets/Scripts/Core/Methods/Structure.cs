@@ -61,6 +61,10 @@ public static class Structure
     /// <summary>How much more often a lure dragged here snags (1 open bottom .. 7 among the branches).</summary>
     public static float SnagFactor(float wood) => 1f + 6f * Math.Clamp(wood, 0f, 1f);
 
+    /// <summary>A bottom rig (feeder, ledger) sinks into a weed bed and its bait hides among the stems: the bites
+    /// thin out to half in a dense bed (a float holds the bait over the weeds).</summary>
+    public static float BuriedInWeeds(float weeds) => 1f - 0.5f * Math.Clamp(weeds, 0f, 1f);
+
     /// <summary>How steep the bottom is (0 flat .. 1 a steep drop-off) from the depth's change per metre.</summary>
     public static float EdgeFrom(float depthChangePerMetre) => Math.Clamp(MathF.Abs(depthChangePerMetre) / 0.45f, 0f, 1f);
 

@@ -20,4 +20,12 @@ public static class LineShyness
     /// <summary>The bite wait's multiplier for a line of this visibility now.</summary>
     public static float Effective(float visibility, float clarity, float light) =>
         MathF.Max(0.5f, Ordinary + (visibility - Ordinary) * Seeing(clarity, light));
+
+    /// <summary>
+    /// The bite wait's multiplier for a float rig: in clear water under a bright sky the fish see the float's
+    /// silhouette and the line hanging straight down to the bait (a bottom rig's line lies along the bed), up to
+    /// 1.2 in 6.5 m clear water at midday; nothing in water under 3 m clarity or in the dark.
+    /// </summary>
+    public static float FloatShadow(float clarity, float light) =>
+        1f + 0.06f * Math.Clamp(clarity - 3f, 0f, 3.5f) * Math.Clamp(light, 0f, 1f);
 }

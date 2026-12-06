@@ -41,7 +41,7 @@ public readonly record struct BiteChance(FishSpecies Species, float Weight, floa
 /// </summary>
 public static class BiteModel
 {
-    public const float MinWait = 0.2f;
+    public const float MinWait = 0.02f;
     public const float MaxWaitDivisor = 2.0f;
 
     /// <summary>1 for a perfectly sized hook, falling to 0.05 for a hook 6+ sizes off.</summary>
@@ -80,18 +80,23 @@ public static class BiteModel
         * (ctx.Cover is float cover ? Methods.Structure.Fit(sp.SpeciesName, cover, ctx.Edge) : 1f)
         * (ctx.MoonLight is float moon ? Methods.Moon.Fit(sp.SpeciesName, moon) : 1f)
         * (ctx.Shoal?.Invoke(sp.SpeciesName) ?? 1f)
-        * (ctx.Light is float light ? Methods.DailyMigration.Fit(ctx.Depth, light) : 1f);
+        * (ctx.Light is float light ? Methods.DailyMigration.Fit(ctx.Depth, light, ctx.Cover ?? 0f) : 1f);
 
-    /// <summary>Average attractiveness over all species (1 = neutral); drives how fast bites come.</summary>
+    /// <summary>
+    /// How well this spot, bait and hour suit the fish of this water (1 = every fish of the lake fully suited); drives
+    /// how fast bites come. With a location the sum of weights is measured against the lake's own stock
+    /// (rarity x abundance of the species living there), not against every species in the game: a lake with a few
+    /// species once came out at 0.001-0.2 everywhere, under the wait's floor, so the spot never mattered.
+    /// </summary>
     public static float Attraction(IReadOnlyList<FishSpecies> species, BiteContext ctx)
     {
-        float rarity = 0f, sum = 0f;
+        float stock = 0f, sum = 0f;
         foreach (var sp in species)
         {
-            rarity += sp.Rarity;
+            stock += sp.Rarity * (ctx.Location?.AbundanceOf(sp.SpeciesName) ?? 1f);
             sum += Weight(sp, ctx);
         }
-        return rarity > 0f ? sum / rarity : 1f;
+        return stock > 0f ? sum / stock : 1f;
     }
 
     /// <summary>Seconds until the next bite.</summary>

@@ -200,6 +200,31 @@ namespace FishingSim.Game
             return (cover, Structure.EdgeFrom(Mathf.Sqrt(gx * gx + gz * gz)));
         }
 
+        /// <summary>How dense the weed bed at (x, z) is (0 open .. 1 inside a bed); sunken wood not counted.</summary>
+        public float WeedsAt(float x, float z)
+        {
+            float weeds = 0f;
+            foreach (var (bx, bz, r) in Forest.WeedBeds)
+                weeds = Mathf.Max(weeds, Structure.CoverAt(new[] { new WeedBed(bx, bz, r) }, x, z));
+            return weeds;
+        }
+
+        /// <summary>
+        /// The bite clock's mean wait: 16 s at an attraction of 1 for bait (a spot suiting every fish of the lake), ~35 s
+        /// at a good spot (0.45), up to 13 minutes where nothing lives (the attraction's floor 0.02); a lure 8 s x 0.6.
+        /// A bottom rig in a weed bed hides its bait (Structure.BuriedInWeeds); a float shows in clear bright water
+        /// (LineShyness.FloatShadow).
+        /// </summary>
+        private float MeanWait(FishingMethod method, float attraction, float vis, Vector3 at)
+        {
+            if (method == FishingMethod.Bottom)
+                attraction *= Structure.BuriedInWeeds(WeedsAt(at.x, at.z));
+            if (method == FishingMethod.Float)
+                vis *= LineShyness.FloatShadow(Clarity, Day.Light);
+            float baseWait = method == FishingMethod.Spinning ? 8f * 0.6f : 16f;
+            return baseWait * vis / Mathf.Clamp(attraction, BiteModel.MinWait, BiteModel.MaxWaitDivisor) / (1f + BiteBonus());
+        }
+
         /// <summary>What slows or quickens every bite clock: frightened fish, the pressure's trend, feeding spells, a
         /// wind blowing onto this shore.</summary>
         private float ConditionPace => Disturbance.Pace * Barometer.Pace * FeedingSpells.Pace(Profile.Clock, Profile.Location)
@@ -1953,6 +1978,45 @@ namespace FishingSim.Game
         /// <summary>Makes the bite clock run out now.</summary>
         public void SmokeBiteNow() => _biteTimer = 0f;
 
+        /// <summary>
+        /// Stage 2's habitat test: the mean bite wait (real seconds) with the bait waiting at <paramref name="at"/> by
+        /// <paramref name="method"/>, as NewBiteTimer and the bite clock's pace work it out (the wait's mean, the bait's
+        /// season; the spot-independent paces left out). Also returns the bite context's attraction (unclamped).
+        /// </summary>
+        internal (float Wait, float Attraction) SmokeBiteWait(Vector3 at, FishingMethod method)
+        {
+            var keepMethod = Method;
+            var keepAt = _bobber.position;
+            Method = method;
+            _bobber.position = at;
+            float depth = World.Lake.DepthAt(at.x, at.z);
+            var ctx = Context(depth);
+            float attraction = BiteModel.Attraction(SpeciesHere, ctx);
+            float vis = LineShyness.Effective(LineItem?.Visibility ?? 1f, Clarity, Day.Light);
+            float season = Bait != null
+                ? BaitSeason.Pace((int)Bait.Kind, WaterTemperature.AtDepth(WaterTemp, depth * (BaitLayerAt(depth) ?? 1f)))
+                : 1f;
+            float wait = MeanWait(method, attraction, vis, at) / Mathf.Max(season, 0.01f);
+            Method = keepMethod;
+            _bobber.position = keepAt;
+            return (wait, attraction);
+        }
+
+        /// <summary>The three likeliest species at the spot, with their weights and every factor of the leader (smoke).</summary>
+        internal string SmokeTopSpecies(Vector3 at, FishingMethod method)
+        {
+            var keepMethod = Method;
+            var keepAt = _bobber.position;
+            Method = method;
+            _bobber.position = at;
+            var ctx = Context(World.Lake.DepthAt(at.x, at.z));
+            var text = string.Join(", ", BiteModel.Chances(SpeciesHere, ctx).Take(3)
+                .Select(c => $"{c.Species.SpeciesName} {c.Weight:0.000}"));
+            Method = keepMethod;
+            _bobber.position = keepAt;
+            return text;
+        }
+
         /// <summary>Strikes at the bite (always hooks).</summary>
         public void SmokeStrike()
         {
@@ -1981,8 +2045,8 @@ namespace FishingSim.Game
             float attraction = BiteModel.Attraction(SpeciesHere, ctx);
             // LineShyness: in clear water and good light the fish see the line better
             float vis = LineShyness.Effective(LineItem?.Visibility ?? 1f, Clarity, Day.Light);
-            _biteTimer = BiteModel.WaitSeconds(_rng, 4f, 12f, vis, attraction) * (Method == FishingMethod.Spinning ? 0.6f : 1f)
-                         / (1f + BiteBonus());
+            // uniform between half and one and a half times the mean wait (as WaitSeconds' 4..12 s round 8 s)
+            _biteTimer = MeanWait(Method, attraction, vis, _bobber.position) * _rng.Range(0.5f, 1.5f);
         }
 
         /// <summary>
