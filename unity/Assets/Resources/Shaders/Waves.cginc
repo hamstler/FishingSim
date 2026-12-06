@@ -69,6 +69,31 @@ float wind_gust(float2 p)
     return saturate(0.5 + 0.17 * g);
 }
 
+// short crests: each wave's phase is bent along its own crest line (a sine across the wave's direction, a few
+// wavelengths long, its own offset and slant), so a crest runs two or three wavelengths and then breaks or shifts, and
+// no two waves keep step: sixteen straight sines otherwise beat into a regular lattice of long bands near the camera
+// (a shared warp only bent them all alike into arcs). Light only: the heights stay as Waves.cs computes them.
+float crest_bend(int i, float4 K, float2 p)
+{
+    float fi = (float)i;
+    float2 along = float2(-K.y, K.x);
+    float slant = 0.35 * sin(fi * 3.7);
+    float2 d = normalize(along + K.xy * slant) * (K.z * (0.34 + 0.05 * sin(fi * 5.3)));
+    float2 d2 = normalize(along - K.xy * (0.5 * slant + 0.2)) * (K.z * (0.19 + 0.03 * cos(fi * 2.1)));
+    return 1.6 * sin(dot(p, d) + fi * 2.17) + 0.9 * sin(dot(p, d2) + fi * 4.03);
+}
+
+// wave groups: each wave swells and fades in its own patches (0.3..1.5), so the crossing pattern changes from place
+// to place instead of repeating
+float wave_group(int i, float2 p)
+{
+    float fi = (float)i;
+    float2 d1 = float2(sin(fi * 2.399), cos(fi * 2.399)) * (0.21 + 0.017 * fi);
+    float2 d2 = float2(cos(fi * 1.713 + 0.5), sin(fi * 1.713 + 0.5)) * (0.33 + 0.011 * fi);
+    float g = sin(dot(p, d1) + fi * 1.91) + 0.7 * sin(dot(p, d2) + fi * 0.77);
+    return lerp(0.3, 1.5, saturate(0.5 + 0.3 * g));
+}
+
 // (fragment shaders only: waves shorter than about four pixels fade out, they only made moire far off)
 float3 gerstner_slope(float2 p, int first, int last)
 {
@@ -82,9 +107,14 @@ float3 gerstner_slope(float2 p, int first, int last)
     {
         if (i < first || i >= last) continue;
         float4 K = _WaveK[i];
-        float sc = wave_scale(i, site) * (1.0 - smoothstep(0.8, 1.8, K.z * footprint)) * (i >= VERTEX_WAVES ? paws : lerp(1.0, paws, 0.45));
+        bool light = i >= VERTEX_WAVES;
+        float group = wave_group(i, p);
+        float sc = wave_scale(i, site) * (1.0 - smoothstep(0.8, 1.8, K.z * footprint)) * (light ? paws : lerp(1.0, paws, 0.45))
+            * (light ? group : lerp(1.0, group, 0.5));
+        // (the mesh's waves bend half as much in the light: their crests stay near the geometry's)
+        float bend = crest_bend(i, K, p) * (light ? 1.0 : 0.5);
         float sn, cs;
-        sincos(K.z * dot(K.xy, p) + K.w, sn, cs);
+        sincos(K.z * dot(K.xy, p) + K.w + bend, sn, cs);
         s += K.xy * (K.z * _WaveA[i].x * sc * cs);
         squeeze -= K.z * _WaveA[i].y * sc * sn;
     }
