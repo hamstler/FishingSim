@@ -24,8 +24,13 @@ public sealed record VillageRequest(RequestKind Kind, string Item, string ItemNa
 }
 
 /// <summary>A species the notices may ask for at this lake: how common it is there (abundance × rarity), its legal
-/// weight and price.</summary>
-public readonly record struct RequestFish(string Name, float LegalWeight, float PricePerKg, float Commonness);
+/// minimum legal weight, maximum catch weight and price.</summary>
+public readonly record struct RequestFish(string Name, float LegalWeight, float MaxWeight, float PricePerKg, float Commonness)
+{
+    internal float MinimumToDisplay => MathF.Ceiling(MathF.Max(LegalWeight, 0.12f) * 100f) / 100f;
+    // Leave room below the largest possible catch and use the same precision as the notice.
+    internal float MaximumToRequest => MathF.Floor(MaxWeight * 90f) / 100f;
+}
 
 /// <summary>
 /// The notice board (tablica ogłoszeń) on the village square: every game day three villagers pin up what they need,
@@ -110,7 +115,8 @@ public static class NoticeBoard
             case RequestKind.Fish:
             {
                 // Common fish of this lake, weighted by how often they are caught.
-                var candidates = fish.Where(f => f.Commonness > 0f && !usedFish.Contains(f.Name)).ToList();
+                var candidates = fish.Where(f => f.Commonness > 0f && !usedFish.Contains(f.Name)
+                    && f.MinimumToDisplay <= f.MaximumToRequest).ToList();
                 if (candidates.Count == 0)
                     return Make(RequestKind.Bait, from, fish, usedFish, rng);
                 float total = candidates.Sum(f => f.Commonness);
@@ -128,7 +134,8 @@ public static class NoticeBoard
                 usedFish.Add(pick.Name);
                 float share = pick.Commonness / total;
                 int count = share > 0.15f ? 1 + (int)(rng.NextFloat() * 3f) : share > 0.05f ? 1 + (int)(rng.NextFloat() * 2f) : 1;
-                float min = MathF.Round(MathF.Max(pick.LegalWeight, 0.12f) * rng.Range(1f, 1.5f) / 0.05f) * 0.05f;
+                float proposed = MathF.Round(MathF.Max(pick.LegalWeight, 0.12f) * rng.Range(1f, 1.5f) / 0.05f) * 0.05f;
+                float min = Math.Clamp(proposed, pick.MinimumToDisplay, pick.MaximumToRequest);
                 int reward = RoundTo5(count * min * pick.PricePerKg * 2.2f + 20f);
                 return new VillageRequest(kind, pick.Name, pick.Name, count, min, reward, 20 + 12 * count, from,
                     $"{Line(FishLines)} Potrzebuję: {pick.Name} ×{count}, każda od {min:0.00} kg.");

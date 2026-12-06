@@ -241,7 +241,7 @@ namespace FishingSim.Game
         // ------------------------------------------------------------------ notice board
         public static List<VillageRequest> Notices(Lake lake, Profile profile, int place)
         {
-            var fish = Tackle.AllSpecies.Select(sp => new RequestFish(sp.SpeciesName, sp.LegalWeight, sp.PricePerKg,
+            var fish = Tackle.AllSpecies.Select(sp => new RequestFish(sp.SpeciesName, sp.LegalWeight, sp.MaxWeight, sp.PricePerKg,
                     lake.Location.AbundanceOf(sp.SpeciesName) * sp.Rarity))
                 .Where(f => f.Commonness > 0.05f).ToList();
             return NoticeBoard.Daily((int)(profile.Clock / 24f), place, fish, true);
