@@ -1210,6 +1210,20 @@ namespace FishingSim.Game
 
         private float WoundRadius(float fill) => Core.Physics.SpoolCapacity.WoundRatio(_capSize, fill);
 
+        /// <summary>
+        /// The cast's loss to the spool's lip: line peeling off a full spool slides over the lip freely, off a spool run
+        /// low it comes up past the lip and rubs on it. Up to a quarter of the cast is lost as the wound radius falls to
+        /// the core's (the spool's state at the cast's end, after <paramref name="distance"/> metres went out).
+        /// </summary>
+        internal float SpoolLipFactor(float distance)
+        {
+            float capacity = Mathf.Max(SpoolCapacityNow, 1f);
+            float fillAtEnd = Mathf.Clamp01(1f - distance / capacity);
+            float core = Core.Physics.SpoolCapacity.CoreRatio(_capSize);
+            float drop = (1f - WoundRadius(fillAtEnd)) / Mathf.Max(1f - core, 0.01f);      // 0 full .. 1 empty
+            return 1f - 0.25f * drop * drop;
+        }
+
         /// <summary>At constant spool width, the amount of wound line is proportional to its annular area.</summary>
         private void SetSpoolFill(float fill)
         {
@@ -1769,6 +1783,7 @@ namespace FishingSim.Game
             dir = Quaternion.Euler(0f, degrees, 0f) * dir;
             float distance = Mathf.Lerp(5f, reach, power) * speedFactor;
             distance = Mathf.Min(distance, SpoolCapacityNow * 0.95f);     // the line on the spool ends the cast
+            distance *= SpoolLipFactor(distance);                         // a spool run low: the line rubs on its lip
             _baitFresh = 1f;          // a fresh bait on every cast
             _baitOn = true;
             // a twisted line can throw a bird's nest: the cast dies short, half the twist comes out, the line wears

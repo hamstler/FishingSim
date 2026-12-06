@@ -2372,7 +2372,10 @@ namespace FishingSim.Game
                         ("Pojemność", Tackle.Line(_profile.Line) is { } spooled
                             ? $"{Fishing.CapacityFor(reel, spooled.Diameter):0} m żyłki {spooled.Diameter:0.00} mm"
                             : $"{Fishing.CapacityFor(reel, 0.2f):0} m żyłki 0,20 mm") },
-                    LineData line => new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg") },
+                    LineData line => Tackle.Reel(_profile.Reel) is { } mounted
+                        ? new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg"),
+                            ("Na szpulę", $"{Fishing.CapacityFor(mounted, line.Diameter):0} m ({mounted.DisplayName.Split('·')[0].Trim()})") }
+                        : new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg") },
                     HookData hook => new[] { ("Masa", $"{hook.WeightG:0.00} g"), ("Wytrzymałość", $"{hook.Strength:0.0} kg") },
                     BaitData bait when bait.Reusable => new[] { ("Długość", $"{bait.SizeCm:0.#} cm"), ("Masa", $"{bait.WeightG:0.#} g") },
                     _ => Array.Empty<(string, string)>()

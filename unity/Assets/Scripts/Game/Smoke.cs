@@ -903,6 +903,14 @@ namespace FishingSim.Game
                 Debug.Log($"SMOKE capacity {reel.ItemId} \"{reel.DisplayName}\": size {size:0}{(named ? "" : " (not in the name)")}, {thin:0}..{thick:0} m");
             }
             Debug.Log($"SMOKE capacity: {pairs} reel + line pairs");
+            // the spool's lip: a cast that runs the spool low loses distance, a short one off a full spool does not
+            {
+                float cap = Rod.SpoolCapacityNow;
+                float short10 = Rod.SpoolLipFactor(10f), half = Rod.SpoolLipFactor(cap * 0.5f), most = Rod.SpoolLipFactor(cap * 0.95f);
+                bool fits = short10 > 0.995f && half < short10 && most < half && most > 0.7f;
+                ok &= fits;
+                Debug.Log($"SMOKE spool lip ({cap:0} m): 10 m cast x{short10:0.000}, half the spool x{half:0.000}, 95 % x{most:0.000}, ok {fits}");
+            }
             ok &= DragGates();
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FIGHTS") == "1")
                 FightDurations();
