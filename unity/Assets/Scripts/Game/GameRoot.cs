@@ -53,7 +53,6 @@ namespace FishingSim.Game
         private string _hint = "";
         private System.Action? _interact;
         private Campfire? _fireAt;
-        private readonly HashSet<string> _handedIn = new();
         private readonly List<LocationData> _locations = new();
         private int _loadedLocation = -1;
         private int _loadedTextures = -1, _loadedPlants = -1;
@@ -2150,7 +2149,7 @@ namespace FishingSim.Game
             {
                 var n = notes[i];
                 string key = $"{day}:{_profile.Location}:{i}";
-                bool done = _handedIn.Contains(key) || _profile.Notices.Contains(key);
+                bool done = _profile.Notices.Contains(key);
                 GUI.Label(new Rect(r.x, y, r.width - S(190), S(28)), $"<b>{n.From}</b>: {n.Wanted} – {n.Reward} zł, +{n.Xp} XP", _text);
                 GUI.Label(new Rect(r.x, y + S(28), r.width - S(190), S(48)), n.Text, _small);
                 GUI.enabled = !done;
@@ -2165,6 +2164,8 @@ namespace FishingSim.Game
 
         private string HandIn(Core.Camp.VillageRequest n, string key)
         {
+            if (_profile.Notices.Contains(key))
+                return "To ogłoszenie jest już rozliczone.";
             switch (n.Kind)
             {
                 case Core.Camp.RequestKind.Fish:
@@ -2187,13 +2188,17 @@ namespace FishingSim.Game
                         return $"Potrzeba: {n.Wanted}.";
                     _profile.Pantry[n.Item] -= n.Count;
                     break;
+                case Core.Camp.RequestKind.Smoked:
+                    if (_profile.TakeSmoked(n.Count) is { } problem)
+                        return problem;
+                    break;
                 default:
-                    return "Wędzone ryby sprzedaje się w wędzarni.";
+                    return "Nieznany rodzaj zlecenia.";
             }
             _profile.Earn(n.Reward);
             _profile.GainXp(n.Xp);
             _profile.Notices.Add(key);
-            _handedIn.Add(key);
+            _profile.Save();
             _sound.Play(Core.Audio.OneShot.Coins);
             return $"{n.From} dziękuje: +{n.Reward} zł, +{n.Xp} XP.";
         }

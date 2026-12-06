@@ -228,6 +228,25 @@ public sealed class Profile
 
     public float SmokingHoursLeft => Smoking.Count == 0 ? 0f : Core.Camp.Smoking.HoursLeft(SmokingSince, Clock);
 
+    /// <summary>Collects exactly the required number from a ready batch for a village request.</summary>
+    internal string? TakeSmoked(int count)
+    {
+        if (count <= 0)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        if (Smoking.Count == 0)
+            return "Najpierw oddaj ryby do wędzenia.";
+        float hoursLeft = SmokingHoursLeft;
+        if (hoursLeft > 0f)
+            return $"Ryby będą uwędzone za {MathF.Ceiling(hoursLeft * 60f):0} min gry.";
+        if (Smoking.Count < count)
+            return $"Potrzeba {count} wędzonych ryb. Gotowych: {Smoking.Count}.";
+
+        Smoking.RemoveRange(0, count);
+        if (Smoking.Count == 0)
+            SmokingSince = -1f;
+        return null;
+    }
+
     public int SmokedValue() => Smoking.Sum(f => Tackle.Species(f.Species) is { } sp
         ? Core.Camp.Smoking.SmokedValue(Progression.FishValue(sp, f.Weight), 1f) : 0);
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FishingSim.Core;
 using FishingSim.Core.Camp;
+using FishingSim.Data;
 using UnityEngine;
 using Mathf = UnityEngine.Mathf;
 
@@ -244,7 +245,8 @@ namespace FishingSim.Game
             var fish = Tackle.AllSpecies.Select(sp => new RequestFish(sp.SpeciesName, sp.LegalWeight, sp.MaxWeight, sp.PricePerKg,
                     lake.Location.AbundanceOf(sp.SpeciesName) * sp.Rarity))
                 .Where(f => f.Commonness > 0.05f).ToList();
-            return NoticeBoard.Daily((int)(profile.Clock / 24f), place, fish, true);
+            bool smokehouse = lake.Specs.Exists(spec => spec.Kind == BuildingKind.Smokehouse);
+            return NoticeBoard.Daily((int)(profile.Clock / 24f), place, fish, smokehouse);
         }
     }
 }
