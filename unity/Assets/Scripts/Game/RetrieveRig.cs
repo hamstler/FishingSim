@@ -15,7 +15,7 @@ namespace FishingSim.Game
         private Vector3 _spoolAxis, _levelwind0, _equipPos0;
         private Quaternion _korba0, _rotor0, _bail0, _equip0;
         private Vector3 _szpula0, _crankAxis, _rotorAxis, _bailAxis, _grip, _pivot, _knobInKorba, _leftFromKnob;
-        private Quaternion _castUpper, _castLower;
+        private Quaternion _castUpper, _castLower, _castHand;
         private Vector3 _releasePoint;
         private bool _hasCastPose;
         private bool _baitcaster;
@@ -147,17 +147,29 @@ namespace FishingSim.Game
             // Work in the actor's chest frame, including on imports whose root faces either way.
             if (_right != null)
             {
-                // Lift in the plane of the authored grip. Keeping the shoulder near its
-                // skinned pose avoids pulling the short jacket gusset out towards the side.
-                var restUpper = (_right.Lower.position - _right.Upper.position).normalized;
-                var wristOffset = _right.Hand.position - _right.Upper.position;
-                var gripForward = Vector3.ProjectOnPlane(wristOffset, transform.up).normalized;
-                var upper = Vector3.RotateTowards(restUpper, gripForward, 32f * Mathf.Deg2Rad, 0f);
+                // Cast beside the head, in a vertical plane over the throwing shoulder.
+                var up = transform.up;
+                var forward = _left != null
+                    ? Vector3.Cross(_right.Upper.position - _left.Upper.position, up).normalized
+                    : Vector3.ProjectOnPlane(_right.Hand.position - _right.Upper.position, up).normalized;
+                var upper = Vector3.RotateTowards(forward, up, 7f * Mathf.Deg2Rad, 0f);
+                var handRest = _right.Hand.rotation;
                 var upright = Vector3.ProjectOnPlane(transform.up, upper).normalized;
                 // Slightly close the elbow past square at the top of the backswing.
                 var forearm = Vector3.RotateTowards(upright, -upper, 6f * Mathf.Deg2Rad, 0f);
                 _right.Upper.rotation = Quaternion.FromToRotation(_right.Lower.position - _right.Upper.position, upper) * _right.Upper.rotation;
                 _right.Lower.rotation = Quaternion.FromToRotation(_right.Hand.position - _right.Lower.position, forearm) * _right.Lower.rotation;
+                if (_tip != null && _butt != null)
+                {
+                    // Compensate for the angle of each rod in the palm. Limit wrist extension
+                    // and carry the entire grip so the reel and handle stay seated.
+                    var rodAxis = (_tip.position - Center(_butt)).normalized;
+                    var liftedAxis = _right.Hand.rotation * Quaternion.Inverse(handRest) * rodAxis;
+                    var behind = Vector3.RotateTowards(up, -forward, 42f * Mathf.Deg2Rad, 0f);
+                    var correction = Quaternion.FromToRotation(liftedAxis, behind);
+                    _right.Hand.rotation = Quaternion.RotateTowards(Quaternion.identity, correction, 28f) * _right.Hand.rotation;
+                }
+                _castHand = _right.Hand.localRotation;
                 _castUpper = _right.Upper.localRotation;
                 _castLower = _right.Lower.localRotation;
                 _hasCastPose = true;
@@ -338,7 +350,7 @@ namespace FishingSim.Game
                 {
                     _right.Upper.localRotation = Quaternion.Slerp(_right.Upper.localRotation, _castUpper, raised);
                     _right.Lower.localRotation = Quaternion.Slerp(_right.Lower.localRotation, _castLower, raised);
-                    _right.Hand.localRotation = Quaternion.Slerp(_right.Hand.localRotation, _right.H0, raised);
+                    _right.Hand.localRotation = Quaternion.Slerp(_right.Hand.localRotation, _castHand, raised);
                     // Carry the tackle through the same rotation as the palm, about its grip.
                     var rodTurn = _right.Hand.rotation * Quaternion.Inverse(_rightRotInRod);
                     _equip.rotation = rodTurn * Quaternion.Inverse(_rod.rotation) * _equip.rotation;
