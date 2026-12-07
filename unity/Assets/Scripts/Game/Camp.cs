@@ -43,8 +43,12 @@ namespace FishingSim.Game
             _dug.Clear();
             _liftDownAt = -1f;
             // the angler's campfire on dry ground near the pier, the village hearth by the square
-            if (Spot(lake, new Vector3(0f, 0f, 7f), 4f, 14f) is { } camp)
+            // (4 m up within 14 m was met on none of the fisheries tried: then any dry bank within 24 m)
+            if ((Spot(lake, new Vector3(0f, 0f, 7f), 4f, 14f) ?? Spot(lake, new Vector3(0f, 0f, 9f), 1.5f, 24f)) is { } camp)
+            {
                 Fires.Add(Campfire.Create(transform, camp, "Twoje ognisko", true));
+                Pitch(lake, camp);
+            }
             var plaza = lake.Location.PlazaCenter;
             if (Spot(lake, new Vector3(plaza.X + 7f, 0f, plaza.Y + 5f), 0f, 10f, allowBuilt: true) is { } hearth)
                 Fires.Add(Campfire.Create(transform, hearth, "Ognisko we wsi", true));
@@ -52,6 +56,79 @@ namespace FishingSim.Game
             var board = new Vector3(plaza.X - 4f, 0f, plaza.Y + 2f);
             board.y = lake.HeightAt(board.x, board.z);
             Board = board;
+            // the user's Meshy board (planks under a shingle roof, sheets pinned to it) when loaded, else the built one
+            if (Dressing.PlaceMeshy(transform, "props/notice_board", board, 180f, Quaternion.identity, 120f) == null)
+                BuiltBoard(board);
+            // forest pickings round the trees inside the map
+            var rng = new System.Random(lake.Location.SeedKey.Length * 7919);
+            for (int tries = 0; tries < 4000 && Patches.Count < 42; tries++)
+            {
+                float x = Mathf.Lerp(lake.XMin + 20f, lake.XMax - 20f, (float)rng.NextDouble());
+                float z = Mathf.Lerp(lake.ZMin + 20f, lake.ZMax - 10f, (float)rng.NextDouble());
+                float h = lake.HeightAt(x, z);
+                if (h < 1.3f || lake.PlayDistance(x, z) > -15f || lake.Built(x, z) || !lake.IsForest(x, z, h))
+                    continue;
+                var kind = Foraging.KindFor(0.8f, (float)rng.NextDouble(), _rng);
+                var at = new Vector3(x, h, z);
+                Patches.Add(new Patch { Kind = kind, At = at, Shape = ForageShape(kind, at, rng.Next()) });
+            }
+        }
+
+        /// <summary>
+        /// The angler's camp round the fire (the user's Meshy props): a tripod with the cooking pot over it, a kettle and a
+        /// pan with fish by the stones, a tent behind the seat logs, a folding chair facing the water with a thermos and a
+        /// mug, the backpack, a rolled sleeping bag, the tackle box with a lantern, the worm tin, the groundbait bucket,
+        /// split firewood, a rod rack and the shovel, insect net and lift net laid on the grass. A piece whose ground is
+        /// wet, built on or off the walkable bank is left out.
+        /// </summary>
+        private void Pitch(Lake lake, Vector3 fire)
+        {
+            var root = new GameObject("CampGear").transform;
+            root.SetParent(transform, false);
+            // (id, angle round the fire in radians, metres out, yaw towards the fire + this, the turn inside the holder)
+            (string Id, float Angle, float Out, float Yaw, Quaternion Turn)[] gear =
+            {
+                ("props/campfire_tripod", 0f, 0f, 0f, Quaternion.identity),
+                ("props/enamel_kettle", -0.6f, 0.9f, 40f, Quaternion.identity),
+                ("props/frying_pan_fish", 3.7f, 0.95f, 80f, Quaternion.identity),
+                ("props/camping_tent", 1.57f, 4.3f, 0f, Quaternion.identity),
+                ("props/camp_chair", 4.3f, 1.9f, 0f, Quaternion.identity),
+                ("props/thermos", 4.65f, 2.05f, 0f, Quaternion.identity),
+                ("props/enamel_mug", 4.78f, 2.0f, 30f, Quaternion.identity),
+                ("props/angler_backpack", 1.05f, 3.1f, 20f, Quaternion.identity),
+                ("props/sleeping_bag", 2.05f, 3.3f, 90f, Quaternion.identity),
+                ("props/tackle_box", 5.15f, 2.3f, 10f, Quaternion.identity),
+                ("props/hurricane_lantern", 5.45f, 2.25f, 0f, Quaternion.identity),
+                ("props/worm_tin", 5.75f, 2.0f, 0f, Quaternion.identity),
+                ("props/groundbait_bucket", 5.95f, 2.45f, 0f, Quaternion.identity),
+                ("props/firewood_stack", 3.15f, 3.0f, 90f, Quaternion.identity),
+                ("props/rod_rack", 0.45f, 3.6f, 0f, Quaternion.identity),
+                ("props/shovel", 3.55f, 2.4f, 70f, Quaternion.Euler(90f, 0f, 0f)),
+                ("props/insect_net", 2.75f, 2.6f, 20f, Quaternion.Euler(90f, 0f, 0f)),
+                ("props/lift_net", 0.1f, 2.7f, 0f, Quaternion.identity),
+            };
+            int placedCount = 0;
+            foreach (var (id, angle, distance, yaw, turn) in gear)
+            {
+                var p = fire + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                float h = lake.HeightAt(p.x, p.z);
+                if (distance > 0f && (h < 1.05f || !lake.IsWalkable(p.x, p.z) || lake.Built(p.x, p.z, 0.5f) || Lake.OnPier(p.x, p.z)))
+                    continue;
+                // facing the fire (the tent's door, the chair, the backpack's straps away from it)
+                float face = distance > 0f ? Mathf.Atan2(-Mathf.Cos(angle), -Mathf.Sin(angle)) * Mathf.Rad2Deg : 0f;
+                var at = new Vector3(p.x, distance > 0f ? h : fire.y, p.z);
+                var placed = Dressing.PlaceMeshy(root, id, at, face + yaw, turn, id == "props/camping_tent" || id == "props/campfire_tripod" ? 120f : 45f);
+                if (placed != null)
+                    placedCount++;
+                // the pot hangs from the tripod's chain over the flames
+                if (placed != null && id == "props/campfire_tripod")
+                    Dressing.PlaceMeshy(root, "props/cooking_pot", fire + Vector3.up * 0.42f, 0f, Quaternion.identity, 45f);
+            }
+            Debug.Log($"Camp gear: {placedCount} of {gear.Length} pieces round the fire at {fire}");
+        }
+
+        private void BuiltBoard(Vector3 board)
+        {
             var k = new MeshKit();
             var wood = Col.Lin(0.36f, 0.27f, 0.18f);
             k.Tube(new Vector3(-0.8f, 0f, 0f), new Vector3(-0.8f, 2.2f, 0f), 0.06f, 0.05f, 6, wood, wood, true);
@@ -78,19 +155,6 @@ namespace FishingSim.Game
             // weathered planks for the board, linen-grained paper for the notes (no flat colours)
             var boardGo = Shape(transform, "NoticeBoard", k, board, Quaternion.Euler(0f, 180f, 0f), "weathered_brown_planks");
             Shape(boardGo.transform, "Notes", notes, board, Quaternion.Euler(0f, 180f, 0f), "rough_linen");
-            // forest pickings round the trees inside the map
-            var rng = new System.Random(lake.Location.SeedKey.Length * 7919);
-            for (int tries = 0; tries < 4000 && Patches.Count < 42; tries++)
-            {
-                float x = Mathf.Lerp(lake.XMin + 20f, lake.XMax - 20f, (float)rng.NextDouble());
-                float z = Mathf.Lerp(lake.ZMin + 20f, lake.ZMax - 10f, (float)rng.NextDouble());
-                float h = lake.HeightAt(x, z);
-                if (h < 1.3f || lake.PlayDistance(x, z) > -15f || lake.Built(x, z) || !lake.IsForest(x, z, h))
-                    continue;
-                var kind = Foraging.KindFor(0.8f, (float)rng.NextDouble(), _rng);
-                var at = new Vector3(x, h, z);
-                Patches.Add(new Patch { Kind = kind, At = at, Shape = ForageShape(kind, at, rng.Next()) });
-            }
         }
 
         private static Vector3? Spot(Lake lake, Vector3 around, float minH, float radius, bool allowBuilt = false)
@@ -130,6 +194,13 @@ namespace FishingSim.Game
         {
             var k = new MeshKit();
             var rng = new System.Random(seed);
+            // the user's Meshy porcini, chanterelles and blueberry bush when loaded
+            string model = kind switch { ForageKind.Porcini => "props/porcini", ForageKind.Blueberry => "props/blueberry_bush", _ => "props/chanterelles" };
+            if (Dressing.PlaceMeshy(transform, model, at - Vector3.up * 0.02f, (float)rng.NextDouble() * 360f, Quaternion.identity, 40f) is { } placed)
+            {
+                placed.name = "Forage" + kind;
+                return placed.gameObject;
+            }
             switch (kind)
             {
                 case ForageKind.Blueberry:

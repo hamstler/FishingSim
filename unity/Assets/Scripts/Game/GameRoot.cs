@@ -252,6 +252,7 @@ namespace FishingSim.Game
                         ids.Add(id);
                 ids.Add("stone_fire_pit");
                 ids.AddRange(Dressing.ModelIds);
+                ids.AddRange(Dressing.MeshyProps);
                 ids.AddRange(Anglers.ModelIds);
             }
             foreach (var sp in Tackle.AllSpecies)

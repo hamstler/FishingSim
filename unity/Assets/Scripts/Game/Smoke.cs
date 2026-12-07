@@ -1936,11 +1936,17 @@ namespace FishingSim.Game
             }
             // Poly Haven's things in the village (Dressing): each kind nearest the square, seen from 3.5 m
             foreach (var id in new[] { "wooden_picnic_table", "wooden_barrels_01", "tree_stump_02", "painted_wooden_bench", "rock_moss_set_01", "fern_02",
-                                       "Tent", "MarketTent", "Stall", "Crates", "NoticeBoard", "SeatLog", "Landmark chapel", "Landmark tower" })
+                                       "Tent", "MarketTent", "Stall", "Crates", "NoticeBoard", "SeatLog", "Landmark chapel", "Landmark tower",
+                                       // the user's Meshy props (Dressing.MeshySize; the camp's round the angler's fire)
+                                       "props/campfire_tripod", "props/camping_tent", "props/camp_chair", "props/tackle_box", "props/notice_board",
+                                       "ForagePorcini", "ForageChanterelle", "ForageBlueberry", "props/hand_cart", "props/fish_drying_rack",
+                                       "props/beehive", "props/wheelbarrow", "props/roadside_shrine", "props/hand_water_pump", "props/fallen_log",
+                                       "props/hunting_stand", "props/anthill", "props/canoe", "props/net_rack", "props/grey_heron",
+                                       "props/mallard_duck", "props/mute_swan", "props/lifebuoy", "props/mooring_post" })
             {
                 Transform? near = null;
                 foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
-                    if (t.name == id && t.parent != null && (t.parent.name == "Dressing" || char.IsUpper(id[0]))
+                    if (t.name == id && t.parent != null && (t.parent.name == "Dressing" || char.IsUpper(id[0]) || id.StartsWith("props/"))
                         && (near == null || (new Vector2(t.position.x, t.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude
                             < (new Vector2(near.position.x, near.position.z) - new Vector2(plaza.X, plaza.Y)).sqrMagnitude))
                         near = t;
@@ -1967,8 +1973,18 @@ namespace FishingSim.Game
                         break;
                     }
                 }
-                eye.y = lake.HeightAt(eye.x, eye.z) + 1.6f;
-                yield return Shot("village_prop_" + id, eye, near.position + Vector3.up * 0.4f, 11f);
+                eye.y = Mathf.Max(lake.HeightAt(eye.x, eye.z), 0f) + 1.6f;   // over the water for the swimming birds
+                yield return Shot("village_prop_" + id.Replace('/', '_'), eye, near.position + Vector3.up * 0.4f, 11f);
+            }
+            // the angler's camp round the fire by the pier (Camp.Pitch: the user's Meshy tent, tripod, chair...)
+            if (FindObjectsByType<Transform>(FindObjectsSortMode.None).FirstOrDefault(t => t.name == "CampGear") is { } gear)
+            {
+                var fire = gear.parent.GetComponentsInChildren<Campfire>().OrderBy(f => (f.transform.position - gear.position).sqrMagnitude).FirstOrDefault();
+                var c = fire != null ? fire.transform.position : gear.position;
+                Debug.Log($"SMOKE camp at {c}");
+                yield return Shot("village_camp_day", c + new Vector3(4.5f, 2.4f, -3.5f), c + Vector3.up * 0.4f, 11f);
+                yield return Shot("village_camp_back", c + new Vector3(-4f, 2.2f, 5.5f), c + Vector3.up * 0.4f, 11f);
+                yield return Shot("village_camp_night", c + new Vector3(4.5f, 2.4f, -3.5f), c + Vector3.up * 0.4f, 22.5f);
             }
             // the trades' keepers: the user's Meshy fisherman
             var keeper = FindObjectsByType<Person>(FindObjectsSortMode.None)
