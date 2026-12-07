@@ -242,3 +242,8 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 
 - Kołowrotki: rozmiary już były w danych (Hokuto Mizu i Fjordline Fjell 1000-3000, Hokuto Kaiten 3000-5000, Fjordline Frispole i Kaminari Long Cast 5000-10000, Ironwood Titan 8000-14000; ModelScale powiększa model z rozmiarem, pojemność szpuli liczy SpoolCapacity z rozmiaru i średnicy żyłki). Nowe: Game/SpoolLabel drukuje rozmiar z nazwy („1000”) złotymi cyframi na przedniej tarczy szpuli (własna kreskowa czcionka cyfr malowana do tekstury, materiał FS/LitTex z wycięciem: oświetlony i zasłaniany jak model, nie jak 3D Text Unity), nad gałką hamulca, czytelny z przodu, stopka do góry; na kołowrotku w grze i w podglądzie sklepu (Fishing.DressSpool(..., sizeLabel)). Smoke (hands): reel_spool_size.png.
 - Sklep i ekwipunek: kołowrotki r_<marka>_<model>_<rozmiar>[hs|pro] to jeden kafelek na model i wariant („Fjordline Fjell HS · lekki uniwersalny · 5 rozmiarów · od X zł”), rozmiar wybiera się chipami „Rozmiar” w karcie (jak długości wędek). Kołowrotki w jednym rozmiarze (Hokuto Sora 1000, Kaiten 4000 FD, Lett 2500, Long Cast 5000, Freespool 6000, Titan 8000 bęben) zostają osobno.
+
+## 2026-12-07 · Claude: bez nadruku na szpuli
+
+- Użytkownik: „nie chcę żadnego wydruku na nim”. Game/SpoolLabel usunięty (Fishing.DressSpool, TacklePreview i smoke jak przed c1621cc); wybór rozmiaru w sklepie zostaje.
+- Użytkownik chce osobnego, wysoko szczegółowego modelu kołowrotka dla każdego rozmiaru (dziś jeden model na serię, skalowany ModelScale). To 27 rozmiarów w 6 seriach; saldo Meshy 11 kredytów (model z obrazu z teksturą 4K kosztuje 30), czeka na decyzję użytkownika, skąd modele.
