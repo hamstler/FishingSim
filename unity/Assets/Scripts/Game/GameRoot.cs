@@ -391,7 +391,7 @@ namespace FishingSim.Game
             if (_loading)
                 yield break;
             _loading = true;
-            _tournament = null;
+            SettleTournament(early: true);
             _screen = Screen.Loading;
             _panel = Panel.None;
             _loadingIndex = index;
@@ -654,7 +654,9 @@ namespace FishingSim.Game
         {
             if (_screen != Screen.Play)
                 return;
-            TickTournament(Time.unscaledDeltaTime);
+            // the tournament's clock stops while a panel (pause, shop, settings...) is open
+            if (_panel == Panel.None)
+                TickTournament(Time.unscaledDeltaTime);
             _profile.Hour = _day.Hour;
             _profile.Clock += _day.LastStepHours;
             if (_panel == Panel.None)
@@ -1463,7 +1465,7 @@ namespace FishingSim.Game
 
         private void LogOut()
         {
-            _tournament = null;
+            SettleTournament(early: true);
             _rod.Reset();
             _profile.Save();
             _user = null;
@@ -2964,9 +2966,24 @@ namespace FishingSim.Game
         private static List<RodData> SeriesLengths(TackleItem item, IEnumerable<TackleItem> pool)
         {
             string? series = RodSeries(item);
-            return series == null ? new List<RodData>()
-                : pool.OfType<RodData>().Where(r => RodSeries(r) == series).OrderBy(r => r.Length).ToList();
+            if (series == null)
+                return NoLengths;
+            // worked out once a frame per pool and series (OnGUI asks for every tile in every event)
+            if (_lengthsFrame != Time.frameCount || !ReferenceEquals(_lengthsPool, pool))
+            {
+                _lengthsFrame = Time.frameCount;
+                _lengthsPool = pool;
+                _lengths.Clear();
+            }
+            if (!_lengths.TryGetValue(series, out var list))
+                _lengths[series] = list = pool.OfType<RodData>().Where(r => RodSeries(r) == series).OrderBy(r => r.Length).ToList();
+            return list;
         }
+
+        private static readonly List<RodData> NoLengths = new();
+        private static readonly Dictionary<string, List<RodData>> _lengths = new(StringComparer.Ordinal);
+        private static object? _lengthsPool;
+        private static int _lengthsFrame = -1;
 
         /// <summary>One entry per rod series (the selected length stands for its series), other items unchanged.</summary>
         private static List<TackleItem> CollapseSeries(List<TackleItem> list, TackleItem? selected)

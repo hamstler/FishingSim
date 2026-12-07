@@ -194,18 +194,31 @@ namespace FishingSim.Game
             float gz = (lake.DepthAt(x, z + d) - lake.DepthAt(x, z - d)) / (2f * d);
             float cover = 0f;
             foreach (var (bx, bz, r) in Forest.WeedBeds)
-                cover = Mathf.Max(cover, Structure.CoverAt(new[] { new WeedBed(bx, bz, r) }, x, z));
+            {
+                _oneBed[0] = new WeedBed(bx, bz, r);
+                cover = Mathf.Max(cover, Structure.CoverAt(_oneBed, x, z));
+            }
             foreach (var (wx, wz, r) in Forest.SunkenWood)
-                cover = Mathf.Max(cover, Structure.WoodAt(new[] { new SunkenWood(wx, wz, r) }, x, z));
+            {
+                _oneWood[0] = new SunkenWood(wx, wz, r);
+                cover = Mathf.Max(cover, Structure.WoodAt(_oneWood, x, z));
+            }
             return (cover, Structure.EdgeFrom(Mathf.Sqrt(gx * gx + gz * gz)));
         }
+
+        // one-element buffers for WeedsAt/WoodAt (the echo sounder and the map ask several times a second)
+        private readonly WeedBed[] _oneBed = new WeedBed[1];
+        private readonly SunkenWood[] _oneWood = new SunkenWood[1];
 
         /// <summary>How dense the weed bed at (x, z) is (0 open .. 1 inside a bed); sunken wood not counted.</summary>
         public float WeedsAt(float x, float z)
         {
             float weeds = 0f;
             foreach (var (bx, bz, r) in Forest.WeedBeds)
-                weeds = Mathf.Max(weeds, Structure.CoverAt(new[] { new WeedBed(bx, bz, r) }, x, z));
+            {
+                _oneBed[0] = new WeedBed(bx, bz, r);
+                weeds = Mathf.Max(weeds, Structure.CoverAt(_oneBed, x, z));
+            }
             return weeds;
         }
 
@@ -1991,7 +2004,10 @@ namespace FishingSim.Game
         {
             float wood = 0f;
             foreach (var (wx, wz, r) in Forest.SunkenWood)
-                wood = Mathf.Max(wood, Structure.WoodAt(new[] { new SunkenWood(wx, wz, r) }, x, z));
+            {
+                _oneWood[0] = new SunkenWood(wx, wz, r);
+                wood = Mathf.Max(wood, Structure.WoodAt(_oneWood, x, z));
+            }
             return wood;
         }
 

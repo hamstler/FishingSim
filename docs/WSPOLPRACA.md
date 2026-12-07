@@ -230,3 +230,10 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 
 - Wydanie z czystego drzewa X:\Gra\FishingSim-release (commit 3226127, bez niezacommitowanej pracy Meshy/Codexa; jego wcześniejsze lokalne zmiany Bark/Forest/VERSION schowane w `git stash` „release worktree: local Bark/Forest/VERSION edits before 0.20.0 build”): build/release/0.20.0/FishingSim-0.20.0-Windows-czesc1-3.zip (1394 + 1142 + 1172 MB), build/release/setup/FishingSim-0.20.0-Setup.exe, notes-0.20.0.md. Bez tagu i bez wydania na GitHubie (czeka na zgodę użytkownika). Pełny smoke na zbudowanej grze: SMOKE OK.
 - Przegląd kodu od 0.19.0 (1ca522a..3226127), znalezione: zegar zawodów (GameRoot.Update -> TickTournament(Time.unscaledDeltaTime)) biegnie przy pauzie i otwartych panelach, więc boty łowią, gdy gracz stoi w sklepie; zmiana mapy w trakcie zawodów (`_tournament = null`) kasuje je bez wyniku i bez zwrotu wpisowego; Lake.StartPoint/ViewPoint liczone leniwie także na wątku tła (Backdrop.Compute) – lepiej policzyć je na głównym wątku przed Task.Run; sklep/ekwipunek liczą SeriesLengths (LINQ + lista) dla każdego kafelka w każdym zdarzeniu OnGUI; Fishing.WeedsAt/WoodAt tworzą tablicę na każde łóżko zielska przy każdym wywołaniu (echosonda 8 Hz, mapa). Nic z tego nie psuje zapisu ani łowienia.
+
+## 2026-12-07 · Claude: poprawki z przeglądu (zawody, wątki, alokacje)
+
+- Zawody: zegar stoi, gdy otwarty jest panel (pauza, sklep, ustawienia, mapa...), więc boty nie łowią, gdy gracz stoi w sklepie. Podróż na inną mapę albo wylogowanie w trakcie zawodów kończy je od razu (Tournaments.SettleTournament(early)): wynik z dotychczasowych połowów gracza i botów, nagroda za miejsce, komunikat „(przerwane)”; wcześniej zawody znikały bez wyniku i bez wpisowego.
+- WorldView liczy punkt startu i punkt widokowy na głównym wątku przed liczeniem tła (wcześniej pierwszy liczył je wątek tła).
+- Sklep/ekwipunek: długości serii wędek liczone raz na klatkę (wcześniej LINQ dla każdego kafelka w każdym zdarzeniu OnGUI). Fishing.StructureAt/WeedsAt/WoodAt bez nowej tablicy na każde łóżko zielska.
+- Pełny smoke: SMOKE OK. Wersja 0.20.0 zbudowana wcześniej tych poprawek nie ma.

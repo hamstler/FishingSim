@@ -109,6 +109,10 @@ namespace FishingSim.Game
             LoadLog.End("water and pier");
             LoadLog.Begin("backdrop");
             var backdropLake = Lake;
+            // the start and the view point are worked out here, on the main thread, not first by the worker
+            _ = backdropLake.ViewPoint;
+            _ = backdropLake.ViewYaw;
+            _ = backdropLake.StartYaw;
             string farFile = System.IO.Path.Combine(Application.streamingAssetsPath, "Terrain",
                 System.IO.Path.GetFileNameWithoutExtension(location.ResourcePath), "far.ffh");
             var backdropTask = Task.Run(() => Backdrop.Compute(backdropLake, farFile));

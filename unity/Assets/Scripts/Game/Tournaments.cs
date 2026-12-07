@@ -61,7 +61,17 @@ public sealed partial class GameRoot
         if (_tournament is not { } session)
             return;
         session.Advance(seconds);
-        if (!session.Finished)
+        if (session.Finished)
+            SettleTournament(early: false);
+    }
+
+    /// <summary>
+    /// Ends the running tournament and pays what its standings earn; early (the angler travels or logs out) it is
+    /// judged on the catches so far, the bots' and the angler's alike, so the entry fee is never simply lost.
+    /// </summary>
+    private void SettleTournament(bool early)
+    {
+        if (_tournament is not { } session)
             return;
         var result = session.Result(session.Standings());
         _tournament = null;
@@ -69,7 +79,7 @@ public sealed partial class GameRoot
         _profile.Earn(result.PrizeMoney);
         _profile.GainXp(result.PrizeXp);
         _profile.Save();
-        Say($"{result.Name}: miejsce {result.Rank}/{result.Entrants}, wynik {result.Score:0.00} kg.");
+        Say($"{result.Name}{(early ? " (przerwane)" : "")}: miejsce {result.Rank}/{result.Entrants}, wynik {result.Score:0.00} kg.");
     }
 
     private static string TournamentTime(float remaining)
