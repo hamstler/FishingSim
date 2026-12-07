@@ -135,6 +135,57 @@ public partial class LocationData : Resource
     public float TreeShare(string kind) =>
         TreeMix.TryGetValue(kind, out var v) ? v.AsSingle() : 0f;
 
+    /// <summary>The world scale already applied to this location's placed features (1 = as authored).</summary>
+    public float AppliedWorldScale = 1f;
+
+    /// <summary>
+    /// Shrinks (or restores) the location's placed features to a terrain read at <paramref name="scale"/> about the
+    /// pier: the square, landmarks, reed banks, islands, bays and the procedural outline move with the ground; the
+    /// village keeps its own layout (houses and streets move with the square, unscaled, so nothing overlaps).
+    /// Idempotent: a second call with the same scale changes nothing.
+    /// </summary>
+    public void ScaleWorld(float scale)
+    {
+        float f = scale / AppliedWorldScale;
+        if (System.MathF.Abs(f - 1f) < 1e-5f)
+            return;
+        AppliedWorldScale = scale;
+        static string Fmt(float v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        // "kind,a,b,..." or "a,b,...": the numbers at the given positions (after the kind) scaled or shifted
+        static string Edit(string entry, bool kind, System.Func<int, float, float> change)
+        {
+            var parts = entry.Split(',');
+            int first = kind ? 1 : 0;
+            for (int i = first; i < parts.Length; i++)
+                if (float.TryParse(parts[i].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))
+                    parts[i] = Fmt(change(i - first, v));
+            return string.Join(",", parts);
+        }
+        OutlineCz *= f;
+        OutlineRx *= f;
+        OutlineRz *= f;
+        HolePos = new Vector2(HolePos.X * f, HolePos.Y * f);
+        HoleRadius *= f;
+        BarPos = new Vector2(BarPos.X * f, BarPos.Y * f);
+        BarRadius *= f;
+        BankSummit = new Vector3(BankSummit.X * f, BankSummit.Y, BankSummit.Z * f);
+        SecondBankSummit = new Vector3(SecondBankSummit.X * f, SecondBankSummit.Y, SecondBankSummit.Z * f);
+        Lobes = Lobes.Select(e => Edit(e, false, (i, v) => i < 4 ? v * f : v)).ToArray();
+        Islands = Islands.Select(e => Edit(e, false, (i, v) => i < 3 ? v * f : v)).ToArray();
+        // landmarks: "kind,x,z[,yaw,size]"; a bridge's or a dike's fourth number is its length across the water
+        Landmarks = Landmarks.Select(e =>
+        {
+            string k = e.Split(',')[0].Trim();
+            return Edit(e, true, (i, v) => i < 2 || (i == 3 && k is "bridge" or "dike") ? v * f : v);
+        }).ToArray();
+        ReedBanks = ReedBanks.Select(e => Edit(e, false, (i, v) => i < 2 ? v * f : v)).ToArray();
+        var plaza = new Vector2(PlazaCenter.X * f, PlazaCenter.Y * f);
+        float dx = plaza.X - PlazaCenter.X, dz = plaza.Y - PlazaCenter.Y;
+        PlazaCenter = plaza;
+        Buildings = Buildings.Select(e => Edit(e, true, (i, v) => i == 0 ? v + dx : i == 1 ? v + dz : v)).ToArray();
+        Streets = Streets.Select(e => Edit(e, false, (i, v) => i % 2 == 0 ? v + dx : v + dz)).ToArray();
+    }
+
     public System.Collections.Generic.List<BuildingSpec> BuildingSpecs()
     {
         var list = new System.Collections.Generic.List<BuildingSpec>();

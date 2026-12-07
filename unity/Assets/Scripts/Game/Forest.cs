@@ -159,8 +159,8 @@ namespace FishingSim.Game
                         m.SetFloat("_Photo", 1f);
                     }
                     // bigger broad leaves (the user: the crowns looked thin from a few metres): each card grows about its stalk
-                    if (id is not ("spruce" or "pine" or "juniper"))
-                        EnlargeCards(mesh, LeafScale);
+                    // and the conifers' needle sprays much bigger (they were small tufts on bare branches; no more triangles)
+                    EnlargeCards(mesh, id is "spruce" or "pine" or "juniper" ? NeedleScale : LeafScale);
                     // fuller crowns (the user: more leaves): a second layer of the cards on Medium plants and up, broad
                     // leaves only (the conifers' needle sprays are dense already; a doubled spruce was 2.2 M triangles)
                     if (Settings.Plants >= 2 && id is not ("spruce" or "pine" or "juniper") && Environment.GetEnvironmentVariable("FISHSIM_LEAVES_SINGLE") != "1")
@@ -176,6 +176,8 @@ namespace FishingSim.Game
 
         /// <summary>How much bigger the broad leaves' cards are drawn than the Meshy set cut them (about each stalk).</summary>
         public const float LeafScale = 1.45f;
+        /// <summary>The same for the conifers' needle sprays.</summary>
+        public const float NeedleScale = 1.8f;
 
         /// <summary>
         /// Every leaf card (vertices joined by triangles) scaled by <paramref name="factor"/> about its foot: the

@@ -202,3 +202,10 @@ Liście modeli roślin (Meshy) były jednolite: każda karta pokazywała ten sam
 ## 2026-12-07 · Claude: nerwy i faktura liści
 
 Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. Przyczyna: skany ambientCG mają słabe nerwy, skrypt jeszcze ściszał ich kontrast (0,8), a liść 50-150 px na ekranie czytany był z mniejszej mipmapy. tools/assets/leaf_atlases.py wypala teraz w kolor relief z mapy normalnych zestawu (NormalGL, światło z lewej góry, RELIEF 1,1) i podnosi lokalny kontrast skali nerwów (DETAIL 1,6), kontrast zdjęcia 1,0; średni kolor bez zmian (dopasowany jak dotąd). Forest: mipMapBias -0,7 na atlasie liści. Ultra (smoke FISHSIM_SMOKE_ONLY=trees): widać żyłki i nerw główny; druga seria zdjęć wyszła przy chmurach (pogoda testu), stąd ciemniejsza.
+
+## 2026-12-07 · Claude: łowiska o 30 % mniejsze, igły i róża
+
+- Mapy (prośba użytkownika: obszar o 30 % mniejszy, wszystkie elementy zostają): LakeTerrain.Scale czyta wypieczony teren w skali ~0,842 wokół pomostu (0, 0); skala liczona dla każdej mapy tak, by prostokąt gry (wewnątrz 35 m pasa lasu) miał 70 % pola (AreaShare). Wysokości i głębokości bez zmian (zbocza ~19 % stromsze), odległości od brzegu przeliczone. LocationData.ScaleWorld (idempotentne, AppliedWorldScale) przesuwa plac, punkty orientacyjne (most/grobla: także długość), trzciny, wyspy, zatoki i dawny zarys; wioska zachowuje swój układ (domy i ulice przesunięte razem z placem, bez skalowania, więc nic na siebie nie wchodzi). WorldView loguje 'MAP ...: world scale'. Smoke fisheries: 10 łowisk OK, łódź przy pomoście ma 1-10,7 m wody; wioska na lądzie (village_above).
+- Iglaste: kępki igieł sosny, świerka i jałowca 1,8x większe wokół nasady (Forest.NeedleScale; bez nowych trójkątów); wyglądały jak gołe gałęzie z małymi pędzelkami.
+- Róża: atlas ze zdjęć (LeafSet014, jak brzoza; jedyna roślina bez atlasu).
+- Wydajność (perf, Wysoka 1080p): 15,1 ms (wcześniej 14,4); bez lasu 8,0 (7,1): przy pomoście widać teraz więcej wioski (cienie 443 vs 308), mniejsza mapa nie skraca rysowania z tego miejsca.

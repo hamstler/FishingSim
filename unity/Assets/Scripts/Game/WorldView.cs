@@ -38,7 +38,11 @@ namespace FishingSim.Game
             foreach (var p in _parts)
                 Destroy(p);
             _parts.Clear();
-            Lake = new Lake(location, LakeTerrain.Load(Application.streamingAssetsPath, location.ResourcePath));
+            var terrain = LakeTerrain.Load(Application.streamingAssetsPath, location.ResourcePath);
+            // the map is read 30 % smaller (LakeTerrain.Scale): its placed features follow
+            location.ScaleWorld(terrain?.Scale ?? 1f);
+            Lake = new Lake(location, terrain);
+            Debug.Log($"MAP {location.DisplayName}: world scale {terrain?.Scale ?? 1f:0.000}, play area {Lake.XMax - Lake.XMin:0} x {Lake.ZMax - Lake.ZMin:0} m");
             _lit = Materials.Lit();
             _foliage = Materials.Foliage(false);
             _foliageTwoSided = Materials.Foliage(true);

@@ -42,6 +42,8 @@ public sealed class Lake
     internal bool HasAuthoredHabitats => _terrain?.HasHabitats == true;
     internal float ChartDepth => _terrain?.MaxDepth ?? Location.MaxDepth;
     internal float TerrainStep => _terrain?.Step ?? 2.5f;
+    /// <summary>World metres per baked metre of this map's terrain (1 without one).</summary>
+    internal float WorldScale => _terrain?.Scale ?? 1f;
     private readonly List<(float X, float Z, float Rx, float Rz)> _lobes = new();
     private readonly List<(float X, float Z, float R)> _islands = new();
     private readonly List<(Vector2 P, float R)> _flat = new();

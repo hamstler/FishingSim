@@ -12,12 +12,21 @@ internal sealed class LakeTerrain
     private readonly int[] _shoreCells;
     public bool HasHabitats => _habitats.Length > 0;
     public float MaxDepth { get; }
-    public int Step => _step;
+    /// <summary>The grid's spacing in world metres.</summary>
+    public float Step => _step * Scale;
+    /// <summary>
+    /// World metres per baked metre across the ground (heights and depths keep their metres): the user wanted every
+    /// map 30 % smaller in area with all its features, so the baked fisheries are read shrunk about the pier (0, 0).
+    /// Worked out per map so that the playable rectangle (inside the 35 m forest margin, which stays 35 m) has
+    /// <see cref="AreaShare"/> of its baked area.
+    /// </summary>
+    public float Scale { get; }
+    public const float AreaShare = 0.7f;
     // The baked grid includes the forest margin on all four sides of the playable rectangle.
-    public float XMin => _xMin + Lake.ForestMargin;
-    public float XMax => _xMin + (float)(_width - 1) * _step - Lake.ForestMargin;
-    public float ZMin => _zMin + Lake.ForestMargin;
-    public float ZMax => _zMin + (float)(_height - 1) * _step - Lake.ForestMargin;
+    public float XMin => _xMin * Scale + Lake.ForestMargin;
+    public float XMax => (_xMin + (float)(_width - 1) * _step) * Scale - Lake.ForestMargin;
+    public float ZMin => _zMin * Scale + Lake.ForestMargin;
+    public float ZMax => (_zMin + (float)(_height - 1) * _step) * Scale - Lake.ForestMargin;
 
     private LakeTerrain(BinaryReader source)
     {
@@ -32,8 +41,10 @@ internal sealed class LakeTerrain
         _height = source.ReadInt32();
         if (_step is < 1 or > 16 || _width is < 2 or > 2049 || _height is < 2 or > 2049)
             throw new InvalidDataException("Invalid terrain dimensions");
+        Scale = 1f;
         if (XMax <= XMin || ZMax <= ZMin)
             throw new InvalidDataException("Terrain does not cover a playable area inside its forest margin");
+        Scale = ScaleFor((_width - 1) * _step, (_height - 1) * _step, AreaShare);
         int count = _width * _height;
         if (source.BaseStream.Length - source.BaseStream.Position != count * (hasHabitats ? 11L : 8L))
             throw new InvalidDataException("Incomplete terrain raster");
@@ -78,13 +89,25 @@ internal sealed class LakeTerrain
         return new LakeTerrain(reader);
     }
 
+    /// <summary>The scale s for which (W s - 2m)(H s - 2m) = share (W - 2m)(H - 2m), m = the forest margin.</summary>
+    private static float ScaleFor(float w, float h, float share)
+    {
+        float m2 = 2f * Lake.ForestMargin;
+        if (w <= m2 || h <= m2)
+            return 1f;
+        float target = share * (w - m2) * (h - m2);
+        // w h s^2 - m2 (w + h) s + m2^2 - target = 0, the larger root
+        float a = w * h, b = -m2 * (w + h), c = m2 * m2 - target;
+        return (-b + MathF.Sqrt(b * b - 4f * a * c)) / (2f * a);
+    }
+
     public bool TryHeight(float x, float z, out float value)
     {
         value = 0f;
-        if (!TryCell(x, z, out int i, out float tx, out float tz))
+        if (!TryCell(x / Scale, z / Scale, out int i, out float tx, out float tz))
             return false;
         float height = Sample(_heightMetres, i, tx, tz);
-        float shore = Sample(_shoreMetres, i, tx, tz);
+        float shore = Sample(_shoreMetres, i, tx, tz) * Scale;
         // The source DEM and the estimated lake bed can differ by metres at the raster's first wet sample.
         // Give both sides the same grade at the waterline and blend back into the original relief.
         float width = shore > 0f ? 12f : 7f;
@@ -109,7 +132,12 @@ internal sealed class LakeTerrain
         return true;
     }
 
-    public bool TryShore(float x, float z, out float value) => TrySample(_shoreMetres, x, z, out value);
+    public bool TryShore(float x, float z, out float value)
+    {
+        bool found = TrySample(_shoreMetres, x / Scale, z / Scale, out value);
+        value *= Scale;
+        return found;
+    }
 
     private void SmoothShore()
     {
@@ -134,7 +162,7 @@ internal sealed class LakeTerrain
     public bool TryHabitat(float x, float z, out float woodland, out float gravel, out float wetland)
     {
         woodland = gravel = wetland = 0f;
-        if (_habitats.Length == 0 || !TryCell(x, z, out int i, out float tx, out float tz))
+        if (_habitats.Length == 0 || !TryCell(x / Scale, z / Scale, out int i, out float tx, out float tz))
             return false;
 
         float Channel(int c) => Blend(_habitats[i * 3 + c], _habitats[(i + 1) * 3 + c],
@@ -151,8 +179,8 @@ internal sealed class LakeTerrain
         if (_shoreCells.Length == 0)
             return false;
         int i = _shoreCells[rng.Next(_shoreCells.Length)];
-        x = _xMin + (i % _width + (float)rng.NextDouble() - 0.5f) * _step;
-        z = _zMin + (i / _width + (float)rng.NextDouble() - 0.5f) * _step;
+        x = (_xMin + (i % _width + (float)rng.NextDouble() - 0.5f) * _step) * Scale;
+        z = (_zMin + (i / _width + (float)rng.NextDouble() - 0.5f) * _step) * Scale;
         return true;
     }
 

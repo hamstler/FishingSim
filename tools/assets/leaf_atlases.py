@@ -37,6 +37,7 @@ SETS = {
     "willow": "LeafSet022",    # long, narrow
     "elder": "LeafSet002",     # pinnate
     "dogwood": "LeafSet022",   # elliptic
+    "rose": "LeafSet014",      # small ovate, serrated leaflets (no rose set: the birch's leaves are the closest)
 }
 CELL = 1024       # the atlas is 2 CELL x CELL
 SUB = CELL // 2   # one photographed leaf per SUB x SUB cell of the left half
