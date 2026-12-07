@@ -109,7 +109,9 @@ namespace FishingSim.Game
             LoadLog.End("water and pier");
             LoadLog.Begin("backdrop");
             var backdropLake = Lake;
-            var backdropTask = Task.Run(() => Backdrop.Compute(backdropLake));
+            string farFile = System.IO.Path.Combine(Application.streamingAssetsPath, "Terrain",
+                System.IO.Path.GetFileNameWithoutExtension(location.ResourcePath), "far.ffh");
+            var backdropTask = Task.Run(() => Backdrop.Compute(backdropLake, farFile));
             while (!backdropTask.IsCompleted)
                 yield return null;
             _parts.Add(Backdrop.Build(backdropTask.Result, transform));
