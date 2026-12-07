@@ -54,6 +54,11 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>FISHSIM_SMOKE_ONLY: the parts to run (comma separated), null = the full run.</summary>
+        private static readonly string[]? Only = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_ONLY") is { Length: > 0 } only
+            ? only.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            : null;
+
         private IEnumerator Start()
         {
             float started = Time.realtimeSinceStartup;
@@ -75,6 +80,38 @@ namespace FishingSim.Game
                 yield return null;
             }
             Debug.Log($"SMOKE map loaded in {Time.realtimeSinceStartup - started:0.0} s");
+            // FISHSIM_SMOKE_ONLY=trees,plants,...: only the parts the work at hand needs (the full run takes ~10 min and
+            // forces High quality for its interface shots); the requested quality and view are kept
+            if (Only != null)
+            {
+                EnterPlay();
+                foreach (var part in Only)
+                {
+                    Debug.Log($"SMOKE part {part}");
+                    switch (part)
+                    {
+                        case "trees": yield return TreeShots(); break;
+                        case "plants": yield return PlantShots(); break;
+                        case "village": yield return VillageShots(); break;
+                        case "fish": yield return FishShots(); break;
+                        case "tackle": yield return TackleShots(); break;
+                        case "hands": yield return HandShots(true); break;
+                        case "retrieve": yield return RetrieveShots(); break;
+                        case "ground": yield return GroundShots(); break;
+                        case "horizon": yield return Horizon(); break;
+                        case "perf": yield return PerfBreakdown(); break;
+                        case "fisheries": yield return Fisheries(); break;
+                        case "pictures": yield return Pictures(); break;
+                        default:
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
+                            ok = false;
+                            break;
+                    }
+                }
+                Debug.Log(ok ? $"SMOKE OK (only {string.Join(", ", Only)})" : "SMOKE FAIL");
+                Application.Quit(ok ? 0 : 1);
+                yield break;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_TACKLE_FIT") == "1")
             {
                 yield return TackleFit();
@@ -257,65 +294,7 @@ namespace FishingSim.Game
                 show(false);
             }
             EnterPlay();
-            if (FindFirstObjectByType<Forest>() is { } forest && forest.ShowcaseTrees.Count > 0)
-            {
-                Day.SetWeatherNow(Core.Weather.Clear);
-                Day.Hour = 12f;
-                Day.Apply();
-                GameRoot.HideHud = true;
-                Rod.ShowRod(false);
-                foreach (var (kind, tree) in forest.ShowcaseTrees)
-                {
-                    var offset = new Vector3(4f, 0f, 4f);
-                    float bestClearance = float.NegativeInfinity;
-                    for (int direction = 0; direction < 12; direction++)
-                    {
-                        float angle = direction * Mathf.PI / 6f;
-                        var candidate = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 7f;
-                        if (Player.World.Lake.DepthAt(tree.x + candidate.x, tree.z + candidate.z) > .4f)
-                            continue;
-                        float clearance = 20f;
-                        foreach (var (at, radius) in Player.World.Solids)
-                        {
-                            var relative = new Vector3(at.x - tree.x, 0f, at.z - tree.z);
-                            if (relative.sqrMagnitude < .2f)
-                                continue;
-                            float t = Mathf.Clamp(Vector3.Dot(relative, candidate) / candidate.sqrMagnitude, .14f, 1f);
-                            clearance = Mathf.Min(clearance, (relative - t * candidate).magnitude - radius);
-                        }
-                        if (clearance > bestClearance)
-                        {
-                            offset = candidate;
-                            bestClearance = clearance;
-                        }
-                    }
-                    var point = tree + offset;
-                    point.y = Mathf.Max(0f, Player.World.Lake.HeightAt(point.x, point.z));
-                    float yaw = Mathf.Atan2(-offset.x, -offset.z) * Mathf.Rad2Deg;
-                    Player.Place(point, yaw);
-                    Player.Look(yaw, -13f);
-                    for (int i = 0; i < 12; i++)
-                        yield return null;
-                    yield return new WaitForEndOfFrame();
-                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
-                    SaveFull(shot, "tree_" + kind);
-                    Debug.Log($"SMOKE tree {kind} at {tree}: close-model batches drawn {Forest.CloseDrawn}");
-                    Forest.CloseDrawn = 0;
-                    // the same view with only the plant models (the built trees hidden)
-                    Forest.OnlyModels = true;
-                    for (int i = 0; i < 3; i++)
-                        yield return null;
-                    yield return new WaitForEndOfFrame();
-                    var only = ScreenCapture.CaptureScreenshotAsTexture();
-                    SaveFull(only, "tree_" + kind + "_models");
-                    Destroy(only);
-                    Forest.OnlyModels = false;
-                    Destroy(shot);
-                }
-                Rod.ShowRod(true);
-                GameRoot.HideHud = false;
-                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
-            }
+            yield return TreeShots();
             foreach (var (tab, shot) in new[] { (0, "gui_inventory"), (1, "gui_inventory_reel"), (2, "gui_inventory_list") })
             {
                 InventoryForShot(tab);
@@ -1629,6 +1608,82 @@ namespace FishingSim.Game
             RenderSettings.fog = fog;
             Destroy(shot);
             rt.Release();
+        }
+
+        /// <summary>The forest's showcase trees (one of each kind) from about 7 m at noon: tree_&lt;kind&gt;.png and the same
+        /// view with only the Meshy plant models (tree_&lt;kind&gt;_models.png).</summary>
+        private IEnumerator TreeShots()
+        {
+            if (FindFirstObjectByType<Forest>() is { } forest && forest.ShowcaseTrees.Count > 0)
+            {
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = 12f;
+                Day.Apply();
+                GameRoot.HideHud = true;
+                Rod.ShowRod(false);
+                foreach (var (kind, tree) in forest.ShowcaseTrees)
+                {
+                    var offset = new Vector3(4f, 0f, 4f);
+                    float bestClearance = float.NegativeInfinity;
+                    for (int direction = 0; direction < 12; direction++)
+                    {
+                        float angle = direction * Mathf.PI / 6f;
+                        var candidate = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 7f;
+                        if (Player.World.Lake.DepthAt(tree.x + candidate.x, tree.z + candidate.z) > .4f)
+                            continue;
+                        float clearance = 20f;
+                        foreach (var (at, radius) in Player.World.Solids)
+                        {
+                            var relative = new Vector3(at.x - tree.x, 0f, at.z - tree.z);
+                            if (relative.sqrMagnitude < .2f)
+                                continue;
+                            float t = Mathf.Clamp(Vector3.Dot(relative, candidate) / candidate.sqrMagnitude, .14f, 1f);
+                            clearance = Mathf.Min(clearance, (relative - t * candidate).magnitude - radius);
+                        }
+                        if (clearance > bestClearance)
+                        {
+                            offset = candidate;
+                            bestClearance = clearance;
+                        }
+                    }
+                    var point = tree + offset;
+                    point.y = Mathf.Max(0f, Player.World.Lake.HeightAt(point.x, point.z));
+                    float yaw = Mathf.Atan2(-offset.x, -offset.z) * Mathf.Rad2Deg;
+                    Player.Place(point, yaw);
+                    Player.Look(yaw, -13f);
+                    for (int i = 0; i < 12; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, "tree_" + kind);
+                    Debug.Log($"SMOKE tree {kind} at {tree}: close-model batches drawn {Forest.CloseDrawn}");
+                    Forest.CloseDrawn = 0;
+                    // the same view with only the plant models (the built trees hidden)
+                    Forest.OnlyModels = true;
+                    for (int i = 0; i < 3; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var only = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(only, "tree_" + kind + "_models");
+                    Destroy(only);
+                    Forest.OnlyModels = false;
+                    Destroy(shot);
+                    // under the crown: 3.5 m off, looking up into the leaves (their picture, edges and density)
+                    var near = tree + offset * 0.5f;
+                    near.y = Mathf.Max(0f, Player.World.Lake.HeightAt(near.x, near.z));
+                    Player.Place(near, yaw);
+                    Player.Look(yaw, -28f);
+                    for (int i = 0; i < 8; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var crown = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(crown, "tree_" + kind + "_crown");
+                    Destroy(crown);
+                }
+                Rod.ShowRod(true);
+                GameRoot.HideHud = false;
+                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            }
         }
 
         /// <summary>FISHSIM_SMOKE_PLANTS=1: every plant model of the Meshy set alone in the studio (layer 30), 8 m (trees) or

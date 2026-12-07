@@ -16,8 +16,11 @@ Shader "FS/PlantLeaf"
     {
         Tags { "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
         Cull Off
+        // smooth leaf edges with MSAA (the cut-out's edge becomes coverage: no stair-stepped, pixelated rims);
+        // without MSAA the alpha is ignored and the cut stays where it was
+        AlphaToMask On
         CGPROGRAM
-        #pragma surface surf Leaf vertex:vert addshadow fullforwardshadows nolightmap nodynlightmap nodirlightmap nometa exclude_path:deferred exclude_path:prepass
+        #pragma surface surf Leaf vertex:vert keepalpha addshadow fullforwardshadows nolightmap nodynlightmap nodirlightmap nometa exclude_path:deferred exclude_path:prepass
         #pragma multi_compile_instancing
         #pragma target 3.5
         #include "UnityPBSLighting.cginc"
@@ -83,7 +86,15 @@ Shader "FS/PlantLeaf"
             }
             float4 leaf = tex2D(_MainTex, uv);
             float dist = distance(IN.worldPos, _WorldSpaceCameraPos);
-            clip(leaf.a - lerp(_Cutoff, 0.15, smoothstep(20.0, 90.0, dist)));
+            float cut = lerp(_Cutoff, 0.15, smoothstep(20.0, 90.0, dist));
+            #ifdef UNITY_PASS_SHADOWCASTER
+            clip(leaf.a - cut);
+            float coverage = 1.0;
+            #else
+            // the alpha sharpened to about one pixel across the cut: alpha-to-coverage turns it into a soft edge
+            float coverage = (leaf.a - cut) / max(fwidth(leaf.a), 1e-4) + 0.5;
+            clip(coverage);
+            #endif
             bool fruit = IN.uv_MainTex.x > 0.99 && IN.uv_MainTex.y > 0.97;
             float3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Tint).rgb;
             tint = dot(tint, 1) < 1e-4 ? 1 : tint;          // not set (a lone renderer): white
@@ -107,7 +118,7 @@ Shader "FS/PlantLeaf"
             o.Backlight = fruit ? 0 : _Translucency.rgb * tint * 0.55 * (1.0 - 0.7 * far);
             o.Smoothness = 0.35;
             o.Metallic = 0;
-            o.Alpha = 1;
+            o.Alpha = saturate(coverage);
         }
         ENDCG
     }

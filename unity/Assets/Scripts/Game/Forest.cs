@@ -156,6 +156,9 @@ namespace FishingSim.Game
                         m.SetTexture("_MainTex", leafPicture);
                         m.SetFloat("_Photo", 1f);
                     }
+                    // bigger broad leaves (the user: the crowns looked thin from a few metres): each card grows about its stalk
+                    if (id is not ("spruce" or "pine" or "juniper"))
+                        EnlargeCards(mesh, LeafScale);
                     // fuller crowns (the user: more leaves): a second layer of the cards on Medium plants and up, broad
                     // leaves only (the conifers' needle sprays are dense already; a doubled spruce was 2.2 M triangles)
                     if (Settings.Plants >= 2 && id is not ("spruce" or "pine" or "juniper") && Environment.GetEnvironmentVariable("FISHSIM_LEAVES_SINGLE") != "1")
@@ -167,6 +170,62 @@ namespace FishingSim.Game
             Destroy(model);
             Debug.Log($"PLANT {id}: {parts.Count} parts");
             return PlantModels[id] = parts.Count > 0 ? parts : null;
+        }
+
+        /// <summary>How much bigger the broad leaves' cards are drawn than the Meshy set cut them (about each stalk).</summary>
+        public const float LeafScale = 1.45f;
+
+        /// <summary>
+        /// Every leaf card (vertices joined by triangles) scaled by <paramref name="factor"/> about its foot: the
+        /// vertices lowest on the leaf (vertex alpha = height on the leaf, 0 at the stalk), so it stays on its twig.
+        /// </summary>
+        private static void EnlargeCards(Mesh mesh, float factor)
+        {
+            var v = mesh.vertices;
+            var c = mesh.colors;
+            var t = mesh.triangles;
+            if (c.Length != v.Length)
+                return;
+            int count = v.Length;
+            var parent = new int[count];
+            for (int i = 0; i < count; i++) parent[i] = i;
+            int Root(int i)
+            {
+                while (parent[i] != i) i = parent[i] = parent[parent[i]];
+                return i;
+            }
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                int r0 = Root(t[i]);
+                parent[Root(t[i + 1])] = r0;
+                parent[Root(t[i + 2])] = r0;
+            }
+            var low = new float[count];
+            for (int i = 0; i < count; i++) low[i] = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                int r = Root(i);
+                low[r] = Mathf.Min(low[r], c[i].a);
+            }
+            var foot = new Vector3[count];
+            var feet = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                int r = Root(i);
+                if (c[i].a <= low[r] + 0.02f)
+                {
+                    foot[r] += v[i];
+                    feet[r]++;
+                }
+            }
+            for (int i = 0; i < count; i++)
+            {
+                int r = Root(i);
+                var f = foot[r] / Mathf.Max(1, feet[r]);
+                v[i] = f + (v[i] - f) * factor;
+            }
+            mesh.vertices = v;
+            mesh.RecalculateBounds();
         }
 
         /// <summary>
