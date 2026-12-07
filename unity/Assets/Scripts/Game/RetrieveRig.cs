@@ -18,6 +18,9 @@ namespace FishingSim.Game
         private Quaternion _castUpper, _castLower, _castHand;
         private Vector3 _releasePoint;
         private bool _hasCastPose;
+        private SkinnedMeshRenderer? _sleeve;
+        private int _sleeveShape;
+        private float _sleeveFull;
         private bool _baitcaster;
         private float _clock, _nextCast;
         private uint _seed;
@@ -127,6 +130,7 @@ namespace FishingSim.Game
                 _grip = _equip.InverseTransformPoint((Find("Wedka/Chwyt-dloni") ?? _equip).position);
             }
             _left = ArmOf("LeftArm", "LeftForeArm", "LeftHand");
+            var rightShoulder = Find("RightArm");
             _right = ArmOf("RightArm", "RightForeArm", "RightHand");
             if (_left != null && _korba != null)
             {
@@ -145,19 +149,29 @@ namespace FishingSim.Game
             if (_equip != null)
                 _pivot = _equip.InverseTransformPoint(_right != null ? _right.Lower.position : (Find("Wedka/Chwyt-dloni") ?? _equip).position);
             // Work in the actor's chest frame, including on imports whose root faces either way.
-            if (_right != null)
+            if (_right != null && rightShoulder != null)
             {
                 // Cast beside the head, in a vertical plane over the throwing shoulder.
                 var up = transform.up;
                 var forward = _left != null
-                    ? Vector3.Cross(_right.Upper.position - _left.Upper.position, up).normalized
+                    ? Vector3.Cross(rightShoulder.position - _left.Upper.position, up).normalized
                     : Vector3.ProjectOnPlane(_right.Hand.position - _right.Upper.position, up).normalized;
-                var upper = Vector3.RotateTowards(forward, up, 7f * Mathf.Deg2Rad, 0f);
+                // The baitcaster already has an outward-set elbow and a different palm angle.
+                bool fitted = _right.Upper != rightShoulder;
+                var side = Vector3.Cross(up, forward) * (fitted ? 1f : 0.1f);
+                var upper = (forward + side * 0.32f + up * 0.09f).normalized;
                 var handRest = _right.Hand.rotation;
-                var upright = Vector3.ProjectOnPlane(transform.up, upper).normalized;
+                var wristRest = _right.Hand.position;
+                // Let the elbow lead out to the side and the wrist come back in beside the temple.
+                var upright = Vector3.ProjectOnPlane(up - side * 0.24f, upper).normalized;
                 // Slightly close the elbow past square at the top of the backswing.
-                var forearm = Vector3.RotateTowards(upright, -upper, 6f * Mathf.Deg2Rad, 0f);
-                _right.Upper.rotation = Quaternion.FromToRotation(_right.Lower.position - _right.Upper.position, upper) * _right.Upper.rotation;
+                var forearm = Vector3.RotateTowards(upright, -upper, 11f * Mathf.Deg2Rad, 0f);
+                // Carry the bend plane with the upper arm. The elbow then flexes about a
+                // single hinge instead of twisting the cuff around the upper sleeve.
+                var restPlane = Quaternion.LookRotation(_right.Lower.position - _right.Upper.position,
+                    _right.Hand.position - _right.Lower.position);
+                var castPlane = Quaternion.LookRotation(upper, forearm);
+                _right.Upper.rotation = castPlane * Quaternion.Inverse(restPlane) * _right.Upper.rotation;
                 _right.Lower.rotation = Quaternion.FromToRotation(_right.Hand.position - _right.Lower.position, forearm) * _right.Lower.rotation;
                 if (_tip != null && _butt != null)
                 {
@@ -165,7 +179,16 @@ namespace FishingSim.Game
                     // and carry the entire grip so the reel and handle stay seated.
                     var rodAxis = (_tip.position - Center(_butt)).normalized;
                     var liftedAxis = _right.Hand.rotation * Quaternion.Inverse(handRest) * rodAxis;
-                    var behind = Vector3.RotateTowards(up, -forward, 42f * Mathf.Deg2Rad, 0f);
+                    float backAngle = 42f * Mathf.Deg2Rad;
+                    if (fitted)
+                    {
+                        // The fitted wrist brings the tip farther back. Preserve its
+                        // horizontal reach for both rod lengths and scaled instances.
+                        float reach = Vector3.Distance(wristRest, _tip.position);
+                        if (reach > _right.B)
+                            backAngle = Mathf.Asin(Mathf.Sin(backAngle) - 0.68f * _right.B / reach);
+                    }
+                    var behind = Vector3.RotateTowards(up, -forward, backAngle, 0f);
                     var correction = Quaternion.FromToRotation(liftedAxis, behind);
                     _right.Hand.rotation = Quaternion.RotateTowards(Quaternion.identity, correction, 28f) * _right.Hand.rotation;
                 }
@@ -281,6 +304,44 @@ namespace FishingSim.Game
         private static Vector3 Center(Transform t) =>
             t.TryGetComponent<MeshRenderer>(out var r) ? r.bounds.center : t.position;
 
+        // The spinning and feeder exports share a sleeve whose centres are offset from
+        // the imported joints. Insert pivots in bind space, keeping the skin and grip
+        // exactly where the artist placed them. Other skeletons use their own joints.
+        private void FitCastingPivots(ref Transform shoulder, ref Transform elbow, ref Transform wrist)
+        {
+            var skin = GetComponentInChildren<SkinnedMeshRenderer>();
+            if (skin == null || skin.sharedMesh == null)
+                return;
+            var bones = skin.bones;
+            var bind = skin.sharedMesh.bindposes;
+            int a = System.Array.IndexOf(bones, shoulder);
+            int b = System.Array.IndexOf(bones, elbow);
+            int c = System.Array.IndexOf(bones, wrist);
+            if (a < 0 || b < 0 || c < 0)
+                return;
+            var importedElbow = bind[b].inverse.MultiplyPoint3x4(Vector3.zero);
+            if (Vector3.Distance(importedElbow, new Vector3(0.1922f, 1.2933f, 0.0985f)) > 0.003f)
+                return;
+            _sleeveShape = skin.sharedMesh.GetBlendShapeIndex("CastSleeve");
+            if (_sleeveShape >= 0)
+            {
+                _sleeve = skin;
+                _sleeveFull = skin.sharedMesh.GetBlendShapeFrameWeight(_sleeveShape, 0);
+            }
+            shoulder = Pivot(shoulder, a, new Vector3(0.217f, 1.44f, -0.136f));
+            elbow = Pivot(elbow, b, new Vector3(0.290f, 1.195f, 0.040f));
+            wrist = Pivot(wrist, c, new Vector3(0.155f, 1.224f, 0.279f));
+
+            Transform Pivot(Transform bone, int index, Vector3 centre)
+            {
+                var pivot = new GameObject(bone.name + "Pivot").transform;
+                pivot.SetParent(bone.parent, false);
+                pivot.SetPositionAndRotation(bone.TransformPoint(bind[index].MultiplyPoint3x4(centre)), bone.rotation);
+                bone.SetParent(pivot, true);
+                return pivot;
+            }
+        }
+
         private Arm? ArmOf(string upper, string lower, string hand)
         {
             var u = Find(upper);
@@ -288,6 +349,8 @@ namespace FishingSim.Game
             var h = Find(hand);
             if (u == null || l == null || h == null)
                 return null;
+            if (upper == "RightArm")
+                FitCastingPivots(ref u, ref l, ref h);
             var arm = new Arm { Upper = u, Lower = l, Hand = h, A = Vector3.Distance(u.position, l.position), B = Vector3.Distance(l.position, h.position),
                 U0 = u.localRotation, L0 = l.localRotation, H0 = h.localRotation, Clavicle = u.parent };
             if (arm.Clavicle != null)
@@ -344,6 +407,9 @@ namespace FishingSim.Game
             if (_right != null && _rod != null)
             {
                 float raised = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(8f, 82f, Lift));
+                // Restore the upper sleeve volume as the shoulder comes up.
+                if (_sleeve != null && _equip != null)
+                    _sleeve.SetBlendShapeWeight(_sleeveShape, raised * _sleeveFull);
                 var t = _rod.TransformPoint(_rightInRod);
                 Solve(_right, t, _rod.rotation * _rightRotInRod);
                 if (raised > 0f && _equip != null && _hasCastPose)
