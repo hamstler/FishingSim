@@ -2721,7 +2721,7 @@ namespace FishingSim.Game
                 {
                     int count = SeriesLengths(item, ownedAll).Count;
                     GUI.Label(new Rect(iconX + icon + S(10), tile.y + S(9), tile.width - icon - S(64), tile.height),
-                        count > 1 ? $"{SeriesTitle(item)} · {count} długości" : item.DisplayName, _text);
+                        count > 1 ? $"{SeriesTitle(item)} · {SeriesCount(item, count)}" : item.DisplayName, _text);
                 }
                 if (item is BaitData { Reusable: false })
                     GUI.Label(new Rect(tile.xMax - S(34), tile.yMax - S(21), S(32), S(19)), $"{_profile.BaitCount(item.ItemId)}", _small);
@@ -2907,7 +2907,7 @@ namespace FishingSim.Game
                     Shorten(lengths.Count > 1 ? SeriesTitle(item) : item.DisplayName, 34), tileName);
                 string price = lengths.Count > 1
                     ? (lengths.Min(r => r.RequiredLevel) > level ? $"Poziom {lengths.Min(r => r.RequiredLevel)}"
-                        : $"{lengths.Count} długości · od {lengths.Min(r => r.Price):N0} zł")
+                        : $"{SeriesCount(item, lengths.Count)} · od {lengths.Min(r => r.Price):N0} zł")
                     : item.RequiredLevel > level ? $"Poziom {item.RequiredLevel}" : HasInventoryItem(item) && item is not BaitData { Reusable: false }
                     ? "Posiadane" : $"{item.Price:N0} zł";
                 GUI.Label(new Rect(tile.x + S(8), tile.yMax - S(24), tile.width - S(16), S(23)), price, _label);
@@ -2949,21 +2949,43 @@ namespace FishingSim.Game
         // ---- rod series: the shop and the inventory show one card per series (s_<series>_<cm>), the length is picked
         // in the details (the user: choose the kind of rod first, then its length)
         private static readonly System.Text.RegularExpressions.Regex SeriesId = new(@"^(s_.+)_(\d+)$");
+        // reels sold in several sizes: r_<brand>_<model>_<size>[hs|pro] (one card per model and variant, sizes as chips)
+        private static readonly System.Text.RegularExpressions.Regex ReelSeriesId = new(@"^(r_.+)_(\d{4,5})(hs|pro)?$");
+        private static readonly System.Text.RegularExpressions.Regex SizeInName = new(@"\s+\d{4,5}(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthInName = new(@"\s+\d+(?:[.,]\d+)?\s*m(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthWord = new(@"\s*\((?:krótka|średnia|długa|krótki|średni|długi)\)");
 
-        /// <summary>The series a rod belongs to (null for a rod sold in one length only).</summary>
-        private static string? RodSeries(TackleItem item) =>
-            item is RodData && SeriesId.Match(item.ItemId) is { Success: true } m ? m.Groups[1].Value : null;
+        /// <summary>The series a rod or reel belongs to (null for one sold in one length or size only).</summary>
+        private static string? RodSeries(TackleItem item) => item switch
+        {
+            RodData when SeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value,
+            ReelData when ReelSeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value + "#" + m.Groups[3].Value,
+            _ => null,
+        };
+
+        /// <summary>Where an item stands in its series: a rod's length, a reel's size.</summary>
+        private static float SeriesValue(TackleItem item) => item switch
+        {
+            RodData rod => rod.Length > 0f ? rod.Length : 3.58f,
+            ReelData reel => Core.Physics.SpoolCapacity.SizeFromName(reel.DisplayName, reel.LineCapacity),
+            _ => 0f,
+        };
+
+        /// <summary>"3 długości", "3 rozmiary", "5 rozmiarów".</summary>
+        private static string SeriesCount(TackleItem item, int n) => item is ReelData
+            ? $"{n} {(n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "rozmiary" : "rozmiarów")}"
+            : $"{n} długości";
 
         /// <summary>A series' name without the length ("Ostoja Jesion · drewniana spławikówka").</summary>
         private static string SeriesTitle(TackleItem item) =>
-            RodSeries(item) == null ? item.DisplayName : LengthWord.Replace(LengthInName.Replace(item.DisplayName, ""), "").Trim();
+            RodSeries(item) == null ? item.DisplayName
+            : item is ReelData ? SizeInName.Replace(item.DisplayName, "", 1).Trim()
+            : LengthWord.Replace(LengthInName.Replace(item.DisplayName, ""), "").Trim();
 
         private static string Metres(float m) => m.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + " m";
 
         /// <summary>The lengths of <paramref name="item"/>'s series in <paramref name="pool"/>, shortest first.</summary>
-        private static List<RodData> SeriesLengths(TackleItem item, IEnumerable<TackleItem> pool)
+        private static List<TackleItem> SeriesLengths(TackleItem item, IEnumerable<TackleItem> pool)
         {
             string? series = RodSeries(item);
             if (series == null)
@@ -2976,12 +2998,12 @@ namespace FishingSim.Game
                 _lengths.Clear();
             }
             if (!_lengths.TryGetValue(series, out var list))
-                _lengths[series] = list = pool.OfType<RodData>().Where(r => RodSeries(r) == series).OrderBy(r => r.Length).ToList();
+                _lengths[series] = list = pool.Where(r => RodSeries(r) == series).OrderBy(SeriesValue).ToList();
             return list;
         }
 
-        private static readonly List<RodData> NoLengths = new();
-        private static readonly Dictionary<string, List<RodData>> _lengths = new(StringComparer.Ordinal);
+        private static readonly List<TackleItem> NoLengths = new();
+        private static readonly Dictionary<string, List<TackleItem>> _lengths = new(StringComparer.Ordinal);
         private static object? _lengthsPool;
         private static int _lengthsFrame = -1;
 
@@ -3011,17 +3033,18 @@ namespace FishingSim.Game
         }
 
         /// <summary>The series' lengths as chips under the name; returns the picked rod (or null). Height S(36).</summary>
-        private TackleItem? DrawLengthChips(Rect row, TackleItem selected, List<RodData> lengths)
+        private TackleItem? DrawLengthChips(Rect row, TackleItem selected, List<TackleItem> lengths)
         {
             if (lengths.Count < 2)
                 return null;
-            GUI.Label(new Rect(row.x, row.y, S(80), row.height), "Długość", _small);
+            GUI.Label(new Rect(row.x, row.y, S(80), row.height), selected is ReelData ? "Rozmiar" : "Długość", _small);
             float x = row.x + S(82), width = Mathf.Min(S(96), (row.width - S(82)) / lengths.Count - S(6));
             TackleItem? picked = null;
             foreach (var rod in lengths)
             {
                 bool on = rod.ItemId == selected.ItemId;
-                if (GUI.Button(new Rect(x, row.y, width, row.height), Metres(rod.Length > 0f ? rod.Length : 3.58f), on ? _inventoryAction : _button) && !on)
+                string chip = rod is ReelData ? $"{SeriesValue(rod):0}" : Metres(SeriesValue(rod));
+                if (GUI.Button(new Rect(x, row.y, width, row.height), chip, on ? _inventoryAction : _button) && !on)
                     picked = rod;
                 x += width + S(6);
             }

@@ -2663,6 +2663,20 @@ namespace FishingSim.Game
                 Destroy(c);
             }
             Rod.SmokeReelPose(0f, false);
+            // the reel's size printed on the spool's front face (SpoolLabel), seen along the spool's axis
+            var sizeLabel = Rod.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "SpoolSize");
+            Debug.Log($"SMOKE spool size label: {(sizeLabel != null ? sizeLabel.GetComponent<MeshRenderer>().sharedMaterial.name : "none")}");
+            if (sizeLabel != null)
+            {
+                var face = sizeLabel.position;
+                close.transform.SetPositionAndRotation(face + sizeLabel.up * 0.11f, Quaternion.LookRotation(-sizeLabel.up, sizeLabel.forward));
+                for (int i = 0; i < 3; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var c = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(c, "reel_spool_size");
+                Destroy(c);
+            }
             Destroy(close.gameObject);
             // a fast turn of the view (the user's recording): the line inside the rod must stay in its guides
             for (int i = 0; i < 24; i++)

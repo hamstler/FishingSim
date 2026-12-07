@@ -237,3 +237,8 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - WorldView liczy punkt startu i punkt widokowy na głównym wątku przed liczeniem tła (wcześniej pierwszy liczył je wątek tła).
 - Sklep/ekwipunek: długości serii wędek liczone raz na klatkę (wcześniej LINQ dla każdego kafelka w każdym zdarzeniu OnGUI). Fishing.StructureAt/WeedsAt/WoodAt bez nowej tablicy na każde łóżko zielska.
 - Pełny smoke: SMOKE OK. Wersja 0.20.0 zbudowana wcześniej tych poprawek nie ma.
+
+## 2026-12-07 · Claude: rozmiar szpuli na kołowrotku, rozmiary w sklepie
+
+- Kołowrotki: rozmiary już były w danych (Hokuto Mizu i Fjordline Fjell 1000-3000, Hokuto Kaiten 3000-5000, Fjordline Frispole i Kaminari Long Cast 5000-10000, Ironwood Titan 8000-14000; ModelScale powiększa model z rozmiarem, pojemność szpuli liczy SpoolCapacity z rozmiaru i średnicy żyłki). Nowe: Game/SpoolLabel drukuje rozmiar z nazwy („1000”) złotymi cyframi na przedniej tarczy szpuli (własna kreskowa czcionka cyfr malowana do tekstury, materiał FS/LitTex z wycięciem: oświetlony i zasłaniany jak model, nie jak 3D Text Unity), nad gałką hamulca, czytelny z przodu, stopka do góry; na kołowrotku w grze i w podglądzie sklepu (Fishing.DressSpool(..., sizeLabel)). Smoke (hands): reel_spool_size.png.
+- Sklep i ekwipunek: kołowrotki r_<marka>_<model>_<rozmiar>[hs|pro] to jeden kafelek na model i wariant („Fjordline Fjell HS · lekki uniwersalny · 5 rozmiarów · od X zł”), rozmiar wybiera się chipami „Rozmiar” w karcie (jak długości wędek). Kołowrotki w jednym rozmiarze (Hokuto Sora 1000, Kaiten 4000 FD, Lett 2500, Long Cast 5000, Freespool 6000, Titan 8000 bęben) zostają osobno.

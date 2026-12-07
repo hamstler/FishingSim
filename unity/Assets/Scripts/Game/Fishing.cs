@@ -715,7 +715,7 @@ namespace FishingSim.Game
                         // the wound line cut out of the body, shrinking towards the spool's axis as line goes out
                         var rotorAt = M(frames.rotor);
                         float shellRadius;
-                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line);
+                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line, SpoolLabel.SizeOf(reel));
                         _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
                         if (_spoolMover != null && _spoolMover.name != "SpoolMove") _spoolMover = null;
                         _spoolMoverRot = _spoolMover != null ? _spoolMover.localRotation : Quaternion.identity;
@@ -902,7 +902,8 @@ namespace FishingSim.Game
         /// under a node that shrinks towards the spool's axis as line goes out. Returns that node, its renderer and the
         /// wound line's radius (0 when the model has no line to cut).
         /// </summary>
-        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, LineData? line)
+        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, LineData? line,
+            string? sizeLabel = null)
         {
             if (ModelLibrary.Find(model, "Body") is not { } bodyNode || bodyNode.GetComponent<MeshFilter>() is not { } mf || mf.sharedMesh == null)
                 return (null, null, 0f);
@@ -925,6 +926,9 @@ namespace FishingSim.Game
                 var pr = part.AddComponent<MeshRenderer>();
                 pr.sharedMaterials = bodyNode.GetComponent<MeshRenderer>().sharedMaterials;
                 pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // the reel's size on the spool's front face
+                if (sizeLabel != null)
+                    SpoolLabel.Place(part.transform.parent, spoolPart, rotorAt, radius, sizeLabel);
             }
             var spool = new GameObject("SpoolLine").transform;
             spool.SetParent(mover, false);
