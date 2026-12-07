@@ -159,7 +159,7 @@ namespace FishingSim.Game
                 // The baitcaster already has an outward-set elbow and a different palm angle.
                 bool fitted = _right.Upper != rightShoulder;
                 var side = Vector3.Cross(up, forward) * (fitted ? 1f : 0.1f);
-                var upper = (forward + side * 0.32f + up * 0.09f).normalized;
+                var upper = (forward + side * 0.29f - up * 0.035f).normalized;
                 var handRest = _right.Hand.rotation;
                 var wristRest = _right.Hand.position;
                 // Let the elbow lead out to the side and the wrist come back in beside the temple.
@@ -179,7 +179,7 @@ namespace FishingSim.Game
                     // and carry the entire grip so the reel and handle stay seated.
                     var rodAxis = (_tip.position - Center(_butt)).normalized;
                     var liftedAxis = _right.Hand.rotation * Quaternion.Inverse(handRest) * rodAxis;
-                    float backAngle = 42f * Mathf.Deg2Rad;
+                    float backAngle = 49f * Mathf.Deg2Rad;
                     if (fitted)
                     {
                         // The fitted wrist brings the tip farther back. Preserve its
@@ -190,7 +190,7 @@ namespace FishingSim.Game
                     }
                     var behind = Vector3.RotateTowards(up, -forward, backAngle, 0f);
                     var correction = Quaternion.FromToRotation(liftedAxis, behind);
-                    _right.Hand.rotation = Quaternion.RotateTowards(Quaternion.identity, correction, 28f) * _right.Hand.rotation;
+                    _right.Hand.rotation = Quaternion.RotateTowards(Quaternion.identity, correction, 35f) * _right.Hand.rotation;
                 }
                 _castHand = _right.Hand.localRotation;
                 _castUpper = _right.Upper.localRotation;
