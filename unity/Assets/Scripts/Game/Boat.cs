@@ -257,7 +257,7 @@ namespace FishingSim.Game
                         return true;
                     }
                 }
-            why = "Tu nie wysiądziesz: podpłyń do pomostu albo do brzegu.";
+            why = "Tu nie wysiądziesz: podpłyń bliżej brzegu.";
             return false;
         }
 

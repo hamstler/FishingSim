@@ -451,7 +451,87 @@ public sealed class Lake
             + loc.BankRelief(x, z) * Smooth(0f, 5f, sd) * free;
     }
 
-    public static bool OnPier(float x, float z) => MathF.Abs(x) <= 1.6f && z >= -4.2f && z <= 6.2f;
+    /// <summary>The pier is left out for now (the user: every map different, no shared pier); its code stays.</summary>
+    public static bool PierBuilt = false;
+
+    public static bool OnPier(float x, float z) => PierBuilt && MathF.Abs(x) <= 1.6f && z >= -4.2f && z <= 6.2f;
+
+    private UnityEngine.Vector3? _start;
+
+    /// <summary>
+    /// Where the angler starts: on the bank where the shore crosses the map's middle line (x = 0, the old pier's
+    /// root), facing the water (yaw 180). Searched outwards along +z, then a little to either side.
+    /// </summary>
+    public UnityEngine.Vector3 StartPoint => _start ??= FindStart();
+
+    private float? _startYaw;
+
+    /// <summary>
+    /// Which way the angler looks at the start (degrees, 0 = +Z): the location's StartYaw, else towards the lake's middle
+    /// (the water's centroid within 450 m of the start, nearer water weighing more).
+    /// </summary>
+    public float StartYaw => _startYaw ??= FindStartYaw();
+
+    private float FindStartYaw()
+    {
+        if (Location.StartYaw < 900f)
+            return Location.StartYaw;
+        var start = StartPoint;
+        float sx = 0f, sz = 0f;
+        for (float x = -450f; x <= 450f; x += 15f)
+            for (float z = -450f; z <= 450f; z += 15f)
+            {
+                float dx = x - start.x, dz = z - start.z, d = MathF.Sqrt(dx * dx + dz * dz);
+                if (d < 450f && d > 20f && DepthAt(x, z) > 0.5f)
+                {
+                    float w = 1f / (60f + d);
+                    sx += dx / d * w;
+                    sz += dz / d * w;
+                }
+            }
+        return sx == 0f && sz == 0f ? 180f : MathF.Atan2(sx, sz) * 180f / MathF.PI;
+    }
+
+    private (UnityEngine.Vector3 At, float Yaw)? _view;
+
+    /// <summary>Where the loading picture is seen from (LocationData.Viewpoint, on the nearest dry bank), else the start.</summary>
+    public UnityEngine.Vector3 ViewPoint => (_view ??= FindView()).At;
+
+    /// <summary>The loading picture's direction from ViewPoint (degrees, 0 = +Z).</summary>
+    public float ViewYaw => (_view ??= FindView()).Yaw;
+
+    private (UnityEngine.Vector3, float) FindView()
+    {
+        var f = Location.Viewpoint.Split(',');
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (f.Length < 3 || !float.TryParse(f[0], System.Globalization.NumberStyles.Float, inv, out float vx)
+            || !float.TryParse(f[1], System.Globalization.NumberStyles.Float, inv, out float vz)
+            || !float.TryParse(f[2], System.Globalization.NumberStyles.Float, inv, out float yaw))
+            return (StartPoint, StartYaw);
+        // the nearest dry, walkable bank round the authored spot
+        for (float r = 0f; r < 60f; r += 1f)
+            for (int k = 0; k < (r == 0f ? 1 : 24); k++)
+            {
+                float a = k * MathF.PI / 12f;
+                float x = vx + MathF.Sin(a) * r, z = vz + MathF.Cos(a) * r;
+                float h = HeightAt(x, z);
+                if (h > 0.15f && IsWalkable(x, z))
+                    return (new UnityEngine.Vector3(x, h, z), yaw);
+            }
+        return (new UnityEngine.Vector3(vx, MathF.Max(HeightAt(vx, vz), 0f), vz), yaw);
+    }
+
+    private UnityEngine.Vector3 FindStart()
+    {
+        foreach (float x in new[] { 0f, 2f, -2f, 4f, -4f, 7f, -7f, 11f, -11f })
+            for (float z = -10f; z < 60f; z += 0.25f)
+            {
+                float h = HeightAt(x, z);
+                if (h > 0.18f && IsWalkable(x, z) && HeightAt(x, z + 1.2f) > h - 0.05f)
+                    return new UnityEngine.Vector3(x, h, z + 0.8f);
+            }
+        return new UnityEngine.Vector3(0f, MathF.Max(HeightAt(0f, 6f), 0f), 6f);
+    }
 
     public bool TryBridgeDeck(float x, float z, out float height)
     {

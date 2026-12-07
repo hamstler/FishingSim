@@ -16,6 +16,9 @@ required = {f"{folder}/{p.stem}" for folder in ("rods", "reels")
             for p in (root / "assets/models" / folder).glob("*.glb")}
 required.update(("line_mono", "line_braid", "line_fluoro", "hook", "bait_worm", "bait_corn", "bait_carp",
                  "wiadro", "kretlik", "swietlik", "oselka"))
+# the per-colour line spools (render_tackle_thumbnails.py: line_<kind>_<rrggbb>)
+for path in renders.glob("line_*_*.png"):
+    required.add(path.stem)
 for key in required:
     path = renders / (key.replace("/", "_") + ".png")
     if not path.is_file():
@@ -23,7 +26,7 @@ for key in required:
     icons[key] = path
 
 keys = sorted(icons)
-cell, columns = 96, 16
+cell, columns = 160, 16
 atlas = Image.new("RGBA", (columns * cell, ((len(keys) + columns - 1) // columns) * cell))
 for i, key in enumerate(keys):
     with Image.open(icons[key]) as source:
@@ -33,7 +36,7 @@ for i, key in enumerate(keys):
         if box is None:
             raise SystemExit(f"Empty render: {icons[key]}")
         image = image.crop(box)
-    image.thumbnail((88, 88), Image.Resampling.LANCZOS)
+    image.thumbnail((cell - 8, cell - 8), Image.Resampling.LANCZOS)
     at = (i % columns * cell + (cell - image.width) // 2, i // columns * cell + (cell - image.height) // 2)
     atlas.alpha_composite(image, at)
 

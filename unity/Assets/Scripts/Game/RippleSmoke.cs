@@ -107,7 +107,7 @@ namespace FishingSim.Game
             }
 
             // 1. a real cast of the float from the pier's end: the landing's rings
-            player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            player.Place(player.World.Lake.StartPoint, 180f);
             player.Look(180f, 6f);
             rod.ShowRod(true);
             yield return Wait(0.5f);
@@ -209,7 +209,7 @@ namespace FishingSim.Game
             Boat.SmokeTurn = 0f;
             player.Riding = null;
             boat.ResetToMooring();
-            player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            player.Place(player.World.Lake.StartPoint, 180f);
 
             _each = null;
             // 6. the wind waves close up: calm, the usual breeze, a strong wind (the spectrum follows the wind)

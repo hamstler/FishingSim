@@ -105,8 +105,15 @@ Shader "FS/PlantLeaf"
                 float g0 = dot(albedo, float3(0.3, 0.59, 0.11));
                 albedo = lerp(g0.xxx, albedo, 0.82) * 0.8;
                 // every leaf a little apart: lighter or darker, greener or yellower (sun and shade leaves, ages)
-                float v1 = frac(IN.color.g * 91.7), v2 = frac(IN.color.g * 37.3 + 0.5);
-                albedo *= lerp(0.84, 1.1, v1) * float3(lerp(0.94, 1.07, v2), 1.0, lerp(1.04, 0.9, v2));
+                float v1 = frac(IN.color.g * 91.7), v2 = frac(IN.color.g * 37.3 + 0.5), v3 = frac(IN.color.g * 53.9 + 0.21);
+                // light sun leaves to dark shade leaves (wider than before: crowns read as one flat green)
+                albedo *= lerp(0.7, 1.18, v1 * v1 * (3.0 - 2.0 * v1)) * float3(lerp(0.92, 1.08, v2), 1.0, lerp(1.06, 0.88, v2));
+                // a few leaves turning: ~9 % yellowed, ~3 % reddish-brown, the rest stays green
+                float yellow = smoothstep(0.91, 0.97, v3);
+                float red = smoothstep(0.97, 0.995, v3);
+                float l = dot(albedo, float3(0.3, 0.59, 0.11));
+                albedo = lerp(albedo, l * float3(1.45, 1.25, 0.42), yellow * lerp(0.55, 0.9, v2));
+                albedo = lerp(albedo, l * float3(1.7, 0.78, 0.38), red * 0.85);
             }
             float far = smoothstep(30.0, 200.0, dist);
             float grey = dot(albedo, float3(0.3, 0.59, 0.11));

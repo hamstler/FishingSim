@@ -101,9 +101,19 @@ namespace FishingSim.Game
             // --- water
             LoadLog.Begin("water and pier");
             MakeWater(location);
-            MakePier();
-            PierGear();
+            if (Lake.PierBuilt)
+            {
+                MakePier();
+                PierGear();
+            }
             LoadLog.End("water and pier");
+            LoadLog.Begin("backdrop");
+            var backdropLake = Lake;
+            var backdropTask = Task.Run(() => Backdrop.Compute(backdropLake));
+            while (!backdropTask.IsCompleted)
+                yield return null;
+            _parts.Add(Backdrop.Build(backdropTask.Result, transform));
+            LoadLog.End("backdrop");
             Progress = 0.5f;
             yield return null;
 

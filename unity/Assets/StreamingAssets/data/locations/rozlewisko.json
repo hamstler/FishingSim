@@ -93,5 +93,12 @@
   "Y": 0.08
  },
  "RockDensity": 0.85,
- "RockLine": 643.0
+ "RockLine": 643.0,
+ "BackdropBase": 60,
+ "Backdrop": [
+  "forest,-30,2000,70,2600",
+  "forest,32,2400,80,2800",
+  "mesa,-4,6000,1100,9000",
+  "mesa,24,7500,900,6000"
+ ]
 }

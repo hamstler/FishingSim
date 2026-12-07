@@ -117,7 +117,8 @@ namespace FishingSim.Game
                     }
                 }
             }
-            placed += Pier();
+            if (Lake.PierBuilt)
+                placed += Pier();
             placed += Nature(plaza);
             Debug.Log($"Dressing: {placed} pieces");
         }

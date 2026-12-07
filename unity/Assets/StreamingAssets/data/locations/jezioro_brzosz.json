@@ -92,5 +92,12 @@
   "Y": 0.22
  },
  "RockDensity": 0.87,
- "RockLine": 393.0
+ "RockLine": 393.0,
+ "BackdropBase": 90,
+ "Backdrop": [
+  "hills,-24,1900,460,3800",
+  "hills,34,1600,560,2800",
+  "hills,8,5200,720,3200",
+  "hills,-50,3500,380,3000"
+ ]
 }

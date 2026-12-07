@@ -364,7 +364,15 @@ Shader "FS/Water"
                     if (_WaterDebug < 6.5) return float4(hit, wfar, fresnel, 1);
                     return float4(sky, 1);
                 }
-                UNITY_APPLY_FOG(i.fogCoord, col);
+                #if defined(FOG_EXP) || defined(FOG_EXP2) || defined(FOG_LINEAR)
+                {
+                    // the haze by distance, past 1.2 km counted a twentieth (as the post effect's height fog does): the
+                    // far water ring under the backdrop's ranges was a white band at full fog
+                    float dist = length(i.wpos - _WorldSpaceCameraPos);
+                    float seen = dist < 1200 ? dist : 1200 + (dist - 1200) * 0.05;
+                    col = lerp(unity_FogColor.rgb, col, saturate(exp(-unity_FogParams.y * 0.6931 * seen)));
+                }
+                #endif
                 return float4(col, 1.0);
             }
             ENDCG

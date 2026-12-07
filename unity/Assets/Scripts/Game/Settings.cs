@@ -169,9 +169,11 @@ namespace FishingSim.Game
             if (camera != null)
             {
                 float far = View switch { 0 => 350f, 1 => 700f, _ => 1400f };
-                camera.farClipPlane = far;
-                // grass and reeds end sooner than the trees
+                // the backdrop's ranges (Game/Backdrop) reach 14 km; everything else ends at the view distance
+                camera.farClipPlane = Backdrop.Reach;
                 var distances = new float[32];
+                for (int i = 0; i < distances.Length; i++)
+                    distances[i] = i == Backdrop.Layer ? 0f : far;
                 camera.layerCullDistances = distances;
                 camera.allowMSAA = AntiAliasing > 0;
             }

@@ -15,7 +15,7 @@ scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.samples = 12
 scene.cycles.use_denoising = True
-scene.render.resolution_x = scene.render.resolution_y = 192
+scene.render.resolution_x = scene.render.resolution_y = 320
 scene.render.resolution_percentage = 100
 scene.render.image_settings.color_mode = "RGBA"
 scene.render.film_transparent = True
@@ -44,10 +44,11 @@ def model_vector(values):
     x,y,z=values
     return Vector((x,-z,y))
 
-def render(key, direction, roll=0):
+def render(key, direction, roll=0, frame=None, margin=1.15):
+    """frame: the objects the camera fits (default all); the rest may run out of the picture."""
     objects=[o for o in scene.objects if o not in studio]
     bpy.context.view_layer.update()
-    points=[o.matrix_world @ Vector(v) for o in objects if o.type in {"MESH","CURVE"} for v in o.bound_box]
+    points=[o.matrix_world @ Vector(v) for o in (frame or objects) if o.type in {"MESH","CURVE"} for v in o.bound_box]
     center=Vector(tuple((min(p[k] for p in points)+max(p[k] for p in points))*.5 for k in range(3)))
     for o in objects:
         if o.parent not in objects:
@@ -57,7 +58,7 @@ def render(key, direction, roll=0):
     camera.rotation_euler.rotate_axis("Z",math.radians(roll))
     inv=camera.rotation_euler.to_matrix().transposed()
     local=[inv@(p-center) for p in points]
-    camera.data.ortho_scale=max(max(p[i] for p in local)-min(p[i] for p in local) for i in (0,1))*1.15
+    camera.data.ortho_scale=max(max(p[i] for p in local)-min(p[i] for p in local) for i in (0,1))*margin
     scene.render.filepath=str(OUT/(key.replace("/","_")+".png"))
     bpy.ops.render.render(write_still=True)
     for o in objects:
@@ -118,10 +119,17 @@ for folder in ("rods","reels"):
         bpy.ops.import_scene.gltf(filepath=str(path))
         parts={o.name.split(".")[0]:o for o in scene.objects if o not in studio and o.type=="MESH"}
         if folder=="rods":
+            # the handle, the reel seat and the butt of the blank (the whole rod was a hairline in the icon): what tells
+            # the series apart (cork or EVA, the seat's metal and colour, the whippings)
             for name,o in parts.items():
                 if name.startswith("Seg"):
-                    o.location=(0,0,.25+.30*int(name[3:]))
-            render(folder+"/"+path.stem,(.12,-1,.01),-49)
+                    if int(name[3:]) > 1:
+                        bpy.data.objects.remove(o,do_unlink=True)
+                    else:
+                        o.location=(0,0,.25+.30*int(name[3:]))
+            # fitted to the handle (cork/EVA grips, reel seat): the blank runs out of the corner
+            handle=[o for n,o in parts.items() if n.startswith("Handle")]
+            render(folder+"/"+path.stem,(.35,-1,.2),-38,frame=handle or None,margin=1.05)
         else:
             data=json.loads(path.with_suffix(".json").read_text(encoding="utf8"))
             for name,key in (("Rotor","rotor"),("Crank","hub"),("Bail","bail_pivot")):
@@ -130,6 +138,27 @@ for folder in ("rods","reels"):
             if "Bail" in parts and "Rotor" in parts:
                 parts["Bail"].location+=parts["Rotor"].location
             render(folder+"/"+path.stem,(-1,-1.3,.65),-18)
+
+# every line colour sold (data/tackle/lines: Kind 0 mono, 1 braid, 2 fluoro) gets its own spool: line_<kind>_<rrggbb>
+KINDS={0:"mono",1:"braid",2:"fluoro"}
+spools={}
+for f in sorted((ROOT/"unity/Assets/StreamingAssets/data/tackle/lines").glob("*.json")):
+    d=json.loads(f.read_text(encoding="utf8"))
+    c=d.get("LineColor") or {}
+    rgb=(c.get("R",.4),c.get("G",.6),c.get("B",.6))
+    key="line_%s_%02x%02x%02x"%(KINDS.get(d.get("Kind",0),"mono"),*(round(v*255) for v in rgb))
+    spools[key]=rgb
+def lin(v): return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
+for key,rgb in sorted(spools.items()):
+    mat=surface(key,tuple(lin(v) for v in rgb),.1 if "braid" in key else .16,.5 if "braid" in key else .3)
+    cylinder(.34,.25,(0,0,0),mat)
+    for z in (-.15,.15):
+        cylinder(.39,.047,(0,0,z),dark)
+        cylinder(.13,.027,(0,0,z*1.2),silver)
+    for i in range(10):
+        bpy.ops.mesh.primitive_torus_add(major_segments=40,minor_segments=8,major_radius=.337,minor_radius=.012,location=(0,0,-.107+i*.023))
+        assign(mat)
+    render(key,(.4,-1,1.25),-16)
 
 for key,mat in (("mono",mono),("braid",olive),("fluoro",fluoro)):
     cylinder(.34,.25,(0,0,0),mat)

@@ -91,5 +91,12 @@
   "Y": 0.03
  },
  "RockDensity": 1.2,
- "RockLine": 1435.5
+ "RockLine": 1435.5,
+ "BackdropBase": 130,
+ "Backdrop": [
+  "limestone,-36,1500,720,3200",
+  "limestone,24,3600,1150,4200",
+  "rock,4,9500,950,4200",
+  "forest,-12,3500,300,2400"
+ ]
 }

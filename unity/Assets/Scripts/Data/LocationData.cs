@@ -109,6 +109,26 @@ public partial class LocationData : Resource
 
     [Export] public float RockLine { get; set; } = 10.5f;
 
+    // --- the view beyond the map (Game/Backdrop) ---
+    /// <summary>
+    /// The far land round the map, as its loading picture shows it: "kind,angle,distance,height,width" per range;
+    /// angle in degrees from the start view (negative = left), distance and size in metres; kinds forest, hills (moor),
+    /// pasture, rock, limestone, snow, mesa, low.
+    /// </summary>
+    [Export] public string[] Backdrop { get; set; } = System.Array.Empty<string>();
+
+    /// <summary>Height (m) of the wooded foothills that close the lake in beyond the map.</summary>
+    [Export] public float BackdropBase { get; set; } = 30f;
+
+    /// <summary>Which way the angler looks at the start (degrees, 0 = +Z, 90 = +X); 999 = towards the lake's middle.</summary>
+    [Export] public float StartYaw { get; set; } = 999f;
+
+    /// <summary>
+    /// Where the loading picture is seen from, "x,z,yaw" (the raster's metres, yaw in degrees, 0 = +Z): the backdrop's
+    /// ranges stand round it and the menu's pictures are taken there; empty = the start.
+    /// </summary>
+    [Export] public string Viewpoint { get; set; } = "";
+
     // --- look: vegetation ---
     /// <summary>Overall amount of trees (1 = the default forest).</summary>
     [Export] public float TreeDensity { get; set; } = 1f;
@@ -179,6 +199,8 @@ public partial class LocationData : Resource
             return Edit(e, true, (i, v) => i < 2 || (i == 3 && k is "bridge" or "dike") ? v * f : v);
         }).ToArray();
         ReedBanks = ReedBanks.Select(e => Edit(e, false, (i, v) => i < 2 ? v * f : v)).ToArray();
+        if (Viewpoint.Length > 0)
+            Viewpoint = Edit(Viewpoint, false, (i, v) => i < 2 ? v * f : v);
         var plaza = new Vector2(PlazaCenter.X * f, PlazaCenter.Y * f);
         float dx = plaza.X - PlazaCenter.X, dz = plaza.Y - PlazaCenter.Y;
         PlazaCenter = plaza;

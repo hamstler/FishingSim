@@ -530,7 +530,7 @@ namespace FishingSim.Game
             _profile.Location = index;
             _player.Riding = null;
             _boat.ResetToMooring();
-            _player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            _player.Place(_world.Lake.StartPoint, _world.Lake.StartYaw);
             _day.Apply();
             if (_warmedFor != index)
             {
@@ -2506,7 +2506,9 @@ namespace FishingSim.Game
                     if (_gearAtlas.LoadImage(File.ReadAllBytes(Path.Combine(path, "gear.png")), true))
                     {
                         string[] keys = File.ReadAllLines(Path.Combine(path, "gear.txt"));
-                        float cellWidth = 96f / _gearAtlas.width, cellHeight = 96f / _gearAtlas.height;
+                        // 16 square cells a row (tools/unity/pack_tackle_thumbnails.py; 160 px since the bigger renders)
+                        float cell = _gearAtlas.width / 16f;
+                        float cellWidth = cell / _gearAtlas.width, cellHeight = cell / _gearAtlas.height;
                         for (int i = 0; i < keys.Length; i++)
                             _gearRegions[keys[i]] = new Rect(i % 16 * cellWidth, 1f - (i / 16 + 1) * cellHeight, cellWidth, cellHeight);
                     }
@@ -2525,8 +2527,13 @@ namespace FishingSim.Game
                 BaitData { Kind: BaitKind.Carp } => "bait_carp",
                 _ => "",
             };
+            // a line's own colour on its spool (line_<kind>_<rrggbb>), else its kind's
+            string? spool = item is LineData line
+                ? $"line_{line.Kind.ToString().ToLowerInvariant()}_{Mathf.RoundToInt(line.LineColor.R * 255f):x2}{Mathf.RoundToInt(line.LineColor.G * 255f):x2}{Mathf.RoundToInt(line.LineColor.B * 255f):x2}"
+                : null;
             if (item != null && _gearAtlas != null &&
-                (_gearRegions.TryGetValue(item.ItemId, out var uv) || _gearRegions.TryGetValue(thumbnail, out uv)))
+                (_gearRegions.TryGetValue(item.ItemId, out var uv) || spool != null && _gearRegions.TryGetValue(spool, out uv)
+                 || _gearRegions.TryGetValue(thumbnail, out uv)))
                 GUI.DrawTextureWithTexCoords(rect, _gearAtlas, uv);
             else
                 DrawGearGlyph(rect, category, item != null ? Muted : Faint);
@@ -2680,8 +2687,9 @@ namespace FishingSim.Game
             string term = _inventoryQuery.Trim();
             items = items.Where(item => (_inventoryTab < 0 || EquipmentCategory(item) == _inventoryTab) &&
                 (term.Length == 0 || item.DisplayName.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0));
-            var owned = (_inventorySortByName ? items.OrderBy(item => item.DisplayName) :
+            var ownedAll = (_inventorySortByName ? items.OrderBy(item => item.DisplayName) :
                 items.OrderBy(EquipmentCategory).ThenBy(item => item.DisplayName)).ToList();
+            var owned = CollapseSeries(ownedAll, _inventoryInspect);
             var view = new Rect(grid.x + pad, y + S(143), grid.width - pad * 2f, height - S(155));
             if (GUI.Button(new Rect(search.xMax + S(146), search.y, S(78), search.height),
                 _inventoryList ? "Siatka" : "Lista", _button))
@@ -2699,14 +2707,19 @@ namespace FishingSim.Game
                 if (tile.yMax < _scroll.y || tile.y > _scroll.y + view.height)
                     continue;
                 var item = owned[i];
-                bool active = _inventoryInspect?.ItemId == item.ItemId;
+                bool active = _inventoryInspect?.ItemId == item.ItemId
+                    || _inventoryInspect != null && RodSeries(item) is { } tileSeries && RodSeries(_inventoryInspect) == tileSeries;
                 if (GUI.Button(tile, new GUIContent("", item.DisplayName), active ? _inventorySelected : _inventoryCard))
                     _inventoryInspect = item;
                 float icon = tile.height - S(8);
                 float iconX = _inventoryList ? tile.x + S(6) : tile.center.x - icon / 2;
                 InventoryIcon(new Rect(iconX, tile.y + S(4), icon, icon), item, EquipmentCategory(item));
                 if (_inventoryList)
-                    GUI.Label(new Rect(iconX + icon + S(10), tile.y + S(9), tile.width - icon - S(64), tile.height), item.DisplayName, _text);
+                {
+                    int count = SeriesLengths(item, ownedAll).Count;
+                    GUI.Label(new Rect(iconX + icon + S(10), tile.y + S(9), tile.width - icon - S(64), tile.height),
+                        count > 1 ? $"{SeriesTitle(item)} · {count} długości" : item.DisplayName, _text);
+                }
                 if (item is BaitData { Reusable: false })
                     GUI.Label(new Rect(tile.xMax - S(34), tile.yMax - S(21), S(32), S(19)), $"{_profile.BaitCount(item.ItemId)}", _small);
             }
@@ -2732,8 +2745,16 @@ namespace FishingSim.Game
                 else
                     GUI.Label(new Rect(preview.x, preview.yMax, preview.width, S(40)), "Przeciągnij, aby obrócić", _small);
                 var name = new Rect(preview.x, preview.yMax + S(40), preview.width, S(106));
-                GUI.Label(name, selectedItem.DisplayName, _title);
-                DrawItemDetails(new Rect(name.x, name.yMax + S(3), name.width, bottom - S(104) - name.yMax), selectedItem);
+                var ownedLengths = SeriesLengths(selectedItem, ownedAll);
+                GUI.Label(name, ownedLengths.Count > 1 ? SeriesTitle(selectedItem) : selectedItem.DisplayName, _title);
+                float detailsAt = name.yMax + S(3);
+                if (ownedLengths.Count > 1)
+                {
+                    if (DrawLengthChips(new Rect(name.x, detailsAt, name.width, S(36)), selectedItem, ownedLengths) is { } length)
+                        _inventoryInspect = length;
+                    detailsAt += S(44);
+                }
+                DrawItemDetails(new Rect(name.x, detailsAt, name.width, bottom - S(104) - detailsAt), selectedItem);
                 if (category < _rigDraft.Length)
                 {
                     bool inDraft = _rigDraft[category]?.ItemId == selectedItem.ItemId;
@@ -2857,6 +2878,8 @@ namespace FishingSim.Game
             var list = items.Where(it => fits(it) && (query.Length == 0 || it.DisplayName.ToLowerInvariant().Contains(query)))
                 .OrderBy(it => it.RequiredLevel).ThenBy(it => it.Price).ToList();
 
+            var pool = list;
+            list = CollapseSeries(list, _shopSelection);
             if (_shopSelection == null || !list.Contains(_shopSelection))
                 _shopSelection = list.FirstOrDefault();
             var view = new Rect(r.x, r.y + S(206), r.width, Mathf.Max(1f, r.height - S(206)));
@@ -2876,8 +2899,13 @@ namespace FishingSim.Game
                     _shopSelection = item;
                 float icon = S(58);
                 InventoryIcon(new Rect(tile.center.x - icon * .5f, tile.y + S(5), icon, icon), item, _shopTab);
-                GUI.Label(new Rect(tile.x + S(8), tile.y + S(65), tile.width - S(16), S(38)), Shorten(item.DisplayName, 34), tileName);
-                string price = item.RequiredLevel > level ? $"Poziom {item.RequiredLevel}" : HasInventoryItem(item) && item is not BaitData { Reusable: false }
+                var lengths = SeriesLengths(item, pool);
+                GUI.Label(new Rect(tile.x + S(8), tile.y + S(65), tile.width - S(16), S(38)),
+                    Shorten(lengths.Count > 1 ? SeriesTitle(item) : item.DisplayName, 34), tileName);
+                string price = lengths.Count > 1
+                    ? (lengths.Min(r => r.RequiredLevel) > level ? $"Poziom {lengths.Min(r => r.RequiredLevel)}"
+                        : $"{lengths.Count} długości · od {lengths.Min(r => r.Price):N0} zł")
+                    : item.RequiredLevel > level ? $"Poziom {item.RequiredLevel}" : HasInventoryItem(item) && item is not BaitData { Reusable: false }
                     ? "Posiadane" : $"{item.Price:N0} zł";
                 GUI.Label(new Rect(tile.x + S(8), tile.yMax - S(24), tile.width - S(16), S(23)), price, _label);
             }
@@ -2902,9 +2930,84 @@ namespace FishingSim.Game
             }
             else
                 GUI.Label(new Rect(display.x, display.yMax, display.width, S(24)), "Przeciągnij, aby obrócić", _small);
-            GUI.Label(new Rect(display.x, display.yMax + S(29), display.width, S(92)), selected.DisplayName, _title);
-            GUI.Label(new Rect(display.x, display.yMax + S(126), display.width, S(95)), Stats(selected), _text);
+            var shopLengths = SeriesLengths(selected, pool);
+            GUI.Label(new Rect(display.x, display.yMax + S(29), display.width, S(92)), shopLengths.Count > 1 ? SeriesTitle(selected) : selected.DisplayName, _title);
+            float statsAt = S(126);
+            if (shopLengths.Count > 1)
+            {
+                if (DrawLengthChips(new Rect(display.x, display.yMax + S(124), display.width, S(36)), selected, shopLengths) is { } length)
+                    _shopSelection = length;
+                statsAt += S(44);
+            }
+            GUI.Label(new Rect(display.x, display.yMax + statsAt, display.width, S(95)), Stats(selected), _text);
             DrawShopActions(selected, detail, pad);
+        }
+
+        // ---- rod series: the shop and the inventory show one card per series (s_<series>_<cm>), the length is picked
+        // in the details (the user: choose the kind of rod first, then its length)
+        private static readonly System.Text.RegularExpressions.Regex SeriesId = new(@"^(s_.+)_(\d+)$");
+        private static readonly System.Text.RegularExpressions.Regex LengthInName = new(@"\s+\d+(?:[.,]\d+)?\s*m(?=\s|$)");
+        private static readonly System.Text.RegularExpressions.Regex LengthWord = new(@"\s*\((?:krótka|średnia|długa|krótki|średni|długi)\)");
+
+        /// <summary>The series a rod belongs to (null for a rod sold in one length only).</summary>
+        private static string? RodSeries(TackleItem item) =>
+            item is RodData && SeriesId.Match(item.ItemId) is { Success: true } m ? m.Groups[1].Value : null;
+
+        /// <summary>A series' name without the length ("Ostoja Jesion · drewniana spławikówka").</summary>
+        private static string SeriesTitle(TackleItem item) =>
+            RodSeries(item) == null ? item.DisplayName : LengthWord.Replace(LengthInName.Replace(item.DisplayName, ""), "").Trim();
+
+        private static string Metres(float m) => m.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + " m";
+
+        /// <summary>The lengths of <paramref name="item"/>'s series in <paramref name="pool"/>, shortest first.</summary>
+        private static List<RodData> SeriesLengths(TackleItem item, IEnumerable<TackleItem> pool)
+        {
+            string? series = RodSeries(item);
+            return series == null ? new List<RodData>()
+                : pool.OfType<RodData>().Where(r => RodSeries(r) == series).OrderBy(r => r.Length).ToList();
+        }
+
+        /// <summary>One entry per rod series (the selected length stands for its series), other items unchanged.</summary>
+        private static List<TackleItem> CollapseSeries(List<TackleItem> list, TackleItem? selected)
+        {
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            var result = new List<TackleItem>(list.Count);
+            foreach (var item in list)
+            {
+                string? series = RodSeries(item);
+                if (series == null)
+                {
+                    result.Add(item);
+                    continue;
+                }
+                if (seen.TryGetValue(series, out int at))
+                {
+                    if (selected != null && item.ItemId == selected.ItemId)
+                        result[at] = item;
+                    continue;
+                }
+                seen[series] = result.Count;
+                result.Add(item);
+            }
+            return result;
+        }
+
+        /// <summary>The series' lengths as chips under the name; returns the picked rod (or null). Height S(36).</summary>
+        private TackleItem? DrawLengthChips(Rect row, TackleItem selected, List<RodData> lengths)
+        {
+            if (lengths.Count < 2)
+                return null;
+            GUI.Label(new Rect(row.x, row.y, S(80), row.height), "Długość", _small);
+            float x = row.x + S(82), width = Mathf.Min(S(96), (row.width - S(82)) / lengths.Count - S(6));
+            TackleItem? picked = null;
+            foreach (var rod in lengths)
+            {
+                bool on = rod.ItemId == selected.ItemId;
+                if (GUI.Button(new Rect(x, row.y, width, row.height), Metres(rod.Length > 0f ? rod.Length : 3.58f), on ? _inventoryAction : _button) && !on)
+                    picked = rod;
+                x += width + S(6);
+            }
+            return picked;
         }
 
         private void DrawShopActions(TackleItem item, Rect panel, float pad)

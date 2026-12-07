@@ -173,7 +173,10 @@ Shader "Hidden/FS/Post"
         // the sky as far as the farthest land and water (the far plane), and no weaker: with 1500 m x 0.8 the sky just
         // over the horizon had less fog than the far water and land under it, a pale band with a sharp top edge in the
         // evening (sun-lit haze); for rays going up the height integral below thins the fog by itself
-        if (sky) L = max(1500, _ProjectionParams.z);
+        // (the camera reaches 14 km for the backdrop's ranges: the sky keeps the old 1500 m, and land past 1500 m counts
+        // a twentieth of its distance past 1.2 km, else the far mountains sank into a white wall)
+        if (sky) L = 1500;
+        else if (L > 1200) L = 1200 + (L - 1200) * 0.05;
         // the water is not in the depth buffer (transparent): the ray ends at its surface, not on the bed below
         // (also where nothing lies behind it: open water past the bed's raster read as sky, a full sky fog on the water,
         // a beige band under the horizon at the golden hour)

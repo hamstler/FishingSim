@@ -187,7 +187,7 @@ namespace FishingSim.Game
                 }
                 GameRoot.HideHud = false;
                 Rod.ShowRod(true);
-                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+                Player.Place(Player.World.Lake.StartPoint, 180f);
             }
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_PICTURES") == "1")
             {
@@ -342,12 +342,12 @@ namespace FishingSim.Game
             }
             var views = new (float Hour, string Name, Vector3 At, float Yaw)[]
             {
-                (12f, "pier", new Vector3(0f, WorldView.PierDeck, 4.5f), 180f),
+                (12f, "pier", Player.World.Lake.StartPoint, 180f),
                 (12f, "village", new Vector3(-2f, 0f, 9f), 0f),
-                (7f, "dawn", new Vector3(0f, WorldView.PierDeck, 4.5f), 180f),
-                (7f, "dawn_flatfog", new Vector3(0f, WorldView.PierDeck, 4.5f), 180f),
-                (17.3f, "golden_a", new Vector3(0f, WorldView.PierDeck, 4.5f), 180f),
-                (17.3f, "golden_b", new Vector3(0f, WorldView.PierDeck, 4.5f), 60f),
+                (7f, "dawn", Player.World.Lake.StartPoint, 180f),
+                (7f, "dawn_flatfog", Player.World.Lake.StartPoint, 180f),
+                (17.3f, "golden_a", Player.World.Lake.StartPoint, 180f),
+                (17.3f, "golden_b", Player.World.Lake.StartPoint, 60f),
                 (20.5f, "night", new Vector3(-2f, 0f, 9f), 0f),
             };
             foreach (var (hour, name, at0, yaw) in views)
@@ -387,7 +387,7 @@ namespace FishingSim.Game
             }
             yield return HandShots(false);
             // rain over the lake
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             Day.SetWeather(Core.Weather.Rain);
             Day.Hour = 15f;
             for (int i = 0; i < 30; i++)
@@ -466,7 +466,7 @@ namespace FishingSim.Game
                 village.SetActive(false);
             if (GameObject.Find("People") is { } people)
                 people.SetActive(false);
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             Day.Hour = 12f;
             int landed = 0;
             for (int n = 0; n < 2; n++)
@@ -535,7 +535,7 @@ namespace FishingSim.Game
             // and bow, not swing round as a rigid stick)
             if (Rod.SmokeTackleReady)
             {
-                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+                Player.Place(Player.World.Lake.StartPoint, 180f);
                 Player.Look(180f, 8f);
                 Rod.SmokeCast(Player.transform.position + Player.transform.forward * 12f);
                 float tw = 0f;
@@ -640,8 +640,8 @@ namespace FishingSim.Game
                 float mooring = lake.DepthAt(Boat.Mooring.x, Boat.Mooring.z - 2f);
                 if (!Ready() || id != System.IO.Path.GetFileNameWithoutExtension(Lake.LocationPaths[index])
                     || !lake.HasBakedTerrain || (index > 0 && !lake.HasAuthoredHabitats)
-                    || !lake.IsWalkable(0f, 4.5f) || lake.HeightAt(0f, 7f) < 0f
-                    || mooring < 0.55f || lake.DepthAt(0f, -13f) < 1f)
+                    || !lake.IsWalkable(lake.StartPoint.x, lake.StartPoint.z) || lake.StartPoint.y < 0.1f
+                    || mooring < 0.55f)
                 {
                     Debug.LogError($"SMOKE fisheries failed on {index} ({id}), mooring {mooring:F2} m");
                     Application.Quit(1);
@@ -1053,7 +1053,7 @@ namespace FishingSim.Game
             if (GameObject.Find("People") is { } people)
                 people.SetActive(false);
             Rod.ApplyTackle();
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             Player.Look(180f, 22f);
             Day.Hour = 12f;
             Day.Apply();
@@ -1190,7 +1190,7 @@ namespace FishingSim.Game
             {
                 Time.captureDeltaTime = 1f / fps;
                 Rod.Reset();
-                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+                Player.Place(Player.World.Lake.StartPoint, 180f);
                 Player.Look(180f, 4f);
                 for (int i = 0; i < 10; i++)
                     yield return null;
@@ -1237,7 +1237,7 @@ namespace FishingSim.Game
             // the drag in a real fight: a strong fish against a light drag turns the spool and clicks at the line's speed
             Time.captureDeltaTime = 1f / 60f;
             Rod.Reset();
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             for (int i = 0; i < 10; i++)
                 yield return null;
             Rod.SmokeCast(Player.transform.position + Player.transform.forward * 15f);
@@ -1489,23 +1489,45 @@ namespace FishingSim.Game
             Settings.Quality = 4;
             Settings.View = 2;
             Settings.Apply(Player.Camera);
+            // FISHSIM_PICTURE_ONLY=gory,zapora: only these maps; FISHSIM_PICTURE_DEBUG=1 adds shots without the height
+            // fog and without any fog (to tell the haze from the water's reflection)
+            var only = Environment.GetEnvironmentVariable("FISHSIM_PICTURE_ONLY")?.Split(',');
+            bool debugFog = Environment.GetEnvironmentVariable("FISHSIM_PICTURE_DEBUG") == "1";
             for (int index = 0; index < Locations; index++)
             {
-                LoadMap(index);
-                yield return null;
+                if (only != null && Array.IndexOf(only, System.IO.Path.GetFileNameWithoutExtension(Lake.LocationPaths[index])) < 0)
+                    continue;
+                if (index > 0 || only != null)
+                {
+                    LoadMap(index);
+                    yield return null;
+                }
                 float t0 = Time.realtimeSinceStartup;
                 while (!Ready() && Time.realtimeSinceStartup - t0 < 300f)
                     yield return null;
                 string id = System.IO.Path.GetFileNameWithoutExtension(Player.World.Lake.Location.ResourcePath);
-                var basin = Player.World.Lake.Location.HolePos;
-                float yaw = Mathf.Atan2(basin.X, basin.Y + 3.5f) * Mathf.Rad2Deg;
-                Day.SetWeatherNow(Core.Weather.Clear);
+                // like the loading screen's picture: from the bank where the angler starts, at eye height, the way the
+                // start view looks (Lake.ViewYaw)
+                var lake = Player.World.Lake;
+                var start = lake.ViewPoint;
+                var towards = new Vector2(Mathf.Sin(lake.ViewYaw * Mathf.Deg2Rad), Mathf.Cos(lake.ViewYaw * Mathf.Deg2Rad));
+                if (float.TryParse(Environment.GetEnvironmentVariable("FISHSIM_PICTURE_YAW_" + id.ToUpperInvariant()), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float forced))
+                    towards = new Vector2(Mathf.Sin(forced * Mathf.Deg2Rad), Mathf.Cos(forced * Mathf.Deg2Rad));
+                float yaw = Mathf.Atan2(towards.x, towards.y) * Mathf.Rad2Deg;
+                Debug.Log($"SMOKE picture {id}: start {start}, yaw {yaw:0}");
+                // the sky of the map's loading picture
+                Day.SetWeatherNow(id is "gory" or "jezioro" or "pojezierze" or "wyrobisko" ? Core.Weather.Clear : Core.Weather.Cloudy);
                 GameRoot.HideHud = true;
                 Rod.ShowRod(false);
-                foreach (var (hour, suffix) in new[] { (17.3f, "17"), (10f, "10") })
+                bool overview = Environment.GetEnvironmentVariable("FISHSIM_PICTURE_OVERVIEW") == "1";
+                foreach (var (hour, suffix, lift, pitch) in overview
+                    ? new[] { (10f, "10", 0f, -3f), (12f, "over", 140f, 32f) }
+                    : new[] { (16.6f, "17", 0f, -3f), (10f, "10", 0f, -3f) })
                 {
-                    Player.Place(new Vector3(0f, WorldView.PierDeck + 7f, -3.5f), yaw);
-                    Player.Look(yaw, 6f);
+                    var eye = start + Vector3.up * (1.7f + lift) - new Vector3(towards.x, 0f, towards.y) * (lift * 0.9f);
+                    Player.Place(eye - Vector3.up * (Player.Eye.y - Player.transform.position.y), yaw);
+                    Player.Look(yaw, pitch);
+                    Player.enabled = false;   // its walking would pull the camera down to the ground
                     Day.Hour = hour;
                     Day.Apply();
                     for (int i = 0; i < 40; i++)
@@ -1516,6 +1538,25 @@ namespace FishingSim.Game
                     System.IO.File.WriteAllBytes(file, shot.EncodeToJPG(90));
                     Debug.Log($"SMOKE picture {file} {shot.width}x{shot.height}");
                     Destroy(shot);
+                    if (debugFog && suffix == "10")
+                        foreach (var (tag, vol, fog) in new[] { ("nohf", false, 2), ("nofog", false, 0) })
+                        {
+                            Settings.VolumetricFog = vol;
+                            Settings.Fog = fog;
+                            Settings.Apply(Player.Camera);
+                            Day.Apply();
+                            for (int i = 0; i < 20; i++)
+                                yield return null;
+                            yield return new WaitForEndOfFrame();
+                            var dbg = ScreenCapture.CaptureScreenshotAsTexture();
+                            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, $"{id}_{tag}.jpg"), dbg.EncodeToJPG(90));
+                            Destroy(dbg);
+                            Settings.VolumetricFog = true;
+                            Settings.Fog = 2;
+                            Settings.Apply(Player.Camera);
+                            Day.Apply();
+                        }
+                    Player.enabled = true;
                 }
                 GameRoot.HideHud = false;
                 Rod.ShowRod(true);
@@ -1682,7 +1723,7 @@ namespace FishingSim.Game
                 }
                 Rod.ShowRod(true);
                 GameRoot.HideHud = false;
-                Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+                Player.Place(Player.World.Lake.StartPoint, 180f);
             }
         }
 
@@ -2540,7 +2581,7 @@ namespace FishingSim.Game
                    && Time.realtimeSinceStartup - since < 60f)
                 yield return null;
             Rod.ApplyTackle();
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             Player.Look(180f, 22f);
             Day.Hour = 12f;
             Day.Apply();
@@ -2626,7 +2667,7 @@ namespace FishingSim.Game
             if (!reeling)
                 yield break;
             // the cast: held (the rod rises to 60 degrees), let go (it swings back and the float flies): cast_0..5
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             Player.Look(180f, 8f);
             Rod.SmokeCast(Player.transform.position + Player.transform.forward * 40f);
             yield return new WaitForSecondsRealtime(.4f);
@@ -2665,7 +2706,7 @@ namespace FishingSim.Game
             Debug.Log($"SMOKE cast: state {Rod.State}, line {Rod.LineOut:0.0} m");
             Rod.Reset();
             // the crank turning: cast, then reel and watch the left hand from beside the reel (reel_0..5)
-            Player.Place(new Vector3(0f, WorldView.PierDeck, 4.5f), 180f);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
             Rod.SmokeCast(Player.transform.position + Player.transform.forward * 14f);
             float waited = 0f;
             while (Rod.State != RodState.Waiting && waited < 12f)

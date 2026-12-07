@@ -79,6 +79,18 @@ namespace FishingSim.Game
             return m;
         }
 
+        private static Material? _backdrop;
+
+        /// <summary>The land beyond the map (Game/Backdrop): vertex colour, a grain, its own thinner haze.</summary>
+        public static Material Backdrop()
+        {
+            if (_backdrop != null)
+                return _backdrop;
+            _backdrop = new Material(Find("FS/Backdrop")) { name = "Backdrop" };
+            _backdrop.SetTexture("_Grain", Grain);
+            return _backdrop;
+        }
+
         public static Material Foliage(bool twoSided)
         {
             var m = Lit(0.15f, 0.25f);

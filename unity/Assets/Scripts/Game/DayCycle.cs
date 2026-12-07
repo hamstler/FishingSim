@@ -271,11 +271,12 @@ namespace FishingSim.Game
             // (Godot: density 0.0016 with aerial perspective 0.75, which blends the far land towards the sky's darker blue
             // above the horizon, not its pale band: the mountains kept their brown slopes. Faded to the pale horizon here
             // they went bleached beige, so the clear-day haze is thinner and a deeper blue-grey.)
-            float density = (Mathf.Lerp(0.0011f, 0.004f, _cloud) + _rain * 0.006f + 0.0006f * mist) * fogFactor;
+            // (thinner under a grey sky than it was: the loading pictures' overcast lakes show their far shores and hills)
+            float density = (Mathf.Lerp(0.0009f, 0.0015f, _cloud) + _rain * 0.006f + 0.0006f * mist) * fogFactor;
             bool heightFog = Settings.VolumetricFog && fogFactor > 0f;
             // with the height fog the flat haze keeps only the far aerial look; the rest lies low over the water and in
             // the hollows (PostFx: exponential height fog, the sun scattered forwards through it)
-            RenderSettings.fogDensity = heightFog ? density * 0.45f : density;
+            RenderSettings.fogDensity = heightFog ? density * 0.25f : density;
             var haze = Color.Lerp(Color.Lerp(hor, new Color(0.42f, 0.53f, 0.63f), 0.55f), sunColour * 0.85f, 0.2f * golden);
             RenderSettings.fogColor = Color.Lerp(haze * 0.82f, haze, _cloud) * hazeLight;
             // under a grey sky the haze is a neutral grey (the blue haze stood apart from the grey sky above the hills)
@@ -286,7 +287,7 @@ namespace FishingSim.Game
             if (heightFog)
             {
                 // density at the water level (y 0) and how fast it thins upwards: the morning mist is a thick low layer
-                Shader.SetGlobalVector("_HFParams", new Vector4(density * 0.75f + 0.022f * mist * fogFactor, Mathf.Lerp(0.04f, 0.32f, mist), 0f, 0f));
+                Shader.SetGlobalVector("_HFParams", new Vector4(density * 0.5f + 0.022f * mist * fogFactor, Mathf.Lerp(0.04f, 0.32f, mist), 0f, 0f));
                 Shader.SetGlobalColor("_HFColor", RenderSettings.fogColor.linear);
                 float sunScatter = el > -0.05f ? (0.035f + 0.05f * mist + 0.04f * golden) * (1f - _cloud * 0.75f) * (1f - _rain * 0.6f) : 0f;
                 Shader.SetGlobalColor("_HFSun", sunColour.linear * _sun.intensity * sunScatter);
