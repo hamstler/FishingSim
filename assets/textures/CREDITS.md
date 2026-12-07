@@ -81,3 +81,14 @@ Wszystkie na licencji CC0 1.0 (domena publiczna): wolno ich używać w każdym c
 | wooden_picnic_table | Wooden Picnic Table | Ulan Cabanilla | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_picnic_table |
 | wooden_stool_01 | Wooden Stool 01 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_stool_01 |
 | wooden_stool_02 | Wooden Stool 02 | Kuutti Siitonen | CC0 1.0 (public domain) | https://polyhaven.com/a/wooden_stool_02 |
+
+## ambientCG leaf atlases (assets/textures/leaves, made by tools/assets/leaf_atlases.py)
+
+| Plant | Set | Author | Licence | Source |
+|---|---|---|---|---|
+| oak | LeafSet016 | ambientCG (Lennart Demes) | CC0 1.0 (public domain) | https://ambientcg.com/a/LeafSet016 |
+| birch | LeafSet014 | ambientCG (Lennart Demes) | CC0 1.0 (public domain) | https://ambientcg.com/a/LeafSet014 |
+| hazel | LeafSet024 | ambientCG (Lennart Demes) | CC0 1.0 (public domain) | https://ambientcg.com/a/LeafSet024 |
+| maple | LeafSet010 | ambientCG (Lennart Demes) | CC0 1.0 (public domain) | https://ambientcg.com/a/LeafSet010 |
+| rowan, elder | LeafSet002 | ambientCG (Lennart Demes) | CC0 1.0 (public domain) | https://ambientcg.com/a/LeafSet002 |
+| willow, dogwood | LeafSet022 | ambientCG (Lennart Demes) | CC0 1.0 (public domain) | https://ambientcg.com/a/LeafSet022 |

@@ -145,12 +145,77 @@ namespace FishingSim.Game
                     if (nrm.Length > 0) mesh.normals = nrm;
                     mesh.RecalculateBounds();
                 }
+                if (leaves)
+                {
+                    // photographed leaves (tools/assets/leaf_atlases.py: four CC0 ambientCG leaves in the Meshy leaf's
+                    // colours) in place of the one flat painted leaf every card showed
+                    string? photo = TexCache.Find(Path.Combine(GroundLayers.Dir("leaves"), id + "_t"));
+                    if (photo != null && TexCache.Picture(photo, Math.Min(GroundLayers.SizeForQuality, 2048), false, true, "leaves_" + id,
+                            TextureWrapMode.Clamp, 4) is { } leafPicture)
+                    {
+                        m.SetTexture("_MainTex", leafPicture);
+                        m.SetFloat("_Photo", 1f);
+                    }
+                    // fuller crowns (the user: more leaves): a second layer of the cards on Medium plants and up, broad
+                    // leaves only (the conifers' needle sprays are dense already; a doubled spruce was 2.2 M triangles)
+                    if (Settings.Plants >= 2 && id is not ("spruce" or "pine" or "juniper") && Environment.GetEnvironmentVariable("FISHSIM_LEAVES_SINGLE") != "1")
+                        mesh = Densify(mesh);
+                }
                 parts.Add((mesh, m));
             }
             model.SetActive(false);
             Destroy(model);
             Debug.Log($"PLANT {id}: {parts.Count} parts");
             return PlantModels[id] = parts.Count > 0 ? parts : null;
+        }
+
+        /// <summary>
+        /// The leaf cards twice: the copy turned by the golden angle about the plant's axis and drawn a little in (so it
+        /// stays inside the crown), its cards on other phases (another photographed leaf, their own flutter).
+        /// </summary>
+        private static Mesh Densify(Mesh source)
+        {
+            var v = source.vertices;
+            var n = source.normals;
+            var uv = source.uv;
+            var c = source.colors;
+            var t = source.triangles;
+            int count = v.Length;
+            var v2 = new Vector3[count * 2];
+            var n2 = n.Length == count ? new Vector3[count * 2] : null;
+            var uv2 = new Vector2[count * 2];
+            var c2 = c.Length == count ? new Color[count * 2] : null;
+            var turn = Quaternion.Euler(0f, 137.5f, 0f);
+            for (int i = 0; i < count; i++)
+            {
+                v2[i] = v[i];
+                var p = turn * v[i];
+                v2[count + i] = new Vector3(p.x * 0.9f, p.y * 0.97f, p.z * 0.9f);
+                if (n2 != null) { n2[i] = n[i]; n2[count + i] = turn * n[i]; }
+                uv2[i] = uv2[count + i] = uv[i];
+                if (c2 != null)
+                {
+                    c2[i] = c[i];
+                    var k = c[i];
+                    k.g = Mathf.Repeat(k.g + 0.37f, 1f);
+                    c2[count + i] = k;
+                }
+            }
+            var t2 = new int[t.Length * 2];
+            for (int i = 0; i < t.Length; i++)
+            {
+                t2[i] = t[i];
+                t2[t.Length + i] = t[i] + count;
+            }
+            var mesh = new Mesh { name = source.name + " (dense)", indexFormat = IndexFormat.UInt32 };
+            mesh.vertices = v2;
+            if (n2 != null) mesh.normals = n2;
+            mesh.uv = uv2;
+            if (c2 != null) mesh.colors = c2;
+            mesh.triangles = t2;
+            mesh.RecalculateBounds();
+            Destroy(source);
+            return mesh;
         }
 
         /// <summary>A stable pick from a list by place.</summary>

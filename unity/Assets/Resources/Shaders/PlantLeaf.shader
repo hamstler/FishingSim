@@ -10,6 +10,7 @@ Shader "FS/PlantLeaf"
         _MainTex ("Leaf picture", 2D) = "white" {}
         _Translucency ("Translucency", Color) = (0.55,0.65,0.25,1)
         _Cutoff ("Alpha cut-off", Range(0,1)) = 0.45
+        _Photo ("Photographed leaves (2x2 cells in the left half)", Float) = 0
     }
     SubShader
     {
@@ -22,7 +23,7 @@ Shader "FS/PlantLeaf"
         #include "UnityPBSLighting.cginc"
         sampler2D _MainTex;
         float4 _Translucency;
-        float _Cutoff, _FoliageWind, _FoliageTime;
+        float _Cutoff, _Photo, _FoliageWind, _FoliageTime;
         UNITY_INSTANCING_BUFFER_START(Props)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Tint)
         UNITY_INSTANCING_BUFFER_END(Props)
@@ -70,7 +71,17 @@ Shader "FS/PlantLeaf"
 
         void surf(Input IN, inout SurfaceOutputLeaf o)
         {
-            float4 leaf = tex2D(_MainTex, IN.uv_MainTex);
+            float2 uv = IN.uv_MainTex;
+            // photographed leaves (tools/assets/leaf_atlases.py): the left half holds four leaves in 2x2 cells, each
+            // card shows the one its random phase picks (the same over the whole card, so the derivatives hold)
+            float pick = frac(IN.color.g * 7.31 + 0.13);
+            if (_Photo > 0.5 && uv.x < 0.5)
+            {
+                float k = floor(pick * 4.0);
+                float2 cell = float2(fmod(k, 2.0), floor(k * 0.5));
+                uv = float2((cell.x + uv.x * 2.0) * 0.25, (cell.y + uv.y) * 0.5);
+            }
+            float4 leaf = tex2D(_MainTex, uv);
             float dist = distance(IN.worldPos, _WorldSpaceCameraPos);
             clip(leaf.a - lerp(_Cutoff, 0.15, smoothstep(20.0, 90.0, dist)));
             bool fruit = IN.uv_MainTex.x > 0.99 && IN.uv_MainTex.y > 0.97;
@@ -82,6 +93,9 @@ Shader "FS/PlantLeaf"
             {
                 float g0 = dot(albedo, float3(0.3, 0.59, 0.11));
                 albedo = lerp(g0.xxx, albedo, 0.82) * 0.8;
+                // every leaf a little apart: lighter or darker, greener or yellower (sun and shade leaves, ages)
+                float v1 = frac(IN.color.g * 91.7), v2 = frac(IN.color.g * 37.3 + 0.5);
+                albedo *= lerp(0.84, 1.1, v1) * float3(lerp(0.94, 1.07, v2), 1.0, lerp(1.04, 0.9, v2));
             }
             float far = smoothstep(30.0, 200.0, dist);
             float grey = dot(albedo, float3(0.3, 0.59, 0.11));
