@@ -198,3 +198,7 @@ Liście modeli roślin (Meshy) były jednolite: każda karta pokazywała ten sam
 - Wersja: tools/release/VERSION = 0.20.0 (bez tagu i bez wydania na GitHubie).
 - Animacja rzutu wędkarza od Codexa (zaakceptowany zamach, ce0f2d4) jest już na tej gałęzi. Korą 4K zajmuje się teraz Codex (assets/textures/tree_bark, PlantBark, Forest.BarkPicture: niezacommitowane, jego praca).
 - Uwaga: Ultra przy drugiej uruchomionej instancji gry przekroczyło 10 GB VRAM (DXGI device removed); sama gra na Ultra działa.
+
+## 2026-12-07 · Claude: nerwy i faktura liści
+
+Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. Przyczyna: skany ambientCG mają słabe nerwy, skrypt jeszcze ściszał ich kontrast (0,8), a liść 50-150 px na ekranie czytany był z mniejszej mipmapy. tools/assets/leaf_atlases.py wypala teraz w kolor relief z mapy normalnych zestawu (NormalGL, światło z lewej góry, RELIEF 1,1) i podnosi lokalny kontrast skali nerwów (DETAIL 1,6), kontrast zdjęcia 1,0; średni kolor bez zmian (dopasowany jak dotąd). Forest: mipMapBias -0,7 na atlasie liści. Ultra (smoke FISHSIM_SMOKE_ONLY=trees): widać żyłki i nerw główny; druga seria zdjęć wyszła przy chmurach (pogoda testu), stąd ciemniejsza.

@@ -153,6 +153,8 @@ namespace FishingSim.Game
                     if (photo != null && TexCache.Picture(photo, Math.Min(GroundLayers.SizeForQuality, 2048), false, true, "leaves_" + id,
                             TextureWrapMode.Clamp, 4) is { } leafPicture)
                     {
+                        // a sharper mip (a leaf is 50-150 px on screen: the default mip blurred its veins away)
+                        leafPicture.mipMapBias = -0.7f;
                         m.SetTexture("_MainTex", leafPicture);
                         m.SetFloat("_Photo", 1f);
                     }

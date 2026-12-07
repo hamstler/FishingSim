@@ -61,14 +61,37 @@ def meshy_leaf(plant):
 
 
 def photo_set(zip_dir, set_id):
-    """Colour (RGB) and opacity (L) of an ambientCG leaf atlas."""
+    """Colour (RGB), opacity (L) and OpenGL normal map (RGB) of an ambientCG leaf atlas."""
     with zipfile.ZipFile(os.path.join(zip_dir, set_id + "_2K-JPG.zip")) as z:
         colour = Image.open(io.BytesIO(z.read(f"{set_id}_2K-JPG_Color.jpg"))).convert("RGB")
         alpha = Image.open(io.BytesIO(z.read(f"{set_id}_2K-JPG_Opacity.jpg"))).convert("L")
-    return colour, alpha
+        normal = Image.open(io.BytesIO(z.read(f"{set_id}_2K-JPG_NormalGL.jpg"))).convert("RGB")
+    return colour, alpha, normal
 
 
-def leaves(colour, alpha, count=4):
+# the leaf's relief (veins, midrib, the blade's waves) baked into its colour, lit from the upper left, and the photo's
+# fine contrast raised: the game shows a leaf 50-150 px across through the atlas's smaller mips, where the scans'
+# faint veins vanished and the leaves read as smooth green patches (the user's close-up)
+RELIEF = 1.1        # how strongly the normal map's shading darkens/lightens the colour
+DETAIL = 1.6        # local (vein-scale) contrast of the photo's luminance
+LIGHT = np.array([-0.4, 0.5, 0.77]) / np.linalg.norm([-0.4, 0.5, 0.77])
+
+
+def relief(rgb, normal, mask):
+    """rgb (h, w, 3 float) with the normal map's shading and a stronger vein-scale contrast."""
+    n = normal / 127.5 - 1.0
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-4)
+    shade = (n @ LIGHT) / LIGHT[2]                    # 1 on a flat leaf
+    rgb = rgb * np.clip(1.0 + RELIEF * (shade[..., None] - 1.0), 0.55, 1.45)
+    lum = rgb @ np.array([0.3, 0.59, 0.11])
+    r = max(2, rgb.shape[0] // 90)                    # about a vein's spacing apart
+    m = mask[..., None].astype(np.float32)
+    local = box(lum[..., None] * m, r)[..., 0] / np.maximum(box(m, r)[..., 0], 1e-3)
+    ratio = np.where(mask, (local + (lum - local) * DETAIL) / np.maximum(lum, 1.0), 1.0)
+    return rgb * np.clip(ratio, 0.5, 1.6)[..., None]
+
+
+def leaves(colour, alpha, normal, count=4):
     """The `count` largest whole leaves (connected opaque areas not touching the border), as RGBA crops."""
     a = np.asarray(alpha) > 127
     h, w = a.shape
@@ -100,9 +123,12 @@ def leaves(colour, alpha, count=4):
     boxes.sort(reverse=True)
     out = []
     rgba = np.dstack([np.asarray(colour), np.asarray(alpha)])
+    nor = np.asarray(normal, np.float32)
     for _, k, x1, y1, x2, y2 in boxes[:count]:
         crop = rgba[y1:y2, x1:x2].copy()
         crop[..., 3] = np.where(label[y1:y2, x1:x2] == k, crop[..., 3], 0)   # only this leaf
+        mask = crop[..., 3] > 127
+        crop[..., :3] = np.clip(relief(crop[..., :3].astype(np.float32), nor[y1:y2, x1:x2], mask), 0, 255).astype(np.uint8)
         out.append(Image.fromarray(crop, "RGBA"))
     if len(out) < count:
         raise SystemExit(f"only {len(out)} whole leaves found")
@@ -145,9 +171,9 @@ def build(plant, zip_dir):
     meshy = meshy_leaf(plant)
     W, H = meshy.size
     target = mean_rgb(meshy.crop((0, 0, W // 2, H)))
-    colour, alpha = photo_set(zip_dir, SETS[plant])
+    colour, alpha, normal = photo_set(zip_dir, SETS[plant])
     atlas = Image.new("RGBA", (2 * CELL, CELL), (0, 0, 0, 0))
-    for k, leaf in enumerate(leaves(colour, alpha)):
+    for k, leaf in enumerate(leaves(colour, alpha, normal)):
         # colour: the Meshy leaf's mean, the photo's own variation kept (each leaf a little apart from the others)
         p = np.asarray(leaf, np.float32)
         m = p[..., 3] > 127
@@ -158,7 +184,7 @@ def build(plant, zip_dir):
         rgb = p[..., :3] * scale * shift
         # keep the photo's own light/dark (veins, shading) but limit its contrast a little
         l0 = lum(p[..., :3])[..., None] / max(float(lum(own[None])[0]), 1.0)
-        rgb = rgb / np.maximum(l0, 1e-3) * (1.0 + (l0 - 1.0) * 0.8)
+        rgb = rgb / np.maximum(l0, 1e-3) * (1.0 + (l0 - 1.0) * 1.0)
         leaf = Image.fromarray(np.dstack([np.clip(rgb, 0, 255), p[..., 3:]]).astype(np.uint8), "RGBA")
         # standing on its stalk at the cell's foot, as tall as the cell (the cards were cut to the Meshy leaf's cell)
         s = min((SUB * 0.97) / leaf.height, (SUB * 0.97) / leaf.width)
