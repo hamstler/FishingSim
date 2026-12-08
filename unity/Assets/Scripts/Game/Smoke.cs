@@ -92,6 +92,7 @@ namespace FishingSim.Game
                     {
                         case "trees": yield return TreeShots(); break;
                         case "plants": yield return PlantShots(); break;
+                        case "reeds": yield return ReedShots(); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
                         case "tackle": yield return TackleShots(); break;
@@ -103,7 +104,7 @@ namespace FishingSim.Game
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, reeds, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
                             ok = false;
                             break;
                     }
@@ -1794,6 +1795,160 @@ namespace FishingSim.Game
             RenderSettings.fog = fog;
             Destroy(shot);
             rt.Release();
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_ONLY=reeds: the shore reeds (Forest's common reed model, or the built reeds with
+        /// FISHSIM_NO_REED_MODEL=1 for the "before" pictures): the clump nearest the start seen from the bank at 4 and 14 m and
+        /// from the water at 18 and 45 m (the near, mid and far levels), at golden hour, along the bank, the start view over the lake, and a studio shot of the three
+        /// levels side by side (reeds_*.png); logs the reed batches' instances and triangles.
+        /// </summary>
+        private IEnumerator ReedShots()
+        {
+            var lake = Player.World.Lake;
+            var forest = FindFirstObjectByType<Forest>();
+            if (forest == null || forest.ReedSpots.Count == 0)
+            {
+                Debug.Log("SMOKE reeds: none on this map");
+                yield break;
+            }
+            Day.SetWeatherNow(Core.Weather.Clear);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            var start = lake.StartPoint;
+            var reed = forest.ReedSpots[0];
+            foreach (var r in forest.ReedSpots)
+                if ((r - start).sqrMagnitude < (reed - start).sqrMagnitude)
+                    reed = r;
+            // the way back onto the bank: the direction from the clump with the most dry ground 4-40 m out
+            var back = Vector3.forward;
+            int bestDry = -1;
+            for (int k = 0; k < 24; k++)
+            {
+                float a = k * Mathf.PI / 12f;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                int dry = 0;
+                foreach (float m in new[] { 4f, 8f, 14f, 24f, 40f })
+                    if (lake.HeightAt(reed.x + d.x * m, reed.z + d.z * m) > 0.05f)
+                        dry++;
+                if (dry > bestDry)
+                {
+                    bestDry = dry;
+                    back = d;
+                }
+            }
+            Debug.Log($"SMOKE reeds: {forest.ReedSpots.Count} clumps, looking at {reed} from {back} ({bestDry}/5 dry), model {(Forest.ReedLevels != null ? "yes" : "no")}");
+            IEnumerator Shot(string name, Vector3 eye, Vector3 target, float hour)
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                var d = target - eye;
+                float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                float pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+                Player.Place(eye - Vector3.up * (Player.Eye.y - Player.transform.position.y), yaw);
+                Player.Look(yaw, pitch);
+                Player.enabled = false;
+                for (int frame = 0; frame < 30; frame++)
+                    yield return null;
+                Forest.Stats = new System.Collections.Generic.Dictionary<string, (long, long, bool)>();
+                yield return null;
+                yield return null;
+                foreach (var (key, st) in Forest.Stats)
+                    if (key.StartsWith("Reed") || key.StartsWith("reed"))
+                        Debug.Log($"SMOKE reeds {name} {key}: {st.Instances} instances, {st.Triangles / 1e6:0.00} M triangles");
+                Forest.Stats = null;
+                Player.enabled = true;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, "reeds_" + name);
+                Destroy(shot);
+            }
+            Vector3 Bank(float m)
+            {
+                var p = reed + back * m;
+                p.y = Mathf.Max(0f, lake.HeightAt(p.x, p.z)) + 1.65f;
+                return p;
+            }
+            var aim = reed + Vector3.up * 1.2f;
+            yield return Shot("close", Bank(4f), aim, 12f);
+            yield return Shot("mid", Bank(14f), aim, 12f);
+            // from the water (as from the boat): the mid and far levels against the bank
+            Vector3 Water(float m)
+            {
+                var p = reed - back * m;
+                p.y = Mathf.Max(0f, lake.HeightAt(p.x, p.z)) + 1.2f;
+                return p;
+            }
+            yield return Shot("boat", Water(18f), aim + Vector3.up * 0.2f, 12f);
+            yield return Shot("far", Water(45f), aim + Vector3.up * 0.2f, 12f);
+            yield return Shot("golden", Bank(5f), aim + Vector3.up * 0.4f, 17.3f);
+            var side = new Vector3(-back.z, 0f, back.x);
+            yield return Shot("along", Bank(3f) + side * 6f, aim - side * 4f, 12f);
+            var startEye = start + Vector3.up * 1.65f;
+            startEye.y = Mathf.Max(0f, lake.HeightAt(start.x, start.z)) + 1.65f;
+            float startYaw = lake.StartYaw * Mathf.Deg2Rad;
+            yield return Shot("start", startEye, startEye + new Vector3(Mathf.Sin(startYaw), -0.12f, Mathf.Cos(startYaw)) * 20f, 12f);
+            yield return Shot("start_reed", startEye, aim, 12f);
+            // the studio: near, mid and far levels side by side
+            if (Forest.ReedLevels is { } levels)
+            {
+                const int layer = 30;
+                var root = new GameObject("ReedStudio").transform;
+                root.position = new Vector3(0f, 400f, 0f);
+                var cam = new GameObject("StudioCamera").AddComponent<Camera>();
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.62f, 0.7f, 0.78f);
+                cam.cullingMask = 1 << layer;
+                cam.fieldOfView = 30f;
+                cam.enabled = false;
+                var lights = new System.Collections.Generic.List<GameObject>();
+                foreach (var (angles, intensity) in new[] { (new Vector3(45f, -40f, 0f), 1.15f), (new Vector3(20f, 150f, 0f), 0.4f) })
+                {
+                    var l = new GameObject("StudioLight").AddComponent<Light>();
+                    l.type = LightType.Directional;
+                    l.cullingMask = 1 << layer;
+                    l.intensity = intensity;
+                    l.transform.rotation = Quaternion.Euler(angles);
+                    lights.Add(l.gameObject);
+                }
+                int i = 0;
+                foreach (var mesh in new[] { levels.Near, levels.Mid, levels.Far })
+                {
+                    var go = new GameObject("reed " + mesh.name) { layer = layer };
+                    go.transform.SetParent(root, false);
+                    go.transform.localPosition = new Vector3((i++ - 1) * 1.7f, 0f, 0f);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = forest.ReedMat;
+                    var block = new MaterialPropertyBlock();
+                    block.SetVector("_Tint", Vector4.one);
+                    mr.SetPropertyBlock(block);
+                    Debug.Log($"SMOKE reeds level {mesh.name}: {mesh.GetIndexCount(0) / 3} triangles, {mesh.vertexCount} vertices, colours {mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color)}, bounds {mesh.bounds.size}");
+                }
+                var rt = new RenderTexture(1600, 1000, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+                cam.targetTexture = rt;
+                bool fog = RenderSettings.fog;
+                RenderSettings.fog = false;
+                var c = root.position + Vector3.up * 1.45f;
+                cam.transform.position = c + new Vector3(0f, 0.1f, -9.5f);
+                cam.transform.LookAt(c);
+                yield return null;
+                cam.Render();
+                RenderTexture.active = rt;
+                var shot = new Texture2D(1600, 1000, TextureFormat.RGB24, false);
+                shot.ReadPixels(new Rect(0, 0, 1600, 1000), 0, 0);
+                shot.Apply(false);
+                RenderTexture.active = null;
+                SaveFull(shot, "reeds_levels");
+                RenderSettings.fog = fog;
+                Destroy(shot);
+                rt.Release();
+                Destroy(cam.gameObject);
+                foreach (var l in lights)
+                    Destroy(l);
+                Destroy(root.gameObject);
+            }
+            GameRoot.HideHud = false;
         }
 
         /// <summary>

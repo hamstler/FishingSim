@@ -307,6 +307,60 @@ namespace FishingSim.Game
             ("lilypad", 160f, true), ("pondweed", 120f, true), ("lilyflower", 160f, true), ("yellowlily", 160f, true),
             ("stem", 300f, false),
         };
+        /// <summary>
+        /// The common reed clump (tools/assets/common_reed.py -> assets/models/plants/common_reed.glb): one clump of
+        /// jointed culms with leaves and plumes in three levels (ReedNear/ReedMid/ReedFar), vertex-coloured and drawn on
+        /// FS/Plant; without the model the built three-blade reed stays.
+        /// </summary>
+        private const string ReedModelId = "plants/common_reed";
+
+        /// <summary>Where the reed clumps change level (m to the cell, x FoliageRange): near up to the first, mid to the second, far beyond.</summary>
+        private const float ReedNearRange = 8f, ReedMidRange = 45f;
+
+        /// <summary>How far the reed sways (FS/Plant's _Sway): tall culms bend further than the small plants.</summary>
+        private const float ReedSway = 1.7f;
+
+        private static (Mesh Near, Mesh Mid, Mesh Far)? _reedModel;
+        private static bool _reedTried;
+
+        /// <summary>The reed model's three levels, or null (model missing).</summary>
+        private static (Mesh Near, Mesh Mid, Mesh Far)? ReedModel()
+        {
+            if (_reedTried)
+                return _reedModel;
+            _reedTried = true;
+            if (Environment.GetEnvironmentVariable("FISHSIM_NO_REED_MODEL") == "1")
+                return null;   // the smoke test's "before" pictures: the built reeds
+            var model = ModelLibrary.Spawn(ReedModelId);
+            if (model == null)
+                return null;
+            Mesh? near = null, mid = null, far = null;
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+                switch (mf.name)
+                {
+                    case "ReedNear": near = mf.sharedMesh; break;
+                    case "ReedMid": mid = mf.sharedMesh; break;
+                    case "ReedFar": far = mf.sharedMesh; break;
+                }
+            model.SetActive(false);
+            Destroy(model);
+            if (near != null && mid != null && far != null)
+                _reedModel = (near, mid, far);
+            else
+                Debug.LogWarning($"{ReedModelId}: ReedNear/ReedMid/ReedFar missing, built reeds used");
+            return _reedModel;
+        }
+
+        /// <summary>The reed model's levels and material, for the smoke test's studio shot.</summary>
+        internal static (Mesh Near, Mesh Mid, Mesh Far)? ReedLevels => ReedModel();
+        internal Material ReedMat => ReedMaterial();
+
+        /// <summary>Where the reed clumps stand (the smoke test looks at the one nearest the start).</summary>
+        internal readonly List<Vector3> ReedSpots = new();
+
+        /// <summary>Set on the main thread before Place runs on a worker: the shore reeds are the model.</summary>
+        private static bool _reedModelled;
+
         private const int Reed = 15, Cattail = 16, Rush = 17, Iris = 18, IrisFlower = 19, Flower = 20, Tuft = 21, Fern = 22,
             LilyPad = 23, Pondweed = 24, LilyFlower = 25, YellowLily = 26, Stem = 27;
 
@@ -317,6 +371,9 @@ namespace FishingSim.Game
             public Material Mat = null!;
             public Bounds Box;
             public float Range, MaxRange;
+            /// <summary>A middle level drawn from Range to MidRange (then Far), or null.</summary>
+            public Mesh? Mid;
+            public float MidRange;
             public float ModelRange;
             public Vector2 CellCentre;
             public bool CloseModel;
@@ -394,6 +451,8 @@ namespace FishingSim.Game
             yield return ModelLibrary.Preload(TreeIds);
             yield return ModelLibrary.Preload(PlantIds);
             yield return ModelLibrary.Preload(RockIds);
+            yield return ModelLibrary.Preload(new[] { ReedModelId });
+            _reedModelled = ReedModel() != null;
             WeedBeds.Clear();
             SunkenWood.Clear();
             foreach (var (kind, _, _) in SmallKinds)
@@ -411,10 +470,13 @@ namespace FishingSim.Game
             for (int g = 0; g < groups.Length; g++)
                 groups[g] = new List<Item>();
             ShowcaseRocks.Clear();
+            ReedSpots.Clear();
             foreach (var it in items)
             {
                 groups[it.Group].Add(it);
                 var at = (Vector3)it.M.GetColumn(3);
+                if (it.Group == Reed)
+                    ReedSpots.Add(at);
                 if (it.Group >= RockGroup && ShowcaseRocks.Count < 4 && it.M.lossyScale.x > 1.5f && lake.PlayDistance(at.x, at.z) < -8f && lake.ForestDensity(at.x, at.z) < -0.1f)
                     ShowcaseRocks.Add(at);
             }
@@ -541,6 +603,12 @@ namespace FishingSim.Game
             for (int k = 0; k < SmallKinds.Length; k++)
             {
                 var (kind, range, floating) = SmallKinds[k];
+                if (15 + k == Reed && _reedModelled && ReedModel() is { } reed)
+                {
+                    AddCells(groups[Reed], reed.Near, reed.Far, ReedMaterial(), ReedNearRange * FoliageRange, range * FoliageRange, false, 10f,
+                        mid: reed.Mid, midRange: ReedMidRange * FoliageRange);
+                    continue;
+                }
                 AddCells(groups[15 + k], Plants.SmallPlant(kind), null, PlantMaterial(floating), range * FoliageRange, 0f, false, 48f);
             }
             Ready = true;
@@ -573,7 +641,7 @@ namespace FishingSim.Game
         }
 
         private void AddCells(List<Item> items, Mesh near, Mesh? far, Material mat, float range, float maxRange,
-            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false)
+            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false, Mesh? mid = null, float midRange = 0f)
         {
             float Cell = cellSize;
             var cells = new Dictionary<(int, int), List<Item>>();
@@ -587,7 +655,7 @@ namespace FishingSim.Game
             }
             foreach (var (key, list) in cells)
             {
-                var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange,
+                var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
                     Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel,
                     ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
@@ -600,6 +668,8 @@ namespace FishingSim.Game
         {
             bool first = true;
             float reach = Mathf.Max(b.Near.bounds.extents.magnitude, b.Far != null ? b.Far.bounds.extents.magnitude : 0f);
+            if (b.Mid != null)
+                reach = Mathf.Max(reach, b.Mid.bounds.extents.magnitude);
             if (b.CloseModel)
                 reach += b.Near.bounds.center.magnitude;
             for (int start = 0; start < list.Count; start += 1023)
@@ -911,6 +981,10 @@ namespace FishingSim.Game
             // ScatterShoreline, ScatterWaterPlants); colours are the Godot ones, made linear for FS/Plant
             Vector4 Lin(Color c) { var l = Col.Lin(c); return new Vector4(l.r, l.g, l.b, 1f); }
             Vector4 Tn(Color c, float t) => Lin(new Color(c.r + t, c.g + t, c.b + t));
+            // the reed model is coloured and sized itself: a uniform scale and a white tint; the built reed is stretched and tinted
+            bool reedModel = _reedModelled;
+            Vector3 ReedSize(float built, float model) => reedModel ? Vector3.one * model : new Vector3(1f, built, 1f);
+            Vector4 ReedTint(Color built, float t) => Tn(reedModel ? Color.white : built, t);
             Matrix4x4 Yaw(Vector3 at, Vector3 scale) => Matrix4x4.TRS(at, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), scale);
             Color[] palette = { new(0.97f, 0.97f, 0.92f), new(0.98f, 0.85f, 0.2f), new(0.92f, 0.4f, 0.6f), new(0.6f, 0.4f, 0.85f), new(0.9f, 0.25f, 0.2f) };
             int maxFlowers = (int)(3400 * loc.FlowerDensity), maxTufts = (int)(7000 * Math.Max(loc.BushDensity, 0.7f)), flowers = 0, tufts = 0;
@@ -999,8 +1073,8 @@ namespace FishingSim.Game
                         continue;
                     float scale = R(authored, 0.9f, 1.35f);
                     var turn = Quaternion.Euler(R(authored, -6f, 6f), R(authored, 0f, 360f), R(authored, -6f, 6f));
-                    items.Add(new Item(Reed, Matrix4x4.TRS(new Vector3(x, height, z), turn, new Vector3(1f, scale, 1f)),
-                        Tn(new Color(.44f, .49f, .24f), R(authored, -.06f, .06f))));
+                    items.Add(new Item(Reed, Matrix4x4.TRS(new Vector3(x, height, z), turn, ReedSize(scale, scale * 0.8f)),
+                        ReedTint(new Color(.44f, .49f, .24f), R(authored, -.06f, .06f))));
                 }
             }
 
@@ -1019,9 +1093,13 @@ namespace FishingSim.Game
                     float hh = R(rng, 0.9f, 1.5f) / 1.42f;
                     var rot = Quaternion.Euler(R(rng, -7f, 7f), (float)rng.NextDouble() * 360f, R(rng, -7f, 7f));
                     var origin = new Vector3(rx, lake.HeightAt(rx, rz), rz);
-                    items.Add(new Item(Reed, Matrix4x4.TRS(origin, rot, new Vector3(1f, hh, 1f)), Tn(new Color(0.42f, 0.5f, 0.2f), R(rng, -0.05f, 0.05f))));
+                    // a reed clump, or (one in three) a whole cattail plant beside it (Plants.SmallPlant "cattail")
+                    float tint = R(rng, -0.05f, 0.05f);
                     if (rng.NextDouble() < 0.35f)
-                        items.Add(new Item(Cattail, Matrix4x4.TRS(origin + rot * (Vector3.up * 1.3f * hh), rot, Vector3.one), Lin(new Color(0.3f, 0.17f, 0.08f))));
+                        items.Add(new Item(Cattail, Matrix4x4.TRS(origin, rot, new Vector3(1f, hh, 1f)), Tn(Color.white, tint)));
+                    else
+                        items.Add(new Item(Reed, Matrix4x4.TRS(origin, rot, ReedSize(hh, 0.72f + 0.35f * (hh - 0.634f) / 0.42f)),
+                            ReedTint(new Color(0.42f, 0.5f, 0.2f), tint)));
                     reeds++;
                 }
             }
@@ -1254,6 +1332,19 @@ namespace FishingSim.Game
             m.SetFloat("_Float", floating ? 1f : 0f);
             m.SetFloat("_Gloss", floating ? 0.45f : 0.2f);
             return _plant[i] = m;
+        }
+
+        private Material? _reedMat;
+
+        /// <summary>The reed model's material: FS/Plant (vertex colour, two-sided, the foliage wind) swaying further.</summary>
+        private Material ReedMaterial()
+        {
+            if (_reedMat != null)
+                return _reedMat;
+            _reedMat = new Material(PlantMaterial(false)) { name = "Reed" };
+            _reedMat.SetFloat("_Sway", ReedSway);
+            _reedMat.SetFloat("_Gloss", 0.3f);
+            return _reedMat;
         }
 
         private Material RockMaterial()
@@ -1544,7 +1635,8 @@ namespace FishingSim.Game
                 return;
             if (OnlyModels && !b.CloseModel)
                 return;
-            var mesh = near ? b.Near : b.Far!;
+            bool mid = !near && b.Mid != null && d < b.MidRange;
+            var mesh = near ? b.Near : mid ? b.Mid! : b.Far!;
             if (b.CloseModel) CloseDrawn++;
             var shadows = near && b.Shadows && d < ShadowReach ? ShadowCastingMode.On : ShadowCastingMode.Off;
             var proxy = shadows == ShadowCastingMode.On ? b.ShadowNear : null;
@@ -1558,7 +1650,7 @@ namespace FishingSim.Game
             }
             if (Stats != null)
             {
-                string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : "far")}{(b.CloseModel ? "/model" : "")}";
+                string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : mid ? "mid" : "far")}{(b.CloseModel ? "/model" : "")}";
                 Stats.TryGetValue(key, out var st);
                 long n = 0;
                 foreach (int c in b.Counts) n += c;

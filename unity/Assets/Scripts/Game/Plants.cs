@@ -309,8 +309,19 @@ namespace FishingSim.Game
                     }
                     break;
                 case "cattail":
-                    k.Tube(new Vector3(0f, 0f, 0f), new Vector3(0f, 0.13f, 0f), 0.022f, 0.02f, 6, new Color(1f, 1f, 1f, 0.15f), new Color(1f, 1f, 1f, 0.1f), true);
-                    k.Tube(new Vector3(0f, 0.13f, 0f), new Vector3(0f, 0.2f, 0f), 0.004f, 0.002f, 4, new Color(1f, 1f, 1f, 0.1f), new Color(1f, 1f, 1f, 0f));
+                    var baseColor = new Color(.09f, .15f, .035f, 1f);
+                    var stemColor = new Color(.20f, .25f, .07f, .15f);
+                    var seedColor = new Color(.12f, .055f, .019f, .1f);
+                    var stemTip = Vector3.up * 1.3f;
+                    k.Tube(Vector3.zero, stemTip, .008f, .005f, 5, baseColor, stemColor);
+                    k.Tube(stemTip, Vector3.up * 1.43f, .022f, .02f, 6, seedColor, seedColor, true);
+                    k.Tube(Vector3.up * 1.43f, Vector3.up * 1.5f, .004f, .002f, 4, stemColor, stemColor);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float angle = i * 2.4f;
+                        var tip = new Vector3(.2f * Mathf.Cos(angle), 1.05f, .2f * Mathf.Sin(angle));
+                        LeafBlade(k, Vector3.zero, tip, .013f, .32f);
+                    }
                     break;
                 case "rush":
                     for (int i = 0; i < 14; i++)
