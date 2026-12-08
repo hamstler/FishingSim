@@ -280,3 +280,12 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - RTX 3080, 1080p: 14,4 ms (69 FPS) przy wędkarzu, 16,2 ms (62 FPS) na panoramie.
 - Opis i obrazy: docs/GraphicsOverhaul/PROJECT_STATE.md, img/hdrp_*.jpg, img/prototyp_v1_v2.jpg.
 - Czeka na decyzję użytkownika o migracji (etap 2).
+
+## 2026-12-08 · Claude: studia na HDRP (podgląd sprzętu, zrzuty smoke)
+
+- Zgłoszenie: po migracji na HDRP podgląd wędki i kołowrotka w ekwipunku i sklepie był pustym tłem.
+- Pusty podgląd pochodził z buildu sprzed kodu studia w 6c13cfc (`HdLook.Studio`, `StudioRender`, 3 rendery po zmianie). Z tym kodem model renderuje się poprawnie: środek obrazu ma kolor modelu, podgląd ma zapisany PNG.
+- Naprawione: profil Volume studia nie wyłączał efektów z domyślnego profilu HDRP. Motion blur 0,5 rozmazywał zdjęcia studia sprzętu po każdym przeskoku kamery. Teraz profil studia wyłącza motion blur, SSR, SSGI, głębię ostrości, aberrację, ziarno i dystorsję.
+- Smoke: nowa część `FISHSIM_SMOKE_ONLY=inventory` robi zrzuty ekwipunku, sklepu (wędki, kołowrotki) i dziennika z rybą. Pełny przebieg czeka 5 klatek na zrzut ekwipunku. `TacklePreview` zapisuje obraz podglądu (`preview_<model>.png`).
+- Sprawdzone na RTX 3080 (smoke inventory, tackle, fish, plants): podgląd, studio sprzętu i ryby wyglądają jak w Built-in (docs/GraphicsOverhaul/img/studio_przed_po.jpg).
+- Dla innych sesji: liście roślin (PlantLeaf, transmisja w FSNature.hlsl) w studiu wychodzą blade i prześwietlone, a pień jest poprawny. Nawój żyłki na szpuli (FS/Tackle) jest chłodniejszy niż kremowy w Built-in. Domyślny profil HDRP ma motion blur 0,5 także w świecie gry, bo „HDRP Look” go nie nadpisuje.

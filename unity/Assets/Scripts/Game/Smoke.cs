@@ -27,7 +27,7 @@ namespace FishingSim.Game
         public static bool Enabled => Environment.GetEnvironmentVariable("FISHSIM_SMOKE") == "1";
 
         /// <summary>FISHSIM_SMOKE_DIR=folder: every shot is also saved there as a full-size PNG (local test runs).</summary>
-        private static void SaveFull(Texture2D shot, string name)
+        internal static void SaveFull(Texture2D shot, string name)
         {
             string? dir = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
             if (string.IsNullOrEmpty(dir))
@@ -103,8 +103,9 @@ namespace FishingSim.Game
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
+                        case "inventory": yield return InventoryShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory)");
                             ok = false;
                             break;
                     }
@@ -299,7 +300,8 @@ namespace FishingSim.Game
             foreach (var (tab, shot) in new[] { (0, "gui_inventory"), (1, "gui_inventory_reel"), (2, "gui_inventory_list") })
             {
                 InventoryForShot(tab);
-                yield return null;
+                for (int i = 0; i < 5; i++)   // HDRP: the preview draws a change over a few frames (TacklePreview)
+                    yield return null;
                 yield return new WaitForEndOfFrame();
                 var inventory = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(inventory, shot);
@@ -2472,6 +2474,49 @@ namespace FishingSim.Game
             Destroy(shot);
             rt.Release();
             Destroy(cam.gameObject);
+        }
+
+        /// <summary>FISHSIM_SMOKE_ONLY=inventory: the studio previews in the interface (TacklePreview): the inventory's
+        /// rod and reel, the shop's rods and reels at the counter, the journal's fish.</summary>
+        private IEnumerator InventoryShots()
+        {
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            foreach (var (tab, shot) in new[] { (0, "gui_inventory"), (1, "gui_inventory_reel") })
+            {
+                InventoryForShot(tab);
+                for (int i = 0; i < 8; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var g = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(g, shot);
+                Destroy(g);
+            }
+            InventoryForShot(-1);
+            GameRoot.ShopAtCounterForShot = true;
+            for (int tab = 0; tab < 2; tab++)
+            {
+                GameRoot.ShopShotTab = tab;
+                for (int i = 0; i < 8; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var g = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(g, tab == 0 ? "gui_shop_rods" : "gui_shop_reels");
+                Destroy(g);
+            }
+            GameRoot.ShopShotTab = -1;
+            GameRoot.ShopAtCounterForShot = false;
+            GameRoot.ShowJournalForShot = true;
+            yield return new WaitForSecondsRealtime(1.5f);
+            for (int i = 0; i < 8; i++)
+                yield return null;
+            yield return new WaitForEndOfFrame();
+            var j = ScreenCapture.CaptureScreenshotAsTexture();
+            SaveFull(j, "gui_journal");
+            Destroy(j);
+            GameRoot.ShowJournalForShot = false;
         }
 
         private IEnumerator TackleShots()

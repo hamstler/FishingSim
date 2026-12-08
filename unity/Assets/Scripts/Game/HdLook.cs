@@ -234,6 +234,15 @@ namespace FishingSim.Game
                 p.Add<Vignette>(true).intensity.Override(0f);
                 p.Add<ContactShadows>(true).enable.Override(false);
                 p.Add<ScreenSpaceAmbientOcclusion>(true).intensity.Override(0f);
+                // HDRP's default profile blurs motion (intensity 0.5) and adds screen-space effects: a studio camera
+                // jumps between shots, so its first frame at a new place smeared the model along the jump
+                p.Add<MotionBlur>(true).intensity.Override(0f);
+                p.Add<ScreenSpaceReflection>(true).enabled.Override(false);
+                p.Add<GlobalIllumination>(true).enable.Override(false);
+                p.Add<DepthOfField>(true).focusMode.Override(DepthOfFieldMode.Off);
+                p.Add<ChromaticAberration>(true).intensity.Override(0f);
+                p.Add<FilmGrain>(true).intensity.Override(0f);
+                p.Add<LensDistortion>(true).intensity.Override(0f);
             }
             if (lights.Length == 0)
             {

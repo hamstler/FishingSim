@@ -90,3 +90,13 @@ Nic nowego. HDRP to Unity Companion License (część edytora). Tekstury Poly Ha
 
 - Główny projekt (`X:\Gra\FishingSim\unity`) nie został zmieniony ani przełączony na HDRP.
 - Niczego nie kupowałem ani nie pobierałem poza tym, co już jest w repozytorium i w edytorze.
+
+## Etap 2: migracja gry na HDRP (notatki)
+
+### Studia: podgląd sprzętu i zrzuty smoke (2026-12-08)
+
+- Studia renderują warstwę 30 kamerą z `HdLook.Studio`, która widzi tylko Volume studia (EV 0, bez tonemappingu, niebo gradientowe). Światła działają przez rendering layers (bit 6).
+- Profil studia wyłącza też to, co włącza domyślny profil HDRP: motion blur (0,5), SSR, SSGI, głębię ostrości, aberrację, ziarno i dystorsję. Motion blur rozmazywał zdjęcia po przeskoku kamery.
+- Podgląd w ekwipunku, sklepie i dzienniku działa jak w Built-in. Zrzuty studia sprzętu i ryb też (img/studio_przed_po.jpg).
+- Kontrola: `FISHSIM_SMOKE_ONLY=inventory,tackle,fish,plants`. Część `inventory` robi zrzuty ekwipunku, sklepu i dziennika, a `TacklePreview` zapisuje `preview_<model>.png`.
+- Otwarte (shadery innych sesji): liście roślin w studiu są prześwietlone przez transmisję (FSNature), a nawój żyłki jest chłodniejszy niż w Built-in.
