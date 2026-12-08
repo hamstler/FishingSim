@@ -216,3 +216,50 @@ Pełne PNG i ekrany ustawień (`gui_settings_graphics/lighting/effects/screen`, 
 - Tekstury modeli (Meshy 4K, glTFast) nie słuchają jeszcze opcji Tekstury: ograniczenie jest tylko dla tekstur malowanych i zdjęć. Na kartach 4 GB warto to dodać przy ładowaniu modeli (ModelLibrary).
 - Na widoku lądu z pomostu nie ma trawy nawet przy „dużo”. Do sprawdzenia w sesji roślinności.
 - Pomiary na słabszych kartach (zintegrowana, GTX 1060) i w pełnym ekranie.
+
+## Etap 3: woda (2026-12-08, sesja hdrp-water)
+
+### Wybór: własna woda zamiast HDRP WaterSurface
+
+Zostaje przeniesiona woda gry (`Waves.cs` + `FSWater.hlsl`, graf Water), a dookoła niej doszły dodatki HDRP. Powód: rozgrywka czyta wysokość wody w wielu miejscach (spławik, łódź, żyłka, rośliny na wodzie, kręgi, deszcz, symulacja RippleSim). `Waves.HeightAt` to dokładnie te same fale co w shaderze: to samo widmo, ta sama mapa fal i globalne parametry co klatkę. Spławik i łódź siedzą więc dokładnie na rysowanej wodzie. Na smoke'u kadłub ma y -0,084 przy wodzie -0,004 pod nim, czyli zanurzenie jak w Built-in.
+
+HDRP WaterSurface ma własne widmo FFT na GPU. Wysokość dla kodu dawałby asynchroniczny odczyt z GPU (opóźniony o klatki) albo CPU-simulation (osobny koszt). Wszystko, co pływa, trzeba by przepiąć, a kręgi i deszcz przenieść na deformery. Ryzyko dla mechaniki jest duże, a zysk wizualny mały wobec tego, co dają dodatki poniżej.
+
+Kierunek fal zostaje stały na mapę (`Waves.Direction`). Obracanie go za wiatrem przeciągałoby grzbiety po całym jeziorze wokół środka mapy. Siła fal idzie za wiatrem pogody (`DayCycle` → `Waves.Wind`, jak dotąd).
+
+### Co doszło
+
+- **Odbicie planarne** (`Game/WaterLook`): `PlanarReflectionProbe` na płaszczyźnie spoczynku wody (y = 0) idzie za kamerą.
+  - Zasięg 14 km, bez warstwy wody, rąk i studia. W odbiciu nie ma SSAO, SSR, SSGI, cieni kontaktowych ani map cieni słońca, a LOD jest ×0,5.
+  - W jeziorze widać teraz góry, brzegi, pomost i łódź. Wcześniej daleka woda była szarą poświatą nieba: SSR nie widzi tego, co poza ekranem, a sonda nieba nie ma lądu.
+  - Rozdzielczość zależy od ustawienia „Odbicia”: wyłączone do Średniej, Wysoka 512, Ultra 1024, Fotorealistyczna 2048.
+  - Pułapka: komponent dodany do nieaktywnego obiektu robi Awake (migrację ustawień HDRP) dopiero przy włączeniu i kasuje wszystko, co ustawiono wcześniej. Sonda zostawała wtedy bakowana i nic nie renderowała.
+- **Widok pod wodą**: gdy kamera jest pod `Waves.HeightAt`, włącza się custom pass (`Resources/Shaders/Underwater.shader`, przed post-processem).
+  - Pass kopiuje kolor kamery i pochłania go po drodze przez wodę: kolor i przejrzystość mapy (`LocationData`), zmętnienie. Działa też rozpraszanie, jaśniejsze ku górze i ciemniejsze z głębokością, oraz szerokie, wolno falujące smugi światła.
+  - Tylne ściany wody (graf dwustronny) rysują okno Snella i całkowite wewnętrzne odbicie: `wa_below` w `FSWater.hlsl`.
+  - Spławik albo kamera pod wodą widzą to samo.
+- **Zmętnienie**: `DayCycle.Murk` krokiem `Core/Methods/Turbidity` (deszcz mąci, potem opada). Na start mapy z deszczem jest 0,5.
+  - Wpływa na `_Murk` wody: mocniejsze pochłanianie, brązowo-oliwkowy kolor.
+  - Wpływa na widoczność ryb (`Swimmers.Clarity`).
+  - Wpływa na widok pod wodą.
+  - Zasady brań nadal liczą przejrzystość mapy (osobna sprawa na później).
+- **Deszcz na wodzie**: kręgi kropel w dwóch skalach (`wa_rain` w `FSWater.hlsl`). Gasną z odległością i z rozmiarem piksela, więc daleko nie migoczą.
+- **Daleka woda**: szorstkość zależy od wiatru (0,06 + 0,1 × wiatr) zamiast stałego minimum 0,24. Przy spokojnej pogodzie lustro jest wyraźne.
+- **Kaustyki na dnie** (`FSCaustics.hlsl`, wywołanie w `FSTerrain.hlsl`): sieć spada wzdłuż załamanego słońca, ostrzejsza w ciszy, z lekkim rozszczepieniem barw, tylko w słońcu. Tekstura `ProcTextures.Caustics` ma szersze pasma (cienkie linie znikały w mipmapach). **Na zrzutach nadal ich wyraźnie nie widać** na kamienistym dnie: do sprawdzenia w grze.
+- Smoke: część `water` (`FISHSIM_SMOKE_ONLY=water`, także w pełnym przebiegu).
+  - Zrzuty: pomost w południe, o świcie, w złotej godzinie, przy zachmurzeniu, w deszczu i przy zmętnieniu; płycizna, brzeg, łódź; pod wodą (w górę, dno, świt); spławik nad i pod wodą.
+  - Pomiary klatek dla każdego ustawienia odbić i zapis wysokości łodzi.
+  - Uwaga: w `FISHSIM_SMOKE_ONLY` teren powstaje przed warstwami zdjęciowymi i dostaje zastępczy `FS/Lit` (bez kaustyk i kamieni). Porównania robić z pełnego przebiegu.
+  - Worktree potrzebuje junction `unity/Assets/StreamingAssets/Textures` i `Models` do głównego folderu (są w .gitignore), inaczej build nie ma zdjęć ani modeli.
+
+### Wyniki
+
+- Pełny smoke: SMOKE OK.
+- Porównanie z bazą Built-in i etapem 2 (te same kadry): `img/etap3_woda_przed_po.jpg`. Nowe ujęcia wody: `img/etap3_woda_nowe.jpg`.
+- Czas GPU na pomoście (RTX 3080, 1080p, preset Wysoka, bez vsync): odbicia wyłączone 5,6 ms; Wysoka (lustro 512) 6,5 ms, czyli +0,9 ms; Ultra (1024 i SSR 32 kroki) 7,3 ms; Fotorealistyczna (2048 i SSR 48 kroków) 9,9 ms. Odbicie renderuje scenę drugi raz bez map cieni słońca i z LOD ×0,5 (z cieniami 512 kosztowało +2,2 ms). Klatka i tak stoi na ~155 FPS (zewnętrzny limit, jak w etapie 7).
+
+### Czego nie zrobiłem
+
+- Kaustyki nie są potwierdzone na zrzutach (patrz wyżej).
+- Zmętnienie nie zmienia zasad brań (kolor przynęty, widoczność żyłki). Gra liczy je z przejrzystości mapy, jak w Built-in. Zmiana zasad to decyzja użytkownika.
+- Piana i rozbryzgi wokół spławika przy braniu zostały takie jak były.

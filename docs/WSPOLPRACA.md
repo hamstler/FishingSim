@@ -316,3 +316,18 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - „Rozdzielczość 3D” (100-50 %) skaluje przez DLSS, gdy jest karta NVIDIA, inaczej przez FSR 2, a bez nich przez TAA Upscale. DLSS i FSR 2 pochodzą z wbudowanych modułów edytora (nvidia, amd) w manifeście, nic nie było pobierane.
 - Pierwsze uruchomienie: grafika zintegrowana dostaje Niską i 67 %, reszta preset według VRAM (RTX 3080 → Wysoka).
 - Pomiary RTX 3080, 1080p, czas GPU na lądzie z lasem: Wysoka 7,8 ms, Ultra 16,3 ms, Fotorealistyczna 20,0 ms, Ultra z DLSS 67 % 9,5 ms. Do Wysokiej klatki dobijają do ~155 FPS: zewnętrzny limit, nie gra. Tabela i zrzuty: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 7), smoke `FISHSIM_SMOKE_ONLY=quality`.
+
+## 2026-12-08 · Claude: woda HDRP (etap 3, gałąź claude/hdrp-water-239617)
+
+- Zostaje woda gry (`Waves.cs` + `FSWater.hlsl`), nie HDRP WaterSurface. Spławik, łódź i żyłka czytają `Waves.HeightAt`, czyli te same fale co shader. Łódź na smoke'u: kadłub y -0,08 przy wodzie 0,00.
+- Nowe (`Game/WaterLook`):
+  - odbicie planarne gór, brzegów i pomostu (wg ustawienia „Odbicia”: Wysoka 512, Ultra 1024, Fotorealistyczna 2048);
+  - widok pod wodą (custom pass `Underwater.shader` + okno Snella na tylnych ścianach wody);
+  - zmętnienie po deszczu (`DayCycle.Murk`, `Turbidity`) na wodzie, rybach i widoku pod wodą;
+  - kręgi deszczu na wodzie, gładsza daleka woda przy ciszy;
+  - kaustyki na dnie (`FSCaustics.hlsl`), jeszcze niewidoczne wyraźnie na zrzutach.
+- Koszt odbicia: +0,9 ms GPU przy lustrze 512 na RTX 3080 (1080p, pomost). Odbicie jest bez cieni i z LOD ×0,5.
+- Smoke: część `water` (`FISHSIM_SMOKE_ONLY=water`). Pełny przebieg: SMOKE OK. Porównanie z Built-in i etapem 2: `docs/GraphicsOverhaul/img/etap3_woda_przed_po.jpg`.
+- Worktree potrzebuje junction `unity/Assets/StreamingAssets/Textures` i `Models` do głównego folderu (są w .gitignore). Bez nich build nie ma zdjęć gruntu ani modeli łodzi i porównania z bazą wychodzą fałszywie.
+- Zasady brań dalej liczą przejrzystość mapy. Zmętnienie jest na razie tylko wizualne.
+- Scalono graphics-overhaul (3c2c89e). Gałąź jest gotowa do scalenia.

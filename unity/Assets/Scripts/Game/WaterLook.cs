@@ -53,7 +53,9 @@ namespace FishingSim.Game
 
         private void EnsureProbe()
         {
-            int res = Settings.Reflections switch { 0 => 0, 1 => 512, 2 => 1024, _ => 2048 };
+            // Reflections 0-1 (Very Low..Medium): no mirror; High 512 (the mirror costs GPU time: Smoke "water perf"; the
+            // ripples blur the mirror anyway), Ultra 1024, Photorealistic 2048
+            int res = Settings.Reflections switch { <= 1 => 0, 2 => 512, 3 => 1024, _ => 2048 };
             if (res == _probeRes && (_probe != null || res == 0))
                 return;
             _probeRes = res;
@@ -82,14 +84,19 @@ namespace FishingSim.Game
                 s.cameraSettings.frustum.farClipPlaneRaw = Backdrop.Reach;
                 s.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer));
                 s.cameraSettings.customRenderingSettings = true;
-                // the mirrored view without the screen-space extras (the water's own roughness blurs it anyway)
+                // the mirrored view is a second render of the scene (~2 ms of GPU on an RTX 3080 at 1080p): without the
+                // screen-space extras and the sun's shadow maps (the ripples blur them away), at a coarser level of detail
                 foreach (var f in new[] { FrameSettingsField.SSAO, FrameSettingsField.SSR, FrameSettingsField.TransparentSSR,
                              FrameSettingsField.SSGI, FrameSettingsField.ContactShadows, FrameSettingsField.MotionVectors,
-                             FrameSettingsField.Decals, FrameSettingsField.ScreenSpaceShadows })
+                             FrameSettingsField.Decals, FrameSettingsField.ScreenSpaceShadows, FrameSettingsField.ShadowMaps })
                 {
                     _probe.frameSettingsOverrideMask.mask[(uint)f] = true;
                     _probe.frameSettings.SetEnabled(f, false);
                 }
+                _probe.frameSettingsOverrideMask.mask[(uint)FrameSettingsField.LODBiasMode] = true;
+                _probe.frameSettingsOverrideMask.mask[(uint)FrameSettingsField.LODBias] = true;
+                _probe.frameSettings.lodBiasMode = LODBiasMode.ScaleQualitySettings;
+                _probe.frameSettings.lodBias = 0.5f;
             }
             ref var rs = ref _probe.settingsRaw;
             rs.resolutionScalable.useOverride = true;

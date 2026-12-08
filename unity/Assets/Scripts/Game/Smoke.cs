@@ -2388,12 +2388,14 @@ namespace FishingSim.Game
             int reflections = Settings.Reflections;
             Settings.VSync = false;
             Settings.Fps = 5;       // unlimited
-            foreach (int setting in new[] { reflections, 0 })
+            foreach (int setting in new[] { 2, 3, 4, 0 })
             {
                 Settings.Reflections = setting;
                 Settings.Apply(cam);
                 float sum = 0f, worst = 0f;
-                int frames = 0;
+                int frames = 0, timed = 0;
+                double gpu = 0;
+                var timing = new FrameTiming[1];
                 for (int i = 0; i < 200; i++)
                 {
                     cam.transform.position = pierEye;
@@ -2404,8 +2406,15 @@ namespace FishingSim.Game
                     sum += Time.unscaledDeltaTime;
                     worst = Mathf.Max(worst, Time.unscaledDeltaTime);
                     frames++;
+                    // the GPU's own time (the frame rate stops at ~155 FPS here whatever the load)
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0)
+                    {
+                        gpu += timing[0].gpuFrameTime;
+                        timed++;
+                    }
                 }
-                Debug.Log($"SMOKE water perf reflections {setting}: {sum / frames * 1000f:0.00} ms avg, worst {worst * 1000f:0.0} ms, vsync {QualitySettings.vSyncCount}, fps limit {Application.targetFrameRate}");
+                Debug.Log($"SMOKE water perf reflections {setting}: {sum / frames * 1000f:0.00} ms avg, worst {worst * 1000f:0.0} ms, GPU {(timed > 0 ? gpu / timed : -1):0.00} ms, vsync {QualitySettings.vSyncCount}, fps limit {Application.targetFrameRate}");
                 yield return Shot($"water_reflections{setting}", pierEye, pierTarget, 5);
             }
             Settings.Reflections = reflections;
