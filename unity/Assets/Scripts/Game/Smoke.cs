@@ -99,6 +99,7 @@ namespace FishingSim.Game
                         case "retrieve": yield return RetrieveShots(); break;
                         case "ground": yield return GroundShots(); break;
                         case "horizon": yield return Horizon(); break;
+                        case "water": yield return WaterShots(); break;
                         case "light": yield return LightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
@@ -600,6 +601,7 @@ namespace FishingSim.Game
                 Destroy(bs);
                 Rod.ShowRod(true);
             }
+            yield return WaterShots();
             // the angler's gear at the pier's end (keepnet into the water, landing net, rod pod)
             {
                 Player.Place(new Vector3(-0.3f, WorldView.PierDeck, 0.8f), 165f);
@@ -2212,6 +2214,186 @@ namespace FishingSim.Game
                 Destroy(shot);
                 HdLook.Exposure.mode.Override(UnityEngine.Rendering.HighDefinition.ExposureMode.AutomaticHistogram);
             }
+        }
+
+        /// <summary>
+        /// The lake on HDRP (stage 3: WaterLook, FSWater.hlsl): fixed cameras at the pier, the shore, the boat, under the
+        /// surface, at noon, dawn, golden hour, in rain and in murky water; then the frame time with the planar
+        /// reflection on and off, and a check that the boat and a point on the water ride the drawn waves.
+        /// </summary>
+        private IEnumerator WaterShots()
+        {
+            float started = Time.realtimeSinceStartup;
+            while (!Ready() && Time.realtimeSinceStartup - started < 90f)
+                yield return null;
+            var lake = Player.World.Lake;
+            var look = FindFirstObjectByType<WaterLook>();
+            var cam = Player.Camera;
+            var start = lake.StartPoint;
+            start.y = lake.HeightAt(start.x, start.z);
+            Player.Place(start, 180f);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            // out over the water from the start: the first point 2.5 m deep and a shore point beside it
+            Vector3 deep = start, shoreAt = start, shoreLook = start;
+            bool foundDeep = false, foundShore = false;
+            for (int a = 0; a < 36 && !(foundDeep && foundShore); a++)
+            {
+                float yaw = (180f + (a % 2 == 0 ? 1 : -1) * (a / 2) * 10f) * Mathf.Deg2Rad;
+                var dir = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+                for (float d = 2f; d < 90f; d += 1f)
+                {
+                    var p = start + dir * d;
+                    float h = lake.HeightAt(p.x, p.z);
+                    if (!foundDeep && h < -2.5f)
+                    {
+                        deep = new Vector3(p.x, h, p.z);
+                        foundDeep = true;
+                    }
+                }
+            }
+            // the shore: walk round the start until the ground is just above the water with water 4 m further on
+            for (float r = 8f; r < 120f && !foundShore; r += 4f)
+                for (int a = 0; a < 48 && !foundShore; a++)
+                {
+                    float yaw = a * 7.5f * Mathf.Deg2Rad;
+                    var p = start + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * r;
+                    float h = lake.HeightAt(p.x, p.z);
+                    if (h < 0.15f || h > 0.6f)
+                        continue;
+                    for (int b = 0; b < 16; b++)
+                    {
+                        float by = b * 22.5f * Mathf.Deg2Rad;
+                        var q = p + new Vector3(Mathf.Sin(by), 0f, Mathf.Cos(by)) * 5f;
+                        if (lake.HeightAt(q.x, q.z) < -0.4f)
+                        {
+                            shoreAt = new Vector3(p.x, h, p.z);
+                            // looking along the waterline: the water's direction turned 55 degrees
+                            var w = (q - p).normalized;
+                            shoreLook = shoreAt + Quaternion.Euler(0f, 55f, 0f) * w * 20f + Vector3.down * 1.2f;
+                            foundShore = true;
+                            break;
+                        }
+                    }
+                }
+            Debug.Log($"SMOKE water spots: deep {(foundDeep ? deep.ToString() : "none")}, shore {(foundShore ? shoreAt.ToString() : "none")}");
+
+            IEnumerator Shot(string name, Vector3 eye, Vector3 target, int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    cam.transform.position = eye;
+                    cam.transform.LookAt(target);
+                    yield return null;
+                }
+                cam.transform.position = eye;
+                cam.transform.LookAt(target);
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                var px = shot.GetPixels32();
+                long r = 0, g = 0, b = 0;
+                foreach (var c in px)
+                {
+                    r += c.r; g += c.g; b += c.b;
+                }
+                Debug.Log($"SMOKE water {name} {Day.Hour:0.0} h: mean {r / px.Length},{g / px.Length},{b / px.Length}, underwater {(look != null && look.Underwater)}");
+                Destroy(shot);
+            }
+
+            var pierEye = start + Vector3.up * 1.7f;
+            var ahead = new Vector3(Mathf.Sin(180f * Mathf.Deg2Rad), 0f, Mathf.Cos(180f * Mathf.Deg2Rad));
+            var pierTarget = pierEye + ahead * 30f + Vector3.down * 4f;
+            var views = new (string Name, float Hour, Core.Weather Weather, float Murk)[]
+            {
+                ("water_pier", 12f, Core.Weather.Clear, 0f),
+                ("water_dawn", 6.8f, Core.Weather.Clear, 0f),
+                ("water_golden", 17.6f, Core.Weather.Clear, 0f),
+                ("water_overcast", 12f, Core.Weather.Cloudy, 0f),
+                ("water_rain", 15f, Core.Weather.Rain, 0.5f),
+                ("water_murky", 12f, Core.Weather.Cloudy, 0.9f),
+            };
+            foreach (var (name, hour, weather, murk) in views)
+            {
+                Day.SetWeatherNow(weather);
+                Day.Murk = murk;
+                Day.Hour = hour;
+                Day.Apply();
+                yield return Shot(name, pierEye, pierTarget, 40);
+            }
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 12f;
+            Day.Apply();
+            // the near water from above (the bed, the caustics, the rain rings' size): looking down from the pier's end
+            yield return Shot("water_down", pierEye, pierEye + ahead * 4f + Vector3.down * 5f, 30);
+            if (foundShore)
+            {
+                yield return Shot("water_shore", shoreAt + Vector3.up * 1.6f, shoreLook, 40);
+                Day.Hour = 7.2f;
+                Day.Apply();
+                yield return Shot("water_shore_dawn", shoreAt + Vector3.up * 1.6f, shoreLook, 40);
+                Day.Hour = 12f;
+                Day.Apply();
+            }
+            if (UnityEngine.Object.FindFirstObjectByType<Boat>() is { } boat)
+            {
+                var bp = boat.transform.position;
+                var eye = new Vector3(bp.x - 1.6f, WorldView.PierDeck + 1.6f, bp.z + 1.2f);
+                yield return Shot("water_boat", eye, bp + Vector3.down * 0.3f, 30);
+                // the boat rides the drawn waves: its height against Waves.HeightAt under it
+                float hull = boat.transform.position.y, water = Waves.HeightAt(bp.x, bp.z);
+                Debug.Log($"SMOKE water boat: hull origin y {hull:0.000}, water under it {water:0.000}");
+            }
+            if (foundDeep)
+            {
+                // under the surface: 1 m down, looking up at the pier and the sky through the Snell window, then
+                // across at the bed
+                var under = new Vector3(deep.x, -1.0f, deep.z);
+                yield return Shot("water_under_up", under, start + Vector3.up * 1.5f, 70);
+                yield return Shot("water_under_bed", under, new Vector3(start.x, Mathf.Min(lake.HeightAt(start.x, start.z), -0.5f), start.z) + (deep - start) * 0.4f, 40);
+                Day.Hour = 7f;
+                Day.Apply();
+                yield return Shot("water_under_dawn", under, start + Vector3.up * 1.5f, 60);
+                Day.Hour = 12f;
+                Day.Apply();
+                // the float view going under: half a metre above, then just below the waterline
+                var near = deep + (start - deep).normalized * 1.5f;
+                near.y = Waves.HeightAt(near.x, near.z);
+                yield return Shot("water_float_above", near + new Vector3(0f, 0.15f, 0f), near + (deep - start).normalized * 3f, 30);
+                yield return Shot("water_float_below", near + new Vector3(0f, -0.25f, 0f), near + (deep - start).normalized * 3f + Vector3.up * 0.4f, 40);
+            }
+            // frame time at the pier, the planar reflection on (the Reflections setting) and off
+            int reflections = Settings.Reflections;
+            foreach (int setting in new[] { reflections, 0 })
+            {
+                Settings.Reflections = setting;
+                Settings.Apply(cam);
+                float sum = 0f, worst = 0f;
+                int frames = 0;
+                for (int i = 0; i < 200; i++)
+                {
+                    cam.transform.position = pierEye;
+                    cam.transform.LookAt(pierTarget);
+                    yield return null;
+                    if (i < 40)
+                        continue;
+                    sum += Time.unscaledDeltaTime;
+                    worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+                    frames++;
+                }
+                Debug.Log($"SMOKE water perf reflections {setting}: {sum / frames * 1000f:0.00} ms avg, worst {worst * 1000f:0.0} ms, vsync {QualitySettings.vSyncCount}, fps limit {Application.targetFrameRate}");
+            }
+            Settings.Reflections = reflections;
+            Settings.Apply(cam);
+            // a point on the drawn water: the shader's waves and Waves.HeightAt agree by construction (the same
+            // spectrum and wave map, pushed as globals every frame); log one sample for the record
+            Debug.Log($"SMOKE water height at the deep spot: {Waves.HeightAt(deep.x, deep.z):0.0000} m, amplitude {Waves.Amplitude:0.000} m, wind {Waves.Wind:0.00}");
+            Day.Murk = 0f;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            GameRoot.HideHud = false;
+            Rod.ShowRod(true);
+            Player.Place(start, 180f);
+            yield return null;
         }
 
         private IEnumerator Horizon()

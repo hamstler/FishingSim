@@ -23,23 +23,36 @@ void FSWaterVert_float(float3 posWS, out float3 position)
 
 float2 wa_ripple(UnityTexture2D ripples, float2 uv) { return FSSample(ripples, uv).rg * 2.0 - 1.0; }
 
-float2 wa_rain(float2 p, float rain)
+// raindrop rings: two layers of cells (14 and 23 cm), one drop a cell at its own time and place each beat; its ring
+// spreads to ~12 cm as a short train of crests and dies out (one coarse layer read as a regular dotted grid)
+float2 wa_rain_layer(float2 p, float cellSize, float rate, float seed)
 {
-    float2 cell = floor(p / 0.6);
+    float2 cell = floor(p / cellSize - 0.5);
     float2 slope = 0;
     [unroll] for (int i = 0; i < 4; i++)
     {
-        float2 c = cell + float2(i & 1, i >> 1) - 0.5;
-        float rnd = frac(sin(dot(c, float2(12.9898, 78.233))) * 43758.5453);
-        float phase = frac(_WaterTime * (0.9 + rnd * 0.6) + rnd * 7.0);
-        float2 centre = (c + 0.25 + 0.5 * frac(float2(rnd * 13.1, rnd * 7.7))) * 0.6;
+        float2 c = cell + float2(i & 1, i >> 1);
+        float rnd = frac(sin(dot(c + seed, float2(12.9898, 78.233))) * 43758.5453);
+        float rnd2 = frac(rnd * 91.7 + seed);
+        float t = _WaterTime * rate * (0.8 + 0.4 * rnd) + rnd * 7.0;
+        float beat = floor(t);
+        float phase = frac(t);
+        float2 jitter = frac(float2(sin(beat * 12.7 + rnd * 31.1), sin(beat * 7.3 + rnd2 * 17.9)) * 43758.5453);
+        float2 centre = (c + 0.25 + 0.5 * jitter) * cellSize;
         float2 d = p - centre;
         float r = length(d);
-        float ring = phase * 0.32;
-        float wave = sin((r - ring) * 60.0) * exp(-abs(r - ring) * 40.0) * (1.0 - phase);
-        slope += (r > 0.001 ? d / r : 0) * wave;
+        float ring = 0.012 + phase * 0.12;
+        float x = r - ring;
+        float wave = sin(x * 140.0) * exp(-x * x * 2600.0) * (1.0 - phase) * (1.0 - phase);
+        slope += (r > 0.0005 ? d / r : 0) * wave;
     }
-    return slope * 0.25 * rain;
+    return slope;
+}
+
+float2 wa_rain(float2 p, float rain)
+{
+    float2 s = wa_rain_layer(p, 0.14, 1.3, 0.0) + 0.8 * wa_rain_layer(p + 0.37, 0.23, 1.05, 3.1);
+    return s * 0.55 * rain;
 }
 
 // the distance from the camera to whatever the opaque scene shows at uv, along that pixel's ray
@@ -50,11 +63,51 @@ float wa_scene(float2 uv, float3 rayDir)
     return eye / max(dot(rayDir, fwd), 0.05);
 }
 
-void FSWaterFrag_float(float3 posWS, UnityTexture2D depthMap, UnityTexture2D ripples, UnityTexture2D foamNoise,
-    float4 shallow, float4 deep, float clarity, float4 extinctionTint, float wind, float rain, float detail, float maxDepth,
-    float openDepth, float4 mapRect,
+// murky water (rain's silt, Core/Methods/Turbidity): a short, silty-brown absorption and a brighter, browner body
+void wa_murk(float murk, inout float3 extinction, inout float3 body)
+{
+    float m = saturate(murk);
+    extinction *= 1.0 / (1.0 - 0.55 * m);
+    extinction = lerp(extinction, extinction * float3(1.15, 1.0, 1.45), m);
+    body = lerp(body, float3(0.075, 0.068, 0.04), m * 0.75);
+}
+
+// the surface seen from below: inside the Snell window (48.6 deg round the normal) the world above, refracted and
+// fading to a bright rim; outside it the water's own colour reflected (total internal reflection)
+void wa_below(float3 posWS, float3 V, float3 n, float3 body, float dist, out float3 baseColour, out float3 normal,
+    out float smoothness, out float3 emission)
+{
+    float3 nd = -n;                                   // the normal facing the eye under the water
+    float c = saturate(dot(V, nd));
+    float sinT = sqrt(saturate(1.0 - c * c)) * 1.333;
+    float window = 1.0 - smoothstep(0.93, 1.0, sinT);
+    float cosT = sqrt(saturate(1.0 - sinT * sinT));
+    float rs = (1.333 * c - cosT) / max(1.333 * c + cosT, 1e-4);
+    float rp = (c - 1.333 * cosT) / max(c + 1.333 * cosT, 1e-4);
+    float R = lerp(1.0, 0.5 * (rs * rs + rp * rp), window);
+    float3 posRWS = GetCameraRelativePositionWS(posWS);
+    float2 suv = ComputeNormalizedDeviceCoordinates(posRWS, UNITY_MATRIX_VP);
+    float3 nView = mul((float3x3)UNITY_MATRIX_V, n);
+    float2 ruv = suv + nView.xy * float2(1, -1) * 0.06 / (1.0 + dist * 0.05);
+    float2 border = min(ruv, 1.0 - ruv);
+    ruv = lerp(suv, ruv, smoothstep(0.0, 0.05, min(border.x, border.y)));
+    float3 above = SampleCameraColor(saturate(ruv));
+    float3 hue = body / max(max(body.r, max(body.g, body.b)), 1e-3);
+    // the reflected water: dim scattered light of the water's colour (in the colour buffer's pre-exposed units)
+    float3 inside = hue * (0.015 + 0.16 * _Daylight);
+    float3 col = above * (1.0 - R) + inside * R;
+    emission = col * GetInverseCurrentExposureMultiplier();
+    baseColour = 0;
+    smoothness = 0.0;
+    normal = nd;
+}
+
+void FSWaterFrag_float(float3 posWS, bool front, UnityTexture2D depthMap, UnityTexture2D ripples, UnityTexture2D foamNoise,
+    float4 shallow, float4 deep, float clarity, float4 extinctionTint, float wind, float rain, float murk, float detail,
+    float maxDepth, float openDepth, float4 mapRect,
     out float3 baseColour, out float3 normal, out float smoothness, out float3 emission, out float alpha)
 {
+    baseColour = 0; normal = float3(0, 1, 0); smoothness = 0; emission = 0;
     float3 cam = _WorldSpaceCameraPos;
     float3 toSurf = posWS - cam;
     float dist = length(toSurf);
@@ -78,9 +131,18 @@ void FSWaterFrag_float(float3 posWS, UnityTexture2D depthMap, UnityTexture2D rip
     float rippleFine = (1.0 - smoothstep(12.0, 65.0, dist)) * (1.0 - smoothstep(0.01, 0.045, footprint));
     s += (r1 * 0.26 * rippleWide + r2 * 0.17 * rippleFine) * chop;
     if (rain > 0.01)
-        s += wa_rain(posWS.xz, rain) * (1.0 - smoothstep(6.0, 25.0, dist)) * (1.0 - smoothstep(0.015, 0.05, footprint));
+        s += wa_rain(posWS.xz, rain) * (1.0 - smoothstep(5.0, 22.0, dist)) * (1.0 - smoothstep(0.008, 0.03, footprint));
     s += ripple_slope(posWS.xz);
     float3 n = normalize(float3(-s.x, 1.0, -s.y));
+    alpha = 1.0;
+    if (!front)
+    {
+        float3 bodyBelow = lerp(shallow.rgb, deep.rgb, 0.5);
+        float3 extDummy = 1;
+        wa_murk(murk, extDummy, bodyBelow);
+        wa_below(posWS, V, n, bodyBelow, dist, baseColour, normal, smoothness, emission);
+        return;
+    }
     float cosv = saturate(dot(n, V));
     float fresnel = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
 
@@ -108,9 +170,10 @@ void FSWaterFrag_float(float3 posWS, UnityTexture2D depthMap, UnityTexture2D rip
     if (wa_scene(ruv, rd) < dist) ruv = suv;
     float3 refracted = SampleCameraColor(ruv);            // pre-exposed, like the colour this shader returns
     float3 extinction = extinctionTint.rgb * (1.4 / max(clarity, 0.3));
+    float3 body = lerp(shallow.rgb, deep.rgb, smoothstep(0.25, 6.0, bed));
+    wa_murk(murk, extinction, body);
     float3 through = exp(-thickness * extinction);
     float seen = (through.r + through.g + through.b) / 3.0;
-    float3 body = lerp(shallow.rgb, deep.rgb, smoothstep(0.25, 6.0, bed));
 
     // foam at the shore, white caps in a strong wind
     float ft = _WaterTime;
@@ -147,11 +210,10 @@ void FSWaterFrag_float(float3 posWS, UnityTexture2D depthMap, UnityTexture2D rip
     emission = col * GetInverseCurrentExposureMultiplier();
     float glintFilter = max(smoothstep(15.0, 100.0, dist), smoothstep(0.02, 0.18, footprint));
     float rough = 0.035 + wind * 0.06 + rain * 0.08;
-    rough = lerp(lerp(rough, max(rough, 0.24), glintFilter), 0.8, foam);
+    rough = lerp(lerp(rough, max(rough, 0.09 + wind * 0.13 + rain * 0.1), glintFilter), 0.8, foam);
     smoothness = 1.0 - rough;
     // the reflections fade out at the waterline's last centimetres like the Built-in water's (shore factor)
     normal = normalize(lerp(float3(0, 1, 0), n, shore * 0.85 + 0.15));
-    alpha = 1.0;
 }
 
 #endif
