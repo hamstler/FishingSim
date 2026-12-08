@@ -1983,6 +1983,17 @@ namespace FishingSim.Game
             StartFight(1f);
         }
 
+        /// <summary>The smoke test lands the fish on the line at once (held up before the camera, as after a fight).</summary>
+        internal void SmokeLand()
+        {
+            if (State != RodState.Fight)
+                return;
+            Set(RodState.Landed);
+            _fishPose?.Unhook();
+            _bobber.gameObject.SetActive(false);
+            _line.gameObject.SetActive(false);
+        }
+
         /// <summary>Held by the smoke test: the cast button held (charging); let go, the rod swings and casts.</summary>
         public bool SmokeCharge { get; set; }
 
@@ -2516,6 +2527,13 @@ namespace FishingSim.Game
         }
 
         private GameObject? _fishModel;
+        private FishSwim? _fishSwim;
+
+        /// <summary>For the smoke test: seconds added to the landed fish's time in the air (how dry its skin is).</summary>
+        internal float SmokeAirSeconds { get; set; }
+
+        /// <summary>For the smoke test: the shown fish's model (null when the built fish stands in).</summary>
+        internal Transform? SmokeFishModel => _fishModel != null ? _fishModel.transform : null;
         private HookedFishPose? _fishPose;
 
         /// <summary>The species' Meshy model when there is one (assets/fish/meshy), else the built fish.</summary>
@@ -2526,6 +2544,7 @@ namespace FishingSim.Game
                 Destroy(_fishModel);
             string id = System.IO.Path.GetFileNameWithoutExtension(sp.ResourcePath);
             _fishModel = ModelLibrary.Fish(id);
+            _fishSwim = _fishModel != null ? _fishModel.GetComponent<FishSwim>() : null;
             if (_fishModel != null)
                 _fishModel.transform.SetParent(_fish, false);
             else
@@ -2763,6 +2782,9 @@ namespace FishingSim.Game
                 _fish.position = cam.position + cam.forward * 0.85f + cam.up * 0.13f;
                 _fish.rotation = Quaternion.LookRotation(cam.right, cam.up) * Quaternion.Euler(0f, Mathf.Sin(_stateTime * 0.6f) * 35f, 0f);
                 _fish.localScale = Vector3.one * shown;
+                // the slime dries in the air: the wet film (FS/Fish's clear coat) thins and breaks up over a few minutes
+                if (_fishSwim != null)
+                    _fishSwim.Wetness = 0.18f + 0.82f * Mathf.Exp(-(_stateTime + SmokeAirSeconds) / 50f);
                 // the fish out of the water: still for a moment, then a burst of flapping, again and again
                 bool flapping = Mathf.Sin(_stateTime * 1.4f + 0.6f) > 0.45f;
                 _fishPose?.Swim(dt, flapping ? 3f : 0.1f, flapping ? 1f : 0.2f, flapping, _tip.position);

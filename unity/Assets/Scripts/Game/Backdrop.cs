@@ -48,6 +48,10 @@ namespace FishingSim.Game
         {
             public Vector3[] Vertices = Array.Empty<Vector3>();
             public Color[] Colours = Array.Empty<Color>();
+            /// <summary>Each vertex's ground (FS/Backdrop's uv0): forest, bare rock, snow, heath/moor; the rest is meadow.</summary>
+            public Vector4[] Ground = Array.Empty<Vector4>();
+            /// <summary>uv1.x: open water (the DEM's flat lakes).</summary>
+            public Vector2[] Water = Array.Empty<Vector2>();
             public int[] Triangles = Array.Empty<int>();
         }
 
@@ -148,6 +152,8 @@ namespace FishingSim.Game
                 radii[k] = Inner * MathF.Pow(Reach / Inner, k / (float)(Rings - 1));
             var verts = new Vector3[Rings * Sectors];
             var colours = new Color[verts.Length];
+            var grounds = new Vector4[verts.Length];
+            var waters = new Vector2[verts.Length];
             var inside = new bool[verts.Length];
             for (int k = 0; k < Rings; k++)
                 for (int s = 0; s < Sectors; s++)
@@ -162,31 +168,40 @@ namespace FishingSim.Game
                         // under the map's own ground (only the triangles crossing its edge use these)
                         verts[i] = new Vector3(x, lake.NaturalHeight(x, z) - 3f, z);
                         colours[i] = new Color(0.01f, 0.02f, 0.007f);
+                        grounds[i] = new Vector4(1f, 0f, 0f, 0f);
                         continue;
                     }
                     float cx = Mathf.Clamp(x, rx0 + 2f, rx1 - 2f), cz = Mathf.Clamp(z, rz0 + 2f, rz1 - 2f);
                     float outside = MathF.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
                     float edge = lake.NaturalHeight(cx, cz);
-                    var (h, colour) = Land(x, z, outside, ranges, baseHeight, seed, far == null);
+                    var (h, colour, ground) = Land(x, z, outside, ranges, baseHeight, seed, far == null);
+                    float water = 0f;
                     if (far != null)
                     {
                         // the real land, with the picture's ranges risen over it where they stand higher
-                        var (realH, realC) = Real(far.Sample(x, z), x, z, palette, rockLine, snowLine, seed);
+                        var (realH, realC, realG, realW) = Real(far.Sample(x, z), x, z, palette, rockLine, snowLine, seed);
                         if (h > realH)
                         {
-                            colour = Color.Lerp(realC, colour, Smooth(0f, 80f, h - realH));
+                            float t = Smooth(0f, 80f, h - realH);
+                            colour = Color.Lerp(realC, colour, t);
+                            ground = Vector4.Lerp(realG, ground, t);
+                            water = realW * (1f - t);
                             h = SmoothMax(realH, h, 40f + 0.04f * h);
                         }
                         else
                         {
                             h = realH;
                             colour = realC;
+                            ground = realG;
+                            water = realW;
                         }
                     }
                     float blend = Smooth(0f, 420f, outside);
                     h = Mathf.Lerp(edge, h, blend);
                     verts[i] = new Vector3(x, h, z);
                     colours[i] = colour;
+                    grounds[i] = ground;
+                    waters[i] = new Vector2(water, 0f);
                 }
 
             var tris = new List<int>(Rings * Sectors * 6);
@@ -201,7 +216,7 @@ namespace FishingSim.Game
                     tris.Add(a); tris.Add(c); tris.Add(b);
                     tris.Add(b); tris.Add(c); tris.Add(d);
                 }
-            return new Data { Vertices = verts, Colours = colours, Triangles = tris.ToArray() };
+            return new Data { Vertices = verts, Colours = colours, Ground = grounds, Water = waters, Triangles = tris.ToArray() };
         }
 
         public static GameObject Build(Data data, Transform parent)
@@ -209,6 +224,11 @@ namespace FishingSim.Game
             var mesh = new Mesh { name = "Backdrop", indexFormat = IndexFormat.UInt32 };
             mesh.vertices = data.Vertices;
             mesh.colors = data.Colours;
+            if (data.Ground.Length == data.Vertices.Length)
+            {
+                mesh.SetUVs(0, data.Ground);
+                mesh.SetUVs(1, data.Water);
+            }
             mesh.SetTriangles(data.Triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -216,7 +236,15 @@ namespace FishingSim.Game
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = Materials.Backdrop();
+            var mat = Materials.Backdrop();
+            // the mountains' rock photographed (the ground's rock layer), when the ground sets are there
+            if (GroundLayers.Albedo != null && GroundLayers.Normal != null)
+            {
+                mat.SetTexture("_GroundAlb", GroundLayers.Albedo);
+                mat.SetTexture("_GroundNrm", GroundLayers.Normal);
+                mat.SetFloat("_HasPhotos", 1f);
+            }
+            r.sharedMaterial = mat;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
             return go;
@@ -233,7 +261,7 @@ namespace FishingSim.Game
             return MathF.Max(0f, t);
         }
 
-        private static (float, Color) Land(float x, float z, float outside, List<Range> ranges, float baseHeight, int seed,
+        private static (float, Color, Vector4) Land(float x, float z, float outside, List<Range> ranges, float baseHeight, int seed,
             bool foothills = true)
         {
             // wooded foothills closing the lake in, rising within ~0.6 km of the map's edge
@@ -295,7 +323,8 @@ namespace FishingSim.Game
                 // ranges join smoothly with the foothills
                 h = SmoothMax(h, m, 40f + 0.04f * m);
             }
-            return (h, Colour(kind, h, top, x, z, seed).linear);
+            var (c, g) = Colour(kind, h, top, x, z, seed);
+            return (h, c.linear, g);
         }
 
         /// <summary>
@@ -332,28 +361,35 @@ namespace FishingSim.Game
         }
 
         /// <summary>The real land's height (with a little relief finer than the 40 m cells) and colour.</summary>
-        private static (float, Color) Real((float Height, float Slope, float Spread) s, float x, float z, Look look,
+        private static (float, Color, Vector4, float) Real((float Height, float Slope, float Spread) s, float x, float z, Look look,
             float rockLine, float snowLine, int seed)
         {
             float n = Fbm(x * 0.004f, z * 0.004f, seed + 21, 3);
             float fine = Fbm(x * 0.02f, z * 0.02f, seed + 23, 2);
             // water (the DEM flattens lakes and the sea): dark, a little under the shore
             if (s.Spread < 0.3f && s.Slope < 0.01f)
-                return (s.Height - 0.5f, new Color(0.035f, 0.05f, 0.055f).linear);
+                return (s.Height - 0.5f, new Color(0.035f, 0.05f, 0.055f).linear, Vector4.zero, 1f);
             float steep = Smooth(0.35f, 1.1f, s.Slope);
             float h = s.Height + (Ridged(x * 0.012f, z * 0.012f, seed + 29, 3) - 0.45f) * 10f * steep;
             var forest = Color.Lerp(new Color(0.06f, 0.1f, 0.05f), new Color(0.13f, 0.19f, 0.08f), n);
             var ground = forest;
+            // shares: forest, (rock), (snow), heath; the rest meadow
+            float wForest = 1f, wHeath = 0f;
             if (look.Pasture)
             {
                 var grass = Color.Lerp(new Color(0.2f, 0.3f, 0.1f), new Color(0.28f, 0.36f, 0.14f), n);
-                ground = Color.Lerp(grass, forest, MathF.Max(Smooth(0.55f, 0.75f, fine) * 0.8f, Smooth(0.25f, 0.5f, s.Slope)));
+                float wooded = MathF.Max(Smooth(0.55f, 0.75f, fine) * 0.8f, Smooth(0.25f, 0.5f, s.Slope));
+                ground = Color.Lerp(grass, forest, wooded);
+                wForest = wooded;
             }
             if (look.Moor)
             {
                 var moor = Color.Lerp(new Color(0.24f, 0.22f, 0.11f), new Color(0.33f, 0.25f, 0.13f), n);
                 moor = Color.Lerp(moor, new Color(0.17f, 0.2f, 0.09f), fine * 0.6f);
-                ground = Color.Lerp(ground, moor, Smooth(rockLine * 0.35f, rockLine * 0.6f, h + 60f * (n - 0.5f)));
+                float m = Smooth(rockLine * 0.35f, rockLine * 0.6f, h + 60f * (n - 0.5f));
+                ground = Color.Lerp(ground, moor, m);
+                wForest *= 1f - m;
+                wHeath = Mathf.Lerp(wHeath, 1f, m);
             }
             var rock = look.Rock == Kind.Limestone
                 ? Color.Lerp(new Color(0.3f, 0.29f, 0.26f), new Color(0.42f, 0.4f, 0.36f), fine)
@@ -364,12 +400,17 @@ namespace FishingSim.Game
                 rock *= 0.82f + 0.3f * (0.5f + 0.5f * MathF.Sin(h * (look.Rock == Kind.Mesa ? 0.09f : 0.05f) + 2.5f * n));
             float bare = MathF.Max(Smooth(rockLine - 90f, rockLine + 90f, h + 120f * (n - 0.5f)), Smooth(0.95f, 1.7f, s.Slope + 0.3f * (fine - 0.5f)));
             var c = Color.Lerp(ground, rock, bare);
+            var w = new Vector4(wForest * (1f - bare), bare, 0f, wHeath * (1f - bare));
             if (look.Snow && snowLine < float.MaxValue)
-                c = Color.Lerp(c, new Color(0.66f, 0.68f, 0.72f), Smooth(snowLine - 60f, snowLine + 120f, h + 200f * (fine - 0.5f)) * (1f - Smooth(0.9f, 1.6f, s.Slope)));
-            return (h, c.linear);
+            {
+                float sn = Smooth(snowLine - 60f, snowLine + 120f, h + 200f * (fine - 0.5f)) * (1f - Smooth(0.9f, 1.6f, s.Slope));
+                c = Color.Lerp(c, new Color(0.66f, 0.68f, 0.72f), sn);
+                w = Vector4.Lerp(w, new Vector4(0f, 0f, 1f, 0f), sn);
+            }
+            return (h, c.linear, w, 0f);
         }
 
-        private static Color Colour(Kind kind, float h, float top, float x, float z, int seed)
+        private static (Color, Vector4) Colour(Kind kind, float h, float top, float x, float z, int seed)
         {
             float n = Fbm(x * 0.004f, z * 0.004f, seed + 21, 3);
             float fine = Fbm(x * 0.02f, z * 0.02f, seed + 23, 2);
@@ -382,12 +423,14 @@ namespace FishingSim.Game
                     // moorland: olive and rust heather, greener in the hollows, trees only low down
                     var moor = Color.Lerp(new Color(0.24f, 0.22f, 0.11f), new Color(0.33f, 0.25f, 0.13f), n);
                     moor = Color.Lerp(moor, new Color(0.17f, 0.2f, 0.09f), fine * 0.6f);
-                    return Color.Lerp(forest, moor, Smooth(0.18f, 0.4f, t + 0.15f * (n - 0.5f)));
+                    float m = Smooth(0.18f, 0.4f, t + 0.15f * (n - 0.5f));
+                    return (Color.Lerp(forest, moor, m), new Vector4(1f - m, 0f, 0f, m));
                 }
                 case Kind.Pasture:
                 {
                     var grass = Color.Lerp(new Color(0.2f, 0.3f, 0.1f), new Color(0.28f, 0.36f, 0.14f), n);
-                    return Color.Lerp(grass, forest, Smooth(0.55f, 0.75f, fine) * 0.8f);
+                    float wooded = Smooth(0.55f, 0.75f, fine) * 0.8f;
+                    return (Color.Lerp(grass, forest, wooded), new Vector4(wooded, 0f, 0f, 0f));
                 }
                 case Kind.Rock or Kind.Limestone or Kind.Snow or Kind.Mesa:
                 {
@@ -400,15 +443,24 @@ namespace FishingSim.Game
                     if (kind is Kind.Mesa or Kind.Limestone)
                         rock *= 0.82f + 0.3f * (0.5f + 0.5f * MathF.Sin(h * (kind == Kind.Mesa ? 0.09f : 0.05f) + 2.5f * n));
                     float treeline = kind == Kind.Mesa ? 0.62f : kind == Kind.Limestone ? 0.42f : 0.38f;
-                    var c = Color.Lerp(forest, rock, Smooth(treeline - 0.08f, treeline + 0.08f, t + 0.2f * (n - 0.5f)));
+                    float bare = Smooth(treeline - 0.08f, treeline + 0.08f, t + 0.2f * (n - 0.5f));
+                    var c = Color.Lerp(forest, rock, bare);
+                    var w = new Vector4(1f - bare, bare, 0f, 0f);
+                    float sn = 0f;
                     if (kind == Kind.Snow)
-                        c = Color.Lerp(c, new Color(0.66f, 0.68f, 0.72f), Smooth(0.66f, 0.8f, t + 0.25f * (fine - 0.5f)));
+                    {
+                        sn = Smooth(0.66f, 0.8f, t + 0.25f * (fine - 0.5f));
+                        c = Color.Lerp(c, new Color(0.66f, 0.68f, 0.72f), sn);
+                    }
                     else if (kind == Kind.Rock)
-                        c = Color.Lerp(c, new Color(0.82f, 0.84f, 0.88f), Smooth(0.86f, 0.94f, t + 0.3f * (fine - 0.5f)) * 0.8f);
-                    return c;
+                    {
+                        sn = Smooth(0.86f, 0.94f, t + 0.3f * (fine - 0.5f)) * 0.8f;
+                        c = Color.Lerp(c, new Color(0.82f, 0.84f, 0.88f), sn);
+                    }
+                    return (c, Vector4.Lerp(w, new Vector4(0f, 0f, 1f, 0f), sn));
                 }
                 default:
-                    return forest;
+                    return (forest, new Vector4(1f, 0f, 0f, 0f));
             }
         }
 

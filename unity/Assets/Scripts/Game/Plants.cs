@@ -260,7 +260,8 @@ namespace FishingSim.Game
             return BoulderCache[variant] = mesh;
         }
 
-        /// <summary>Three crossed vertical cards (0, 60, 120 degrees), 0.72 m wide, 0.36 m high; UV v runs up.</summary>
+        /// <summary>Three crossed vertical cards (0, 60, 120 degrees), 0.72 m wide, 0.36 m high; UV v runs up; normals lean up
+        /// and out from the clump's middle.</summary>
         public static Mesh MeadowCards()
         {
             var v = new List<Vector3>();
@@ -273,11 +274,16 @@ namespace FishingSim.Game
                 float a = k * Mathf.PI / 3f;
                 var across = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * half;
                 var facing = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a));
-                var nn = (Vector3.up * 0.8f + facing * 0.2f).normalized;
                 int s = v.Count;
                 v.Add(-across); v.Add(-across + Vector3.up * height); v.Add(across + Vector3.up * height); v.Add(across);
                 uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(0, 1)); uv.Add(new Vector2(1, 1)); uv.Add(new Vector2(1, 0));
-                for (int i = 0; i < 4; i++) n.Add(nn);
+                // a clump lit as a tuft: up, and out from its middle at the card's ends (the sunny side and the shaded
+                // side of a clump differ), the same on both faces (FS/GrassCard keeps the normal on the back face)
+                for (int i = 0; i < 4; i++)
+                {
+                    var outward = new Vector3(v[s + i].x, 0f, v[s + i].z).normalized;
+                    n.Add((Vector3.up * 0.8f + outward * 0.45f + facing * 0.1f).normalized);
+                }
                 t.Add(s); t.Add(s + 1); t.Add(s + 2);
                 t.Add(s); t.Add(s + 2); t.Add(s + 3);
             }
@@ -309,8 +315,19 @@ namespace FishingSim.Game
                     }
                     break;
                 case "cattail":
-                    k.Tube(new Vector3(0f, 0f, 0f), new Vector3(0f, 0.13f, 0f), 0.022f, 0.02f, 6, new Color(1f, 1f, 1f, 0.15f), new Color(1f, 1f, 1f, 0.1f), true);
-                    k.Tube(new Vector3(0f, 0.13f, 0f), new Vector3(0f, 0.2f, 0f), 0.004f, 0.002f, 4, new Color(1f, 1f, 1f, 0.1f), new Color(1f, 1f, 1f, 0f));
+                    var baseColor = new Color(.09f, .15f, .035f, 1f);
+                    var stemColor = new Color(.20f, .25f, .07f, .15f);
+                    var seedColor = new Color(.12f, .055f, .019f, .1f);
+                    var stemTip = Vector3.up * 1.3f;
+                    k.Tube(Vector3.zero, stemTip, .008f, .005f, 5, baseColor, stemColor);
+                    k.Tube(stemTip, Vector3.up * 1.43f, .022f, .02f, 6, seedColor, seedColor, true);
+                    k.Tube(Vector3.up * 1.43f, Vector3.up * 1.5f, .004f, .002f, 4, stemColor, stemColor);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float angle = i * 2.4f;
+                        var tip = new Vector3(.2f * Mathf.Cos(angle), 1.05f, .2f * Mathf.Sin(angle));
+                        LeafBlade(k, Vector3.zero, tip, .013f, .32f);
+                    }
                     break;
                 case "rush":
                     for (int i = 0; i < 14; i++)

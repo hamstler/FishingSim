@@ -115,6 +115,16 @@ namespace FishingSim.EditorTools
         /// glTFast's HDRP graphs (the models' own materials) opaque, cut out and transparent, one- and two-sided, with
         /// and without an occlusion map. A run-time combination not kept falls back to the nearest kept variant.
         /// </summary>
+        /// <summary>The HDRP material features a graph's materials must carry (stage 5: fish and tackle materials); a
+        /// saved variant without them means the build would strip the feature.</summary>
+        private static readonly (string Graph, string[] Keywords)[] Features =
+        {
+            ("Fish", new[] { "_MATERIAL_FEATURE_TRANSMISSION", "_MATERIAL_FEATURE_CLEAR_COAT", "_DOUBLESIDED_ON" }),
+            ("Tackle", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_MATERIAL_FEATURE_CLEAR_COAT" }),
+            ("TackleTex", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_MATERIAL_FEATURE_CLEAR_COAT" }),
+            ("LitTex", new[] { "_MATERIAL_FEATURE_CLEAR_COAT" }),
+        };
+
         public static void VariantMaterials()
         {
             const string dir = "Assets/Resources/HDVariants";
@@ -139,6 +149,10 @@ namespace FishingSim.EditorTools
                 made++;
                 var saved = AssetDatabase.LoadAssetAtPath<Material>(path);
                 Debug.Log($"HDVARIANT {name}: {string.Join(" ", saved.shaderKeywords)}");
+                foreach (var (graph, keywords) in Features)
+                    if (name == graph || name == graph + "_TwoSided")
+                        foreach (var k in keywords.Where(k => !saved.IsKeywordEnabled(k)))
+                            Debug.LogError($"HDVARIANT {name}: {k} missing (the build would strip the feature)");
             }
             foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/Resources/Shaders/HD" }))
             {
@@ -181,8 +195,48 @@ namespace FishingSim.EditorTools
                     Save(m, $"{name}_{(surface == 0 ? "opaque" : surface == 1 ? "cutout" : "transparent")}{(twoSided ? "_2s" : "")}{(occlusion ? "_ao" : "")}");
                 }
             }
+            // the ground decals' template (Game/GroundDecals: mud, leaves and boot prints by the pier): HDRP/Decal with a
+            // colour map (its alpha blends colour, normal and smoothness) and a normal map, metal and AO untouched
+            var decalShader = Shader.Find("HDRP/Decal");
+            if (decalShader != null)
+            {
+                string decalPath = $"{dir}/GroundDecal.mat";
+                AssetDatabase.DeleteAsset(decalPath);
+                var d = new Material(decalShader) { enableInstancing = true };
+                d.SetFloat("_AffectAlbedo", 1f);
+                d.SetFloat("_AffectNormal", 1f);
+                d.SetFloat("_AffectSmoothness", 1f);
+                d.SetFloat("_AffectMetal", 0f);
+                d.SetFloat("_AffectAO", 0f);
+                d.SetFloat("_NormalBlendSrc", 0f);
+                d.SetFloat("_MaskBlendSrc", 0f);
+                // HDRP sets _COLORMAP/_NORMALMAP from the textures present (also when the asset is saved), so the template
+                // holds small placeholder pictures; the game puts its own in their place
+                d.SetTexture("_BaseColorMap", Placeholder($"{dir}/GroundDecalColour.asset", new Color32(255, 255, 255, 0), false));
+                d.SetTexture("_NormalMap", Placeholder($"{dir}/GroundDecalNormal.asset", new Color32(128, 128, 255, 255), true));
+                HDMaterial.ValidateMaterial(d);
+                AssetDatabase.CreateAsset(d, decalPath);
+                made++;
+                Debug.Log($"HDVARIANT GroundDecal: {string.Join(" ", d.shaderKeywords)}");
+            }
+            else
+                Debug.LogWarning("HDRP/Decal shader missing");
             AssetDatabase.SaveAssets();
             Debug.Log($"HDRP variant materials: {made} in {dir}");
+        }
+
+        /// <summary>A 4x4 picture of one colour saved as an asset (the decal template's placeholders).</summary>
+        private static Texture2D Placeholder(string path, Color32 colour, bool linear)
+        {
+            AssetDatabase.DeleteAsset(path);
+            var t = new Texture2D(4, 4, TextureFormat.RGBA32, false, linear) { name = Path.GetFileNameWithoutExtension(path) };
+            var px = new Color32[16];
+            for (int i = 0; i < px.Length; i++)
+                px[i] = colour;
+            t.SetPixels32(px);
+            t.Apply(false, false);
+            AssetDatabase.CreateAsset(t, path);
+            return t;
         }
 
         /// <summary>

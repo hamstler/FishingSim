@@ -164,8 +164,9 @@ namespace FishingSim.Game
                     // photographed leaves (tools/assets/leaf_atlases.py: four CC0 ambientCG leaves in the Meshy leaf's
                     // colours) in place of the one flat painted leaf every card showed
                     string? photo = TexCache.Find(Path.Combine(GroundLayers.Dir("leaves"), id + "_t"));
+                    // mips that keep the leaves' coverage at the cutoff (far crowns went bald with box mips)
                     if (photo != null && TexCache.Picture(photo, Math.Min(GroundLayers.SizeForQuality, 2048), false, true, "leaves_" + id,
-                            TextureWrapMode.Clamp, 4) is { } leafPicture)
+                            TextureWrapMode.Clamp, 4, LeafCutoff) is { } leafPicture)
                     {
                         // a sharper mip (a leaf is 50-150 px on screen: the default mip blurred its veins away)
                         leafPicture.mipMapBias = -0.7f;
@@ -179,6 +180,8 @@ namespace FishingSim.Game
                     // leaves only (the conifers' needle sprays are dense already; a doubled spruce was 2.2 M triangles)
                     if (Settings.Plants >= 2 && id is not ("spruce" or "pine" or "juniper") && Environment.GetEnvironmentVariable("FISHSIM_LEAVES_SINGLE") != "1")
                         mesh = Densify(mesh);
+                    CrownDepth(mesh, id is "spruce" or "pine" or "juniper");
+                    m.SetFloat("_Cutoff", LeafCutoff);
                 }
                 parts.Add((mesh, m));
             }
@@ -190,6 +193,80 @@ namespace FishingSim.Game
 
         /// <summary>How much bigger the broad leaves' cards are drawn than the Meshy set cut them (about each stalk).</summary>
         public const float LeafScale = 1.45f;
+        /// <summary>The photographed leaves' alpha-test cutoff (FS/PlantLeaf _Cutoff) and the coverage their mips keep.</summary>
+        public const float LeafCutoff = 0.45f;
+        /// <summary>The grass cards' cutoff (FSGrassCardFrag) and the coverage their mips keep.</summary>
+        public const float GrassCutoff = 0.5f;
+
+        /// <summary>
+        /// Each leaf vertex's depth in the crown into UV1.x (0 on the crown's outer shell, 1 deep inside: FS/PlantLeaf
+        /// darkens the ambient light, thickens the leaf against the sun's light through it and dims the sky's sheen with
+        /// it), and the cards' normals bent towards the crown's outward normal (a crown lit as one volume, not as a heap
+        /// of flat cards facing every way; FS/PlantLeaf keeps them on both sides). The shell: the crown's centre and
+        /// half-sizes from the leaves' bounds, the farthest leaf in each of 16 x 8 directions (smoothed over neighbours).
+        /// </summary>
+        private static void CrownDepth(Mesh mesh, bool needles)
+        {
+            var v = mesh.vertices;
+            var n = mesh.normals;
+            int count = v.Length;
+            if (count == 0)
+                return;
+            var b = mesh.bounds;
+            var c = b.center;
+            var ext = Vector3.Max(b.extents, Vector3.one * 0.05f);
+            const int Az = 16, El = 8;
+            var shell = new float[Az * El];
+            var bin = new int[count];
+            var r = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                var q = new Vector3((v[i].x - c.x) / ext.x, (v[i].y - c.y) / ext.y, (v[i].z - c.z) / ext.z);
+                float len = q.magnitude;
+                r[i] = len;
+                float az = Mathf.Atan2(q.z, q.x) / (2f * Mathf.PI) + 0.5f;
+                float el = len > 1e-5f ? Mathf.Clamp(q.y / len, -1f, 1f) * 0.5f + 0.5f : 0.5f;
+                int k = Mathf.Min((int)(el * El), El - 1) * Az + Mathf.Min((int)(az * Az), Az - 1);
+                bin[i] = k;
+                if (len > shell[k]) shell[k] = len;
+            }
+            // a direction with few leaves takes most of its neighbours' shell (no bright core where a bin is empty)
+            var smooth = new float[shell.Length];
+            for (int e = 0; e < El; e++)
+                for (int a = 0; a < Az; a++)
+                {
+                    float best = shell[e * Az + a];
+                    for (int de = -1; de <= 1; de++)
+                        for (int da = -1; da <= 1; da++)
+                        {
+                            int ee = Mathf.Clamp(e + de, 0, El - 1), aa = (a + da + Az) % Az;
+                            best = Mathf.Max(best, shell[ee * Az + aa] * 0.85f);
+                        }
+                    smooth[e * Az + a] = Mathf.Max(best, 0.2f);
+                }
+            var depth = new Vector2[count];
+            bool normals = n.Length == count;
+            for (int i = 0; i < count; i++)
+            {
+                float d = Mathf.Clamp01(1f - r[i] / smooth[bin[i]]);
+                // needle sprays are never as thin as a lit broad leaf (at depth 0 the near pines glowed pale grey)
+                depth[i] = new Vector2(Mathf.Max(Mathf.Clamp01(d / 0.65f), needles ? 0.3f : 0f), 0f);
+                if (normals)
+                {
+                    // the ellipsoid's outward normal at the vertex; the card's own normal turned to the outside first
+                    var q = v[i] - c;
+                    var outward = new Vector3(q.x / (ext.x * ext.x), q.y / (ext.y * ext.y), q.z / (ext.z * ext.z));
+                    if (outward.sqrMagnitude < 1e-8f) outward = Vector3.up;
+                    outward.Normalize();
+                    var own = n[i];
+                    if (Vector3.Dot(own, outward) < 0f) own = -own;
+                    n[i] = Vector3.Lerp(own, outward, needles ? 0.35f : 0.6f).normalized;
+                }
+            }
+            mesh.SetUVs(1, depth);
+            if (normals)
+                mesh.normals = n;
+        }
         /// <summary>The same for the conifers' needle sprays.</summary>
         public const float NeedleScale = 1.8f;
 
@@ -307,6 +384,60 @@ namespace FishingSim.Game
             ("lilypad", 160f, true), ("pondweed", 120f, true), ("lilyflower", 160f, true), ("yellowlily", 160f, true),
             ("stem", 300f, false),
         };
+        /// <summary>
+        /// The common reed clump (tools/assets/common_reed.py -> assets/models/plants/common_reed.glb): one clump of
+        /// jointed culms with leaves and plumes in three levels (ReedNear/ReedMid/ReedFar), vertex-coloured and drawn on
+        /// FS/Plant; without the model the built three-blade reed stays.
+        /// </summary>
+        private const string ReedModelId = "plants/common_reed";
+
+        /// <summary>Where the reed clumps change level (m to the cell, x FoliageRange): near up to the first, mid to the second, far beyond.</summary>
+        private const float ReedNearRange = 8f, ReedMidRange = 45f;
+
+        /// <summary>How far the reed sways (FS/Plant's _Sway): tall culms bend further than the small plants.</summary>
+        private const float ReedSway = 1.7f;
+
+        private static (Mesh Near, Mesh Mid, Mesh Far)? _reedModel;
+        private static bool _reedTried;
+
+        /// <summary>The reed model's three levels, or null (model missing).</summary>
+        private static (Mesh Near, Mesh Mid, Mesh Far)? ReedModel()
+        {
+            if (_reedTried)
+                return _reedModel;
+            _reedTried = true;
+            if (Environment.GetEnvironmentVariable("FISHSIM_NO_REED_MODEL") == "1")
+                return null;   // the smoke test's "before" pictures: the built reeds
+            var model = ModelLibrary.Spawn(ReedModelId);
+            if (model == null)
+                return null;
+            Mesh? near = null, mid = null, far = null;
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+                switch (mf.name)
+                {
+                    case "ReedNear": near = mf.sharedMesh; break;
+                    case "ReedMid": mid = mf.sharedMesh; break;
+                    case "ReedFar": far = mf.sharedMesh; break;
+                }
+            model.SetActive(false);
+            Destroy(model);
+            if (near != null && mid != null && far != null)
+                _reedModel = (near, mid, far);
+            else
+                Debug.LogWarning($"{ReedModelId}: ReedNear/ReedMid/ReedFar missing, built reeds used");
+            return _reedModel;
+        }
+
+        /// <summary>The reed model's levels and material, for the smoke test's studio shot.</summary>
+        internal static (Mesh Near, Mesh Mid, Mesh Far)? ReedLevels => ReedModel();
+        internal Material ReedMat => ReedMaterial();
+
+        /// <summary>Where the reed clumps stand (the smoke test looks at the one nearest the start).</summary>
+        internal readonly List<Vector3> ReedSpots = new();
+
+        /// <summary>Set on the main thread before Place runs on a worker: the shore reeds are the model.</summary>
+        private static bool _reedModelled;
+
         private const int Reed = 15, Cattail = 16, Rush = 17, Iris = 18, IrisFlower = 19, Flower = 20, Tuft = 21, Fern = 22,
             LilyPad = 23, Pondweed = 24, LilyFlower = 25, YellowLily = 26, Stem = 27;
 
@@ -317,6 +448,9 @@ namespace FishingSim.Game
             public Material Mat = null!;
             public Bounds Box;
             public float Range, MaxRange;
+            /// <summary>A middle level drawn from Range to MidRange (then Far), or null.</summary>
+            public Mesh? Mid;
+            public float MidRange;
             public float ModelRange;
             public Vector2 CellCentre;
             public bool CloseModel;
@@ -394,6 +528,8 @@ namespace FishingSim.Game
             yield return ModelLibrary.Preload(TreeIds);
             yield return ModelLibrary.Preload(PlantIds);
             yield return ModelLibrary.Preload(RockIds);
+            yield return ModelLibrary.Preload(new[] { ReedModelId });
+            _reedModelled = ReedModel() != null;
             WeedBeds.Clear();
             SunkenWood.Clear();
             foreach (var (kind, _, _) in SmallKinds)
@@ -411,10 +547,13 @@ namespace FishingSim.Game
             for (int g = 0; g < groups.Length; g++)
                 groups[g] = new List<Item>();
             ShowcaseRocks.Clear();
+            ReedSpots.Clear();
             foreach (var it in items)
             {
                 groups[it.Group].Add(it);
                 var at = (Vector3)it.M.GetColumn(3);
+                if (it.Group == Reed)
+                    ReedSpots.Add(at);
                 if (it.Group >= RockGroup && ShowcaseRocks.Count < 4 && it.M.lossyScale.x > 1.5f && lake.PlayDistance(at.x, at.z) < -8f && lake.ForestDensity(at.x, at.z) < -0.1f)
                     ShowcaseRocks.Add(at);
             }
@@ -541,6 +680,12 @@ namespace FishingSim.Game
             for (int k = 0; k < SmallKinds.Length; k++)
             {
                 var (kind, range, floating) = SmallKinds[k];
+                if (15 + k == Reed && _reedModelled && ReedModel() is { } reed)
+                {
+                    AddCells(groups[Reed], reed.Near, reed.Far, ReedMaterial(), ReedNearRange * FoliageRange, range * FoliageRange, false, 10f,
+                        mid: reed.Mid, midRange: ReedMidRange * FoliageRange);
+                    continue;
+                }
                 AddCells(groups[15 + k], Plants.SmallPlant(kind), null, PlantMaterial(floating), range * FoliageRange, 0f, false, 48f);
             }
             Ready = true;
@@ -573,7 +718,7 @@ namespace FishingSim.Game
         }
 
         private void AddCells(List<Item> items, Mesh near, Mesh? far, Material mat, float range, float maxRange,
-            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false)
+            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false, Mesh? mid = null, float midRange = 0f)
         {
             float Cell = cellSize;
             var cells = new Dictionary<(int, int), List<Item>>();
@@ -587,7 +732,7 @@ namespace FishingSim.Game
             }
             foreach (var (key, list) in cells)
             {
-                var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange,
+                var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
                     Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel,
                     ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
@@ -600,6 +745,8 @@ namespace FishingSim.Game
         {
             bool first = true;
             float reach = Mathf.Max(b.Near.bounds.extents.magnitude, b.Far != null ? b.Far.bounds.extents.magnitude : 0f);
+            if (b.Mid != null)
+                reach = Mathf.Max(reach, b.Mid.bounds.extents.magnitude);
             if (b.CloseModel)
                 reach += b.Near.bounds.center.magnitude;
             for (int start = 0; start < list.Count; start += 1023)
@@ -911,6 +1058,10 @@ namespace FishingSim.Game
             // ScatterShoreline, ScatterWaterPlants); colours are the Godot ones, made linear for FS/Plant
             Vector4 Lin(Color c) { var l = Col.Lin(c); return new Vector4(l.r, l.g, l.b, 1f); }
             Vector4 Tn(Color c, float t) => Lin(new Color(c.r + t, c.g + t, c.b + t));
+            // the reed model is coloured and sized itself: a uniform scale and a white tint; the built reed is stretched and tinted
+            bool reedModel = _reedModelled;
+            Vector3 ReedSize(float built, float model) => reedModel ? Vector3.one * model : new Vector3(1f, built, 1f);
+            Vector4 ReedTint(Color built, float t) => Tn(reedModel ? Color.white : built, t);
             Matrix4x4 Yaw(Vector3 at, Vector3 scale) => Matrix4x4.TRS(at, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), scale);
             Color[] palette = { new(0.97f, 0.97f, 0.92f), new(0.98f, 0.85f, 0.2f), new(0.92f, 0.4f, 0.6f), new(0.6f, 0.4f, 0.85f), new(0.9f, 0.25f, 0.2f) };
             int maxFlowers = (int)(3400 * loc.FlowerDensity), maxTufts = (int)(7000 * Math.Max(loc.BushDensity, 0.7f)), flowers = 0, tufts = 0;
@@ -966,13 +1117,13 @@ namespace FishingSim.Game
             foreach (var entry in loc.Islands)
                 if (Data.LocationData.Numbers(entry) is { Length: >= 3 } il)
                     shores.Add((il[0], il[1], il[2], il[2], true));
-            (float X, float Z, float Rx, float Rz, bool Island) Shore(float main) =>
+            (float X, float Z, float Rx, float Rz, bool Island) Shore(System.Random rng, float main) =>
                 shores.Count == 1 || rng.NextDouble() < main ? shores[0] : shores[rng.Next(1, shores.Count)];
-            (float X, float Z) ShorePlant(float main, float islandMin, float islandMax, float basinMin, float basinMax)
+            (float X, float Z) ShorePlant(System.Random rng, float main, float islandMin, float islandMax, float basinMin, float basinMax)
             {
                 if (lake.TryShorePoint(rng, out float x, out float z))
                     return (x, z);
-                var sh = Shore(main);
+                var sh = Shore(rng, main);
                 float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
                 float shrink = sh.Island ? R(rng, islandMin, islandMax) : R(rng, basinMin, basinMax);
                 return (sh.X + sh.Rx * shrink * MathF.Cos(angle), sh.Z + sh.Rz * shrink * MathF.Sin(angle));
@@ -999,61 +1150,80 @@ namespace FishingSim.Game
                         continue;
                     float scale = R(authored, 0.9f, 1.35f);
                     var turn = Quaternion.Euler(R(authored, -6f, 6f), R(authored, 0f, 360f), R(authored, -6f, 6f));
-                    items.Add(new Item(Reed, Matrix4x4.TRS(new Vector3(x, height, z), turn, new Vector3(1f, scale, 1f)),
-                        Tn(new Color(.44f, .49f, .24f), R(authored, -.06f, .06f))));
+                    items.Add(new Item(Reed, Matrix4x4.TRS(new Vector3(x, height, z), turn, ReedSize(scale, scale * 0.8f)),
+                        ReedTint(new Color(.44f, .49f, .24f), R(authored, -.06f, .06f))));
                 }
             }
 
-            int maxReeds = (int)(4200 * Math.Min(loc.ReedDensity, 2f)), reeds = 0;
-            for (int tries = 0; reeds < maxReeds && tries < 90000; tries++)
+            void Reeds(System.Random rng, int maxReeds, int maxTries)
             {
-                var (x, z) = ShorePlant(0.5f, 1f, 1.6f, 0.85f, 1.04f);
-                if ((MathF.Abs(x) < 9f && z > -14f) || !InWetland(x, z, 0.55f) || lake.TryBridgeDeck(x, z, out _))
-                    continue;
-                float d = lake.DepthAt(x, z);
-                if (d < 0.15f || d > 0.9f || (!lake.HasAuthoredHabitats && lake.ForestDensity(x * 1.7f, z * 1.7f) < 0f))
-                    continue;
-                for (int k = 0; k < 5; k++)
+                int reeds = 0;
+                for (int tries = 0; reeds < maxReeds && tries < maxTries; tries++)
                 {
-                    float rx = x + R(rng, -0.8f, 0.8f), rz = z + R(rng, -0.8f, 0.8f);
-                    float hh = R(rng, 0.9f, 1.5f) / 1.42f;
-                    var rot = Quaternion.Euler(R(rng, -7f, 7f), (float)rng.NextDouble() * 360f, R(rng, -7f, 7f));
-                    var origin = new Vector3(rx, lake.HeightAt(rx, rz), rz);
-                    items.Add(new Item(Reed, Matrix4x4.TRS(origin, rot, new Vector3(1f, hh, 1f)), Tn(new Color(0.42f, 0.5f, 0.2f), R(rng, -0.05f, 0.05f))));
-                    if (rng.NextDouble() < 0.35f)
-                        items.Add(new Item(Cattail, Matrix4x4.TRS(origin + rot * (Vector3.up * 1.3f * hh), rot, Vector3.one), Lin(new Color(0.3f, 0.17f, 0.08f))));
-                    reeds++;
+                    var (x, z) = ShorePlant(rng, 0.5f, 1f, 1.6f, 0.85f, 1.04f);
+                    if ((MathF.Abs(x) < 9f && z > -14f) || !InWetland(x, z, 0.55f) || lake.TryBridgeDeck(x, z, out _))
+                        continue;
+                    float d = lake.DepthAt(x, z);
+                    if (d < 0.15f || d > 0.9f || (!lake.HasAuthoredHabitats && lake.ForestDensity(x * 1.7f, z * 1.7f) < 0f))
+                        continue;
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float rx = x + R(rng, -0.8f, 0.8f), rz = z + R(rng, -0.8f, 0.8f);
+                        float hh = R(rng, 0.9f, 1.5f) / 1.42f;
+                        var rot = Quaternion.Euler(R(rng, -7f, 7f), (float)rng.NextDouble() * 360f, R(rng, -7f, 7f));
+                        var origin = new Vector3(rx, lake.HeightAt(rx, rz), rz);
+                        // a reed clump, or (one in three) a whole cattail plant beside it (Plants.SmallPlant "cattail")
+                        float tint = R(rng, -0.05f, 0.05f);
+                        if (rng.NextDouble() < 0.35f)
+                            items.Add(new Item(Cattail, Matrix4x4.TRS(origin, rot, new Vector3(1f, hh, 1f)), Tn(Color.white, tint)));
+                        else
+                            items.Add(new Item(Reed, Matrix4x4.TRS(origin, rot, ReedSize(hh, 0.72f + 0.35f * (hh - 0.634f) / 0.42f)),
+                                ReedTint(new Color(0.42f, 0.5f, 0.2f), tint)));
+                        reeds++;
+                    }
                 }
             }
-
-            int maxRushes = (int)(1400 * Math.Clamp(loc.ReedDensity, 0.3f, 2f)), maxIrises = (int)(320 * Math.Max(loc.ReedDensity, 0.2f)), rushes = 0, irises = 0;
-            for (int tries = 0; (rushes < maxRushes || irises < maxIrises) && tries < 60000; tries++)
+            void RushesAndIrises(System.Random rng, int maxRushes, int maxIrises, int maxTries)
             {
-                var (x, z) = ShorePlant(0.6f, 0.95f, 1.25f, 0.93f, 1.08f);
-                if (NearPier(x, z) || !InWetland(x, z, 0.32f) || lake.TryBridgeDeck(x, z, out _))
-                    continue;
-                float inside = lake.InsideMetres(x, z), depth = lake.DepthAt(x, z);
-                if (inside > 0f && depth > 0f && depth < 0.35f && rushes < maxRushes)
+                int rushes = 0, irises = 0;
+                for (int tries = 0; (rushes < maxRushes || irises < maxIrises) && tries < maxTries; tries++)
                 {
-                    float sc = R(rng, 0.7f, 1.3f);
-                    items.Add(new Item(Rush, Yaw(new Vector3(x, -depth, z), new Vector3(sc, sc * R(rng, 0.9f, 1.4f), sc)), Tn(new Color(0.22f, 0.34f, 0.13f), R(rng, -0.04f, 0.04f))));
-                    rushes++;
+                    var (x, z) = ShorePlant(rng, 0.6f, 0.95f, 1.25f, 0.93f, 1.08f);
+                    if (NearPier(x, z) || !InWetland(x, z, 0.32f) || lake.TryBridgeDeck(x, z, out _))
+                        continue;
+                    float inside = lake.InsideMetres(x, z), depth = lake.DepthAt(x, z);
+                    if (inside > 0f && depth > 0f && depth < 0.35f && rushes < maxRushes)
+                    {
+                        float sc = R(rng, 0.7f, 1.3f);
+                        items.Add(new Item(Rush, Yaw(new Vector3(x, -depth, z), new Vector3(sc, sc * R(rng, 0.9f, 1.4f), sc)), Tn(new Color(0.22f, 0.34f, 0.13f), R(rng, -0.04f, 0.04f))));
+                        rushes++;
+                    }
+                    else if (inside > -2.5f && inside < 0.4f && irises < maxIrises && lake.NoiseAt(x * 2f - 30f, z * 2f + 11f) > 0.1f && Clear(lake, x, z, 1.5f, 1.6f))
+                    {
+                        float h = MathF.Max(lake.HeightAt(x, z), -depth), sc = R(rng, 0.8f, 1.2f);
+                        items.Add(new Item(Iris, Yaw(new Vector3(x, h - 0.02f, z), Vector3.one * sc), Tn(new Color(0.3f, 0.45f, 0.18f), R(rng, -0.04f, 0.04f))));
+                        if (rng.NextDouble() < 0.7f)
+                            items.Add(new Item(IrisFlower, Yaw(new Vector3(x + 0.05f, h - 0.02f, z), Vector3.one * sc), Lin(new Color(0.98f, 0.84f, 0.15f))));
+                        irises++;
+                    }
                 }
-                else if (inside > -2.5f && inside < 0.4f && irises < maxIrises && lake.NoiseAt(x * 2f - 30f, z * 2f + 11f) > 0.1f && Clear(lake, x, z, 1.5f, 1.6f))
-                {
-                    float h = MathF.Max(lake.HeightAt(x, z), -depth), sc = R(rng, 0.8f, 1.2f);
-                    items.Add(new Item(Iris, Yaw(new Vector3(x, h - 0.02f, z), Vector3.one * sc), Tn(new Color(0.3f, 0.45f, 0.18f), R(rng, -0.04f, 0.04f))));
-                    if (rng.NextDouble() < 0.7f)
-                        items.Add(new Item(IrisFlower, Yaw(new Vector3(x + 0.05f, h - 0.02f, z), Vector3.one * sc), Lin(new Color(0.98f, 0.84f, 0.15f))));
-                    irises++;
-                }
+            }
+            Reeds(rng, (int)(4200 * Math.Min(loc.ReedDensity, 2f)), 90000);
+            RushesAndIrises(rng, (int)(1400 * Math.Clamp(loc.ReedDensity, 0.3f, 2f)), (int)(320 * Math.Max(loc.ReedDensity, 0.2f)), 60000);
+            // stage 4b: fuller shore beds on Medium plants and up (reeds +30 %, rushes +60 %, irises +50 %) from their own
+            // random stream, so the lily and weed beds, the sunken wood and everything after keep their places
+            if (Settings.Plants >= 2)
+            {
+                var more = new System.Random(lake.Seed ^ 0x4b5e);
+                Reeds(more, (int)(1260 * Math.Min(loc.ReedDensity, 2f)), 40000);
+                RushesAndIrises(more, (int)(840 * Math.Clamp(loc.ReedDensity, 0.3f, 2f)), (int)(160 * Math.Max(loc.ReedDensity, 0.2f)), 40000);
             }
 
             int patches = (int)MathF.Round(30 * loc.LilyDensity), weedPatches = (int)MathF.Round(22 * loc.LilyDensity), made = 0, madeWeeds = 0;
             for (int tries = 0; (made < patches || madeWeeds < weedPatches) && tries < 20000; tries++)
             {
                 bool weed = made >= patches || (madeWeeds < weedPatches && rng.NextDouble() < 0.4f);
-                var (cx, cz) = ShorePlant(0.45f, 1.1f, 1.8f, 0.72f, 0.97f);
+                var (cx, cz) = ShorePlant(rng, 0.45f, 1.1f, 1.8f, 0.72f, 0.97f);
                 if (NearPier(cx, cz) || !InWetland(cx, cz, 0.35f))
                     continue;
                 float depth = lake.DepthAt(cx, cz);
@@ -1095,7 +1265,7 @@ namespace FishingSim.Game
             int woods = 0;
             for (int tries = 0; woods < 16 && tries < 4000; tries++)
             {
-                var (cx, cz) = ShorePlant(0.45f, 1.05f, 1.5f, 0.8f, 0.97f);
+                var (cx, cz) = ShorePlant(rng, 0.45f, 1.05f, 1.5f, 0.8f, 0.97f);
                 float depth = lake.DepthAt(cx, cz);
                 if (depth < 0.6f || depth > 3f || NearPier(cx, cz))
                     continue;
@@ -1256,6 +1426,19 @@ namespace FishingSim.Game
             return _plant[i] = m;
         }
 
+        private Material? _reedMat;
+
+        /// <summary>The reed model's material: FS/Plant (vertex colour, two-sided, the foliage wind) swaying further.</summary>
+        private Material ReedMaterial()
+        {
+            if (_reedMat != null)
+                return _reedMat;
+            _reedMat = new Material(PlantMaterial(false)) { name = "Reed" };
+            _reedMat.SetFloat("_Sway", ReedSway);
+            _reedMat.SetFloat("_Gloss", 0.3f);
+            return _reedMat;
+        }
+
         private Material RockMaterial()
         {
             if (_rock != null)
@@ -1317,14 +1500,15 @@ namespace FishingSim.Game
 
         private static readonly Dictionary<string, Texture2D?> Loaded = new();
 
-        private static Texture2D? Load(string id, string name)
+        private static Texture2D? Load(string id, string name, float coverage = 0f)
         {
             string key = id + "/" + name;
             if (Loaded.TryGetValue(key, out var t))
                 return t;
-            // the Textures setting's size (Low 1K, Medium 2K, High+ 4K), compressed once and kept in TexCache
+            // the Textures setting's size (Low 1K, Medium 2K, High+ 4K), compressed once and kept in TexCache; cut-out
+            // pictures (coverage = their cutoff) with mips that keep what passes the alpha test
             string? file = TexCache.Find(Path.Combine(GroundLayers.Dir(id), name));
-            t = file != null ? TexCache.Picture(file, GroundLayers.SizeForQuality, false, true, key, TextureWrapMode.Repeat, 8) : null;
+            t = file != null ? TexCache.Picture(file, GroundLayers.SizeForQuality, false, true, key, TextureWrapMode.Repeat, 8, coverage) : null;
             return Loaded[key] = t;
         }
 
@@ -1397,7 +1581,7 @@ namespace FishingSim.Game
         {
             if (_grassMat != null)
                 return _grassMat;
-            var cards = Load("grass_medium_01", "cards");
+            var cards = Load("grass_medium_01", "cards", GrassCutoff);
             if (cards == null)
                 return null;
             _grassMat = HdLook.Ready(new Material(FindShader("FS/GrassCard")) { name = "GrassCards", enableInstancing = true, mainTexture = cards });
@@ -1435,48 +1619,73 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>Within this distance of the angler the meadow gets a second clump in every cell (stage 4b: the
+        /// prototype's meadow was thin at the feet; ~6 k more clumps, 36 k triangles).</summary>
+        private static float DenseRadius => Settings.Plants >= 2 ? 15f : 0f;
+
         private static (List<Matrix4x4>, List<Vector4>) GrassField(Lake lake, Vector2 centre, float radius, float spacing)
         {
-            var m = new List<Matrix4x4>(8192);
-            var c = new List<Vector4>(8192);
+            var m = new List<Matrix4x4>(12288);
+            var c = new List<Vector4>(12288);
             int x0 = Mathf.FloorToInt((centre.x - radius) / spacing), x1 = Mathf.CeilToInt((centre.x + radius) / spacing);
             int z0 = Mathf.FloorToInt((centre.y - radius) / spacing), z1 = Mathf.CeilToInt((centre.y + radius) / spacing);
+            float dense = Mathf.Min(DenseRadius, radius * 0.6f);
             for (int iz = z0; iz <= z1; iz++)
                 for (int ix = x0; ix <= x1; ix++)
                 {
-                    float x = (ix + Hash(ix, iz, 1)) * spacing, z = (iz + Hash(ix, iz, 2)) * spacing;
-                    float d = new Vector2(x - centre.x, z - centre.y).magnitude;
-                    if (d > radius)
-                        continue;
-                    float edge = Mathf.Clamp01((d - radius * 0.55f) / (radius * 0.45f));
-                    if (Hash(ix, iz, 3) < edge * 0.75f)
-                        continue;
-                    float h = lake.HeightAt(x, z);
-                    if (h < 0.6f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 1.1f || lake.PadDistance(x, z) < 0.5f || lake.CobbleAt(x, z, h) > 0.3f)
-                        continue;
-                    float slope = MathF.Abs(lake.HeightAt(x + 0.6f, z) - h) + MathF.Abs(lake.HeightAt(x, z + 0.6f) - h);
-                    if (slope > 0.55f)
-                        continue;
-                    var col = lake.ColorAt(x, z, h);
-                    if (col.G < col.R * 1.02f || col.G < col.B)
-                        continue;
-                    var g = lake.GroundAt(x, z, h);
-                    if (1f - g.Sand - g.Path - g.Forest - g.Bed < 0.5f && (g.Forest < 0.4f || Hash(ix, iz, 8) > 0.2f))
-                        continue;
-                    float s = (0.7f + 0.6f * Hash(ix, iz, 4)) * (1f - edge * 0.5f);
-                    float bladeHeight = s * (0.8f + 0.5f * Hash(ix, iz, 6));
-                    if (lake.HasAuthoredHabitats)
+                    float cx = (ix + 0.5f) * spacing - centre.x, cz = (iz + 0.5f) * spacing - centre.y;
+                    int samples = cx * cx + cz * cz < dense * dense ? 2 : 1;
+                    for (int k = 0; k < samples; k++)
                     {
-                        float heightFactor = 0.85f + 0.5f * lake.WetlandAt(x, z);
-                        float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
-                        bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
+                        // the second clump on its own hashes (another place in the cell, size, turn and atlas cell)
+                        int hx = ix + k * 7919, hz = iz - k * 104729;
+                        float x = (ix + Hash(hx, hz, 1)) * spacing, z = (iz + Hash(hx, hz, 2)) * spacing;
+                        float d = new Vector2(x - centre.x, z - centre.y).magnitude;
+                        if (d > radius)
+                            continue;
+                        float edge = Mathf.Clamp01((d - radius * 0.55f) / (radius * 0.45f));
+                        if (Hash(hx, hz, 3) < edge * 0.75f)
+                            continue;
+                        float h = lake.HeightAt(x, z);
+                        if (h < 0.6f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 1.1f || lake.PadDistance(x, z) < 0.5f || lake.CobbleAt(x, z, h) > 0.3f)
+                            continue;
+                        float slope = MathF.Abs(lake.HeightAt(x + 0.6f, z) - h) + MathF.Abs(lake.HeightAt(x, z + 0.6f) - h);
+                        if (slope > 0.55f)
+                            continue;
+                        var col = lake.ColorAt(x, z, h);
+                        if (col.G < col.R * 1.02f || col.G < col.B)
+                            continue;
+                        var g = lake.GroundAt(x, z, h);
+                        if (1f - g.Sand - g.Path - g.Forest - g.Bed < 0.5f && (g.Forest < 0.4f || Hash(hx, hz, 8) > 0.2f))
+                            continue;
+                        float s = (0.7f + 0.6f * Hash(hx, hz, 4)) * (1f - edge * 0.5f) * (k == 1 ? 0.85f : 1f);
+                        float bladeHeight = s * (0.8f + 0.5f * Hash(hx, hz, 6));
+                        if (lake.HasAuthoredHabitats)
+                        {
+                            float heightFactor = 0.85f + 0.5f * lake.WetlandAt(x, z);
+                            float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
+                            bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
+                        }
+                        m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(hx, hz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
+                        float tone = (Hash(hx, hz, 7) - 0.5f) * 0.12f;
+                        var lin = Col.Lin(new Color(col.R * 1.05f + tone, col.G * 1.08f + tone, col.B + tone * 0.5f));
+                        c.Add(new Vector4(lin.r, lin.g, lin.b, 1f));
                     }
-                    m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(ix, iz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
-                    float tone = (Hash(ix, iz, 7) - 0.5f) * 0.12f;
-                    var lin = Col.Lin(new Color(col.R * 1.05f + tone, col.G * 1.08f + tone, col.B + tone * 0.5f));
-                    c.Add(new Vector4(lin.r, lin.g, lin.b, 1f));
                 }
             return (m, c);
+        }
+
+        /// <summary>Clumps in the meadow round the angler now (smoke diagnostics).</summary>
+        internal int GrassClumps
+        {
+            get
+            {
+                int n = 0;
+                if (_grass != null)
+                    foreach (int k in _grass.Counts)
+                        n += k;
+                return n;
+            }
         }
 
         private void UpdateGrass(Vector3 eye)
@@ -1545,7 +1754,8 @@ namespace FishingSim.Game
                 return;
             if (OnlyModels && !b.CloseModel)
                 return;
-            var mesh = near ? b.Near : b.Far!;
+            bool mid = !near && b.Mid != null && d < b.MidRange;
+            var mesh = near ? b.Near : mid ? b.Mid! : b.Far!;
             if (b.CloseModel) CloseDrawn++;
             var shadows = near && b.Shadows && d < ShadowReach ? ShadowCastingMode.On : ShadowCastingMode.Off;
             var proxy = shadows == ShadowCastingMode.On ? b.ShadowNear : null;
@@ -1559,7 +1769,7 @@ namespace FishingSim.Game
             }
             if (Stats != null)
             {
-                string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : "far")}{(b.CloseModel ? "/model" : "")}";
+                string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : mid ? "mid" : "far")}{(b.CloseModel ? "/model" : "")}";
                 Stats.TryGetValue(key, out var st);
                 long n = 0;
                 foreach (int c in b.Counts) n += c;
