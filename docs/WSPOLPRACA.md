@@ -280,3 +280,23 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - RTX 3080, 1080p: 14,4 ms (69 FPS) przy wędkarzu, 16,2 ms (62 FPS) na panoramie.
 - Opis i obrazy: docs/GraphicsOverhaul/PROJECT_STATE.md, img/hdrp_*.jpg, img/prototyp_v1_v2.jpg.
 - Czeka na decyzję użytkownika o migracji (etap 2).
+
+## 2026-12-08 · Claude: migracja gry na HDRP (etap 2, gałąź graphics-overhaul)
+
+- Użytkownik: „Tak, migruj”. Gra działa na HDRP w worktree `X:\Gra\FishingSim-hdrp`. Główny folder i main są bez zmian.
+  - 29 shaderów przepisano na Shader Graph (`tools/hdrp/shadergraphs.py` + HLSL).
+  - `HdLook` steruje niebem, chmurami, mgłą, ekspozycją, post-procesem i jednostkami światła.
+  - `HdrpProject.VariantMaterials` zachowuje warianty shaderów w buildzie.
+  - Studia i światło na przedramionach działają przez warstwy renderowania.
+- Dzień, świt, złota godzina, wioska, łódź i woda są zgodne z bazą Built-in.
+- Czarna noc: `SetWeatherNow` gubił skok zegara, więc ekspozycja się nie przestawiała. Teraz osobne pole i przeskok przez 8 klatek. Noc po złotej godzinie ma średnią jasność 17,5 (było 0, Built-in ~11).
+- Użytkownik poprosił o równoległe sesje (maksymalnie 10). Ruszyło 6, każda na swojej gałęzi od graphics-overhaul:
+  - studio (podgląd sprzętu);
+  - woda (etap 3);
+  - materiały ryb i sprzętu (etap 5);
+  - teren (4a);
+  - roślinność (4b);
+  - profile jakości (7).
+
+  Więcej nie, bo ogranicza dysk X:.
+- Użytkownik: „uruchamiaj w tle pojedynczo, bo RAM za szybko się kończy”. Dwie sesje padły przy kilku buildach naraz. Wszystkie buildy Unity i uruchomienia gry idą teraz przez wspólną kolejkę `bash /x/Gra/heavy-queue/run.sh "<kto>" <polecenie>` (jedna blokada; poza repozytorium).

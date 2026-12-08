@@ -90,3 +90,38 @@ Nic nowego. HDRP to Unity Companion License (część edytora). Tekstury Poly Ha
 
 - Główny projekt (`X:\Gra\FishingSim\unity`) nie został zmieniony ani przełączony na HDRP.
 - Niczego nie kupowałem ani nie pobierałem poza tym, co już jest w repozytorium i w edytorze.
+
+## Etap 2: gra na HDRP (w toku, gałąź graphics-overhaul)
+
+Użytkownik: „Tak, migruj”. Gra (nie tylko prototyp) działa na HDRP 17.6 w worktree `X:\Gra\FishingSim-hdrp`. Mechanika i architektura są bez zmian. Główny folder i gałąź main nie są ruszane.
+
+### Co zmieniono
+
+- **Shadery.** 29 shaderów Built-in przepisano jako Shader Graph w `unity/Assets/Resources/Shaders/HD/`. Grafy generuje `tools/hdrp/shadergraphs.py`, a matematykę mają w plikach HLSL obok (FSCommon, FSLit, FSNature, FSTerrain, FSWater, FSWaves, FSModels, FSLine, FSUnlit). Stare shadery leżą w `unity/BuiltinShaders/`, poza Resources. Waves.cginc zostaje dla RippleSim.
+- **Wygląd.** `Game/HdLook` tworzy globalny Volume i ustawia:
+  - niebo Physically Based Sky z chmurami wolumetrycznymi;
+  - mgłę wolumetryczną i ekspozycję automatyczną (histogram, kompensacja `lerp(2.3, 1.7, dzień)`);
+  - tonemapping ACES, bloom, SSAO, SSR i cienie kontaktowe;
+  - jednostki światła: słońce 120 000 lx, księżyc ≈ 0,3-0,5 lx, lampy w lumenach.
+
+  DayCycle zmienia te ustawienia co godzinę i przy zmianie pogody. Przy skoku zegara ekspozycja przeskakuje od razu (`SnapExposure`), zamiast adaptować się sekundami.
+- **Izolacja świateł.** HDRP nie ma `cullingMask` świateł. Studia (podgląd sprzętu, zdjęcia ikon) i światło na przedramionach działają przez warstwy renderowania: `HdLook.LightOnly`, `StudioRender`, `supportLightLayers`.
+- **Warianty shaderów.** W trybie batch nie działa żaden potok renderowania, więc `Editor/HdrpProject.VariantMaterials` najpierw ustawia `Shader.globalRenderPipeline = "HDRenderPipeline"`. Potem zapisuje w `Resources/HDVariants` po jednym materiale na wariant, który gra tworzy w czasie działania: instancjonowany, dwustronny, wycinany, przezroczysty, z mapą AO dla glTFast. Bez tego build wycinał słowa kluczowe: woda znikała, a liście i trawa rysowały się jako kwadraty.
+- **Ustawienia.** Wygładzanie krawędzi ma opcje: wyłączone / FXAA / SMAA / TAA.
+
+### Stan (smoke run 3 i test światła)
+
+- Dzień, świt z mgłą, złota godzina, wioska, łódź i woda wyglądają jak w Built-in. Niebo jest lepsze, a chmury są wolumetryczne. Średnie jasności kadrów zgadzają się z bazą (pomost 138 wobec 139, wioska 102 wobec 102).
+- **Noc** w smoke run wychodziła czarna. Przyczyna: `DayCycle.SetWeatherNow` zerował zapamiętaną godzinę, więc skok zegara ze złotej godziny do nocy nie przełączał ekspozycji na natychmiastową. Oko adaptowało się kilka sekund. Teraz godzinę do przeskoku ekspozycji zapamiętuje osobne pole, a przeskok trwa 8 klatek. Po ustaleniu ekspozycji noc ma jasność zbliżoną do Built-in (średnio ~12 wobec ~11).
+- **Podgląd sprzętu** (ekwipunek, sklep) i studia smoke są puste. Naprawia je osobna sesja (`hdrp-studio`).
+
+### Równoległe sesje (gałęzie od graphics-overhaul)
+
+- `hdrp-studio`: podgląd sprzętu i studia renderów na HDRP.
+- `hdrp-water`: etap 3, woda HDRP sterowana wiatrem, kolorem mapy i zmętnieniem, zsynchronizowana z wysokością fal w kodzie.
+- `hdrp-materials`: etap 5, materiały ryb (mokra skóra, łuski, oczy, płetwy) i sprzętu (anizotropowy metal, karbon, korek).
+- `hdrp-terrain`: etap 4a, teren i brzeg (warstwy CC0 z repozytorium, wariacja makro, daleki teren jak w Godot, mokry brzeg).
+- `hdrp-vegetation`: etap 4b, roślinność (transmisja liści, mipmapy z zachowanym pokryciem, gęstsza trawa, kora).
+- `hdrp-quality`: etap 7, profile Low…Ultra/Photorealistic, DLSS/FSR, pomiary czasu klatki.
+
+Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfold.exe (RTX 3080, 10 GB); jeden folder buildu na worktree (dysk X:); każda sesja ma swoje pliki; scalanie do graphics-overhaul dopiero za zgodą użytkownika.
