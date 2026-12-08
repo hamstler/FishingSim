@@ -11,7 +11,8 @@ namespace FishingSim.Game
     /// how many swim within sight range of the angler, and an audit of every shown fish's model against the lake bed
     /// and the surface (its vertices: how far into the ground, how far out of the water). A picture of each view
     /// (lakefish_&lt;spot&gt;.png) and a close look from above at the shown fish nearest the bed
-    /// (lakefish_&lt;spot&gt;_close.png). FISHSIM_LAKEFISH_FRAMES sets the measured frames.
+    /// (lakefish_&lt;spot&gt;_close.png). Last the boat 80 m or more from the pier (boat_far: the schools come to the
+    /// angler). FISHSIM_LAKEFISH_FRAMES sets the measured frames.
     /// </summary>
     public sealed partial class Smoke
     {
@@ -75,19 +76,36 @@ namespace FishingSim.Game
                 }
             }
             boatAt.y = 0f;
+            // far out: the boat over 1-2 m of water 80 m or more from the pier (the schools must come to the angler)
+            var farAt = Vector3.zero;
+            bool foundFar = false;
+            for (float r = 80f; r < 200f && !foundFar; r += 5f)
+                for (int a = 0; a < 72 && !foundFar; a++)
+                {
+                    float yaw = a * 5f * Mathf.Deg2Rad;
+                    var p = new Vector3(Mathf.Sin(yaw) * r, 0f, Mathf.Cos(yaw) * r);
+                    float d = lake.DepthAt(p.x, p.z);
+                    if (d >= 1f && d <= 2f && lake.DepthAt(p.x + 3f, p.z) > 0.8f && lake.DepthAt(p.x - 3f, p.z) > 0.8f)
+                    {
+                        farAt = p;
+                        foundFar = true;
+                    }
+                }
             float waterYaw = Mathf.Atan2(toWater.x, toWater.z) * Mathf.Rad2Deg;
-            Debug.Log($"SMOKE lakefish spots: bank {(foundBank ? bank.ToString() : "none")} facing {waterYaw:0}, boat {boatAt} ({lake.DepthAt(boatAt.x, boatAt.z):0.00} m)");
+            Debug.Log($"SMOKE lakefish spots: bank {(foundBank ? bank.ToString() : "none")} facing {waterYaw:0}, boat {boatAt} ({lake.DepthAt(boatAt.x, boatAt.z):0.00} m), " +
+                      $"far {(foundFar ? $"{farAt} ({lake.DepthAt(farAt.x, farAt.z):0.00} m)" : "none")}");
 
             var spots = new (string Name, Vector3 At, float Yaw, float Pitch, bool Boat)[]
             {
                 ("pier", new Vector3(0f, WorldView.PierDeck, -3.6f), 180f, 32f, false),
                 ("bank", bank, waterYaw, 34f, false),
                 ("boat", boatAt, waterYaw + 150f, 38f, true),
+                ("boat_far", farAt, 200f, 38f, true),
             };
             var timing = new FrameTiming[1];
             foreach (var spot in spots)
             {
-                if (spot.Name == "bank" && !foundBank)
+                if ((spot.Name == "bank" && !foundBank) || (spot.Name == "boat_far" && !foundFar))
                     continue;
                 if (spot.Boat)
                 {

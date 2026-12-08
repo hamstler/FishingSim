@@ -14,16 +14,19 @@ namespace FishingSim.Game
     /// Core's FishSwimModel, spooked by the angler; only the 28 nearest the angler can really see are drawn (through the
     /// surface: Fresnel glare vs. what comes up through the water), each wearing the species' model. Every fish keeps its
     /// whole body in the water (FishSwimModel: the bed under its nose, middle and tail, its back under the waves), sized
-    /// from its model. Schools left far behind the angler move to a spot 22-50 m round them (the shallows, weed beds and
-    /// the pier first, out of sight), so the water near the angler stays alive wherever they walk or row.
+    /// from its model. While fewer than NearTarget fish swim within sight range of the angler, schools left 40 m or more
+    /// away move to a spot 8-36 m round them that the angler cannot see into (the shallows, weed beds and the pier
+    /// first), so the water near the angler stays alive wherever they walk or row.
     /// </summary>
     public sealed class Swimmers : MonoBehaviour
     {
         public const int MaxFish = 240, MaxShown = 28;
         public const float VisibleRange = 28f, VisibleDepth = 1.8f, ViewScale = 1.4f, MinShownLength = 0.16f, MinSight = 0.08f;
 
-        /// <summary>A school with no fish nearer the angler than this moves to RecycleNear..RecycleFar round them.</summary>
-        public const float RecycleRange = 60f, RecycleNear = 22f, RecycleFar = 50f;
+        /// <summary>A school with no fish nearer the angler than RecycleRange moves to RecycleNear..RecycleFar round them
+        /// while fewer than NearTarget fish swim within VisibleRange.</summary>
+        public const float RecycleRange = 40f, RecycleNear = 8f, RecycleFar = 36f;
+        public const int NearTarget = 120;
 
         /// <summary>Half a fish's height (fins included) over its length until its model is measured.</summary>
         private const float DefaultHalfHeight = 0.17f;
@@ -151,10 +154,10 @@ namespace FishingSim.Game
         }
 
         /// <summary>Schools far behind the angler come to the water round them: a few schools checked a quarter second.</summary>
-        private void Recycle(float dt, Vector3 w)
+        private void Recycle(float dt, Vector3 w, Vector3 eye)
         {
             _recycleDue -= dt;
-            if (_recycleDue > 0f || _schools.Count == 0)
+            if (_recycleDue > 0f || _schools.Count == 0 || InRangeCount >= NearTarget)
                 return;
             _recycleDue = 0.25f;
             for (int n = 0; n < 4; n++)
@@ -176,14 +179,15 @@ namespace FishingSim.Game
                 float biggest = 0f;
                 foreach (var a in fish)
                     biggest = Mathf.Max(biggest, _model!.NeedDepth(a));
-                if (FindSpotNear(sp, biggest, w, out var centre))
+                if (FindSpotNear(sp, biggest, w, eye, out var centre))
                     _model!.MoveSchool(fish, centre);
             }
         }
 
-        /// <summary>A spot 22-50 m round the angler deep enough for the school's biggest fish and inside the species'
-        /// band, the shallows (where fish can be seen), weed beds and the pier first.</summary>
-        private bool FindSpotNear(FishSpecies sp, float need, Vector3 w, out Vec2 point)
+        /// <summary>A spot 8-36 m round the angler deep enough for the school's biggest fish and inside the species'
+        /// band, where the angler's eye sees nothing of a fish 1 m down (the surface's glare: no school appears in
+        /// view); the shallows, weed beds and the pier first.</summary>
+        private bool FindSpotNear(FishSpecies sp, float need, Vector3 w, Vector3 eye, out Vec2 point)
         {
             point = default;
             float best = 0f;
@@ -193,6 +197,8 @@ namespace FishingSim.Game
                 float x = w.x + MathF.Sin(ang) * r, z = w.z + MathF.Cos(ang) * r;
                 float d = _lake!.DepthAt(x, z);
                 if (d < MathF.Max(sp.MinDepth, need + 0.25f) || d > sp.MaxDepth + 2f)
+                    continue;
+                if (Sight(eye, new Vector3(x, -1f, z), 1f, Clarity) > MinSight * 0.5f)
                     continue;
                 float score = SpotScore(x, z, d);
                 if (score > best)
@@ -388,12 +394,12 @@ namespace FishingSim.Game
             float speed = (w - _lastWatcher).magnitude / Mathf.Max(Time.deltaTime, 1e-4f);
             _lastWatcher = w;
             _model.SurfaceMargin = SurfaceMargin();
-            MeasureLoaded();
-            Recycle(dt, w);
-            _model.Step(dt, new Vec2(w.x, w.z), Mathf.Min(speed, 8f));
-
             var cam = Camera.main;
             var eye = cam != null ? cam.transform.position : w + Vector3.up * 1.6f;
+            MeasureLoaded();
+            Recycle(dt, w, eye);
+            _model.Step(dt, new Vec2(w.x, w.z), Mathf.Min(speed, 8f));
+
             int shown = 0, inRange = 0;
             foreach (var a in _model.Agents)
             {
