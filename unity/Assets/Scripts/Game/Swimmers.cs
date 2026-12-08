@@ -194,18 +194,7 @@ namespace FishingSim.Game
                 float d = _lake!.DepthAt(x, z);
                 if (d < MathF.Max(sp.MinDepth, need + 0.25f) || d > sp.MaxDepth + 2f)
                     continue;
-                float score = 1f;
-                if (d < 2.5f)
-                    score += 1.5f;
-                foreach (var (bx, bz, br) in Forest.WeedBeds)
-                    if ((x - bx) * (x - bx) + (z - bz) * (z - bz) < (br + 5f) * (br + 5f))
-                    {
-                        score += 2f;
-                        break;
-                    }
-                if (x * x + (z + 2f) * (z + 2f) < 18f * 18f)
-                    score += 1f;
-                score *= 0.5f + _rng.NextFloat();
+                float score = SpotScore(x, z, d);
                 if (score > best)
                 {
                     best = score;
@@ -217,22 +206,57 @@ namespace FishingSim.Game
 
         private static string Id(FishSpecies sp) => System.IO.Path.GetFileNameWithoutExtension(sp.ResourcePath);
 
+        /// <summary>How much a school likes a spot with <paramref name="d"/> m of water (with some chance for any):
+        /// the shallows most (where fish can be seen), weed beds, the pier's posts and shade.</summary>
+        private float SpotScore(float x, float z, float d)
+        {
+            float score = 1f;
+            if (d < 2.5f)
+                score += 2f;
+            if (d < 1.8f)
+                score += 1f;
+            foreach (var (bx, bz, br) in Forest.WeedBeds)
+                if ((x - bx) * (x - bx) + (z - bz) * (z - bz) < (br + 5f) * (br + 5f))
+                {
+                    score += 2f;
+                    break;
+                }
+            if (x * x + (z + 2f) * (z + 2f) < 18f * 18f)
+                score += 1f;
+            return score * (0.5f + _rng.NextFloat());
+        }
+
+        /// <summary>A school's first spot: half of them round the pier (the best of 30 spots by SpotScore), the rest
+        /// anywhere in the lake; deep enough for a middling fish of the species and inside its band.</summary>
         private bool FindWater(FishSpecies sp, bool nearPier, out Vec2 point)
         {
+            float length = LengthOf(sp, sp.MinWeight + 0.3f * (sp.MaxWeight - sp.MinWeight)) * ViewScale;
+            float need = MathF.Max(sp.MinDepth, _model!.NeedDepth(length, length * HalfHeightOf(sp)) + 0.2f);
+            point = default;
+            float best = 0f;
             for (int attempt = 0; attempt < 80; attempt++)
             {
                 bool near = nearPier && attempt < 50;
                 float x = near ? _rng.Range(-35f, 35f) : _rng.Range(-120f, 120f);
                 float z = near ? _rng.Range(-30f, -2f) : _rng.Range(-150f, -2f);
                 float d = _lake!.DepthAt(x, z);
-                if (d >= MathF.Max(sp.MinDepth, FishSwimModel.MinWaterDepth + 0.2f) && d <= sp.MaxDepth + 2f)
+                if (d < need || d > sp.MaxDepth + 2f)
+                    continue;
+                if (!near)
                 {
                     point = new Vec2(x, z);
                     return true;
                 }
+                float score = SpotScore(x, z, d);
+                if (score > best)
+                {
+                    best = score;
+                    point = new Vec2(x, z);
+                }
+                if (attempt >= 30 && best > 0f)
+                    return true;
             }
-            point = default;
-            return false;
+            return best > 0f;
         }
 
         public static float Sight(Vector3 eye, Vector3 fish, float depth, float clarity)
@@ -416,9 +440,12 @@ namespace FishingSim.Game
                     swim.Amplitude = 0.03f + 0.06f * effort;
                 }
                 float sway = Mathf.Sin(_clock * (4f + Mathf.Min(a.Speed, 2f) * 4f) + a.Id) * (1.5f + a.Speed * 2f);
-                // the back under the wave over it now (a trough can be deeper than the model's margin), never at the
+                // the back under the waves over the nose, middle and tail now (a trough can be deeper than the model's margin), never at the
                 // price of the belly in the bed
-                float y = Mathf.Min(-a.Depth, Waves.HeightAt(a.Position.X, a.Position.Y) - a.HalfHeight - 0.02f);
+                float hx = Mathf.Sin(a.Heading) * a.Length * 0.5f, hz = Mathf.Cos(a.Heading) * a.Length * 0.5f;
+                float surface = Mathf.Min(Waves.HeightAt(a.Position.X, a.Position.Y),
+                    Mathf.Min(Waves.HeightAt(a.Position.X + hx, a.Position.Y + hz), Waves.HeightAt(a.Position.X - hx, a.Position.Y - hz)));
+                float y = Mathf.Min(-a.Depth, surface - a.HalfHeight - 0.02f);
                 y = Mathf.Max(y, -a.Bed + a.HalfHeight + 0.5f * FishSwimModel.Clearance(a));
                 go.transform.SetPositionAndRotation(new Vector3(a.Position.X, y, a.Position.Y), Quaternion.Euler(0f, a.Heading * Mathf.Rad2Deg + sway, 0f));
                 _seen[a.Id] = _clock;
