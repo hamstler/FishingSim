@@ -378,3 +378,10 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
   - Generator: `tools/assets/reel_designs.py` (headless Blender, proceduralne PBR, HDRI Poly Haven CC0 w `build/hdri`). Karty składa `tools/assets/reel_sheets.py`.
   - Tablica referencji ze zdjęciami producentów (Daiwa, Okuma, Fox), linkami i danymi jest tylko lokalnie: `build/reel_refs/index.html` + `SOURCES.md`. Nie ma jej w git.
   - Meshy nie był używany.
+
+## 2026-12-08 · Claude: wydanie unity-v0.21.0 (HDRP)
+
+- https://github.com/hamstler/FishingSim/releases/tag/unity-v0.21.0, tag na 1d7b764 (graphics-overhaul: HDRP, woda, teren, roślinność, materiały, trzcina, presety jakości, dźwięki CC0, poprawka świateł studia). Main nietknięty.
+- Windows: Setup.exe + 3 części zip (build Fishfold.exe przemianowany na FishingSim.exe / FishingSim_Data, czego oczekują instalator i package_unity.py; smoke `light` na przemianowanym OK). Linux: 3 części tar.gz + SHA256SUMS + install.sh. Linux buduje się tylko na Vulkanie (HDRP odrzuca OpenGLCore; BuildGame ustawia to sam). Gry na Linuksie nie uruchamiano, instalatora Windows tym razem nie przeklikano (kod instalatora bez zmian od 0.19).
+- Końcowy smoke 0.21: pełny przebieg OK (noc 14-20, pomost 113), `sound,inventory,light` OK.
+- Po tagu scalone do graphics-overhaul (wejdą w następną wersję): ryby w jeziorze nad dnem i więcej widocznych ryb (fish-swim), szczeliny w kołowrotkach i własne projekty kołowrotków `docs/reel_designs` (reel-refs; zdjęcia referencyjne ze sklepów tylko lokalnie w `X:\Gra\FishingSim\build\reel_refs`, poza gitem).
