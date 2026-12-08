@@ -17,6 +17,8 @@ namespace FishingSim.Game
         public const float PierDeck = 0.62f;
         public Lake Lake { get; private set; } = null!;
         public Material WaterMaterial { get; private set; } = null!;
+        /// <summary>The lake's surface (WaterLook puts it on the Water layer, out of its own reflection).</summary>
+        public GameObject WaterObject { get; private set; } = null!;
         public Material? TerrainMat { get; private set; }
         public float Progress { get; private set; }
         public bool Ready { get; private set; }
@@ -471,7 +473,8 @@ namespace FishingSim.Game
             // the wind waves' map (depth and fetch) and the ripples round the camera
             Waves.SetMap(depth, dw, dh, Lake.XMin, Lake.ZMin, cell, maxDepth, Lake.Seed);
             WaterRipples.Ensure();
-            Part("Water", mesh, WaterMaterial, false).GetComponent<MeshRenderer>().receiveShadows = false;
+            WaterObject = Part("Water", mesh, WaterMaterial, false);
+            WaterObject.GetComponent<MeshRenderer>().receiveShadows = false;
         }
 
         private Material? _bulbs;

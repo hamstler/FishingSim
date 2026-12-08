@@ -30,6 +30,11 @@ namespace FishingSim.Game
         public float MoonLight => FishingSim.Core.Methods.Moon.Illumination(MoonPhase) * Night
             * (Weather == Weather.Rain ? 0.15f : Weather == Weather.Cloudy ? 0.45f : 1f);
 
+        /// <summary>The water's murk, 0 clear .. 1 thick with silt (WorldState.Murk, Core/Methods/Turbidity): rain stirs it
+        /// up, it settles with an 8 game hour half-life. Drawn by the water (WaterLook); the bite rules keep the map's
+        /// own clarity.</summary>
+        public float Murk { get; set; }
+
         /// <summary>Game hours that passed in the last frame.</summary>
         public float LastStepHours { get; private set; }
 
@@ -94,6 +99,7 @@ namespace FishingSim.Game
             _cloud = w switch { Weather.Clear => 0.05f, Weather.Cloudy => 0.65f, _ => 1f };
             _rain = w == Weather.Rain ? 1f : 0f;
             _wetness = _rain;
+            Murk = w == Weather.Rain ? 0.5f : 0f;
             Wind = w switch { Weather.Clear => 0.2f, Weather.Cloudy => 0.45f, _ => 0.7f };
             Shader.SetGlobalFloat("_Wetness", _wetness);
             if (_rainRenderer != null)
@@ -107,6 +113,7 @@ namespace FishingSim.Game
             float before = Hour;
             Hour = DayClock.Advance(Hour, dt, TimeScale);
             LastStepHours = Hour >= before ? Hour - before : Hour + 24f - before;
+            Murk = FishingSim.Core.Methods.Turbidity.Step(Murk, LastStepHours, Weather);
             if (Hour < before)
                 _nextWeather -= 24f;
             if (Hour >= _nextWeather)
