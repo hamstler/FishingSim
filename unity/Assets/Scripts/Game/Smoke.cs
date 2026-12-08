@@ -2340,6 +2340,8 @@ namespace FishingSim.Game
                 Day.Hour = hour;
                 Day.Apply();
                 yield return Shot(name, pierEye, pierTarget, 40);
+                if (name == "water_pier" && look != null)
+                    Debug.Log($"SMOKE water mirror: {look.ProbeState()}");
             }
             Day.SetWeatherNow(Core.Weather.Clear);
             Day.Hour = 12f;
@@ -2404,6 +2406,7 @@ namespace FishingSim.Game
                     frames++;
                 }
                 Debug.Log($"SMOKE water perf reflections {setting}: {sum / frames * 1000f:0.00} ms avg, worst {worst * 1000f:0.0} ms, vsync {QualitySettings.vSyncCount}, fps limit {Application.targetFrameRate}");
+                yield return Shot($"water_reflections{setting}", pierEye, pierTarget, 5);
             }
             Settings.Reflections = reflections;
             Settings.VSync = oldVSync;

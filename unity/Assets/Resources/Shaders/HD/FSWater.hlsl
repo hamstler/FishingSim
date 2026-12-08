@@ -210,7 +210,7 @@ void FSWaterFrag_float(float3 posWS, bool front, UnityTexture2D depthMap, UnityT
     emission = col * GetInverseCurrentExposureMultiplier();
     float glintFilter = max(smoothstep(15.0, 100.0, dist), smoothstep(0.02, 0.18, footprint));
     float rough = 0.035 + wind * 0.06 + rain * 0.08;
-    rough = lerp(lerp(rough, max(rough, 0.09 + wind * 0.13 + rain * 0.1), glintFilter), 0.8, foam);
+    rough = lerp(lerp(rough, max(rough, 0.06 + wind * 0.1 + rain * 0.1), glintFilter), 0.8, foam);
     smoothness = 1.0 - rough;
     // the reflections fade out at the waterline's last centimetres like the Built-in water's (shore factor)
     normal = normalize(lerp(float3(0, 1, 0), n, shore * 0.85 + 0.15));

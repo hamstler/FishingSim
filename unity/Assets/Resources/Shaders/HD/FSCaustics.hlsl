@@ -10,10 +10,12 @@
 
 float4 _FSSunLight;     // DayCycle: the sun's colour x strength (tints the web)
 
-float water_web(UnityTexture2D caustics, float2 a, float2 b, float lo, float hi)
+float water_web(UnityTexture2D caustics, float2 a, float2 b, float power)
 {
+    // the texture holds soft bands round the cell borders; the brighter of the two webs shows as a line, where both
+    // meet the light gathers, and the power draws the bands into lines
     float c1 = FSSample(caustics, a).r, c2 = FSSample(caustics, b).r;
-    return smoothstep(lo, hi, c1 * 0.6 + c2 * 0.5 + c1 * c2 * 0.9);
+    return pow(saturate(max(c1, c2) * 0.75 + min(c1, c2) * 0.5), power);
 }
 
 float3 water_caustics(float3 wpos, float3 n, float3 base, UnityTexture2D caustics)
@@ -28,17 +30,16 @@ float3 water_caustics(float3 wpos, float3 n, float3 base, UnityTexture2D caustic
     float spread = 0.012 * saturate(-height * 0.4);
     float2 m1 = cuv + float2(_WaterTime * 0.03, _WaterTime * 0.02);
     float2 m2 = cuv * 1.3 - float2(_WaterTime * 0.025, _WaterTime * 0.035);
-    // two webs drifting across each other: each line shows faintly, where they cross the light gathers (the min of
-    // the two thin webs left only scattered specks); calm water draws thinner, brighter lines
+    // calm water draws thin bright lines, a chop blurs them
     float calm = 1.0 - saturate(_WaterAmp * 6.0 - height * 0.1);
-    float lo = lerp(0.3, 0.42, calm), hi = lerp(0.95, 0.8, calm);
-    float cr = water_web(caustics, m1 + spread, m2 + spread, lo, hi);
-    float cg = water_web(caustics, m1, m2, lo, hi);
-    float cb = water_web(caustics, m1 - spread, m2 - spread, lo, hi);
+    float power = lerp(2.0, 3.5, calm);
+    float cr = water_web(caustics, m1 + spread, m2 + spread, power);
+    float cg = water_web(caustics, m1, m2, power);
+    float cb = water_web(caustics, m1 - spread, m2 - spread, power);
     float sun = saturate(_Daylight * 1.6 - 0.6) * saturate(dot(n, L) * 1.5 + 0.2) * smoothstep(-0.03, 0.12, L.y);
     float fade = exp(height * 0.45) * smoothstep(-0.02, -0.12, height);
     float3 tint = _FSSunLight.rgb / max(dot(_FSSunLight.rgb, float3(0.3, 0.6, 0.1)), 0.35);
-    return float3(cr, cg, cb) * float3(0.95, 1.0, 0.92) * tint * fade * sun * 1.1 * base * GetInverseCurrentExposureMultiplier();
+    return float3(cr, cg, cb) * float3(0.95, 1.0, 0.92) * tint * fade * sun * 1.8 * base * GetInverseCurrentExposureMultiplier();
 }
 
 #endif

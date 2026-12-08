@@ -67,7 +67,8 @@ namespace FishingSim.Game
             {
                 var go = new GameObject("WaterReflection");
                 go.transform.SetParent(transform, false);
-                go.SetActive(false);
+                // added to an active object: on an inactive one its Awake (HDRP's settings migration) runs only at the
+                // activation and resets every setting made here (the probe stayed a baked one and never rendered)
                 _probe = go.AddComponent<PlanarReflectionProbe>();
                 _probe.mode = ProbeSettings.Mode.Realtime;
                 _probe.realtimeMode = ProbeSettings.RealtimeMode.EveryFrame;
@@ -77,6 +78,8 @@ namespace FishingSim.Game
                 _probe.influenceVolume.boxBlendDistancePositive = new Vector3(0f, 0.25f, 0f);
                 _probe.influenceVolume.boxBlendDistanceNegative = new Vector3(0f, 0.25f, 0f);
                 ref var s = ref _probe.settingsRaw;
+                // the far hills and the backdrop stand kilometres away (the default 1 km cut them off)
+                s.cameraSettings.frustum.farClipPlaneRaw = Backdrop.Reach;
                 s.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer));
                 s.cameraSettings.customRenderingSettings = true;
                 // the mirrored view without the screen-space extras (the water's own roughness blurs it anyway)
@@ -97,6 +100,16 @@ namespace FishingSim.Game
                 _ => PlanarReflectionAtlasResolution.Resolution2048,
             };
             _probe.gameObject.SetActive(true);
+        }
+
+        /// <summary>The mirror's state for the smoke log.</summary>
+        public string ProbeState()
+        {
+            if (_probe == null)
+                return $"no probe (reflections {Settings.Reflections})";
+            var t = _probe.realtimeTexture;
+            return $"probe active {_probe.isActiveAndEnabled}, res {_probeRes}, texture {(t != null ? t.width + "x" + t.height : "none")}, " +
+                   $"far {_probe.settingsRaw.cameraSettings.frustum.farClipPlaneRaw:0}, at {_probe.transform.position}";
         }
 
         private void EnsurePass()
