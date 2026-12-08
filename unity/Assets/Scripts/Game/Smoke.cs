@@ -12,7 +12,7 @@ namespace FishingSim.Game
     /// reel until the fight ends) and prints SMOKE lines, a small JPEG of the frame in base64, then quits (exit 0 on
     /// success, 1 on failure).
     /// </summary>
-    public sealed class Smoke : MonoBehaviour
+    public sealed partial class Smoke : MonoBehaviour
     {
         public Func<bool> Ready { get; set; } = () => false;
         public Action EnterPlay { get; set; } = () => { };
@@ -27,7 +27,7 @@ namespace FishingSim.Game
         public static bool Enabled => Environment.GetEnvironmentVariable("FISHSIM_SMOKE") == "1";
 
         /// <summary>FISHSIM_SMOKE_DIR=folder: every shot is also saved there as a full-size PNG (local test runs).</summary>
-        private static void SaveFull(Texture2D shot, string name)
+        internal static void SaveFull(Texture2D shot, string name)
         {
             string? dir = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
             if (string.IsNullOrEmpty(dir))
@@ -44,12 +44,15 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>How long the run may take (a part that reloads the map several times raises it).</summary>
+        private static float WatchdogSeconds = 900f;
+
         /// <summary>A watchdog: an exception inside the coroutine stops it silently, and the game must still quit.</summary>
         private void Update()
         {
-            if (Time.realtimeSinceStartup > 900f)
+            if (Time.realtimeSinceStartup > WatchdogSeconds)
             {
-                Debug.Log("SMOKE FAIL: still running after 900 s (the test coroutine stopped?)");
+                Debug.Log($"SMOKE FAIL: still running after {WatchdogSeconds:0} s (the test coroutine stopped?)");
                 Application.Quit(1);
             }
         }
@@ -64,7 +67,7 @@ namespace FishingSim.Game
             float started = Time.realtimeSinceStartup;
             // software rendering on CI is slow: lowest quality and a short view keep the frames coming
             // (on a real graphics card: FISHSIM_SMOKE_QUALITY=0..4 and FISHSIM_SMOKE_VIEW=0..2)
-            Settings.Quality = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_QUALITY"), out int q) ? Mathf.Clamp(q, 0, 4) : 0;
+            Settings.Quality = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_QUALITY"), out int q) ? Mathf.Clamp(q, 0, Settings.MaxQuality) : 0;
             Settings.View = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_VIEW"), out int v) ? Mathf.Clamp(v, 0, 2) : 0;
             Settings.Apply(Player.Camera);
             Debug.Log($"SMOKE app {Application.companyName} / {Application.productName} {Application.version}, data {Application.persistentDataPath}, gpu {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType})");
@@ -104,8 +107,10 @@ namespace FishingSim.Game
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
                         case "terrain": yield return TerrainShots(); break;
+                        case "inventory": yield return InventoryShots(); break;
+                        case "quality": yield return QualityShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain)");
                             ok = false;
                             break;
                     }
@@ -280,7 +285,8 @@ namespace FishingSim.Game
                          ("gui_journal", on => GameRoot.ShowJournalForShot = on),
                          ("gui_career", on => GameRoot.ShowCareerForShot = on),
                          ("gui_settings_graphics", on => GameRoot.SettingsShotTab = on ? 0 : -1),
-                         ("gui_settings_effects", on => GameRoot.SettingsShotTab = on ? 1 : -1),
+                         ("gui_settings_lighting", on => GameRoot.SettingsShotTab = on ? 1 : -1),
+                         ("gui_settings_effects", on => GameRoot.SettingsShotTab = on ? 2 : -1),
                          ("gui_play", _ => { }),
                      })
             {
@@ -300,7 +306,8 @@ namespace FishingSim.Game
             foreach (var (tab, shot) in new[] { (0, "gui_inventory"), (1, "gui_inventory_reel"), (2, "gui_inventory_list") })
             {
                 InventoryForShot(tab);
-                yield return null;
+                for (int i = 0; i < 5; i++)   // HDRP: the preview draws a change over a few frames (TacklePreview)
+                    yield return null;
                 yield return new WaitForEndOfFrame();
                 var inventory = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(inventory, shot);
@@ -2189,12 +2196,13 @@ namespace FishingSim.Game
         private IEnumerator LightShots()
         {
             Player.Place(new Vector3(-2f, Player.World.Lake.HeightAt(-2f, 9f), 9f), 0f);
-            Day.SetWeatherNow(Core.Weather.Clear);
-            foreach (float hour in new[] { 12f, 19.5f, 20.5f, 23f })
+            // as the world views do it: the weather set before every hour (that once skipped the exposure's snap)
+            foreach (float hour in new[] { 12f, 17.3f, 20.5f, 23f, 12f, 19.5f })
             {
+                Day.SetWeatherNow(Core.Weather.Clear);
                 Day.Hour = hour;
                 Day.Apply();
-                for (int i = 0; i < 30; i++)
+                for (int i = 0; i < 20; i++)
                     yield return null;
                 foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional)
@@ -2202,6 +2210,11 @@ namespace FishingSim.Game
                 yield return new WaitForEndOfFrame();
                 var shot = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(shot, $"light_{hour:00.0}_auto");
+                var px = shot.GetPixels32();
+                long sum = 0;
+                foreach (var c in px)
+                    sum += c.r + c.g + c.b;
+                Debug.Log($"SMOKE light {hour:0.0} h mean {sum / (3f * px.Length):0.0}");
                 Destroy(shot);
                 HdLook.Exposure.mode.Override(UnityEngine.Rendering.HighDefinition.ExposureMode.Fixed);
                 HdLook.Exposure.fixedExposure.Override(hour > 20f ? -3f : hour > 19f ? 8f : 14f);
@@ -2567,6 +2580,49 @@ namespace FishingSim.Game
             Destroy(shot);
             rt.Release();
             Destroy(cam.gameObject);
+        }
+
+        /// <summary>FISHSIM_SMOKE_ONLY=inventory: the studio previews in the interface (TacklePreview): the inventory's
+        /// rod and reel, the shop's rods and reels at the counter, the journal's fish.</summary>
+        private IEnumerator InventoryShots()
+        {
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            foreach (var (tab, shot) in new[] { (0, "gui_inventory"), (1, "gui_inventory_reel") })
+            {
+                InventoryForShot(tab);
+                for (int i = 0; i < 8; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var g = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(g, shot);
+                Destroy(g);
+            }
+            InventoryForShot(-1);
+            GameRoot.ShopAtCounterForShot = true;
+            for (int tab = 0; tab < 2; tab++)
+            {
+                GameRoot.ShopShotTab = tab;
+                for (int i = 0; i < 8; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var g = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(g, tab == 0 ? "gui_shop_rods" : "gui_shop_reels");
+                Destroy(g);
+            }
+            GameRoot.ShopShotTab = -1;
+            GameRoot.ShopAtCounterForShot = false;
+            GameRoot.ShowJournalForShot = true;
+            yield return new WaitForSecondsRealtime(1.5f);
+            for (int i = 0; i < 8; i++)
+                yield return null;
+            yield return new WaitForEndOfFrame();
+            var j = ScreenCapture.CaptureScreenshotAsTexture();
+            SaveFull(j, "gui_journal");
+            Destroy(j);
+            GameRoot.ShowJournalForShot = false;
         }
 
         private IEnumerator TackleShots()

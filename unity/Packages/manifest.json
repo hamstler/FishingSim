@@ -2,11 +2,13 @@
   "dependencies": {
     "com.unity.cloud.gltfast": "6.21.0",
     "com.unity.modules.adaptiveperformance": "1.0.0",
+    "com.unity.modules.amd": "1.0.0",
     "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
     "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.nvidia": "1.0.0",
     "com.unity.modules.physics": "1.0.0",
     "com.unity.modules.physicscore2d": "1.0.0",
     "com.unity.modules.screencapture": "1.0.0",

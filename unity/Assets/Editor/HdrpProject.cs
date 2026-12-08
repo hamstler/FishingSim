@@ -44,6 +44,10 @@ namespace FishingSim.EditorTools
             s.supportMotionVectors = true;
             s.supportTransparentBackface = true;
             s.supportTransparentDepthPrepass = true;
+            QualityTables(ref s);
+            // the GPU's and the CPU threads' frame times for the smoke's preset table and HDRP's own scaling
+            // (FrameTimingManager; costs next to nothing)
+            PlayerSettings.enableFrameTimingStats = true;
             asset.currentPlatformRenderPipelineSettings = s;
             EditorUtility.SetDirty(asset);
             GraphicsSettings.defaultRenderPipeline = asset;
@@ -60,6 +64,48 @@ namespace FishingSim.EditorTools
             Debug.Log($"HDRP asset {path}, global settings {(global as UnityEngine.Object)?.name ?? "none"}");
             AssetDatabase.SaveAssets();
             return asset;
+        }
+
+        /// <summary>
+        /// The asset's side of the graphics presets (docs/GraphicsOverhaul, stage 7; Game/Settings and HdLook.ApplySettings
+        /// pick from these at run time):
+        /// - dynamic resolution on, software or hardware (DX11 falls back to software), 50-100 %, the percentage from the
+        ///   game's scaler (Settings.RenderPercent, HdLook.Ensure); the upscalers by priority DLSS (the editor's NVIDIA
+        ///   module, RTX cards), FSR 2 (the AMD module), else TAA Upscale; the mip bias follows the render size; DLSS and
+        ///   FSR 2 without their "optimal settings" so the option's percentage holds;
+        /// - the sun's shadow map up to 4096 (Settings.ShadowResolution sets it on the light), 32-bit depth, PCF filtering;
+        /// - the fog, SSAO, SSR, SSGI and contact shadows' low / medium / high tables kept at HDRP's defaults (the
+        ///   maximum preset uses each component's own values).
+        /// </summary>
+        private static void QualityTables(ref RenderPipelineSettings s)
+        {
+            var drs = s.dynamicResolutionSettings;
+            drs.enabled = true;
+            drs.dynResType = DynamicResolutionType.Hardware;
+            drs.minPercentage = 33f;
+            drs.maxPercentage = 100f;
+            drs.forceResolution = false;
+            drs.useMipBias = true;
+            drs.upsampleFilter = DynamicResUpscaleFilter.TAAU;
+            drs.advancedUpscalerNames = new System.Collections.Generic.List<string> { "DLSS", "FSR2" };
+            drs.DLSSUseOptimalSettings = false;
+            drs.DLSSPerfQualitySetting = 2;   // quality (the camera picks by the percentage)
+            drs.DLSSInjectionPoint = DynamicResolutionHandler.UpsamplerScheduleType.BeforePost;
+            drs.FSR2UseOptimalSettings = false;
+            drs.FSR2EnableSharpness = true;
+            drs.FSR2Sharpness = 0.5f;
+            drs.FSR2InjectionPoint = DynamicResolutionHandler.UpsamplerScheduleType.BeforePost;
+            drs.TAAUInjectionPoint = DynamicResolutionHandler.UpsamplerScheduleType.BeforePost;
+            drs.lowResTransparencyMinimumThreshold = 0f;
+            drs.lowResVolumetricCloudsMinimumThreshold = 50f;
+            s.dynamicResolutionSettings = drs;
+
+            var shadows = s.hdShadowInitParams;
+            shadows.maxDirectionalShadowMapResolution = 4096;
+            shadows.shadowResolutionDirectional = new IntScalableSetting(new[] { 1024, 2048, 2048, 4096 }, ScalableSettingSchemaId.With4Levels);
+            shadows.directionalShadowFilteringQuality = HDShadowFilteringQuality.Medium;
+            shadows.punctualShadowFilteringQuality = HDShadowFilteringQuality.Medium;
+            s.hdShadowInitParams = shadows;
         }
 
         /// <summary>
