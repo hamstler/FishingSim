@@ -2019,6 +2019,15 @@ namespace FishingSim.Game
             Set(RodState.Waiting);
         }
 
+        /// <summary>A real cast the way the angler aims (Charging skipped): the flight and the landing with their sounds.</summary>
+        public void SmokeThrow(float power)
+        {
+            ApplyTackle();
+            CastPower = Mathf.Clamp01(power);
+            _swing = -1f;
+            Cast();
+        }
+
         /// <summary>Makes the bite clock run out now.</summary>
         public void SmokeBiteNow() => _biteTimer = 0f;
 

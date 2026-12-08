@@ -70,25 +70,44 @@ namespace FishingSim.Game
             float keepDrag = Rod.DragSetting;
             if (Rod.SmokeTackleReady)
             {
+                // a real cast: the swish and the throw, the line whistling off the spool, the landing's plop
+                int throws = Count(sound, "sfx_cast_throw"), plops = Count(sound, "sfx_plop") + Count(sound, "sfx_bobber_hit");
+                float lineOut = 0f, flight = 0f;
+                Rod.SmokeThrow(0.6f);
+                while (Rod.State == RodState.Flying && flight < 8f)
+                {
+                    lineOut = Mathf.Max(lineOut, sound.LevelOf("loop_line_out"));
+                    flight += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                yield return new WaitForSeconds(0.6f);
+                bool landed = Rod.State == RodState.Waiting;
+                int thrown = Count(sound, "sfx_cast_throw") - throws;
+                int plopped = Count(sound, "sfx_plop") + Count(sound, "sfx_bobber_hit") - plops;
+                Debug.Log($"SMOKE sound cast: {Rod.State} after {flight:0.0} s in the air, throw {thrown}, line out peak {lineOut:0.00}, landing plops {plopped}");
+                if (thrown == 0 || lineOut < 0.2f || (landed && plopped == 0))
+                {
+                    Debug.Log("SMOKE sound cast: the throw, the line or the landing was silent");
+                    ok = false;
+                }
+                Rod.Reset();
+                yield return null;
                 // a loose drag, so the fish takes line: the ratchet ticks on a slow run and screams on a fast one
                 Rod.DragSetting = 0.06f;
                 Rod.SmokeCast(Player.transform.position + Player.transform.forward * 14f);
-                float t = 0f;
-                while (Rod.State != RodState.Bite && t < 40f)
+                yield return null;
+                // a known fish (a random bite could be a fish too big to bring in within the minute)
+                Rod.SmokeHook("Szczupak", 2.5f);
+                if (Rod.State == RodState.Fight)
                 {
-                    if (Rod.State == RodState.Waiting)
-                        Rod.SmokeBiteNow();
-                    t += Time.unscaledDeltaTime;
-                    yield return null;
-                }
-                if (Rod.State == RodState.Bite)
-                {
-                    Rod.SmokeStrike();
                     Rod.SmokeReel = true;
-                    t = 0f;
+                    float t = 0f;
                     float next = 0f;
-                    while (Rod.State == RodState.Fight && t < 60f)
+                    while (Rod.State == RodState.Fight && t < 90f)
                     {
+                        // the drag slips for the first 20 s, then holds again so the fish comes to the bank
+                        if (t > 20f)
+                            Rod.DragSetting = keepDrag;
                         crank = Mathf.Max(crank, sound.LevelOf("loop_reel_crank"));
                         drag = Mathf.Max(drag, sound.LevelOf("loop_reel_drag"));
                         ticks = Mathf.Max(ticks, sound.TickLevel);
@@ -115,7 +134,7 @@ namespace FishingSim.Game
                     }
                 }
                 else
-                    Debug.Log($"SMOKE sound: no bite ({Rod.State})");
+                    Debug.Log($"SMOKE sound: no fish on ({Rod.State})");
                 Rod.Reset();
             }
             else
