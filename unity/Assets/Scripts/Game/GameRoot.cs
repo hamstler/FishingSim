@@ -1618,10 +1618,10 @@ namespace FishingSim.Game
 
         private void DrawSettings(float w, float h)
         {
-            var r = Centre(w, h, S(760), S(820));
+            var r = Centre(w, h, S(780), S(840));
             GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "USTAWIENIA", _title);
-            string[] tabs = { "GRAFIKA", "EFEKTY", "EKRAN I STEROWANIE" };
-            float tw = (r.width - S(16)) / 3f;
+            string[] tabs = { "GRAFIKA", "OŚWIETLENIE", "EFEKTY", "EKRAN" };
+            float tw = (r.width - S(8) * (tabs.Length - 1)) / tabs.Length;
             for (int i = 0; i < tabs.Length; i++)
                 if (GUI.Button(new Rect(r.x + i * (tw + S(8)), r.y + S(52), tw, S(38)), tabs[i], i == _settingsTab ? _tabOn : _tab))
                     _settingsTab = i;
@@ -1633,22 +1633,32 @@ namespace FishingSim.Game
             {
                 case 0:
                     Row(ref y, r, "Ustawienia wstępne", Settings.Custom ? "Własne" : Settings.QualityNames[Settings.Quality],
-                        d => Settings.Quality = Step(Settings.Quality, d, 4));
+                        d => Settings.Quality = Step(Settings.Quality, d, Settings.MaxQuality));
+                    Row(ref y, r, "Rozdzielczość 3D", Settings.RenderPercent >= 100f ? "100 % (natywna)" : $"{Settings.RenderPercent:0} % ({HdLook.Upscaler})",
+                        d => Settings.RenderScale = Step(Settings.RenderScale, -d, Settings.RenderScales.Length - 1));
                     Row(ref y, r, "Tekstury", Settings.TextureNames[Settings.Textures], d => Settings.Textures = Step(Settings.Textures, d, 3));
-                    Row(ref y, r, "Cienie", Settings.ShadowNames[Settings.Shadows], d => Settings.Shadows = Step(Settings.Shadows, d, 4));
-                    Row(ref y, r, "Miękkie cienie", OnOff(Settings.SoftShadows), _ => Settings.SoftShadows = !Settings.SoftShadows);
+                    Row(ref y, r, "Szczegółowość modeli", Settings.DetailNames[Settings.Detail], d => Settings.Detail = Step(Settings.Detail, d, Settings.DetailNames.Length - 1));
                     Row(ref y, r, "Wygładzanie krawędzi", Settings.AANames[Settings.AntiAliasing], d => Settings.AntiAliasing = Step(Settings.AntiAliasing, d, 3));
                     Row(ref y, r, "Roślinność", Settings.PlantNames[Settings.Plants], d => Settings.Plants = Step(Settings.Plants, d, 3));
                     Row(ref y, r, "Zasięg widzenia", Settings.ViewNames[Settings.View], d => Settings.View = Step(Settings.View, d, 2));
-                    hint = "Ustawienia wstępne ustawiają wszystkie opcje grafiki i efektów. Tekstury i roślinność zmieniają się przy następnym wczytaniu łowiska.";
+                    hint = "Ustawienia wstępne ustawiają wszystkie opcje grafiki, oświetlenia i efektów (bez rozdzielczości 3D i zasięgu). " +
+                           "Poniżej 100 % obraz skaluje " + HdLook.Upscaler + ". Tekstury i roślinność zmieniają się przy następnym wczytaniu łowiska.";
                     break;
                 case 1:
-                    Row(ref y, r, "Okluzja otoczenia (AO)", Settings.AONames[Settings.AO], d => Settings.AO = Step(Settings.AO, d, 2));
-                    Row(ref y, r, "Mgła i zamglenie", Settings.FogNames[Settings.Fog], d => Settings.Fog = Step(Settings.Fog, d, 3));
+                    Row(ref y, r, "Cienie", Settings.ShadowNames[Settings.Shadows], d => Settings.Shadows = Step(Settings.Shadows, d, Settings.ShadowNames.Length - 1));
+                    Row(ref y, r, "Cienie kontaktowe", Settings.ContactNames[Settings.ContactShadows], d => Settings.ContactShadows = Step(Settings.ContactShadows, d, Settings.ContactNames.Length - 1));
+                    Row(ref y, r, "Okluzja otoczenia (AO)", Settings.AONames[Settings.AO], d => Settings.AO = Step(Settings.AO, d, Settings.AONames.Length - 1));
+                    Row(ref y, r, "Oświetlenie globalne (SSGI)", Settings.GiNames[Settings.GI], d => Settings.GI = Step(Settings.GI, d, Settings.GiNames.Length - 1));
+                    Row(ref y, r, "Odbicia (SSR)", Settings.ReflectionNames[Settings.Reflections], d => Settings.Reflections = Step(Settings.Reflections, d, Settings.ReflectionNames.Length - 1));
                     Row(ref y, r, "Mgła wolumetryczna", OnOff(Settings.VolumetricFog), _ => Settings.VolumetricFog = !Settings.VolumetricFog);
+                    Row(ref y, r, "Jakość mgły", Settings.LevelNames[Settings.FogQuality], d => Settings.FogQuality = Step(Settings.FogQuality, d, Settings.LevelNames.Length - 1));
+                    Row(ref y, r, "Jakość chmur", Settings.LevelNames[Settings.Clouds], d => Settings.Clouds = Step(Settings.Clouds, d, Settings.LevelNames.Length - 1));
+                    hint = "Cienie: rozdzielczość, zasięg i kaskady cieni słońca. SSGI dodaje światło odbite od ziemi i liści (kosztowne). Zmiany widać od razu.";
+                    break;
+                case 2:
+                    Row(ref y, r, "Mgła i zamglenie", Settings.FogNames[Settings.Fog], d => Settings.Fog = Step(Settings.Fog, d, 3));
                     Row(ref y, r, "Promienie słońca", OnOff(Settings.SunShafts), _ => Settings.SunShafts = !Settings.SunShafts);
                     Row(ref y, r, "Poświata (bloom)", OnOff(Settings.Bloom), _ => Settings.Bloom = !Settings.Bloom);
-                    Row(ref y, r, "Odbicia na wodzie", Settings.ReflectionNames[Settings.Reflections], d => Settings.Reflections = Step(Settings.Reflections, d, 3));
                     Row(ref y, r, "Kolory", Settings.ColourNames[Settings.Colours], d => Settings.Colours = Step(Settings.Colours, d, 1));
                     Row(ref y, r, "Wyostrzanie", OnOff(Settings.Sharpen), _ => Settings.Sharpen = !Settings.Sharpen);
                     Row(ref y, r, "Winieta", OnOff(Settings.Vignette), _ => Settings.Vignette = !Settings.Vignette);
@@ -1662,8 +1672,8 @@ namespace FishingSim.Game
                     break;
             }
             if (hint.Length > 0)
-                GUI.Label(new Rect(r.x, y + S(4), r.width, S(60)), hint, _small);
-            if (_rowClicked && _settingsTab < 2)
+                GUI.Label(new Rect(r.x, y + S(4), r.width, S(96)), hint, _small);
+            if (_rowClicked && _settingsTab < 3)
                 ApplyGraphics();
             _rowClicked = false;   // the effects show at once behind the panel
             if (GUI.Button(new Rect(r.x, r.yMax - S(48), r.width, S(46)), "Gotowe", _accentButton))

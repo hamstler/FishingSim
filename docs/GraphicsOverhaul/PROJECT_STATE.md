@@ -113,7 +113,7 @@ Użytkownik: „Tak, migruj”. Gra (nie tylko prototyp) działa na HDRP 17.6 w 
 
 - Dzień, świt z mgłą, złota godzina, wioska, łódź i woda wyglądają jak w Built-in. Niebo jest lepsze, a chmury są wolumetryczne. Średnie jasności kadrów zgadzają się z bazą (pomost 138 wobec 139, wioska 102 wobec 102).
 - **Noc** w smoke run wychodziła czarna. Przyczyna: `DayCycle.SetWeatherNow` zerował zapamiętaną godzinę, więc skok zegara ze złotej godziny do nocy nie przełączał ekspozycji na natychmiastową. Oko adaptowało się kilka sekund. Teraz godzinę do przeskoku ekspozycji zapamiętuje osobne pole, a przeskok trwa 8 klatek. Po ustaleniu ekspozycji noc ma jasność zbliżoną do Built-in (średnio ~12 wobec ~11).
-- **Podgląd sprzętu** (ekwipunek, sklep) i studia smoke są puste. Naprawia je osobna sesja (`hdrp-studio`).
+- **Podgląd sprzętu** (ekwipunek, sklep) i studia smoke były puste. Naprawione w `hdrp-studio`, scalone (notatki niżej).
 
 ### Równoległe sesje (gałęzie od graphics-overhaul)
 
@@ -124,4 +124,95 @@ Użytkownik: „Tak, migruj”. Gra (nie tylko prototyp) działa na HDRP 17.6 w 
 - `hdrp-vegetation`: etap 4b, roślinność (transmisja liści, mipmapy z zachowanym pokryciem, gęstsza trawa, kora).
 - `hdrp-quality`: etap 7, profile Low…Ultra/Photorealistic, DLSS/FSR, pomiary czasu klatki.
 
-Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfold.exe (RTX 3080, 10 GB); jeden folder buildu na worktree (dysk X:); każda sesja ma swoje pliki; scalanie do graphics-overhaul dopiero za zgodą użytkownika.
+Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfold.exe (RTX 3080, 10 GB); jeden folder buildu na worktree (dysk X:); każda sesja ma swoje pliki; sesję, która skończyła pracę, scalam do graphics-overhaul i archiwizuję (decyzja użytkownika); main i release dopiero za zgodą.
+
+## Etap 2: migracja gry na HDRP (notatki)
+
+### Studia: podgląd sprzętu i zrzuty smoke (2026-12-08)
+
+- Studia renderują warstwę 30 kamerą z `HdLook.Studio`, która widzi tylko Volume studia (EV 0, bez tonemappingu, niebo gradientowe). Światła działają przez rendering layers (bit 6).
+- Profil studia wyłącza też to, co włącza domyślny profil HDRP: motion blur (0,5), SSR, SSGI, głębię ostrości, aberrację, ziarno i dystorsję. Motion blur rozmazywał zdjęcia po przeskoku kamery.
+- Podgląd w ekwipunku, sklepie i dzienniku działa jak w Built-in. Zrzuty studia sprzętu i ryb też (img/studio_przed_po.jpg).
+- Kontrola: `FISHSIM_SMOKE_ONLY=inventory,tackle,fish,plants`. Część `inventory` robi zrzuty ekwipunku, sklepu i dziennika, a `TacklePreview` zapisuje `preview_<model>.png`.
+- Otwarte (shadery innych sesji): liście roślin w studiu są prześwietlone przez transmisję (FSNature), a nawój żyłki jest chłodniejszy niż w Built-in.
+
+## Etap 7 (część 1): profile jakości i wydajność na HDRP (2026-12-08, sesja hdrp-quality)
+
+### Presety
+
+Sześć presetów (`Game/Settings`): Bardzo niska, Niska, Średnia, Wysoka, Ultra i nowy **Fotorealistyczna**. Preset ustawia każdą opcję, a każdą opcję można potem zmienić osobno („Własne”). Rozdzielczość 3D i zasięg widzenia są poza presetami, jak w grze Godot.
+
+| Opcja | B. niska | Niska | Średnia | Wysoka | Ultra | Fotorealistyczna |
+|---|---|---|---|---|---|---|
+| Tekstury | 1K | 1K | 2K | 4K | 8K | 8K |
+| Cienie słońca (mapa, zasięg, kaskady) | brak | 1024, 40 m, 1 | 2048, 70 m, 2 | 2048, 110 m, 4 | 4096, 160 m, 4 | 4096, 250 m, 4 |
+| Cienie kontaktowe | – | – | – | normalne | wysokie | wysokie |
+| AO (SSAO) | – | – | pół rozdz. | pół rozdz. | pełna rozdz. | pełna, 32 kroki |
+| SSGI | – | – | – | – | pół rozdz. | pełna rozdz., 64 kroki |
+| SSR | tylko niebo | tylko niebo | niskie | średnie | wysokie | 128 kroków |
+| Mgła wolumetryczna | wył. | wył. | niska | średnia | wysoka | budżet 0,85, 128 m |
+| Chmury (kroki, cienie) | 32/4 | 32/4 | 48/6 | 64/8 + cienie | 64/8 + cienie | 128/16 + cienie 512 |
+| LOD bias | 0,7 | 1,0 | 1,4 | 2,0 | 2,5 | 3,5 |
+| AA | brak | FXAA | SMAA | TAA | TAA (wysoka) | TAA (wysoka) |
+| Roślinność | bez trawy | mało | średnio | dużo | dużo | dużo |
+
+Poziomy „niska/średnia/wysoka” to tabele HDRP z assetu (Fog, SSAO, SSR, SSGI, Contact Shadows). „Maksymalne” to własne wartości komponentów (tryb Custom). Rozmiar mapy cieni słońca jest ustawiany na świetle (`RenderSettings.sun`), zasięg i kaskady w Volume.
+
+### Rozdzielczość 3D i upscaling
+
+- Opcja „Rozdzielczość 3D”: 100 (natywna), 85, 77, 67, 58, 50 %.
+- `HdrpProject.Pipeline` włącza dynamiczną rozdzielczość: upscalery DLSS, potem FSR 2, a bez nich TAA Upscale. Mip bias idzie za rozdzielczością. DLSS i FSR 2 działają bez „optimal settings”, żeby procent z opcji obowiązywał.
+- `HdLook.Ensure` podaje procent przez `DynamicResolutionHandler.SetDynamicResScaler`. `HdLook.Camera` włącza dynamiczną rozdzielczość tylko kamerom świata rysującym na ekran i tylko poniżej 100 %.
+- DLSS pochodzi z wbudowanego modułu NVIDIA edytora (`com.unity.modules.nvidia`), FSR 2 z modułu AMD (`com.unity.modules.amd`). Oba są dodane do `Packages/manifest.json`, nic nie było pobierane. Build zawiera `nvngx_dlss.dll`, `NVUnityPlugin.dll` i `AMDUnityPlugin.dll`. Na RTX 3080 gra wykrywa DLSS i FSR 2 i używa DLSS.
+
+### Pierwsze uruchomienie
+
+`Settings.FirstStart`: zintegrowana grafika (Intel bez Arc, AMD „Radeon Graphics”/Vega, poniżej 2 GB pamięci) daje Niską i 67 % (FSR 2 / TAAU). Pozostałe karty dostają preset według VRAM: poniżej 4 GB Niska, poniżej 6 GB Średnia, poniżej 12 GB Wysoka (RTX 3080 10 GB), od 12 GB Ultra. Fotorealistyczna nigdy sama.
+
+### Pomiary (smoke `FISHSIM_SMOKE_ONLY=quality`)
+
+GPU: NVIDIA GeForce RTX 3080 (10053 MB, Direct3D11), CPU: Intel(R) Core(TM) i9-14900K, ekran 1920x1080, upscaler: DLSS, mapa jezioro, bezchmurnie 14:00, 300 klatek na widok, VSync i limit FPS wyłączone.
+
+Czasy w ms: średnia klatka (FPS), najgorsza klatka, średni czas GPU.
+
+| Preset | Pomost | najgorsza | GPU | Panorama | najgorsza | GPU | Ląd (las, wieś) | najgorsza | GPU |
+|---|---|---|---|---|---|---|---|---|---|
+| Bardzo niska | 6,5 ms (155 FPS) | 12,8 | 3,5 | 6,5 ms (155 FPS) | 6,7 | 3,4 | 6,4 ms (155 FPS) | 7,5 | 4,9 |
+| Niska | 6,4 ms (155 FPS) | 8,6 | 6,1 | 6,5 ms (155 FPS) | 8,8 | 6,4 | 6,5 ms (155 FPS) | 8,9 | 5,9 |
+| Średnia | 6,4 ms (155 FPS) | 10,6 | 6,5 | 6,5 ms (155 FPS) | 9,8 | 6,4 | 6,5 ms (154 FPS) | 10,2 | 6,4 |
+| Wysoka | 6,6 ms (151 FPS) | 9,4 | 6,6 | 7,0 ms (143 FPS) | 9,9 | 7,0 | 7,9 ms (127 FPS) | 9,7 | 7,8 |
+| Ultra | 11,0 ms (91 FPS) | 14,2 | 11,0 | 11,5 ms (87 FPS) | 15,2 | 11,5 | 16,3 ms (61 FPS) | 21,3 | 16,3 |
+| Fotorealistyczna | 17,8 ms (56 FPS) | 22,8 | 17,8 | 19,2 ms (52 FPS) | 24,7 | 19,2 | 20,0 ms (50 FPS) | 26,8 | 20,0 |
+| Wysoka 67 % DLSS | 6,5 ms (155 FPS) | 8,3 | 6,0 | 6,5 ms (155 FPS) | 8,2 | 6,1 | 6,5 ms (155 FPS) | 8,7 | 6,4 |
+| Ultra 67 % DLSS | 6,5 ms (155 FPS) | 9,4 | 6,4 | 6,5 ms (153 FPS) | 12,4 | 6,5 | 9,6 ms (105 FPS) | 12,4 | 9,5 |
+
+Wnioski:
+
+- **Limit ~155 FPS.** Do presetu Wysoka średnia klatka stoi na 6,45 ms. GPU liczy wtedy 3,5-7,8 ms, a CPU (dłuższy z wątków głównego i renderującego) 1,7-3,3 ms. Gra nie ustawia limitu (VSync 0, targetFrameRate -1, ekran 144 Hz), więc to najpewniej limiter sterownika NVIDIA. Koszt presetu pokazuje kolumna GPU.
+- **Koszt presetów (GPU, ląd z lasem):** B. niska 4,9 ms, Niska 5,9, Średnia 6,4, Wysoka 7,8, Ultra 16,3, Fotorealistyczna 20,0. Skok Wysoka → Ultra (+8,5 ms) to głównie SSGI, mapa cieni 4096 z zasięgiem 160 m i AO w pełnej rozdzielczości.
+- **DLSS przy 67 %:** Ultra na lądzie 16,3 → 9,5 ms GPU (61 → 105 FPS), Wysoka 7,8 → 6,4 ms.
+- **Pierwsze uruchomienie:** RTX 3080 10 GB dostaje Wysoką (127-151 FPS). Ultra trzyma 60 FPS na najcięższym widoku, Fotorealistyczna 50-56 FPS.
+- **Najgorsze klatki** przy Wysokiej mieszczą się w 10 ms, przy Ultra w 21 ms, przy Fotorealistycznej w 27 ms.
+
+Zrzuty (bezchmurnie, 14:00, mapa jezioro):
+
+- `img/etap7_presety_pomost.jpg`: widok wędkarza;
+- `img/etap7_presety_panorama.jpg`: jezioro, łódka (SSR od Średniej), góry;
+- `img/etap7_presety_lad.jpg`: las i ścieżka (cienie, LOD dalekiego lasu).
+
+Pełne PNG i ekrany ustawień (`gui_settings_graphics/lighting/effects/screen`, `_photo`) leżą w `build/smoke_quality2/` worktree `hdrp-quality` (poza repozytorium).
+
+### Zmiany w kodzie
+
+- `Game/Settings`: 6 presetów, nowe opcje (cienie kontaktowe, SSGI, jakość mgły, jakość chmur, szczegółowość modeli = LOD bias, rozdzielczość 3D) z zapisem w PlayerPrefs. Brakujące klucze biorą wartość z presetu. `FirstStart` wybiera preset na pierwsze uruchomienie. MSAA jest wyłączone (w HDRP to frame setting).
+- `Game/HdLook`: `ApplySettings` przekłada opcje na Volume i mapę cieni słońca. `Camera` ustawia AA (jakość TAA/SMAA), dynamiczną rozdzielczość i DLSS/FSR 2. Przy wyłączonych cieniach kamera nie rysuje map cieni (frame settings). Volume ma teraz SSGI (`GlobalIllumination`).
+- `Editor/HdrpProject.Pipeline`: dynamiczna rozdzielczość i upscalery, mapa cieni kierunkowych do 4096, PCF, `enableFrameTimingStats` (czasy GPU w smoke'u).
+- `Game/GameRoot`: ustawienia mają 4 zakładki (Grafika, Oświetlenie, Efekty, Ekran). „Miękkie cienie” zniknęły, bo HDRP zawsze filtruje cienie (PCF). Klucz zapisu został.
+- `Game/PostFx`: o własnych frame settings kamery decyduje `HdLook.Camera`.
+- `Game/Smoke.Quality.cs` (nowa część `quality`), a w `Smoke.cs` zakładki zrzutów `gui_settings_*` i limit czasu.
+
+### Do zrobienia
+
+- Tekstury modeli (Meshy 4K, glTFast) nie słuchają jeszcze opcji Tekstury: ograniczenie jest tylko dla tekstur malowanych i zdjęć. Na kartach 4 GB warto to dodać przy ładowaniu modeli (ModelLibrary).
+- Na widoku lądu z pomostu nie ma trawy nawet przy „dużo”. Do sprawdzenia w sesji roślinności.
+- Pomiary na słabszych kartach (zintegrowana, GTX 1060) i w pełnym ekranie.
