@@ -136,6 +136,51 @@ Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfol
 - Kontrola: `FISHSIM_SMOKE_ONLY=inventory,tackle,fish,plants`. Część `inventory` robi zrzuty ekwipunku, sklepu i dziennika, a `TacklePreview` zapisuje `preview_<model>.png`.
 - Otwarte (shadery innych sesji): liście roślin w studiu są prześwietlone przez transmisję (FSNature), a nawój żyłki jest chłodniejszy niż w Built-in.
 
+## Etap 5: materiały ryb i sprzętu (HDRP, 2026-12-08, gałąź `claude/hdrp-materials-a7d94a`)
+
+Ryby zostają malowane (obrazy Meshy), sprzęt ma swoje tekstury. Zmienia się tylko to, jak powierzchnia oddaje światło.
+
+### Ryby (`FS/Fish`, `FSFishFrag` w `FSModels.hlsl`)
+
+- Typ materiału HDRP Translucent (profil dyfuzji Foliage, cienki obiekt) z clear coat i dwustronnością.
+- **Śluz:** clear coat w smugach (szum wzdłuż ciała). `_Wet` = 1 w wodzie; trzymana ryba schnie (`Fishing`: 0,18 + 0,82·e^(−t/50 s)). Sucha ryba traci lakier i połysk, skóra lekko szarzeje, najpierw na grzbiecie i płetwach.
+- **Łuski:** wzór namalowany na obrazie zostaje. Relief z górnoprzepustowego filtra jasności obrazu idzie do normalnej, a błysk łusek (wyższa gładkość na jasnych krawędziach) idzie za tą normalną. Boki dostają trochę srebrnego połysku według koloru.
+- **Płetwy:** mapa płetw liczona raz na gatunek z siatki Meshy (`FishAnatomy`: grubość ciała w osi X w siatce 128×96 w układzie ryby; cienkie = płetwa). Płetwy mają małą grubość i transmisję 0,85, więc słońce z tyłu prześwieca przez nie; ciało transmisji nie ma.
+- **Oko:** pozycję i promień oka znajduje filtr dopasowany na obrazie skóry (ciemna źrenica w jaśniejszym pierścieniu, w przedniej części głowy). Tam shader stawia kopułę rogówki: normalna wypukła, clear coat 1, gładkość 0,93, więc oko łapie odblask nieba i słońca.
+
+### Sprzęt (`FS/Tackle`, `FS/TackleTex`)
+
+- Oba typu HDRP Anisotropy z clear coat. Kierunek rys liczony z osi części (`tk_round`: wokół osi obrotu, czyli jak ślady toczenia).
+- Metal kołowrotka: obwodowe toczenie, anizotropia −0,6. Anodowane aluminium (kolorowy metal): drobniejsze rysy, −0,45, trochę bardziej matowe.
+- Karbonowy blank: lakier (clear coat) na splocie z włókien wzdłuż blanku. Wersja matowa: bez lakieru, mocniejsza anizotropia.
+- Korek: granulki, wypełniacz, pory i dziurki w normalnej, bez połysku. EVA: komórki pianki i „skórka pomarańczy”.
+- Żyłka na szpuli: połysk i lakier żyłki mono, anizotropia wzdłuż zwojów. Plecionka: matowa, bez lakieru.
+- Owijki przelotek i farba: lakier.
+
+### Generowanie i warianty
+
+- `tools/hdrp/shadergraphs.py`: nowe bloki `TangentWS` i `Anisotropy`, typy materiału `anisotropy` i `translucent` (`m_MaterialTypeMask`). Grafy Fish, Tackle i TackleTex wygenerowane na nowo.
+- `HdrpProject.VariantMaterials`: tabela `Features` sprawdza przy buildzie, czy zapisane warianty mają słowa kluczowe (`_MATERIAL_FEATURE_TRANSMISSION`, `_ANISOTROPY`, `_CLEAR_COAT`, `_DOUBLESIDED_ON`). Brak = błąd w logu.
+- `HdrpProject.CheckShaders` (FS/Fish, FS/Tackle, FS/TackleTex): 0 błędów.
+
+### Sprawdzenie
+
+- Build po scaleniu z graphics-overhaul (3c2c89e): 370 MB, 0 błędów. Smoke `catch,hands,tackle` (jakość 2): SMOKE OK. Wariant materiału bez słów kluczowych daje w logu `HDVARIANT ... missing`. Tak było w buildzie „przed”, w buildzie „po” tych błędów nie ma.
+- Nowa część smoke `catch`: okoń, szczupak, karp i pstrąg trzymani na wędce o 12:00 (świeżo wyjęci i po 4 min w powietrzu) i o 18:12 pod słońce. Każda ujęcie ma też zbliżenie zza ryby (`*_close`). Dochodzą zbliżenia kołowrotka i blanku w dłoni (`gear_*`).
+- „Przed” to ten sam build ze shaderami ryb i sprzętu z 6c13cfc, „po” to ten etap. Kadry są te same:
+  - `img/etap5_ryby_przed_po.jpg`: mokry karp i szczupak mają smugi śluzu i błyski łusek, okoń pod słońce ma jaśniejsze, prześwitujące płetwy i odblask na oku;
+  - `img/etap5_ryby_mokra_sucha.jpg`: ryba po 4 min w powietrzu jest matowa;
+  - `img/etap5_sprzet_przed_po.jpg`: w dłoni różnica jest mała (pasma odblasku na metalu szpuli i korbki, połysk żyłki);
+  - `img/etap5_studio_builtin_hdrp.jpg`: studio sprzętu Built-in obok HDRP.
+- Zrzuty PNG leżą poza repozytorium: `build/before2`, `build/after2` w worktree tej gałęzi.
+
+### Uwagi
+
+- Zmiana jest celowo umiarkowana: ryby zostają „malowane”, bo użytkownik odrzucił ryby zbyt fotograficzne. Siłę efektów można zwiększyć w `FSFishFrag`: zasięg śluzu (`filmCover`), błysk (`glint`), transmisja płetw (0,85).
+- Żyłka na szpuli była w HDRP chłodniejsza niż w Built-in (uwaga sesji studia). Mono ma teraz słabszy lakier (0,15) i lekko ocieplony kolor. Mały Hokuto w studiu nadal wygląda trochę chłodniej niż w Built-in.
+- `FishAnatomy` znajduje oko na obrazie skóry. Promień rogówki jest ograniczony do 0,028 długości ryby, bo przy płoci, karpiu i kleniu filtr trafiał w górną granicę.
+- Część gatunków bez modelu Meshy (np. pstrąg w tym buildzie) nie ma zbliżenia: kamera bierze model Meshy.
+
 ## Etap 7 (część 1): profile jakości i wydajność na HDRP (2026-12-08, sesja hdrp-quality)
 
 ### Presety
@@ -216,6 +261,72 @@ Pełne PNG i ekrany ustawień (`gui_settings_graphics/lighting/effects/screen`, 
 - Tekstury modeli (Meshy 4K, glTFast) nie słuchają jeszcze opcji Tekstury: ograniczenie jest tylko dla tekstur malowanych i zdjęć. Na kartach 4 GB warto to dodać przy ładowaniu modeli (ModelLibrary).
 - Na widoku lądu z pomostu nie ma trawy nawet przy „dużo”. Do sprawdzenia w sesji roślinności.
 - Pomiary na słabszych kartach (zintegrowana, GTX 1060) i w pełnym ekranie.
+
+## Etap 4a: teren i brzeg na HDRP (2026-12-08, gałąź claude/hdrp-terrain-b7c306)
+
+Teren mapy (FS/Terrain, `FSTerrain.hlsl`) i ląd poza mapą (FS/Backdrop, `Backdrop.cs`) w HDRP. Rodzaje gruntu w rozgrywce (kopanie, zbieranie) się nie zmieniły: liczy je nadal `Lake.GroundAt`, shader tylko rysuje.
+
+### Co się zmieniło
+
+- **Warstwy zdjęć z PBR.** Wyjście shadera ma teraz także okluzję (z wysokości w alfie zdjęcia: zagłębienia ciemniejsze). Skała jest chłodniejsza i mniej nasycona, ma zacieki i mech. Łąka ma plamy (przesuszone i bujniejsze) w dwóch skalach i łagodne pofalowanie przez nachylenie normalnej, przeciw powtarzaniu się kafla.
+- **Daleki wygląd jak w Godocie.** Wspólne funkcje `Land*` w `FSTerrain.hlsl`: ciemny, cętkowany baldachim lasu (świerk i liściaste), oliwkowe wrzosowiska i łąki z kępami drzew, chłodna szara skała z żlebami wzdłuż spadku, warstwami i wrzosem na półkach, śnieg zsuwający się ze stromizn. Teren mapy przechodzi w ten wygląd między 90 a 280 m.
+- **Tło (Backdrop).** Siatka niesie udziały gruntu (uv0: las, skała, śnieg, wrzos; uv1.x: woda), a FS/Backdrop rysuje je tymi samymi funkcjami (`FSLandFrag`). Skała z daleka bierze ziarno zdjęcia rock_face_04. Rzeźba z szumu jest wygaszana, gdy wzór jest mniejszy niż kilka pikseli (`LandResolved`), bo inaczej skos z pochodnych ekranu robił „schodki”.
+- **Brzeg.** Mokry, ciemniejszy i bardziej błyszczący pas nad wodą (szerszy na porowatym gruncie), ciemna linia wyrzuconych szczątków nad linią wody, po deszczu (`_Wetness`) grunt nasiąka zależnie od porowatości, a w płaskich zagłębieniach stoją kałuże.
+- **Decale HDRP** (`Game/GroundDecals.cs`): rozdeptane mokre błoto przy pomoście (albo, na mapie bez pomostu, przy miejscu startu wędkarza), ślad butów w górę brzegu (malowany, z mapą normalnych) i plamy liści na leśnym gruncie w promieniu 6-18 m. Zdjęcia CC0 z repozytorium (forest_ground_04, forest_leaves_02) z postrzępioną krawędzią. Szablon materiału `HDVariants/GroundDecal` robi `HdrpProject.VariantMaterials` (z zastępczymi teksturami, bo bez nich HDRP zdejmuje słowa kluczowe `_COLORMAP`/`_NORMALMAP`). Obrazy decali są malowane raz i trzymane w texcache: zdjęcia mają 8K, a ich dekodowanie wydłużało wczytanie mapy o 5,7 s. Z cache etap „water and pier” trwa 0,36 s (wcześniej 0,34 s).
+- Smoke: część `terrain` (`FISHSIM_SMOKE_ONLY=terrain`): pier, dawn, golden_a/b, terrain_bank, terrain_far, terrain_pierfoot (decale), terrain_bank_rain, menu10, menu17.
+
+### Wyniki
+
+Porównania (Built-in, HDRP przed, HDRP po): img/teren_menu17.jpg, img/teren_golden_b.jpg, img/teren_dawn.jpg. Brzeg z decalami, po deszczu i na sucho: img/teren_decale.jpg.
+
+- Dalekie wzgórza: zamiast gładkiego trawnika jest cętkowany las, szara skała z żlebami i wrzos. Najlepiej widać to w kadrach menu i o świcie.
+- Brzeg o zachodzie: mokry pas i linia szczątków są widoczne, grunt ma okluzję w zagłębieniach.
+- Pułapki HDRP przy decalach: projektor trzeba włączać dopiero po przypisaniu materiału, a „Global Opacity” (`_DecalBlend`) ma domyślnie 0,5.
+
+### Czego nie zrobiłem
+
+- Na krawędziach dalekich klifów zostały drobne kanciaste plamy. To raczej rozdzielczość siatki tła (udziały gruntu interpolowane między wierzchołkami) niż shader.
+- Na zrzucie golden_b „przed” były karty trawy, których „po” nie ma. To nie wynika z moich zmian (trawa należy do sesji roślinności).
+- Nie mierzyłem FPS (zmiany są w shaderach terenu, dodatkowe próbki szumu są tanie). Do sprawdzenia F11 na RTX 3080.
+
+## Etap 4b: roślinność na HDRP (2026-12-08, sesja hdrp-vegetation)
+
+### Co zmieniono
+
+- Liście przepuszczają światło. Grafy roślinności (Foliage, PlantLeaf, GrassCard, Plant) mają typ Translucent z profilem dyfuzji Foliage. Grubość zależy od głębokości w koronie: `Forest.CrownDepth` zapisuje w UV1 każdego liścia modeli Meshy, jak głęboko leży w koronie (powłoka korony z 16×8 kierunków), i odgina normalne na zewnątrz korony. FS/PlantLeaf przyciemnia, zasłania (AO) i pogrubia liście w środku, więc pod słońce świeci tylko zewnętrzna warstwa. Igły (sosna, świerk, jałowiec) mają głębokość co najmniej 0,3 i słabsze odgięcie normalnych, bo przy grubości liścia bliskie sosny świeciły blado szaro. Liście korony kartowej (FS/Foliage) biorą grubość z cienia korony.
+- Okluzja odblasku (custom specular occlusion = AO²) na liściach, trawie i krzewach. Kora (PlantBark) dostała AO w szczelinach z jasności zdjęcia.
+- Mipy kart zachowują pokrycie (`Game/CoverageMips`, przeniesione z prototypu). Każdy mniejszy poziom ma skalowaną alfę, tak by tyle samo tekseli przechodziło test alfy. Kolor jest wciągany w przezroczyste tło (pull-push). Używają ich atlasy liści ze zdjęć, karty trawy i malowane atlasy LeafPainter (który nie kompresuje już na głównym wątku). `TexCache.Encode/Picture` przyjmują próg cięcia, klucz pamięci podręcznej ma `_covNN`.
+- Jeden wiatr. Podmuchy idą pasami wzdłuż `_WaterDir` z siłą `_FoliageWind` dla trawy, trzcin, koron i modeli roślin. Kora i liście modelu kołyszą się razem (`fs_plantSway`). Trawa gnie się w przestrzeni świata (wcześniej każda kępa we własnym układzie, w różne strony).
+- Normalne kępy trawy w górę i na zewnątrz, więc łąka nie ma już czarnych kart pod słońce.
+- Gęstsza łąka: na Średnich i wyżej każda komórka w promieniu 15 m od wędkarza ma drugą kępę (~6 tys. kęp, ~36 tys. trójkątów więcej).
+- Gęstszy brzeg: o 30 % więcej trzcin, o 60 % sitowia i o 50 % kosaćców, z osobnego strumienia losowego, więc łany zielska i zatopione gałęzie zostają na swoich miejscach.
+- Smoke `FISHSIM_SMOKE_ONLY=vegetation`: dąb i brzoza pod słońce i ze słońcem o złotej godzinie i w południe, łąka na starcie. Część przełącza grę na Wysoką, bo smoke startuje na Bardzo niskiej (Rośliny 0 = brak trawy).
+
+### Wydajność (RTX 3080, 1920×1080, smoke `perf`, ląd z lasem)
+
+| | wszystko | bez lasu | las tylko modele | trójkąty |
+|---|---|---|---|---|
+| przed 4b (bad2c3b) | 12,2 ms | 10,4 ms | – | 20,94 M |
+| etap 4b, build 2 | 10,7 ms | 8,4 ms | 9,9 ms | 19,89 M |
+| etap 4b, build 3 | 11,8 ms | 9,4 ms | – | 19,93 M |
+
+Buildy różnią się też scalonymi profilami jakości, a dwa przebiegi tego samego kodu różnią się o ~1 ms, więc porównanie jest przybliżone. Roślinność nie podniosła czasu klatki.
+
+### Zrzuty
+
+- docs/GraphicsOverhaul/img/etap4b_drzewa_dab.jpg, etap4b_drzewa_brzoza.jpg: Godot, HDRP smoke_game3, HDRP przed 4b i etap 4b obok siebie (smoke `trees`).
+- docs/GraphicsOverhaul/img/etap4b_pod_slonce.jpg: korony pod słońce i ze słońcem (smoke `vegetation`).
+- docs/GraphicsOverhaul/img/etap4b_laka.jpg: łąka na starcie na Wysokiej.
+
+### Do zrobienia
+
+- Łąka jest plackami. GrassField sadzi kępy tylko tam, gdzie `Lake.ColorAt` jest zielony (G > 1,02 R i G > B) i GroundAt to trawa. Na brzegu przy starcie zielony teren (graf Terrain) często nie ma kęp. Filtr trzeba uzgodnić z kolorami terenu z sesji hdrp-terrain.
+- Smoke startuje na Bardzo niskiej (Rośliny 0), więc zrzuty `trees` i `perf` nie mają trawy. Część `vegetation` przełącza na Wysoką.
+
+### Styk z innymi pracami
+
+- Codex ma niezatwierdzoną pracę nad korą w głównym folderze (Forest.cs: SetPlantBark/BarkPicture, Plant(); Plants.cs; PlantBark; assets/textures/tree_bark). W korze dodałem tylko AO (`FSPlantBarkFrag`, wyjście occlusion) i wspólne kołysanie (`fs_plantSway`, `FSPlantBarkVert`). W Forest.cs zmieniłem Load (próg pokrycia), CrownDepth, GrassField i Shore. Przy scalaniu konflikt możliwy tylko w okolicy Plant()/ładowania liści.
+- `tools/hdrp/shadergraphs.py` jest wspólny: zmieniłem wpisy Plant, Foliage, GrassCard, PlantLeaf, PlantBark i wybór trybu okluzji odblasku (Custom, gdy fragment ma wyjście SpecularOcclusion).
 
 ## Etap 3: woda (2026-12-08, sesja hdrp-water)
 

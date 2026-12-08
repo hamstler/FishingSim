@@ -91,6 +91,7 @@ namespace FishingSim.Game
                 return _backdrop;
             _backdrop = new Material(Find("FS/Backdrop")) { name = "Backdrop" };
             _backdrop.SetTexture("_Grain", Grain);
+            _backdrop.SetTexture("_Noise", ProcTextures.NoiseField);
             HdLook.Ready(_backdrop);
             return _backdrop;
         }

@@ -154,10 +154,100 @@ void Cobbles(UnityTexture2D tr_noise, float4 _Plaza, float2 p, float weight, flo
     rough = lerp(rough, lerp(0.92, 0.72, stone), weight);
 }
 
+// ---- the far land (FS/Backdrop and the terrain past ~90 m): the Godot game's distant look ---------------------------
+// a dark mottled canopy for forest, olive heath and meadow with scrub and copses, cool grey rock with gullies running
+// down the fall line, layered beds and heath on its ledges, and snow that gives way to rock on the steep. Colours are
+// linear albedo; the noise field (ProcTextures.NoiseField, 8 cells a repeat) is read at world scales in metres.
+float ld_n(UnityTexture2D t, float2 p, float repeat) { return FSSample(t, p / repeat).r; }
+
+struct LandNoise
+{
+    float big, macro, mid, fine, tiny;
+};
+
+LandNoise MakeLandNoise(UnityTexture2D t, float2 p)
+{
+    LandNoise o;
+    o.big = ld_n(t, p + 913.0, 6000.0);
+    o.macro = ld_n(t, p + 271.0, 2000.0);
+    o.mid = ld_n(t, p + 537.0, 480.0);
+    o.fine = ld_n(t, p + 71.0, 120.0);
+    o.tiny = ld_n(t, p + 13.0, 36.0);
+    return o;
+}
+
+// the canopy seen from afar: spruce dark and blue-green, birch/oak stands lighter, crowns lit over dark gaps;
+// crown (0..1) is returned for the relief and the occlusion
+float3 LandCanopy(LandNoise q, out float crown)
+{
+    float decid = smoothstep(0.45, 0.7, q.mid * 0.65 + q.macro * 0.35);
+    crown = smoothstep(0.28, 0.78, q.tiny * 0.7 + q.fine * 0.3);
+    float3 spruce = float3(0.026, 0.042, 0.024);
+    float3 leafy = float3(0.06, 0.08, 0.03);
+    float3 c = lerp(spruce, leafy, decid) * lerp(0.5, 1.3, crown);
+    return c * lerp(0.82, 1.12, q.big);
+}
+
+// open ground from afar: olive heath meadows with dry patches, dark juniper scrub and copses of trees
+float3 LandMeadow(LandNoise q, float3 canopy, out float copse)
+{
+    float3 c = lerp(float3(0.075, 0.088, 0.038), float3(0.14, 0.13, 0.068), q.macro * 0.45 + q.fine * 0.55);
+    c = lerp(c, float3(0.055, 0.075, 0.03), smoothstep(0.55, 0.75, q.mid) * 0.6);
+    float scrub = smoothstep(0.64, 0.8, q.tiny * 0.6 + q.fine * 0.4);
+    c = lerp(c, float3(0.032, 0.046, 0.024), scrub * 0.75);
+    copse = smoothstep(0.68, 0.8, q.fine * 0.55 + q.mid * 0.45);
+    return lerp(c, canopy, copse * 0.9);
+}
+
+// moorland: olive heather with rust and brown patches
+float3 LandHeath(LandNoise q)
+{
+    float3 c = lerp(float3(0.085, 0.07, 0.036), float3(0.12, 0.1, 0.052), q.fine);
+    c = lerp(c, float3(0.06, 0.07, 0.032), smoothstep(0.4, 0.7, q.mid * 0.7 + q.tiny * 0.3) * 0.7);
+    c = lerp(c, float3(0.13, 0.075, 0.04), smoothstep(0.7, 0.85, q.tiny * 0.5 + q.macro * 0.5) * 0.6);
+    return c * lerp(0.85, 1.1, q.big);
+}
+
+// gully streaks down the fall line: the noise read on the two upright planes, stretched downwards, blended by facing
+float LandStreak(UnityTexture2D t, float3 p, float3 n, float across, float down)
+{
+    float2 w = abs(n.xz) / max(abs(n.x) + abs(n.z), 1e-3);
+    float a = ld_n(t, float2(p.z, p.y * across / down) + 37.0, across);
+    float b = ld_n(t, float2(p.x, p.y * across / down) + 61.0, across);
+    return a * w.x + b * w.y;
+}
+
+// cool grey rock: gullies dark, ribs between them light, layered beds, lichen, heath and grass on the ledges
+float3 LandStone(UnityTexture2D t, LandNoise q, float3 p, float3 n, float3 heath, out float gully, out float ledge)
+{
+    float slope = 1.0 - n.y;
+    float streak = LandStreak(t, p, n, 220.0, 1400.0) * 0.6 + LandStreak(t, p, n, 60.0, 420.0) * 0.4;
+    gully = smoothstep(0.5, 0.72, streak) * smoothstep(0.12, 0.35, slope);
+    float rib = smoothstep(0.42, 0.25, streak);
+    float beds = 0.5 + 0.5 * sin(p.y * 0.19 + q.mid * 8.0 + q.fine * 3.0);
+    float3 c = lerp(float3(0.12, 0.125, 0.13), float3(0.24, 0.24, 0.235), q.macro * 0.4 + q.fine * 0.6);
+    c *= lerp(0.86, 1.1, beds) * (1.0 - 0.5 * gully) * (1.0 + 0.18 * rib);
+    c = lerp(c, c * float3(1.05, 1.08, 0.9), smoothstep(0.55, 0.8, q.tiny) * 0.5);
+    ledge = smoothstep(0.4, 0.22, slope + (q.fine - 0.5) * 0.25) * smoothstep(0.38, 0.62, q.mid * 0.5 + q.tiny * 0.5);
+    return lerp(c, heath * 0.9, ledge * 0.85);
+}
+
+// how well a pattern of cells this many metres across is resolved at fw metres per pixel (0 below ~3 pixels)
+float LandResolved(float cell, float fw)
+{
+    return saturate((cell / fw - 3.0) / 4.0);
+}
+
+float3 LandSnow(LandNoise q, float3 n, float streak)
+{
+    float3 c = lerp(float3(0.7, 0.73, 0.78), float3(0.86, 0.88, 0.9), q.fine);
+    return c * (1.0 - 0.12 * smoothstep(0.5, 0.8, streak));
+}
+
 void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, float4 colour,
     UnityTexture2DArray groundAlb, UnityTexture2DArray groundNrm, UnityTexture2D tr_noise, UnityTexture2D caustics,
     float _Tile, float _Bump, float _SnowLine, float _RockLine, float4 _DarkGrassTint, float4 _ShoreMix, float4 _Plaza,
-    out float3 baseColour, out float3 normal, out float smoothness, out float3 emission)
+    out float3 baseColour, out float3 normal, out float smoothness, out float occlusion, out float3 emission)
 {
     float3 wpos = posWS;
     emission = 0;
@@ -266,7 +356,9 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
         // the lake bed's pebbles also make the shore's gravel (_ShoreMix): above the waterline they keep the
         // photograph's own colours, not the dark underwater bed tint (dry shores and paths read as flat asphalt)
         if (j == 4) tint = lerp(tint, float3(1.05, 1.03, 1.0), smoothstep(0.12, 0.7, wpos.y));
-        base += alb[j].rgb * tint * b;
+        float3 layerCol = alb[j].rgb;
+        if (j == 5) layerCol = lerp(FSLum(layerCol).xxx, layerCol, 0.55) * float3(0.92, 0.97, 1.04);
+        base += layerCol * tint * b;
         hgt += alb[j].a * b;
         tilt += t3 * b;
         rough += _LayerRough[j] * b;
@@ -277,7 +369,10 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
     tilt /= total;
     rough /= total;
     hgt /= total;
-    base *= lerp(0.8, 1.04, smoothstep(0.1, 0.75, hgt));
+    base *= lerp(0.88, 1.03, smoothstep(0.1, 0.75, hgt));
+    // the photographs' hollows (their height in alpha) hold less of the sky's light
+    float occl = lerp(0.62, 1.0, smoothstep(0.06, 0.6, hgt));
+    float dist = distance(wpos, _WorldSpaceCameraPos);
 
     float green = saturate(w[0] + w[1]);
     base *= lerp(0.86, 1.1, macro);
@@ -289,15 +384,36 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
     float luma = dot(base, float3(0.299, 0.587, 0.114));
     base = lerp(base, luma, 0.22 * green);
     base *= lerp(1.0, float3(1.02, 0.95, 0.84), w[0]);
+    // patches against the photographs' sameness: lusher and drier tufts every few metres, broad swells of colour
+    // over tens of metres (a meadow seen across the bank read as one mown lawn)
+    float patch = FSSample(tr_noise, wpos.xz * 0.033 + float2(0.83, 0.41)).r;
+    float broad = FSSample(tr_noise, wpos.xz * 0.0045 + float2(0.27, 0.66)).r;
+    float vary = smoothstep(0.25, 0.75, patch * 0.55 + broad * 0.45);
+    float earthy = saturate(w[1] + w[3] + w[2] * 0.6);
+    base *= lerp(1.0, lerp(float3(0.6, 0.76, 0.58), float3(1.18, 1.07, 0.78), vary), green * 0.85);
+    base *= lerp(1.0, lerp(0.82, 1.12, vary), earthy * 0.6);
+    float fwN = max(length(fwidth(wpos)), 1e-3);
+    float undulate = (broad * 0.8 + patch * 0.2 * LandResolved(3.8, fwN)) * (1.0 - w[5]);
+    // rock: moss on the faces turned up, dark runnels down the steep ones
+    float runnel = LandStreak(tr_noise, wpos, n, 7.0, 45.0);
+    base *= lerp(1.0, 1.0 - 0.35 * smoothstep(0.55, 0.75, runnel), w[5] * smoothstep(0.25, 0.5, slope));
+    float moss = w[5] * smoothstep(0.72, 0.92, n.y + (mid - 0.5) * 0.3) * smoothstep(0.4, 0.65, patch * 0.5 + fine * 0.5);
+    base = lerp(base, float3(0.05, 0.075, 0.022) * lerp(0.7, 1.2, finer), moss * 0.8);
+    rough = lerp(rough, 0.9, moss);
     float cobble = smoothstep(0.3, 0.7, colour.a + (fine - 0.5) * 0.35) * (1.0 - rock) * (1.0 - snow);
     if (cobble > 0.002)
         Cobbles(tr_noise, _Plaza, wpos.xz, cobble, mid, fine, base, tilt, rough);
 
     float height = wpos.y;
-    float wet = 1.0 - smoothstep(-0.02, 0.38 + mid * 0.24, height + (fine - 0.5) * 0.16);
-    base *= lerp(1.0, 0.6, wet);
+    // the damp bank: sand, soil and litter soak darker than stone; glossiest just above the water
+    float porous = saturate(w[2] + w[3] + w[1] + w[0] * 0.8);
+    float wet = 1.0 - smoothstep(-0.02, 0.55 + mid * 0.35, height + (fine - 0.5) * 0.16);
+    wet *= wet * (3.0 - 2.0 * wet);
+    base *= lerp(1.0, lerp(0.62, 0.45, porous), wet);
     base = lerp(base, base * 0.3, saturate(-height / 7.0));
-    rough = lerp(rough, 0.35, wet * smoothstep(-0.15, 0.05, height));
+    float wetAbove = wet * smoothstep(-0.15, 0.05, height);
+    rough = lerp(rough, lerp(0.42, 0.14, wet), wetAbove);
+    occl = lerp(occl, 1.0, wetAbove * 0.5);
     float film = 0.0;
     if (abs(height) < 1.2)
     {
@@ -308,34 +424,120 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
     base *= 1.0 - 0.12 * film;
     rough = lerp(rough, 0.12, film);
     float driftAt = 0.16 + 0.05 * sin(wpos.x * 0.7 + mid * 6.0);
-    float drift = smoothstep(0.035, 0.0, abs(height - driftAt)) * smoothstep(0.45, 0.65, finer) * (w[2] + w[4]);
-    base = lerp(base, base * float3(0.42, 0.38, 0.32), saturate(drift) * 0.8);
+    // the drift line: a broken band of dark wrack (reed stalks, leaves, twigs) where the swell leaves it
+    float debris = FSSample(tr_noise, wpos.xz * 2.9 + float2(0.21, 0.77)).r;
+    float drift = smoothstep(0.075, 0.015, abs(height - driftAt)) * smoothstep(0.35, 0.55, finer) * saturate(w[2] + w[4] + w[3] + 0.6 * (w[0] + w[1]));
+    drift *= smoothstep(0.25, 0.5, debris);
+    base = lerp(base, float3(0.045, 0.036, 0.026) * lerp(0.7, 1.4, debris), saturate(drift) * 0.85);
+    rough = lerp(rough, 0.8, saturate(drift) * 0.7);
     float rainWet = _Wetness * step(0.0, height) * (1.0 - snow);
-    base *= 1.0 - 0.28 * rainWet;
-    rough = lerp(rough, max(rough * 0.45, 0.2), rainWet);
+    base *= 1.0 - lerp(0.16, 0.36, porous) * rainWet;
+    rough = lerp(rough, max(rough * 0.5, 0.22), rainWet);
+    // puddles: the rain gathers in the hollows of flat paths, sand, cobbles and the forest floor
+    float level = smoothstep(0.07, 0.02, slope);
+    float hollow = smoothstep(0.6, 0.78, (1.0 - hgt) * 0.45 + (1.0 - patch) * 0.35 + (1.0 - mid) * 0.2);
+    float puddle = smoothstep(0.35, 0.8, _Wetness) * level * hollow * saturate(w[3] + w[1] * 0.6 + w[2] * 0.4 + cobble * 0.7) * step(0.08, height);
+    base *= lerp(1.0, 0.55, puddle);
+    rough = lerp(rough, 0.04, puddle);
+    tilt *= 1.0 - puddle;
+    undulate *= 1.0 - puddle;
+    occl = lerp(occl, 1.0, puddle);
 
     float3 pn = normalize(n + tilt * _Bump);
-    normal = pn;
 
     emission = water_caustics(wpos, n, base, caustics);
 
-    float faraway = smoothstep(90.0, 280.0, distance(wpos, _WorldSpaceCameraPos));
+    // far away (90-280 m): the Godot game's distant ground, as FS/Backdrop paints the land beyond the map: the forest
+    // floor becomes a dark mottled canopy (it fills the gaps between far trees), meadows olive heath, rock cool grey
+    // with gullies and heath patches below the rock line
+    float faraway = smoothstep(90.0, 280.0, dist);
+    float farH = 0.0;
     if (faraway > 0.0)
     {
-        float cover = smoothstep(0.25, 0.65, macro * 0.55 + mid * 0.45);
-        float3 canopy = lerp(float3(0.034, 0.055, 0.026), float3(0.07, 0.095, 0.04), mid * 0.7 + fine * 0.3);
-        base = lerp(base, canopy, w[1] * faraway * lerp(0.65, 0.95, cover));
-        float3 heath = lerp(float3(0.085, 0.095, 0.045), float3(0.15, 0.135, 0.075), macro * 0.6 + fine * 0.4);
-        base = lerp(base, heath, w[0] * faraway * 0.6);
-        float gully = smoothstep(0.55, 0.8, FSSample(tr_noise, float2(wpos.x * 0.02, wpos.y * 0.004 + wpos.z * 0.02)).r);
-        float3 stone = lerp(float3(0.16, 0.16, 0.15), float3(0.24, 0.235, 0.22), macro) * (1.0 - 0.45 * gully);
-        base = lerp(base, stone, w[5] * faraway * 0.7);
+        LandNoise q = MakeLandNoise(tr_noise, wpos.xz);
+        float crown, copse, gully, ledge;
+        float3 canopy = LandCanopy(q, crown);
+        float3 meadowC = LandMeadow(q, canopy, copse);
+        float3 heathC = LandHeath(q);
+        float3 stoneC = LandStone(tr_noise, q, wpos, n, heathC, gully, ledge);
         float scrub = smoothstep(0.5, 0.72, macro * 0.6 + fine * 0.4) * (1.0 - smoothstep(_RockLine + 4.0, _RockLine + 22.0, wpos.y));
-        base = lerp(base, heath * 0.8, w[5] * faraway * scrub * 0.85);
+        stoneC = lerp(stoneC, heathC * 0.85, scrub * 0.7);
+        base = lerp(base, canopy, w[1] * faraway * 0.9);
+        base = lerp(base, meadowC, w[0] * faraway * 0.75);
+        base = lerp(base, stoneC, w[5] * faraway * 0.8);
         rough = lerp(rough, 0.95, faraway * (w[0] + w[1]));
+        occl = lerp(occl, lerp(0.6, 1.0, crown), w[1] * faraway);
+        float fwF = max(length(fwidth(wpos)), 1e-3);
+        farH = (crown * 1.6 * (w[1] + copse * w[0]) * LandResolved(4.5, fwF) - gully * 2.5 * w[5] * LandResolved(27.0, fwF)) * faraway;
     }
+    // the ground's own swells (and the far crowns and gullies) in the lighting, through the screen-space slope
+    pn = tk_bump(pn, wpos, (undulate * (1.0 - cobble) + farH) * (1.0 - snow * 0.5));
 
+    normal = pn;
     baseColour = base;
     smoothness = 1.0 - rough;
+    occlusion = occl;
+}
+
+// ---- FS/Backdrop: the land beyond the map (Backdrop.cs: vertex colour, uv0 = forest, rock, snow, heath shares,
+// uv1.x = open water; the rest is meadow). HDRP's fog does the haze.
+void FSLandFrag_float(float3 posWS, float3 normalWS, float4 colour, float4 uv0, float4 uv1, UnityTexture2D grain,
+    UnityTexture2D noise, UnityTexture2DArray groundAlb, UnityTexture2DArray groundNrm, float hasPhotos,
+    out float3 baseColour, out float3 normal, out float smoothness, out float occlusion)
+{
+    float3 p = posWS;
+    float3 n = normalize(normalWS);
+    float slope = 1.0 - n.y;
+    float4 k = saturate(uv0);
+    float water = saturate(uv1.x);
+    float shares = k.x + k.y + k.z + k.w + water;
+    if (shares > 1.0) { k /= shares; water /= shares; }
+    float meadow = saturate(1.0 - k.x - k.y - k.z - k.w - water);
+    // an old mesh without the shares: all from the vertex colour as before
+    bool old = dot(uv0, uv0) + uv1.x < 1e-6 && FSLum(colour.rgb) > 0.02;
+
+    LandNoise q = MakeLandNoise(noise, p.xz);
+    float crown, copse, gully, ledge;
+    float3 canopy = LandCanopy(q, crown);
+    float3 meadowC = LandMeadow(q, canopy, copse);
+    float3 heathC = LandHeath(q);
+    float3 stoneC = LandStone(noise, q, p, n, heathC, gully, ledge);
+    float relief = 0.0;
+    if (hasPhotos > 0.5 && k.y > 0.01)
+    {
+        // the photographed rock's grain at ~24 m (triplanar), against its own mean so only the pattern shows
+        float3 tw = pow(abs(n), 4.0);
+        tw /= tw.x + tw.y + tw.z;
+        float L = 5.0;
+        float3 rx = SAMPLE_TEXTURE2D_ARRAY(groundAlb.tex, groundAlb.samplerstate, p.zy / 24.0, L).rgb;
+        float3 ry = SAMPLE_TEXTURE2D_ARRAY(groundAlb.tex, groundAlb.samplerstate, p.xz / 24.0, L).rgb;
+        float3 rz = SAMPLE_TEXTURE2D_ARRAY(groundAlb.tex, groundAlb.samplerstate, p.xy / 24.0, L).rgb;
+        float g = FSLum(rx) * tw.x + FSLum(ry) * tw.y + FSLum(rz) * tw.z;
+        float mean = FSLum(SAMPLE_TEXTURE2D_ARRAY_LOD(groundAlb.tex, groundAlb.samplerstate, float2(0.5, 0.5), L, 12).rgb);
+        float detail = clamp(g / max(mean, 0.02), 0.45, 1.7);
+        stoneC *= lerp(1.0, detail, 0.65);
+    }
+    float streak = LandStreak(noise, p, n, 220.0, 1400.0);
+    float3 snowC = LandSnow(q, n, streak);
+    // snow slides off the steep and the ribs: rock shows through
+    float snowLie = k.z * (1.0 - smoothstep(0.5, 0.8, slope + (streak - 0.5) * 0.4));
+    float rockAll = k.y + (k.z - snowLie);
+    float3 waterC = float3(0.012, 0.02, 0.024);
+
+    float3 c = canopy * k.x + stoneC * rockAll + snowC * snowLie + heathC * k.w + meadowC * meadow + waterC * water;
+    if (old)
+        c = colour.rgb * lerp(0.8, 1.2, q.fine);
+    baseColour = c;
+
+    // relief only from patterns several pixels across (the screen-space slope of sub-pixel noise drew blocks)
+    float fw = max(length(fwidth(p)), 1e-3);
+    float h = crown * 1.8 * (k.x + copse * meadow) * LandResolved(4.5, fw)
+        - gully * 4.0 * rockAll * LandResolved(27.0, fw)
+        + (q.fine - 0.5) * 1.2 * (meadow + k.w) * LandResolved(15.0, fw);
+    normal = tk_bump(n, p, h * (1.0 - water));
+    float rough = 0.95 * (k.x + meadow + k.w) + 0.78 * rockAll + 0.55 * snowLie + 0.08 * water;
+    rough = lerp(rough, max(rough * 0.6, 0.25), _Wetness * (1.0 - water) * 0.6);
+    smoothness = 1.0 - rough;
+    occlusion = lerp(1.0, lerp(0.55, 1.0, crown), k.x) * lerp(1.0, 0.7, gully * rockAll);
 }
 #endif

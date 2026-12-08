@@ -94,10 +94,13 @@ namespace FishingSim.Game
                     switch (part)
                     {
                         case "trees": yield return TreeShots(); break;
+                        case "vegetation": yield return VegetationShots(); break;
                         case "plants": yield return PlantShots(); break;
+                        case "reeds": yield return ReedShots(); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
                         case "tackle": yield return TackleShots(); break;
+                        case "catch": yield return CatchShots(); break;
                         case "hands": yield return HandShots(true); break;
                         case "retrieve": yield return RetrieveShots(); break;
                         case "ground": yield return GroundShots(); break;
@@ -107,10 +110,11 @@ namespace FishingSim.Game
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
+                        case "terrain": yield return TerrainShots(); break;
                         case "inventory": yield return InventoryShots(); break;
                         case "quality": yield return QualityShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain)");
                             ok = false;
                             break;
                     }
@@ -1586,6 +1590,148 @@ namespace FishingSim.Game
         /// FISHSIM_SMOKE_FISH=1: a few species in the studio (layer 30, own camera and lights): from the side and from above
         /// at three moments of the tail beat (FS/Fish's swimming wave), and the flank close up (the scales' detail).
         /// </summary>
+        /// <summary>
+        /// The landed fish held up before the camera in the world's light (stage 5, HDRP fish materials): fresh from the
+        /// water (catch_&lt;id&gt;_wet), its skin dried by four minutes in the air (_dry), and against a low sun (_backlit:
+        /// the fins let the light through).
+        /// </summary>
+        private IEnumerator CatchShots()
+        {
+            (string Name, string Id, float Kg)[] fish = { ("Okoń", "okon", 0.4f), ("Szczupak", "szczupak", 2.5f), ("Karp", "karp", 3f), ("Pstrąg potokowy", "pstrag_potokowy", 0.8f) };
+            var ids = new System.Collections.Generic.List<string>();
+            foreach (var f in fish) ids.Add("fish/" + f.Id);
+            yield return ModelLibrary.Preload(ids);
+            GameRoot.HideHud = true;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            // a camera close to the held fish, on the angler's side, for the close-ups of its skin
+            var close = new GameObject("CatchClose").AddComponent<Camera>();
+            close.enabled = false;
+            close.depth = Player.Camera.depth + 1f;
+            close.cullingMask = Player.Camera.cullingMask;
+            close.nearClipPlane = 0.01f;
+            close.fieldOfView = 30f;
+            close.allowHDR = true;
+            close.depthTextureMode |= DepthTextureMode.Depth;
+            close.gameObject.AddComponent<PostFx>();
+            IEnumerator Snap(string name)
+            {
+                close.enabled = false;
+                for (int i = 0; i < 4; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+                if (Rod.SmokeFishModel is not { } model)
+                    yield break;
+                var bounds = new Bounds(model.position, Vector3.zero);
+                foreach (var r in model.GetComponentsInChildren<Renderer>())
+                    bounds.Encapsulate(r.bounds);
+                // from beyond the fish, looking back at the angler: nothing (arms, rod) between the camera and the fish
+                var eye = Player.Camera.transform.position;
+                var toEye = eye - bounds.center;
+                toEye.y = 0f;
+                var from = bounds.center + (-toEye.normalized + Vector3.up * 0.2f).normalized * Mathf.Max(bounds.size.magnitude * 1.25f, 0.4f);
+                close.enabled = true;
+                HdLook.SnapExposure(12);
+                for (int i = 0; i < 12; i++)
+                {
+                    close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(bounds.center - from, Vector3.up));
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name + "_close");
+                Destroy(shot);
+                close.enabled = false;
+            }
+            // the reel and the blank in the angler's hand, from close by (the tackle studio's turning shots smear in HDRP)
+            IEnumerator GearCloseUps()
+            {
+                Rod.Reset();
+                for (int i = 0; i < 20; i++)
+                    yield return null;
+                var seat = Rod.SmokeReelSeat;
+                var reel = new Bounds(seat.position, Vector3.zero);
+                foreach (var r in seat.GetComponentsInChildren<Renderer>())
+                    reel.Encapsulate(r.bounds);
+                var view = Player.Camera.transform;
+                var tip = Rod.Frame != null ? Rod.Frame.TransformPoint(Rod.TipRestLocal) : seat.position + view.forward;
+                var blank = Vector3.Lerp(seat.position, tip, 0.1f);
+                var shots = new (string Name, Vector3 At, Vector3 From, float Distance)[]
+                {
+                    ("gear_reel_left", reel.center, -view.right + view.up * 0.3f - view.forward * 0.25f, reel.size.magnitude * 1.7f),
+                    ("gear_reel_right", reel.center, view.right + view.up * 0.35f - view.forward * 0.2f, reel.size.magnitude * 1.7f),
+                    ("gear_reel_low", reel.center, -view.up * 0.8f - view.forward * 0.6f - view.right * 0.3f, reel.size.magnitude * 1.7f),
+                    ("gear_blank", blank, -view.right * 0.9f + view.up * 0.4f, 0.32f),
+                };
+                foreach (var (name, at, dir, distance) in shots)
+                {
+                    var from = at + dir.normalized * Mathf.Max(distance, 0.12f);
+                    close.enabled = true;
+                    HdLook.SnapExposure(12);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from, view.up));
+                        yield return null;
+                    }
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, name);
+                    Destroy(shot);
+                }
+                close.enabled = false;
+                Debug.Log($"SMOKE gear close-ups: reel {reel.size.magnitude:0.000} m");
+            }
+            foreach (float hour in new[] { 12f, 18.2f })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                Player.Place(Player.World.Lake.StartPoint, 180f);
+                float yaw = 180f;
+                if (hour > 15f)
+                {
+                    // face the low sun, so it shines through the held fish's fins
+                    var sun = Shader.GetGlobalVector("_SunDirection");
+                    yaw = Mathf.Atan2(sun.x, sun.z) * Mathf.Rad2Deg;
+                }
+                Player.Look(yaw, 4f);
+                if (hour < 15f)
+                    yield return GearCloseUps();
+                foreach (var (name, id, kg) in fish)
+                {
+                    Rod.Reset();
+                    yield return null;
+                    Rod.SmokeCast(Player.transform.position + Player.transform.forward * 10f);
+                    Rod.SmokeHook(name, kg);
+                    yield return null;
+                    Rod.SmokeLand();
+                    Rod.SmokeAirSeconds = 0f;
+                    for (float t = 0f; t < 1.2f; t += Time.unscaledDeltaTime)
+                        yield return null;
+                    if (Rod.State != RodState.Landed)
+                    {
+                        Debug.Log($"SMOKE catch {id}: not landed ({Rod.State})");
+                        continue;
+                    }
+                    if (hour < 15f)
+                    {
+                        yield return Snap($"catch_{id}_wet");
+                        Rod.SmokeAirSeconds = 240f;
+                        yield return Snap($"catch_{id}_dry");
+                        Rod.SmokeAirSeconds = 0f;
+                    }
+                    else
+                        yield return Snap($"catch_{id}_backlit");
+                    Debug.Log($"SMOKE catch {id}: shots taken at {hour:0.0} h");
+                    Rod.Decide(false);
+                    yield return null;
+                }
+            }
+            Destroy(close.gameObject);
+            GameRoot.HideHud = false;
+        }
+
         private IEnumerator FishShots()
         {
             string[] species = { "okon", "szczupak", "karp", "leszcz", "pstrag_potokowy", "sum" };
@@ -1738,6 +1884,80 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>
+        /// Stage 4b (vegetation on HDRP): a broad-leaved tree against the low sun (the light through the leaves,
+        /// veg_backlit_*), the same tree with the sun behind the camera (veg_frontlit_*), and the meadow at the angler's
+        /// feet at noon and at golden hour (veg_meadow_*: the grass's density, normals and wind).
+        /// </summary>
+        private IEnumerator VegetationShots()
+        {
+            var forest = FindFirstObjectByType<Forest>();
+            // High: the smoke starts on Ultra Low (Plants 0 = no meadow grass at all)
+            int quality = Settings.Quality;
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            Day.SetWeatherNow(Core.Weather.Clear);
+            foreach (var (label, hour) in new[] { ("golden", 18.4f), ("noon", 13f) })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                yield return null;
+                Day.SetWeatherNow(Core.Weather.Clear);
+                var sun = RenderSettings.sun;
+                var toward = sun != null ? -sun.transform.forward : Vector3.forward;   // from the scene to the sun
+                var flat = new Vector3(toward.x, 0f, toward.z);
+                flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward;
+                if (forest != null)
+                    foreach (var kind in new[] { "oak", "birch" })
+                    {
+                        if (!forest.ShowcaseTrees.TryGetValue(kind, out var tree))
+                            continue;
+                        foreach (var (view, side) in new[] { ("backlit", -1f), ("frontlit", 1f) })
+                        {
+                            // 9 m from the trunk on the side away from the sun (looking into it) or towards it
+                            var point = tree + flat * (9f * side);
+                            point.y = Mathf.Max(0f, Player.World.Lake.HeightAt(point.x, point.z));
+                            var look = tree - point;
+                            float yaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                            Player.Place(point, yaw);
+                            Player.Look(yaw, -18f);
+                            for (int i = 0; i < 12; i++)
+                                yield return null;
+                            yield return new WaitForEndOfFrame();
+                            var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(shot, $"veg_{view}_{kind}_{label}");
+                            Destroy(shot);
+                        }
+                    }
+                // the meadow from the start towards the land, low over the grass
+                var start = Player.World.Lake.StartPoint;
+                float landYaw = 0f, best = float.NegativeInfinity;
+                for (int d = 0; d < 16; d++)
+                {
+                    float a = d * Mathf.PI / 8f;
+                    var p = start + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 12f;
+                    float h = Player.World.Lake.HeightAt(p.x, p.z);
+                    if (h > best) { best = h; landYaw = a * Mathf.Rad2Deg; }
+                }
+                Player.Place(start, landYaw);
+                Player.Look(landYaw, 9f);
+                for (int i = 0; i < 40; i++)   // the grass field round the new place is built on a worker
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                Debug.Log($"SMOKE vegetation {label}: grass radius {Forest.GrassRadius:0} m, {(forest != null ? forest.GrassClumps : 0)} clumps");
+                var meadow = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(meadow, "veg_meadow_" + label);
+                Destroy(meadow);
+            }
+            Rod.ShowRod(true);
+            GameRoot.HideHud = false;
+            Settings.Quality = quality;
+            Settings.Apply(Player.Camera);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
+        }
+
         /// <summary>FISHSIM_SMOKE_PLANTS=1: every plant model of the Meshy set alone in the studio (layer 30), 8 m (trees) or
         /// 2.5 m (shrubs) high, from the side and from below into the crown.</summary>
         private IEnumerator PlantShots()
@@ -1806,6 +2026,160 @@ namespace FishingSim.Game
             RenderSettings.fog = fog;
             Destroy(shot);
             rt.Release();
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_ONLY=reeds: the shore reeds (Forest's common reed model, or the built reeds with
+        /// FISHSIM_NO_REED_MODEL=1 for the "before" pictures): the clump nearest the start seen from the bank at 4 and 14 m and
+        /// from the water at 18 and 45 m (the near, mid and far levels), at golden hour, along the bank, the start view over the lake, and a studio shot of the three
+        /// levels side by side (reeds_*.png); logs the reed batches' instances and triangles.
+        /// </summary>
+        private IEnumerator ReedShots()
+        {
+            var lake = Player.World.Lake;
+            var forest = FindFirstObjectByType<Forest>();
+            if (forest == null || forest.ReedSpots.Count == 0)
+            {
+                Debug.Log("SMOKE reeds: none on this map");
+                yield break;
+            }
+            Day.SetWeatherNow(Core.Weather.Clear);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            var start = lake.StartPoint;
+            var reed = forest.ReedSpots[0];
+            foreach (var r in forest.ReedSpots)
+                if ((r - start).sqrMagnitude < (reed - start).sqrMagnitude)
+                    reed = r;
+            // the way back onto the bank: the direction from the clump with the most dry ground 4-40 m out
+            var back = Vector3.forward;
+            int bestDry = -1;
+            for (int k = 0; k < 24; k++)
+            {
+                float a = k * Mathf.PI / 12f;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                int dry = 0;
+                foreach (float m in new[] { 4f, 8f, 14f, 24f, 40f })
+                    if (lake.HeightAt(reed.x + d.x * m, reed.z + d.z * m) > 0.05f)
+                        dry++;
+                if (dry > bestDry)
+                {
+                    bestDry = dry;
+                    back = d;
+                }
+            }
+            Debug.Log($"SMOKE reeds: {forest.ReedSpots.Count} clumps, looking at {reed} from {back} ({bestDry}/5 dry), model {(Forest.ReedLevels != null ? "yes" : "no")}");
+            IEnumerator Shot(string name, Vector3 eye, Vector3 target, float hour)
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                var d = target - eye;
+                float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                float pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+                Player.Place(eye - Vector3.up * (Player.Eye.y - Player.transform.position.y), yaw);
+                Player.Look(yaw, pitch);
+                Player.enabled = false;
+                for (int frame = 0; frame < 30; frame++)
+                    yield return null;
+                Forest.Stats = new System.Collections.Generic.Dictionary<string, (long, long, bool)>();
+                yield return null;
+                yield return null;
+                foreach (var (key, st) in Forest.Stats)
+                    if (key.StartsWith("Reed") || key.StartsWith("reed"))
+                        Debug.Log($"SMOKE reeds {name} {key}: {st.Instances} instances, {st.Triangles / 1e6:0.00} M triangles");
+                Forest.Stats = null;
+                Player.enabled = true;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, "reeds_" + name);
+                Destroy(shot);
+            }
+            Vector3 Bank(float m)
+            {
+                var p = reed + back * m;
+                p.y = Mathf.Max(0f, lake.HeightAt(p.x, p.z)) + 1.65f;
+                return p;
+            }
+            var aim = reed + Vector3.up * 1.2f;
+            yield return Shot("close", Bank(4f), aim, 12f);
+            yield return Shot("mid", Bank(14f), aim, 12f);
+            // from the water (as from the boat): the mid and far levels against the bank
+            Vector3 Water(float m)
+            {
+                var p = reed - back * m;
+                p.y = Mathf.Max(0f, lake.HeightAt(p.x, p.z)) + 1.2f;
+                return p;
+            }
+            yield return Shot("boat", Water(18f), aim + Vector3.up * 0.2f, 12f);
+            yield return Shot("far", Water(45f), aim + Vector3.up * 0.2f, 12f);
+            yield return Shot("golden", Bank(5f), aim + Vector3.up * 0.4f, 17.3f);
+            var side = new Vector3(-back.z, 0f, back.x);
+            yield return Shot("along", Bank(3f) + side * 6f, aim - side * 4f, 12f);
+            var startEye = start + Vector3.up * 1.65f;
+            startEye.y = Mathf.Max(0f, lake.HeightAt(start.x, start.z)) + 1.65f;
+            float startYaw = lake.StartYaw * Mathf.Deg2Rad;
+            yield return Shot("start", startEye, startEye + new Vector3(Mathf.Sin(startYaw), -0.12f, Mathf.Cos(startYaw)) * 20f, 12f);
+            yield return Shot("start_reed", startEye, aim, 12f);
+            // the studio: near, mid and far levels side by side
+            if (Forest.ReedLevels is { } levels)
+            {
+                const int layer = 30;
+                var root = new GameObject("ReedStudio").transform;
+                root.position = new Vector3(0f, 400f, 0f);
+                var cam = new GameObject("StudioCamera").AddComponent<Camera>();
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.62f, 0.7f, 0.78f);
+                cam.cullingMask = 1 << layer;
+                cam.fieldOfView = 30f;
+                cam.enabled = false;
+                var lights = new System.Collections.Generic.List<GameObject>();
+                foreach (var (angles, intensity) in new[] { (new Vector3(45f, -40f, 0f), 1.15f), (new Vector3(20f, 150f, 0f), 0.4f) })
+                {
+                    var l = new GameObject("StudioLight").AddComponent<Light>();
+                    l.type = LightType.Directional;
+                    l.cullingMask = 1 << layer;
+                    l.intensity = intensity;
+                    l.transform.rotation = Quaternion.Euler(angles);
+                    lights.Add(l.gameObject);
+                }
+                int i = 0;
+                foreach (var mesh in new[] { levels.Near, levels.Mid, levels.Far })
+                {
+                    var go = new GameObject("reed " + mesh.name) { layer = layer };
+                    go.transform.SetParent(root, false);
+                    go.transform.localPosition = new Vector3((i++ - 1) * 1.7f, 0f, 0f);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = forest.ReedMat;
+                    var block = new MaterialPropertyBlock();
+                    block.SetVector("_Tint", Vector4.one);
+                    mr.SetPropertyBlock(block);
+                    Debug.Log($"SMOKE reeds level {mesh.name}: {mesh.GetIndexCount(0) / 3} triangles, {mesh.vertexCount} vertices, colours {mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color)}, bounds {mesh.bounds.size}");
+                }
+                var rt = new RenderTexture(1600, 1000, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+                cam.targetTexture = rt;
+                bool fog = RenderSettings.fog;
+                RenderSettings.fog = false;
+                var c = root.position + Vector3.up * 1.45f;
+                cam.transform.position = c + new Vector3(0f, 0.1f, -9.5f);
+                cam.transform.LookAt(c);
+                yield return null;
+                cam.Render();
+                RenderTexture.active = rt;
+                var shot = new Texture2D(1600, 1000, TextureFormat.RGB24, false);
+                shot.ReadPixels(new Rect(0, 0, 1600, 1000), 0, 0);
+                shot.Apply(false);
+                RenderTexture.active = null;
+                SaveFull(shot, "reeds_levels");
+                RenderSettings.fog = fog;
+                Destroy(shot);
+                rt.Release();
+                Destroy(cam.gameObject);
+                foreach (var l in lights)
+                    Destroy(l);
+                Destroy(root.gameObject);
+            }
+            GameRoot.HideHud = false;
         }
 
         /// <summary>
@@ -2431,6 +2805,100 @@ namespace FishingSim.Game
             Rod.ShowRod(true);
             Player.Place(start, 180f);
             yield return null;
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_ONLY=terrain (stage 4a, the ground on HDRP): the full run's pier, dawn and golden-hour views
+        /// and its menu views (same places, hours and names, to compare with the full run's pictures), then the bank
+        /// at the pier's foot dry and in rain (the damp band, drift line, wetness and puddles).
+        /// </summary>
+        private IEnumerator TerrainShots()
+        {
+            var views = new (float Hour, string Name, float Yaw, float Pitch)[]
+            {
+                (12f, "pier", 180f, float.NaN), (7f, "dawn", 180f, float.NaN), (17.3f, "golden_a", 180f, float.NaN),
+                (17.3f, "golden_b", 60f, float.NaN), (12f, "terrain_bank", 215f, 28f), (12f, "terrain_far", 150f, -2f),
+                (12f, "terrain_pierfoot", float.NaN, 30f),
+            };
+            foreach (var (hour, name, yaw, pitch) in views)
+            {
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Settings.Apply(Player.Camera);
+                if (float.IsNaN(yaw))
+                {
+                    // the decals at the foot of the bank (GroundDecals.Foot), from up the trail of prints
+                    var foot = GroundDecals.Foot;
+                    float back = GroundDecals.TrailYaw * Mathf.Deg2Rad;
+                    var from = new Vector3(foot.x + Mathf.Sin(back) * 5.5f + Mathf.Cos(back) * 1.5f, 0f,
+                        foot.y + Mathf.Cos(back) * 5.5f - Mathf.Sin(back) * 1.5f);
+                    from.y = Player.World.Lake.HeightAt(from.x, from.z);
+                    float toFoot = Mathf.Atan2(foot.x - from.x, foot.y - from.z) * Mathf.Rad2Deg;
+                    Player.Place(from, toFoot);
+                    Player.Look(toFoot, pitch);
+                }
+                else
+                {
+                    Player.Place(Player.World.Lake.StartPoint, yaw);
+                    if (!float.IsNaN(pitch))
+                        Player.Look(yaw, pitch);
+                }
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 20; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+                if (name == "terrain_pierfoot")
+                    GroundDecals.Report();
+            }
+            Day.SetWeatherNow(Core.Weather.Rain);
+            Day.Hour = 15f;
+            Day.Apply();
+            Player.Place(Player.World.Lake.StartPoint, 215f);
+            Player.Look(215f, 28f);
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            yield return new WaitForEndOfFrame();
+            {
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, "terrain_bank_rain");
+                Destroy(shot);
+            }
+            Day.SetWeatherNow(Core.Weather.Clear);
+            int quality = Settings.Quality;
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            GameRoot.HideHud = true;
+            var hidden = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in Player.Camera.GetComponentsInChildren<Renderer>())
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            if (GameObject.Find("AnglerArms") is { } arms)
+                foreach (var r in arms.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            foreach (var r in UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None))
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            foreach (var l in UnityEngine.Object.FindObjectsByType<LineRibbon>(FindObjectsSortMode.None))
+                if (l.GetComponent<Renderer>() is { enabled: true } r) { r.enabled = false; hidden.Add(r); }
+            foreach (var (hour, name) in new[] { (10f, "menu10"), (17f, "menu17") })
+            {
+                Player.Place(new Vector3(0f, WorldView.PierDeck + 7f, -3.5f), 210f);
+                Player.Look(210f, 6f);
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+            }
+            foreach (var r in hidden)
+                r.enabled = true;
+            GameRoot.HideHud = false;
+            Settings.Quality = quality;
+            Settings.Apply(Player.Camera);
         }
 
         private IEnumerator Horizon()

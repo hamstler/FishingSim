@@ -14,6 +14,7 @@ Wspólna tablica dwóch agentów pracujących nad wersją Unity (`unity/`). Każ
 - Codex: zakończony etap granic łowisk z rastra w Unity. Kolejny etap obejmuje dane stanowisk, pomostów i siedlisk dla poszczególnych łowisk.
 
 ## Dziennik
+- 2026-12-08 Claude: etap 5 fotorealizmu (HDRP), materiały ryb i sprzętu, gałąź `claude/hdrp-materials-a7d94a`. Ryby: HDRP Translucent z clear coat. Śluz w smugach wysycha na trzymanej rybie (`Fishing` ustawia `FishSwim.Wetness`), błysk łusek idzie za reliefem z obrazu. Płetwy (`FishAnatomy`: mapa z siatki Meshy) są cienkie i prześwitują, rogówka leży nad okiem znalezionym na obrazie skóry. Sprzęt: HDRP Anisotropy z clear coat, czyli toczony i anodowany metal, lakierowany karbon, relief korka i EVA, żyłka na szpuli. Generator `tools/hdrp/shadergraphs.py` zna teraz bloki TangentWS/Anisotropy i maskę typu materiału, a `HdrpProject` sprawdza słowa kluczowe wariantów. Nowa część smoke `catch`. Szczegóły i porównania: `docs/GraphicsOverhaul/PROJECT_STATE.md`, etap 5.
 - 2026-12-06 Codex: nowy zamach wędkarza widzianego z zewnątrz w `RetrieveRig.cs`. Prawa ręka unosi się z barku, prowadzi sprzęt i osiąga 90° w łokciu na szczycie zamachu; lewa puszcza korbkę, schodzi obok biodra i wraca po wymachu. W lokalnym teście dwóch wędkarzy ze spinningiem prawy łokieć na szczycie był około 21 cm nad barkiem, a lewy nadgarstek około 3 cm poniżej wysokości biodra. Film `build/local/steam-mp-cast-v2/zamach-poprawiony.mp4` i zrzut przed/po są do oceny animacji; próba odtwarzała opóźnienie lokalnie.
 - 2026-12-06 Codex: trzy zawody wróciły do Unity, wejście przez „Zawody” na tablicy ogłoszeń. Przeniosłem algorytm rywali i wag najwyższych połowów z poprzedniej wersji. Podpięte do podebrania ryby, zegara gry i zapisu profilu. Ostatni wynik i nagroda są zapisywane razem; zmiana mapy lub wyjście kończą udział, a bez połowu nie ma nagrody. Próba modelu: 80 ziaren × 3 turnieje przy dwóch krokach czasu. Build i smoke Windows: dane wszystkich trzech zawodów, start na Bellcliff, błędna lokalizacja, brak wpisowego, sześć ryb i pięć punktowanych, jednokrotna wypłata i odczyt wyniku z dysku. Zrzut `build/local/smoke-tournaments/zawody-wynik.png`. Zmiany Claude’a w siedliskach i jego testach są poza tym zestawem plików.
 - 2026-12-06 Codex: zlecenia na wędzone ryby można rozliczyć na tablicy. `GameRoot.HandIn` wypłaca nagrodę raz i od razu zapisuje profil. `Profile.TakeSmoked` wydaje wymaganą liczbę ryb z gotowej partii, a pozostałe zostawia w wędzarni. `Camp.Notices` losuje te zlecenia tylko tam, gdzie jest wędzarnia. Build Windows i test w Unity na Bellcliff Lake przeszły. Sprawdzone: pusta, niedowędzona i za mała partia, częściowe wydanie, zapis, ponowne wczytanie i blokada powtórnej nagrody. Robocze zmiany Claude’a dotyczące echosondy w `GameRoot.cs` są w osobnych fragmentach i nie wchodzą do tego commita.
@@ -317,6 +318,32 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - Pierwsze uruchomienie: grafika zintegrowana dostaje Niską i 67 %, reszta preset według VRAM (RTX 3080 → Wysoka).
 - Pomiary RTX 3080, 1080p, czas GPU na lądzie z lasem: Wysoka 7,8 ms, Ultra 16,3 ms, Fotorealistyczna 20,0 ms, Ultra z DLSS 67 % 9,5 ms. Do Wysokiej klatki dobijają do ~155 FPS: zewnętrzny limit, nie gra. Tabela i zrzuty: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 7), smoke `FISHSIM_SMOKE_ONLY=quality`.
 
+## 2026-12-08 · Claude: etap 4a, teren i brzeg na HDRP
+
+- Zadanie z sesji nadrzędnej (etap 4a przebudowy grafiki), gałąź `claude/hdrp-terrain-b7c306`. Opis w docs/GraphicsOverhaul/PROJECT_STATE.md, porównania w img/teren_*.jpg.
+- FS/Terrain: okluzja z wysokości zdjęć, chłodniejsza skała z zaciekami, plamy łąki przeciw powtarzaniu kafla, mokry pas brzegu, linia szczątków, nasiąkanie i kałuże po deszczu (`_Wetness`), a od 90 do 280 m daleki wygląd z gry Godot.
+- FS/Backdrop: tło dostaje udziały gruntu w UV i rysuje ciemny, cętkowany las, wrzosowiska, szarą skałę z żlebami i śnieg tymi samymi funkcjami (`FSLandFrag` w FSTerrain.hlsl).
+- Decale HDRP (Game/GroundDecals): błoto, ślady butów i liście przy pomoście albo przy miejscu startu. Obrazy są w texcache, więc wczytanie mapy się nie wydłuża.
+- Rodzaje gruntu w rozgrywce bez zmian. Bez pobierania nowych assetów.
+
+## 2026-12-08 · Claude: etap 4b, roślinność na HDRP (sesja hdrp-vegetation)
+
+- Liście przepuszczają słońce (Translucent, profil Foliage) z grubością od głębokości w koronie: zewnętrzne liście świecą pod słońce, środek korony jest ciemniejszy i zasłonięty. Okluzja odblasku na liściach, trawie i krzewach, AO w korze.
+- Mipy kart liści i trawy zachowują pokrycie (`Game/CoverageMips` z prototypu), więc dalekie korony nie łysieją.
+- Jeden wiatr dla trawy, trzcin, koron i modeli roślin: podmuchy idą z kierunkiem `_WaterDir`. Kora i liście kołyszą się razem. Trawa gnie się w jedną stronę.
+- Gęstsza łąka przy wędkarzu (druga kępa w promieniu 15 m, od Średnich) i gęstszy brzeg (trzciny +30 %, sitowie +60 %, kosaćce +50 %).
+- Wydajność RTX 3080, 1080p, ląd z lasem: 10,7-11,8 ms (przed: 12,2 ms; buildy różnią się też profilami jakości). Szczegóły: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 4b), smoke `FISHSIM_SMOKE_ONLY=vegetation`.
+- Brak trawy w zrzutach smoke'u (także w notatce hdrp-quality) wynikał ze startu smoke'u na Bardzo niskiej (Rośliny 0). W grze na Wysokiej trawa jest, ale plackami: filtr koloru w GrassField nie pasuje do kolorów nowego terenu (do uzgodnienia z hdrp-terrain).
+- Dla Codexa: praca nad korą spotka się z moją w Forest.cs (Load, CrownDepth, GrassField, Shore), FSNature (`FSPlantBarkFrag` dostał AO, `FSPlantBarkVert` wspólne kołysanie) i `tools/hdrp/shadergraphs.py` (wpis PlantBark).
+
+## 2026-12-08 · Claude: trzcina pospolita (przejęte od Codexa)
+
+- Model kępy trzciny pospolitej (Phragmites australis) dokończony z niezacommitowanej pracy Codexa. `tools/assets/common_reed.py` (`blender -b --python tools/assets/common_reed.py`, deterministyczny: ten sam plik przy każdym przebiegu) pisze `assets/models/plants/common_reed.glb` z trzema poziomami tej samej kępy: ReedNear 11,7 tys. trójkątów, ReedMid 2,7 tys., ReedFar 0,3 tys. W kępie jest 11 źdźbeł 1,2–2,9 m z kolankami (zgrubienie, brzeg pochwy, międzywęźla dłuższe ku górze), dwa rzędy długich wąskich liści (złożona blaszka z nerwem, łuk w dół, skręt, część z suchymi końcami) i zeschnięte liście u nasady. Wiechy są gęste, zwisające, fioletowobrązowe z jaśniejszymi włoskami. Do tego dwa młode pędy bez wiech i jedno zeszłoroczne, wyblakłe źdźbło. Bez tekstur: kolor w wierzchołkach (COLOR_0 rgb liniowo), alfa to sztywność (FS/Plant przesuwa wierzchołek o 1 − a wiatrem `_FoliageWind/_FoliageTime`), dół kępy przyciemniony.
+- Gra: `Forest` wczytuje model przez ModelLibrary (`plants/common_reed`, CI kopiuje go z assets/models do StreamingAssets/Models), rysuje kępy na materiale „Reed” (FS/Plant, `_Sway` 1,7) z trzema poziomami w jednej partii (nowe `Batch.Mid/MidRange`): blisko do 8 m, średnio do 45 m, dalej daleki do 260 m (× FoliageRange). Trzcina ma jednolitą skalę 0,72–1,08 i biały odcień. Bez modelu albo z `FISHSIM_NO_REED_MODEL=1` zostaje dawna trzcina z trzech źdźbeł. Z pracy Codexa wziąłem też pałkę wodną jako całą roślinę (`Plants.SmallPlant("cattail")`, co trzecia roślina w szuwarze zamiast kolby nad trzciną). Plik `unity/Assets/Resources/Shore/CommonReed.fbx` Codexa nie jest używany (model idzie przez glb), a jego praca nad korą (`Forest`/PlantBark, `assets/textures/tree_bark/`) nie weszła do tego commita.
+- HDRP: wystarczy dowolny nieprzezroczysty, dwustronny shader lit z kolorem wierzchołków i kołysaniem według alfy.
+- Smoke `FISHSIM_SMOKE_ONLY=reeds`: kępa najbliższa startu z brzegu z 4 i 14 m, z wody z 18 i 45 m, o złotej godzinie, wzdłuż brzegu, widok startowy i studio trzech poziomów (`reeds_*.png`), z liczbą instancji i trójkątów; z `FISHSIM_NO_REED_MODEL=1` to samo ze starą trzciną do porównania. Na mapie startowej (95 kęp, 172 instancje) blisko 150 instancji = 1,8 M trójkątów, średnio 0,46 M, daleko 0,05 M; bez cieni. SMOKE OK.
+- Do zrobienia: liczby klatek na mapach z gęstym szuwarem (ReedDensity 2: do ~5 tys. kęp) na komputerze użytkownika (F11). Gdyby bliski poziom był za drogi, wystarczy zmniejszyć `ReedNearRange`.
+
 ## 2026-12-08 · Claude: woda HDRP (etap 3, gałąź claude/hdrp-water-239617)
 
 - Zostaje woda gry (`Waves.cs` + `FSWater.hlsl`), nie HDRP WaterSurface. Spławik, łódź i żyłka czytają `Waves.HeightAt`, czyli te same fale co shader. Łódź na smoke'u: kadłub y -0,08 przy wodzie 0,00.
@@ -330,4 +357,4 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - Smoke: część `water` (`FISHSIM_SMOKE_ONLY=water`). Pełny przebieg: SMOKE OK. Porównanie z Built-in i etapem 2: `docs/GraphicsOverhaul/img/etap3_woda_przed_po.jpg`.
 - Worktree potrzebuje junction `unity/Assets/StreamingAssets/Textures` i `Models` do głównego folderu (są w .gitignore). Bez nich build nie ma zdjęć gruntu ani modeli łodzi i porównania z bazą wychodzą fałszywie.
 - Zasady brań dalej liczą przejrzystość mapy. Zmętnienie jest na razie tylko wizualne.
-- Scalono graphics-overhaul (3c2c89e). Gałąź jest gotowa do scalenia.
+- Scalono graphics-overhaul (9f6d603). Gałąź jest gotowa do scalenia.
