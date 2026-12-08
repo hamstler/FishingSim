@@ -260,7 +260,8 @@ namespace FishingSim.Game
             return BoulderCache[variant] = mesh;
         }
 
-        /// <summary>Three crossed vertical cards (0, 60, 120 degrees), 0.72 m wide, 0.36 m high; UV v runs up.</summary>
+        /// <summary>Three crossed vertical cards (0, 60, 120 degrees), 0.72 m wide, 0.36 m high; UV v runs up; normals lean up
+        /// and out from the clump's middle.</summary>
         public static Mesh MeadowCards()
         {
             var v = new List<Vector3>();
@@ -273,11 +274,16 @@ namespace FishingSim.Game
                 float a = k * Mathf.PI / 3f;
                 var across = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * half;
                 var facing = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a));
-                var nn = (Vector3.up * 0.8f + facing * 0.2f).normalized;
                 int s = v.Count;
                 v.Add(-across); v.Add(-across + Vector3.up * height); v.Add(across + Vector3.up * height); v.Add(across);
                 uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(0, 1)); uv.Add(new Vector2(1, 1)); uv.Add(new Vector2(1, 0));
-                for (int i = 0; i < 4; i++) n.Add(nn);
+                // a clump lit as a tuft: up, and out from its middle at the card's ends (the sunny side and the shaded
+                // side of a clump differ), the same on both faces (FS/GrassCard keeps the normal on the back face)
+                for (int i = 0; i < 4; i++)
+                {
+                    var outward = new Vector3(v[s + i].x, 0f, v[s + i].z).normalized;
+                    n.Add((Vector3.up * 0.8f + outward * 0.45f + facing * 0.1f).normalized);
+                }
                 t.Add(s); t.Add(s + 1); t.Add(s + 2);
                 t.Add(s); t.Add(s + 2); t.Add(s + 3);
             }

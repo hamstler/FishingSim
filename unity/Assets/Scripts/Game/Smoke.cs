@@ -91,6 +91,7 @@ namespace FishingSim.Game
                     switch (part)
                     {
                         case "trees": yield return TreeShots(); break;
+                        case "vegetation": yield return VegetationShots(); break;
                         case "plants": yield return PlantShots(); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
@@ -104,7 +105,7 @@ namespace FishingSim.Game
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
                             ok = false;
                             break;
                     }
@@ -1727,6 +1728,73 @@ namespace FishingSim.Game
                 GameRoot.HideHud = false;
                 Player.Place(Player.World.Lake.StartPoint, 180f);
             }
+        }
+
+        /// <summary>
+        /// Stage 4b (vegetation on HDRP): a broad-leaved tree against the low sun (the light through the leaves,
+        /// veg_backlit_*), the same tree with the sun behind the camera (veg_frontlit_*), and the meadow at the angler's
+        /// feet at noon and at golden hour (veg_meadow_*: the grass's density, normals and wind).
+        /// </summary>
+        private IEnumerator VegetationShots()
+        {
+            var forest = FindFirstObjectByType<Forest>();
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            Day.SetWeatherNow(Core.Weather.Clear);
+            foreach (var (label, hour) in new[] { ("golden", 18.4f), ("noon", 13f) })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                yield return null;
+                Day.SetWeatherNow(Core.Weather.Clear);
+                var sun = RenderSettings.sun;
+                var toward = sun != null ? -sun.transform.forward : Vector3.forward;   // from the scene to the sun
+                var flat = new Vector3(toward.x, 0f, toward.z);
+                flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward;
+                if (forest != null)
+                    foreach (var kind in new[] { "oak", "birch" })
+                    {
+                        if (!forest.ShowcaseTrees.TryGetValue(kind, out var tree))
+                            continue;
+                        foreach (var (view, side) in new[] { ("backlit", -1f), ("frontlit", 1f) })
+                        {
+                            // 9 m from the trunk on the side away from the sun (looking into it) or towards it
+                            var point = tree + flat * (9f * side);
+                            point.y = Mathf.Max(0f, Player.World.Lake.HeightAt(point.x, point.z));
+                            var look = tree - point;
+                            float yaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                            Player.Place(point, yaw);
+                            Player.Look(yaw, -18f);
+                            for (int i = 0; i < 12; i++)
+                                yield return null;
+                            yield return new WaitForEndOfFrame();
+                            var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(shot, $"veg_{view}_{kind}_{label}");
+                            Destroy(shot);
+                        }
+                    }
+                // the meadow from the start towards the land, low over the grass
+                var start = Player.World.Lake.StartPoint;
+                float landYaw = 0f, best = float.NegativeInfinity;
+                for (int d = 0; d < 16; d++)
+                {
+                    float a = d * Mathf.PI / 8f;
+                    var p = start + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 12f;
+                    float h = Player.World.Lake.HeightAt(p.x, p.z);
+                    if (h > best) { best = h; landYaw = a * Mathf.Rad2Deg; }
+                }
+                Player.Place(start, landYaw);
+                Player.Look(landYaw, 9f);
+                for (int i = 0; i < 40; i++)   // the grass field round the new place is built on a worker
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var meadow = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(meadow, "veg_meadow_" + label);
+                Destroy(meadow);
+            }
+            Rod.ShowRod(true);
+            GameRoot.HideHud = false;
+            Player.Place(Player.World.Lake.StartPoint, 180f);
         }
 
         /// <summary>FISHSIM_SMOKE_PLANTS=1: every plant model of the Meshy set alone in the studio (layer 30), 8 m (trees) or
