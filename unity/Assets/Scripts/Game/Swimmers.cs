@@ -239,7 +239,7 @@ namespace FishingSim.Game
 
             var cam = Camera.main;
             var eye = cam != null ? cam.transform.position : w + Vector3.up * 1.6f;
-            int shown = 0;
+            int shown = 0, inRange = 0;
             foreach (var a in _model.Agents)
             {
                 if (a.Hooked)
@@ -247,13 +247,16 @@ namespace FishingSim.Game
                 float dist = new Vector2(a.Position.X - w.x, a.Position.Y - w.z).magnitude;
                 if (dist > VisibleRange)
                     continue;
+                inRange++;
                 float len = LengthOf(a);
                 var at = new Vector3(a.Position.X, -a.Depth, a.Position.Y);
                 if (a.Depth < VisibleDepth + len * 1.5f && Sight(eye, at, a.Depth, Clarity) > MinSight && len * ViewScale >= MinShownLength)
                     Insert(dist, a, ref shown);
             }
+            InRangeCount = inRange;
             _clock += dt;
             bool madeOne = false;
+            int drawn = 0;
             for (int i = 0; i < shown; i++)
             {
                 var a = _nearest[i].Agent!;
@@ -284,7 +287,9 @@ namespace FishingSim.Game
                 float sway = Mathf.Sin(_clock * (4f + Mathf.Min(a.Speed, 2f) * 4f) + a.Id) * (1.5f + a.Speed * 2f);
                 go.transform.SetPositionAndRotation(new Vector3(a.Position.X, -a.Depth, a.Position.Y), Quaternion.Euler(0f, a.Heading * Mathf.Rad2Deg + sway, 0f));
                 _seen[a.Id] = _clock;
+                drawn++;
             }
+            ShownCount = drawn;
             _drop.Clear();
             foreach (var (id, go) in _shown)
             {
@@ -300,6 +305,87 @@ namespace FishingSim.Game
                     Destroy(go);
                 _seen.Remove(id);
             }
+        }
+
+        // ---------------------------------------------------------------- for the smoke test (lakefish)
+        /// <summary>The fish swimming in the lake (agents), those within VisibleRange of the angler, those drawn now.</summary>
+        public int AgentCount => _model?.Agents.Count ?? 0;
+        public int InRangeCount { get; private set; }
+        public int ShownCount { get; private set; }
+
+        public struct FishAudit
+        {
+            /// <summary>Shown fish checked; of them, how many reach into the bed / out of the water (over 1 cm).</summary>
+            public int Fish, IntoBed, OutOfWater;
+            /// <summary>The deepest point into the bed and the highest out of the water (m; negative = clear of it).</summary>
+            public float WorstBed, WorstTop;
+            /// <summary>The fish whose lowest point is nearest the bed, and that gap (m).</summary>
+            public Vector3 Nearest;
+            public float NearestGap;
+        }
+
+        private static readonly Dictionary<Mesh, Vector3[]> AuditPoints = new();
+
+        /// <summary>Every shown fish's model (a few hundred of its vertices as drawn, or its box's corners for a mesh
+        /// that cannot be read) against the lake bed (Lake.HeightAt, what the terrain mesh is made of) and the waves.</summary>
+        public FishAudit Audit()
+        {
+            var r = new FishAudit { WorstBed = float.MinValue, WorstTop = float.MinValue, NearestGap = float.MaxValue };
+            if (_lake == null)
+                return r;
+            foreach (var go in _shown.Values)
+            {
+                if (go == null || !go.activeSelf)
+                    continue;
+                float bed = float.MinValue, top = float.MinValue;
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+                {
+                    var mesh = mf.sharedMesh;
+                    if (mesh == null)
+                        continue;
+                    if (!AuditPoints.TryGetValue(mesh, out var pts))
+                    {
+                        if (mesh.isReadable)
+                        {
+                            var all = mesh.vertices;
+                            int step = Math.Max(1, all.Length / 500);
+                            pts = new Vector3[(all.Length + step - 1) / step];
+                            for (int i = 0, k = 0; i < all.Length; i += step, k++)
+                                pts[k] = all[i];
+                        }
+                        else
+                        {
+                            var b = mesh.bounds;
+                            pts = new Vector3[8];
+                            for (int i = 0; i < 8; i++)
+                                pts[i] = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                        }
+                        AuditPoints[mesh] = pts;
+                    }
+                    var m = mf.transform.localToWorldMatrix;
+                    foreach (var v in pts)
+                    {
+                        var p = m.MultiplyPoint3x4(v);
+                        bed = Mathf.Max(bed, _lake.HeightAt(p.x, p.z) - p.y);
+                        top = Mathf.Max(top, p.y - Waves.HeightAt(p.x, p.z));
+                    }
+                }
+                if (bed == float.MinValue)
+                    continue;
+                r.Fish++;
+                if (bed > 0.01f)
+                    r.IntoBed++;
+                if (top > 0.01f)
+                    r.OutOfWater++;
+                r.WorstBed = Mathf.Max(r.WorstBed, bed);
+                r.WorstTop = Mathf.Max(r.WorstTop, top);
+                if (-bed < r.NearestGap)
+                {
+                    r.NearestGap = -bed;
+                    r.Nearest = go.transform.position;
+                }
+            }
+            return r;
         }
 
         /// <summary>Keeps the MaxShown nearest, sorted, without allocating.</summary>
