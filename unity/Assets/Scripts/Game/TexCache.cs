@@ -207,22 +207,34 @@ namespace FishingSim.Game
         /// <summary>
         /// Mip chain and block compression of an RGBA picture (Unity's row order), on the calling thread with every core:
         /// BC3 (DXT5) with <paramref name="alpha"/>, else BC1 (DXT1); plain RGBA when the size is not a multiple of 4.
+        /// <paramref name="coverage"/> &gt; 0 (an alpha-test cutoff): the levels from <see cref="CoverageMips"/> (cut-out
+        /// leaves and grass keep their coverage far off) instead of plain 2x2 means.
         /// </summary>
-        public static Entry Encode(Color32[] top, int w, int h, bool linear, bool alpha, float[]? extra = null)
+        public static Entry Encode(Color32[] top, int w, int h, bool linear, bool alpha, float[]? extra = null, float coverage = 0f)
         {
             int levels = Levels(w, h);
             var format = w % 4 == 0 && h % 4 == 0 ? (alpha ? TextureFormat.DXT5 : TextureFormat.DXT1) : TextureFormat.RGBA32;
             var data = new byte[DataSize(format, w, h, levels)];
+            var chain = coverage > 0f ? CoverageMips.Chain(top, w, h, coverage) : null;
             int offset = 0;
-            var level = top;
+            var level = chain != null ? chain[0] : top;
             int lw = w, lh = h;
             for (int m = 0; m < levels; m++)
             {
                 if (m > 0)
                 {
-                    level = Half(level, lw, lh, out int nw, out int nh);
-                    lw = nw;
-                    lh = nh;
+                    if (chain != null)
+                    {
+                        level = chain[m];
+                        lw = Math.Max(lw / 2, 1);
+                        lh = Math.Max(lh / 2, 1);
+                    }
+                    else
+                    {
+                        level = Half(level, lw, lh, out int nw, out int nh);
+                        lw = nw;
+                        lh = nh;
+                    }
                 }
                 if (Block(format))
                     Compress(level, lw, lh, format == TextureFormat.DXT5, data, offset);
@@ -481,27 +493,32 @@ namespace FishingSim.Game
         /// A photograph as a compressed texture (synchronous): from the cache, else decoded, resized to the limit,
         /// compressed with every core and saved for the next start.
         /// </summary>
-        public static Texture2D? Picture(string file, int limit, bool linear, bool alpha, string name, TextureWrapMode wrap = TextureWrapMode.Repeat, int aniso = 8)
+        public static Texture2D? Picture(string file, int limit, bool linear, bool alpha, string name, TextureWrapMode wrap = TextureWrapMode.Repeat, int aniso = 8,
+            float coverage = 0f)
         {
-            string key = $"pic_{Path.GetFileName(Path.GetDirectoryName(file))}_{Path.GetFileNameWithoutExtension(file)}_{limit}_{(linear ? "l" : "s")}_{(alpha ? "a" : "o")}_{Stamp(file)}";
+            string key = PictureKey(file, limit, linear, alpha, coverage);
             var e = Read(key);
             if (e == null)
             {
                 var px = Decode(file, limit, linear, out int w, out int h);
                 if (px == null)
                     return null;
-                e = Encode(px, w, h, linear, alpha);
+                e = Encode(px, w, h, linear, alpha, null, coverage);
                 WriteLater(key, e);
             }
             return Make(e, name, wrap, aniso);
         }
 
+        private static string PictureKey(string file, int limit, bool linear, bool alpha, float coverage) =>
+            $"pic_{Path.GetFileName(Path.GetDirectoryName(file))}_{Path.GetFileNameWithoutExtension(file)}_{limit}_{(linear ? "l" : "s")}_{(alpha ? "a" : "o")}"
+            + (coverage > 0f ? $"_cov{Mathf.RoundToInt(coverage * 100f)}" : "") + $"_{Stamp(file)}";
+
         /// <summary>The same as <see cref="Picture"/> spread over frames (a coroutine; the result in <paramref name="done"/>):
         /// the cache is read and the compression done on worker threads, only the decoding on the main thread.</summary>
         public static System.Collections.IEnumerator PictureAsync(string file, int limit, bool linear, bool alpha, string name, Action<Texture2D?> done,
-            TextureWrapMode wrap = TextureWrapMode.Repeat, int aniso = 8)
+            TextureWrapMode wrap = TextureWrapMode.Repeat, int aniso = 8, float coverage = 0f)
         {
-            string key = $"pic_{Path.GetFileName(Path.GetDirectoryName(file))}_{Path.GetFileNameWithoutExtension(file)}_{limit}_{(linear ? "l" : "s")}_{(alpha ? "a" : "o")}_{Stamp(file)}";
+            string key = PictureKey(file, limit, linear, alpha, coverage);
             var read = Task.Run(() => Read(key));
             while (!read.IsCompleted)
                 yield return null;
@@ -516,7 +533,7 @@ namespace FishingSim.Game
                 }
                 var work = Task.Run(() =>
                 {
-                    var made = Encode(px, w, h, linear, alpha);
+                    var made = Encode(px, w, h, linear, alpha, null, coverage);
                     Write(key, made);
                     return made;
                 });

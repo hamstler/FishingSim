@@ -324,3 +324,13 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - FS/Backdrop: tło dostaje udziały gruntu w UV i rysuje ciemny, cętkowany las, wrzosowiska, szarą skałę z żlebami i śnieg tymi samymi funkcjami (`FSLandFrag` w FSTerrain.hlsl).
 - Decale HDRP (Game/GroundDecals): błoto, ślady butów i liście przy pomoście albo przy miejscu startu. Obrazy są w texcache, więc wczytanie mapy się nie wydłuża.
 - Rodzaje gruntu w rozgrywce bez zmian. Bez pobierania nowych assetów.
+
+## 2026-12-08 · Claude: etap 4b, roślinność na HDRP (sesja hdrp-vegetation)
+
+- Liście przepuszczają słońce (Translucent, profil Foliage) z grubością od głębokości w koronie: zewnętrzne liście świecą pod słońce, środek korony jest ciemniejszy i zasłonięty. Okluzja odblasku na liściach, trawie i krzewach, AO w korze.
+- Mipy kart liści i trawy zachowują pokrycie (`Game/CoverageMips` z prototypu), więc dalekie korony nie łysieją.
+- Jeden wiatr dla trawy, trzcin, koron i modeli roślin: podmuchy idą z kierunkiem `_WaterDir`. Kora i liście kołyszą się razem. Trawa gnie się w jedną stronę.
+- Gęstsza łąka przy wędkarzu (druga kępa w promieniu 15 m, od Średnich) i gęstszy brzeg (trzciny +30 %, sitowie +60 %, kosaćce +50 %).
+- Wydajność RTX 3080, 1080p, ląd z lasem: 10,7-11,8 ms (przed: 12,2 ms; buildy różnią się też profilami jakości). Szczegóły: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 4b), smoke `FISHSIM_SMOKE_ONLY=vegetation`.
+- Brak trawy w zrzutach smoke'u (także w notatce hdrp-quality) wynikał ze startu smoke'u na Bardzo niskiej (Rośliny 0). W grze na Wysokiej trawa jest, ale plackami: filtr koloru w GrassField nie pasuje do kolorów nowego terenu (do uzgodnienia z hdrp-terrain).
+- Dla Codexa: praca nad korą spotka się z moją w Forest.cs (Load, CrownDepth, GrassField, Shore), FSNature (`FSPlantBarkFrag` dostał AO, `FSPlantBarkVert` wspólne kołysanie) i `tools/hdrp/shadergraphs.py` (wpis PlantBark).

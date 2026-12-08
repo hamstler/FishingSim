@@ -334,7 +334,9 @@ def build(spec):
         lighting = add({"m_SGVersion": 0, "m_Type": hd + "LightingData", "m_ObjectId": oid("lighting"),
                         "m_NormalDropOffSpace": 2 if spec.get("normal_space") == "world" else 0,
                         "m_BlendPreserveSpecular": True, "m_ReceiveDecals": spec.get("decals", True), "m_ReceiveSSR": True,
-                        "m_ReceiveSSRTransparent": bool(spec.get("ssr_transparent")), "m_SpecularAA": False, "m_SpecularOcclusionMode": 1,
+                        "m_ReceiveSSRTransparent": bool(spec.get("ssr_transparent")), "m_SpecularAA": False,
+                        # Custom (3) when the graph writes its own Specular Occlusion block, else from the AO (1)
+                        "m_SpecularOcclusionMode": 3 if "SpecularOcclusion" in spec["frag"][2] else 1,
                         "m_OverrideBakedGI": False})
         datas += [litdata, lighting]
         sub = add({"m_SGVersion": 0, "m_Type": hd + "HDLitSubTarget", "m_ObjectId": oid("subtarget")})
@@ -406,32 +408,35 @@ spec(name="FishingLine", hlsl="FSLine.hlsl", target="unlit", surface="transparen
      frag=("FSLineFrag", ["posWS", "normalWS", "uv0", "color", "_Diameter", "_MinPixels", "_Bands", "_BandColor"], ["BaseColor", "Alpha"]))
 
 # ---- nature -----------------------------------------------------------------------------------------------------------
-spec(name="Plant", hlsl="FSNature.hlsl", sided=1,
+# vegetation (stage 4b): leaves, grass and plants are Translucent (HDRP's Foliage diffusion profile: the sun through
+# them from behind) with a thickness from the depth in the crown / on the blade, and their own specular occlusion
+spec(name="Plant", hlsl="FSNature.hlsl", sided=1, material="translucent", thickness=0.45,
      props=[("_Float", "float", 0.0), ("_Sway", "float", 1.0), ("_Gloss", "float", 0.25)],
      vert=("FSPlantVert", ["posWS", "color", "_Float", "_Sway"], ["Position"]),
-     frag=("FSPlantFrag", ["color", "_Gloss"], ["BaseColor", "Smoothness"]))
+     frag=("FSPlantFrag", ["color", "_Gloss"], ["BaseColor", "Smoothness", "Thickness", "SpecularOcclusion"]))
 spec(name="Foliage", hlsl="FSNature.hlsl", sided=1, clip=True, material="translucent", thickness=0.3,
      props=[("_MainTex", "tex", "white"), ("_Translucency", "color", (0.55, 0.65, 0.25, 1))],
      vert=("FSFoliageVert", ["posOS", "posWS"], ["Position"]),
      frag=("FSFoliageFrag", ["posWS", "uv0", "color", "_MainTex", "_Translucency"],
-           ["BaseColor", "Occlusion", "Smoothness", "Alpha", "AlphaClipThreshold", "Thickness"]))
-spec(name="GrassCard", hlsl="FSNature.hlsl", sided=1, clip=True,
+           ["BaseColor", "Occlusion", "Smoothness", "Alpha", "AlphaClipThreshold", "Thickness", "SpecularOcclusion"]))
+spec(name="GrassCard", hlsl="FSNature.hlsl", sided=1, clip=True, material="translucent", thickness=0.5,
      props=[("_MainTex", "tex", "white"), ("_CellHeight", "vector", (0.5, 0.5, 0.5, 0.5)), ("_CellWidth", "vector", (1, 1, 1, 1)),
             ("_CardMean", "color", (0.1, 0.12, 0.05, 1)), ("_Noise", "tex", "grey")],
      vert=("FSGrassCardVert", ["posOS", "normalOS", "uv0", "_CellHeight", "_CellWidth", "_Noise"], ["Position", "Normal"]),
      frag=("FSGrassCardFrag", ["uv0", "_MainTex", "_CellHeight", "_CellWidth", "_CardMean", "_Noise"],
-           ["BaseColor", "Emission", "Occlusion", "Smoothness", "Alpha", "AlphaClipThreshold"]))
-spec(name="PlantLeaf", hlsl="FSNature.hlsl", sided=2, clip=True, material="translucent", thickness=0.4,
+           ["BaseColor", "Emission", "Occlusion", "Smoothness", "Alpha", "AlphaClipThreshold", "Thickness", "SpecularOcclusion"]))
+# sided=1 (normals kept on the back face): Forest.CrownDepth bends the cards' normals out of the crown on both faces
+spec(name="PlantLeaf", hlsl="FSNature.hlsl", sided=1, clip=True, material="translucent", thickness=0.4,
      props=[("_MainTex", "tex", "white"), ("_Translucency", "color", (0.55, 0.65, 0.25, 1)), ("_Cutoff", "float", 0.45), ("_Photo", "float", 0.0)],
      vert=("FSPlantLeafVert", ["posOS", "color"], ["Position"]),
-     frag=("FSPlantLeafFrag", ["posWS", "uv0", "color", "_MainTex", "_Translucency", "_Cutoff", "_Photo"],
-           ["BaseColor", "Occlusion", "Smoothness", "Alpha", "AlphaClipThreshold", "Thickness"]))
+     frag=("FSPlantLeafFrag", ["posWS", "uv0", "uv1", "color", "_MainTex", "_Translucency", "_Cutoff", "_Photo"],
+           ["BaseColor", "Occlusion", "Smoothness", "Alpha", "AlphaClipThreshold", "Thickness", "SpecularOcclusion"]))
 spec(name="PlantBark", hlsl="FSNature.hlsl", normal_space="world",
      props=[("_MainTex", "tex", "white"), ("_BarkNormal", "tex", "grey"), ("_NormalStrength", "float", 1.0), ("_WoodExposure", "float", 1.0),
             ("_Color", "color", (1, 1, 1, 1)), ("_Relief", "float", 0.004), ("_BarkTriplanar", "float", 0.0), ("_BarkScan", "float", 0.0)],
      vert=("FSPlantBarkVert", ["posOS"], ["Position"]),
      frag=("FSPlantBarkFrag", ["posOS", "posRWS", "normalOS", "normalWS", "uv0", "_MainTex", "_BarkNormal", "_NormalStrength", "_WoodExposure",
-                              "_Color", "_Relief", "_BarkTriplanar", "_BarkScan"], ["BaseColor", "NormalWS", "Smoothness"]))
+                              "_Color", "_Relief", "_BarkTriplanar", "_BarkScan"], ["BaseColor", "NormalWS", "Smoothness", "Occlusion"]))
 spec(name="Bark", hlsl="FSNature.hlsl",
      props=[("_MainTex", "tex", "grey"), ("_BumpMap", "tex", "bump"), ("_Mean", "color", (0.3, 0.3, 0.3, 1)), ("_Relief", "float", 1.2),
             ("_Rough", "float", 0.88)],

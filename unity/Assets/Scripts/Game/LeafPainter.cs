@@ -22,7 +22,7 @@ namespace FishingSim.Game
         public static Texture2D Needles => _needles ??= Cached("Needles", () => PaintCluster(true));
 
         /// <summary>Bump when the painting changes (the atlases are kept in TexCache).</summary>
-        private const int PaintVersion = 1;
+        private const int PaintVersion = 2;
 
         /// <summary>The atlas from TexCache, else painted, compressed and saved there (painting took seconds of the
         /// main thread at every start).</summary>
@@ -245,64 +245,19 @@ namespace FishingSim.Game
 
         /// <summary>
         /// A texture from top-down rows (flipped so Unity's v runs up as in the painted picture's Godot UVs mirrored), its
-        /// mipmaps box-filtered with the alpha rescaled to keep the coverage of the alpha test (PreserveAlphaCoverage).
+        /// mipmaps from <see cref="CoverageMips"/> at the leaves' cutoff 0.5 (coverage kept, colour pushed into the gaps),
+        /// block compressed by TexCache (the main thread's Texture2D.Compress is gone).
         /// </summary>
         public static Texture2D Upload((Color32[] Px, int Size) painted, string name, int width = 0, string? cacheKey = null)
         {
             int w = width > 0 ? width : painted.Size, h = painted.Px.Length / w;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             var level = new Color32[w * h];
             for (int y = 0; y < h; y++)
                 Array.Copy(painted.Px, y * w, level, (h - 1 - y) * w, w);
-            float Coverage(Color32[] px, float scale)
-            {
-                int pass = 0;
-                foreach (var p in px)
-                    if (p.a / 255f * scale >= 0.5f)
-                        pass++;
-                return pass / (float)Math.Max(px.Length, 1);
-            }
-            float target = Coverage(level, 1f);
-            tex.SetPixels32(level, 0);
-            int lw = w, lh = h;
-            for (int m = 1; m < tex.mipmapCount; m++)
-            {
-                int nw = Math.Max(lw / 2, 1), nh = Math.Max(lh / 2, 1);
-                var next = new Color32[nw * nh];
-                for (int y = 0; y < nh; y++)
-                    for (int x = 0; x < nw; x++)
-                    {
-                        int r = 0, g = 0, b = 0, a = 0, n = 0;
-                        for (int dy = 0; dy < 2; dy++)
-                            for (int dx = 0; dx < 2; dx++)
-                            {
-                                int sx = Math.Min(x * 2 + dx, lw - 1), sy = Math.Min(y * 2 + dy, lh - 1);
-                                var p = level[sy * lw + sx];
-                                r += p.r; g += p.g; b += p.b; a += p.a; n++;
-                            }
-                        next[y * nw + x] = new Color32((byte)(r / n), (byte)(g / n), (byte)(b / n), (byte)(a / n));
-                    }
-                // keep the share of pixels passing the alpha test
-                float lo = 0.5f, hi = 8f;
-                for (int it = 0; it < 14; it++)
-                {
-                    float mid = (lo + hi) * 0.5f;
-                    if (Coverage(next, mid) < target) lo = mid; else hi = mid;
-                }
-                var scaled = new Color32[next.Length];
-                for (int i = 0; i < next.Length; i++)
-                    scaled[i] = new Color32(next[i].r, next[i].g, next[i].b, (byte)Mathf.Min(255f, next[i].a * hi));
-                tex.SetPixels32(scaled, m);
-                level = next;
-                lw = nw;
-                lh = nh;
-            }
-            tex.Apply(false, false);
-            tex.Compress(true);
+            var e = TexCache.Encode(level, w, h, false, true, null, 0.5f);
             if (cacheKey != null)
-                TexCache.WriteLater(cacheKey, TexCache.FromTexture(tex));
-            tex.Apply(false, true);
-            return tex;
+                TexCache.WriteLater(cacheKey, e);
+            return TexCache.Make(e, name, TextureWrapMode.Clamp, 8);
         }
     }
 }

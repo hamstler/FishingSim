@@ -243,3 +243,42 @@ Porównania (Built-in, HDRP przed, HDRP po): img/teren_menu17.jpg, img/teren_gol
 - Na krawędziach dalekich klifów zostały drobne kanciaste plamy. To raczej rozdzielczość siatki tła (udziały gruntu interpolowane między wierzchołkami) niż shader.
 - Na zrzucie golden_b „przed” były karty trawy, których „po” nie ma. To nie wynika z moich zmian (trawa należy do sesji roślinności).
 - Nie mierzyłem FPS (zmiany są w shaderach terenu, dodatkowe próbki szumu są tanie). Do sprawdzenia F11 na RTX 3080.
+
+## Etap 4b: roślinność na HDRP (2026-12-08, sesja hdrp-vegetation)
+
+### Co zmieniono
+
+- Liście przepuszczają światło. Grafy roślinności (Foliage, PlantLeaf, GrassCard, Plant) mają typ Translucent z profilem dyfuzji Foliage. Grubość zależy od głębokości w koronie: `Forest.CrownDepth` zapisuje w UV1 każdego liścia modeli Meshy, jak głęboko leży w koronie (powłoka korony z 16×8 kierunków), i odgina normalne na zewnątrz korony. FS/PlantLeaf przyciemnia, zasłania (AO) i pogrubia liście w środku, więc pod słońce świeci tylko zewnętrzna warstwa. Igły (sosna, świerk, jałowiec) mają głębokość co najmniej 0,3 i słabsze odgięcie normalnych, bo przy grubości liścia bliskie sosny świeciły blado szaro. Liście korony kartowej (FS/Foliage) biorą grubość z cienia korony.
+- Okluzja odblasku (custom specular occlusion = AO²) na liściach, trawie i krzewach. Kora (PlantBark) dostała AO w szczelinach z jasności zdjęcia.
+- Mipy kart zachowują pokrycie (`Game/CoverageMips`, przeniesione z prototypu). Każdy mniejszy poziom ma skalowaną alfę, tak by tyle samo tekseli przechodziło test alfy. Kolor jest wciągany w przezroczyste tło (pull-push). Używają ich atlasy liści ze zdjęć, karty trawy i malowane atlasy LeafPainter (który nie kompresuje już na głównym wątku). `TexCache.Encode/Picture` przyjmują próg cięcia, klucz pamięci podręcznej ma `_covNN`.
+- Jeden wiatr. Podmuchy idą pasami wzdłuż `_WaterDir` z siłą `_FoliageWind` dla trawy, trzcin, koron i modeli roślin. Kora i liście modelu kołyszą się razem (`fs_plantSway`). Trawa gnie się w przestrzeni świata (wcześniej każda kępa we własnym układzie, w różne strony).
+- Normalne kępy trawy w górę i na zewnątrz, więc łąka nie ma już czarnych kart pod słońce.
+- Gęstsza łąka: na Średnich i wyżej każda komórka w promieniu 15 m od wędkarza ma drugą kępę (~6 tys. kęp, ~36 tys. trójkątów więcej).
+- Gęstszy brzeg: o 30 % więcej trzcin, o 60 % sitowia i o 50 % kosaćców, z osobnego strumienia losowego, więc łany zielska i zatopione gałęzie zostają na swoich miejscach.
+- Smoke `FISHSIM_SMOKE_ONLY=vegetation`: dąb i brzoza pod słońce i ze słońcem o złotej godzinie i w południe, łąka na starcie. Część przełącza grę na Wysoką, bo smoke startuje na Bardzo niskiej (Rośliny 0 = brak trawy).
+
+### Wydajność (RTX 3080, 1920×1080, smoke `perf`, ląd z lasem)
+
+| | wszystko | bez lasu | las tylko modele | trójkąty |
+|---|---|---|---|---|
+| przed 4b (bad2c3b) | 12,2 ms | 10,4 ms | – | 20,94 M |
+| etap 4b, build 2 | 10,7 ms | 8,4 ms | 9,9 ms | 19,89 M |
+| etap 4b, build 3 | 11,8 ms | 9,4 ms | – | 19,93 M |
+
+Buildy różnią się też scalonymi profilami jakości, a dwa przebiegi tego samego kodu różnią się o ~1 ms, więc porównanie jest przybliżone. Roślinność nie podniosła czasu klatki.
+
+### Zrzuty
+
+- docs/GraphicsOverhaul/img/etap4b_drzewa_dab.jpg, etap4b_drzewa_brzoza.jpg: Godot, HDRP smoke_game3, HDRP przed 4b i etap 4b obok siebie (smoke `trees`).
+- docs/GraphicsOverhaul/img/etap4b_pod_slonce.jpg: korony pod słońce i ze słońcem (smoke `vegetation`).
+- docs/GraphicsOverhaul/img/etap4b_laka.jpg: łąka na starcie na Wysokiej.
+
+### Do zrobienia
+
+- Łąka jest plackami. GrassField sadzi kępy tylko tam, gdzie `Lake.ColorAt` jest zielony (G > 1,02 R i G > B) i GroundAt to trawa. Na brzegu przy starcie zielony teren (graf Terrain) często nie ma kęp. Filtr trzeba uzgodnić z kolorami terenu z sesji hdrp-terrain.
+- Smoke startuje na Bardzo niskiej (Rośliny 0), więc zrzuty `trees` i `perf` nie mają trawy. Część `vegetation` przełącza na Wysoką.
+
+### Styk z innymi pracami
+
+- Codex ma niezatwierdzoną pracę nad korą w głównym folderze (Forest.cs: SetPlantBark/BarkPicture, Plant(); Plants.cs; PlantBark; assets/textures/tree_bark). W korze dodałem tylko AO (`FSPlantBarkFrag`, wyjście occlusion) i wspólne kołysanie (`fs_plantSway`, `FSPlantBarkVert`). W Forest.cs zmieniłem Load (próg pokrycia), CrownDepth, GrassField i Shore. Przy scalaniu konflikt możliwy tylko w okolicy Plant()/ładowania liści.
+- `tools/hdrp/shadergraphs.py` jest wspólny: zmieniłem wpisy Plant, Foliage, GrassCard, PlantLeaf, PlantBark i wybór trybu okluzji odblasku (Custom, gdy fragment ma wyjście SpecularOcclusion).
