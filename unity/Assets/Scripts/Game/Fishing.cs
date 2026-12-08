@@ -1958,6 +1958,8 @@ namespace FishingSim.Game
 
         /// <summary>For the smoke test: where the float, lure or feeder is.</summary>
         public Vector3 SmokeEndTackleAt => _bobber.position;
+        /// <summary>Where the hooked fish is (Sound: its splashes); the end tackle when there is none.</summary>
+        public Vector3 FishAt => _fish != null && _fish.gameObject.activeInHierarchy ? _fish.position : _bobber.position;
 
         /// <summary>For the smoke test: metres the crank has wound onto the spool while drawing the end tackle in.</summary>
         internal double SmokeWound { get; set; }

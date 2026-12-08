@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace FishingSim.Core.Audio;
 
 /// <summary>What a one-shot sound is made of.</summary>
-public enum OneShot { Splash, SmallSplash, StepWood, StepGrass, Strike, Catch, LineSnap, Bell, Coins, Click, Dig, Swish, Ignite, Bubble, Thunder, Plop, Hammer }
+public enum OneShot { Splash, SmallSplash, StepWood, StepGrass, Strike, Catch, LineSnap, Bell, Coins, Click, Dig, Swish, Ignite, Bubble, Thunder, Plop, Hammer, Bail }
 
 /// <summary>Levels of the continuous sounds (0..1), set every frame by the game.</summary>
 public struct AmbientLevels
@@ -15,7 +15,7 @@ public struct AmbientLevels
     public float Crickets;
     public float Rain;
     public float Reel;      // reel handle turning
-    public float Drag;      // drag giving line (the "scream")
+    public float Drag;      // drag giving line (the "scream"; with recorded ratchet clicks only the slow ticks)
     public float DragRate;  // the drag's clicks a second (the spool's turns x its ratchet's teeth); 0 = the old buzz
     public float Fire;      // a campfire nearby (crackle and hiss)
     public float Frogs;     // evening and night by the water: croaking frogs
@@ -48,6 +48,14 @@ public sealed class Synth
     private float _lapPhase;
 
     public AmbientLevels Levels;
+
+    /// <summary>
+    /// Recorded ratchet clicks (Game/Sound: sfx_drag_ticks, CC0), <see cref="GrainCount"/> grains of
+    /// <see cref="GrainLength"/> samples back to back at the output rate: the drag clicks with them, one a tooth.
+    /// </summary>
+    public float[]? Grains;
+    public int GrainLength, GrainCount;
+    private int _grain = -1, _grainPos;
 
     /// <summary>Overall volume.</summary>
     public float Master { get; set; } = 0.8f;
@@ -89,6 +97,7 @@ public sealed class Synth
             OneShot.Thunder => 4.5f,
             OneShot.Plop => 0.3f,
             OneShot.Hammer => 0.2f,
+            OneShot.Bail => 0.09f,
             _ => 0.3f,
         };
         _voices.Add(new Voice { Kind = kind, Length = len, Gain = gain, Pitch = 0.85f + 0.3f * (float)_rnd.NextDouble() });
@@ -168,8 +177,25 @@ public sealed class Synth
                     s += Noise() * (1f - frac / 0.06f) * L.Reel * 0.25f;
             }
 
-            // Drag: a rasping buzz while line is pulled off the spool.
-            if (L.Drag > 0.01f)
+            // Drag: the recorded ratchet ticks once a tooth (a slow run; Game/Sound fades in the recorded scream
+            // above), or the synthesised rasp without recordings.
+            if (L.Drag > 0.01f && Grains != null && GrainCount > 0)
+            {
+                _dragPhase += dt * MathF.Max(L.DragRate, 1f);
+                if (_dragPhase >= 1f)
+                {
+                    _dragPhase -= MathF.Floor(_dragPhase);
+                    _grain = _rnd.Next(GrainCount);
+                    _grainPos = 0;
+                }
+                if (_grain >= 0)
+                {
+                    s += Grains[_grain * GrainLength + _grainPos] * L.Drag * 0.9f;
+                    if (++_grainPos >= GrainLength)
+                        _grain = -1;
+                }
+            }
+            else if (L.Drag > 0.01f)
             {
                 // the clicks follow the spool: a slow run ticks, a fast one screams
                 _dragPhase += dt * (L.DragRate > 1f ? MathF.Min(L.DragRate, 900f) : 55f + 35f * L.Drag);
@@ -386,6 +412,13 @@ public sealed class Synth
                 return MathF.Sin(v.T * (2f * MathF.PI) * (620f * v.Pitch - 380f * k)) * MathF.Exp(-k * 10f) * 0.3f;
             case OneShot.Hammer:
                 return (MathF.Sin(v.T * (2f * MathF.PI) * 820f * v.Pitch) * 0.6f + Noise() * 0.4f) * MathF.Exp(-k * 14f) * 0.3f;
+            case OneShot.Bail:
+            {
+                // The bail wire snapping over: a hard metallic click with two ringing partials.
+                float t = v.T;
+                float ring = MathF.Sin(t * (2f * MathF.PI) * 3150f * v.Pitch) + 0.7f * MathF.Sin(t * (2f * MathF.PI) * 5420f * v.Pitch);
+                return (ring * MathF.Exp(-t * 90f) * 0.5f + Noise() * MathF.Exp(-t * 600f)) * 0.22f;
+            }
             case OneShot.Click:
                 return (MathF.Sin(v.T * (2f * MathF.PI) * 1800f) * 0.5f + Noise() * 0.5f) * MathF.Exp(-k * 10f) * 0.12f;
             default:
