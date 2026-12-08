@@ -1745,6 +1745,10 @@ namespace FishingSim.Game
         private IEnumerator VegetationShots()
         {
             var forest = FindFirstObjectByType<Forest>();
+            // High: the smoke starts on Ultra Low (Plants 0 = no meadow grass at all)
+            int quality = Settings.Quality;
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
             GameRoot.HideHud = true;
             Rod.ShowRod(false);
             Day.SetWeatherNow(Core.Weather.Clear);
@@ -1795,12 +1799,15 @@ namespace FishingSim.Game
                 for (int i = 0; i < 40; i++)   // the grass field round the new place is built on a worker
                     yield return null;
                 yield return new WaitForEndOfFrame();
+                Debug.Log($"SMOKE vegetation {label}: grass radius {Forest.GrassRadius:0} m, {(forest != null ? forest.GrassClumps : 0)} clumps");
                 var meadow = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(meadow, "veg_meadow_" + label);
                 Destroy(meadow);
             }
             Rod.ShowRod(true);
             GameRoot.HideHud = false;
+            Settings.Quality = quality;
+            Settings.Apply(Player.Camera);
             Player.Place(Player.World.Lake.StartPoint, 180f);
         }
 

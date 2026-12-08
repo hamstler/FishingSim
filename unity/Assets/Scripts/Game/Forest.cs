@@ -180,7 +180,7 @@ namespace FishingSim.Game
                     // leaves only (the conifers' needle sprays are dense already; a doubled spruce was 2.2 M triangles)
                     if (Settings.Plants >= 2 && id is not ("spruce" or "pine" or "juniper") && Environment.GetEnvironmentVariable("FISHSIM_LEAVES_SINGLE") != "1")
                         mesh = Densify(mesh);
-                    CrownDepth(mesh);
+                    CrownDepth(mesh, id is "spruce" or "pine" or "juniper");
                     m.SetFloat("_Cutoff", LeafCutoff);
                 }
                 parts.Add((mesh, m));
@@ -205,7 +205,7 @@ namespace FishingSim.Game
         /// of flat cards facing every way; FS/PlantLeaf keeps them on both sides). The shell: the crown's centre and
         /// half-sizes from the leaves' bounds, the farthest leaf in each of 16 x 8 directions (smoothed over neighbours).
         /// </summary>
-        private static void CrownDepth(Mesh mesh)
+        private static void CrownDepth(Mesh mesh, bool needles)
         {
             var v = mesh.vertices;
             var n = mesh.normals;
@@ -249,7 +249,8 @@ namespace FishingSim.Game
             for (int i = 0; i < count; i++)
             {
                 float d = Mathf.Clamp01(1f - r[i] / smooth[bin[i]]);
-                depth[i] = new Vector2(Mathf.Clamp01(d / 0.65f), 0f);
+                // needle sprays are never as thin as a lit broad leaf (at depth 0 the near pines glowed pale grey)
+                depth[i] = new Vector2(Mathf.Max(Mathf.Clamp01(d / 0.65f), needles ? 0.3f : 0f), 0f);
                 if (normals)
                 {
                     // the ellipsoid's outward normal at the vertex; the card's own normal turned to the outside first
@@ -259,7 +260,7 @@ namespace FishingSim.Game
                     outward.Normalize();
                     var own = n[i];
                     if (Vector3.Dot(own, outward) < 0f) own = -own;
-                    n[i] = Vector3.Lerp(own, outward, 0.6f).normalized;
+                    n[i] = Vector3.Lerp(own, outward, needles ? 0.35f : 0.6f).normalized;
                 }
             }
             mesh.SetUVs(1, depth);
@@ -1581,6 +1582,19 @@ namespace FishingSim.Game
                     }
                 }
             return (m, c);
+        }
+
+        /// <summary>Clumps in the meadow round the angler now (smoke diagnostics).</summary>
+        internal int GrassClumps
+        {
+            get
+            {
+                int n = 0;
+                if (_grass != null)
+                    foreach (int k in _grass.Counts)
+                        n += k;
+                return n;
+            }
         }
 
         private void UpdateGrass(Vector3 eye)
