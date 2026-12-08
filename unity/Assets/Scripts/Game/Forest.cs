@@ -109,7 +109,7 @@ namespace FishingSim.Game
                 if (done != null && BarkPicture(id) is { } current)
                     foreach (var (_, material) in done)
                         if (material.shader.name == "FS/PlantBark" && material.mainTexture != current)
-                            material.mainTexture = current;
+                            SetPlantBark(material, id, current);
                 return done;
             }
             if (Environment.GetEnvironmentVariable("FISHSIM_NO_PLANTS") == "1")
@@ -135,9 +135,7 @@ namespace FishingSim.Game
                 // wood materials only carry a colour factor, with no diffuse picture.
                 if (!leaves && BarkPicture(id) is { } bark)
                 {
-                    m.SetTexture("_MainTex", bark);
-                    if (id == "willow") m.EnableKeyword("BARK_TRIPLANAR");
-                    m.SetColor("_Color", Color.white);
+                    SetPlantBark(m, id, bark);
                 }
                 else if (!leaves)
                 {
@@ -1273,11 +1271,24 @@ namespace FishingSim.Game
             return _rock;
         }
 
+        private static void SetPlantBark(Material material, string kind, Texture2D diffuse)
+        {
+            material.mainTexture = diffuse;
+            if (kind == "willow") material.EnableKeyword("BARK_TRIPLANAR");
+            if (BarkPicture(kind, true) is { } normal)
+            {
+                material.EnableKeyword("BARK_SCAN");
+                material.SetTexture("_BarkNormal", normal);
+                material.SetFloat("_NormalStrength", kind == "birch" || kind == "rowan" ? 1.05f : 1.45f);
+            }
+            material.SetFloat("_WoodExposure", kind == "birch" ? 0.72f : 0.58f);
+        }
+
         private static Texture2D? BarkPicture(string kind, bool normal = false) => kind switch
         {
-            "pine" => Photos.Picture("pine_bark", normal ? "nor" : "diff", false),
+            "pine" => Photos.Picture("pine_bark", normal ? "nor" : "diff", normal),
             "oak" or "birch" or "spruce" or "willow" or "maple" or "rowan" =>
-                Photos.Picture("tree_bark", normal ? kind + "_n" : kind, false),
+                Photos.Picture("tree_bark", normal ? kind + "_n" : kind, normal),
             _ => null
         };
 
@@ -1289,8 +1300,7 @@ namespace FishingSim.Game
             string id = kind is "pine" or "spruce" ? "pine_bark" : "bark_brown_02";
             m = new Material(FindShader("FS/Bark")) { name = "Bark_" + kind, enableInstancing = true };
             var diff = BarkPicture(kind) ?? (kind == "birch" ? BirchBark() : Load(id, "diff"));
-            // FS/Bark converts the sampled normal from sRGB back to signed XYZ.
-            var nor = BarkPicture(kind, true) ?? (kind == "birch" ? null : Load(id, "nor"));
+            var nor = BarkPicture(kind, true) ?? (kind == "birch" ? null : Photos.Picture(id, "nor", true));
             if (diff != null)
             {
                 m.SetTexture("_MainTex", diff);

@@ -1,11 +1,11 @@
-// The wood of the user's Meshy plant set: its bark picture with relief from the picture itself (screen-space slope:
-// no tangents needed), swaying with the same global foliage wind as its leaves (FS/PlantLeaf: the plant is one unit
-// high in its own space, the top moves most).
 Shader "FS/PlantBark"
 {
     Properties
     {
         _MainTex ("Bark", 2D) = "white" {}
+        _BarkNormal ("Scanned bark normal (linear RGB)", 2D) = "gray" {}
+        _NormalStrength ("Scanned relief", Float) = 1
+        _WoodExposure ("Wood exposure", Float) = 1
         _Color ("Tint", Color) = (1,1,1,1)
         _Relief ("Relief from the picture (m)", Float) = 0.004
     }
@@ -16,9 +16,11 @@ Shader "FS/PlantBark"
         #pragma surface surf Coat vertex:vert addshadow fullforwardshadows nolightmap nodynlightmap nodirlightmap nometa exclude_path:deferred exclude_path:prepass
         #pragma multi_compile_instancing
         #pragma multi_compile_local __ BARK_TRIPLANAR
+        #pragma multi_compile_local __ BARK_SCAN
         #pragma target 3.5
         #include "TackleCommon.cginc"
-        sampler2D _MainTex;
+        sampler2D _MainTex, _BarkNormal;
+        float _NormalStrength, _WoodExposure;
         fixed4 _Color;
         float _Relief, _FoliageWind, _FoliageTime;
         UNITY_INSTANCING_BUFFER_START(Props)
@@ -53,6 +55,20 @@ Shader "FS/PlantBark"
             o.wn = UnityObjectToWorldNormal(v.normal);
         }
 
+        #ifdef BARK_SCAN
+        // Build a cotangent frame for the actual UV projection, including mirrored islands.
+        float3 scannedSlope(float2 uv, float3 dpdx, float3 dpdy, float3 n)
+        {
+            float2 du = ddx(uv), dv = ddy(uv);
+            float3 a = cross(dpdy, n), b = cross(n, dpdx);
+            float3 t = a * du.x + b * dv.x;
+            float3 v = a * du.y + b * dv.y;
+            float scale = sign(dot(dpdx, a)) * rsqrt(max(max(dot(t,t), dot(v,v)), 1e-20));
+            float3 sampleNormal = tex2D(_BarkNormal, uv).rgb * 2.0 - 1.0;
+            return (t * sampleNormal.x + v * sampleNormal.y) * scale / max(sampleNormal.z, 0.35);
+        }
+        #endif
+
         void surf(Input IN, inout SurfaceOutputCoat o)
         {
             #ifdef BARK_TRIPLANAR
@@ -67,10 +83,22 @@ Shader "FS/PlantBark"
             #endif
             float l = dot(c.rgb, float3(0.3, 0.59, 0.11));
             float3 n = normalize(IN.wn);
+            #ifdef BARK_SCAN
+            float3 dx = ddx(IN.wp), dy = ddy(IN.wp);
+            #ifdef BARK_TRIPLANAR
+            float3 slope = scannedSlope(p.zy, dx, dy, n) * weights.x
+                         + scannedSlope(p.xz, dx, dy, n) * weights.y
+                         + scannedSlope(p.xy, dx, dy, n) * weights.z;
+            #else
+            float3 slope = scannedSlope(IN.uv_MainTex, dx, dy, n);
+            #endif
+            o.Bumped = normalize(n + slope * _NormalStrength);
+            #else
             o.Bumped = tk_bump(n, IN.wp, l * _Relief);
+            #endif
             o.CoatNormal = n;
             float3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Tint).rgb;
-            o.Albedo = c.rgb * (dot(tint, 1) < 1e-4 ? 1 : tint);
+            o.Albedo = c.rgb * _WoodExposure * (dot(tint, 1) < 1e-4 ? 1 : tint);
             o.Smoothness = 0.12;
             o.Metallic = 0;
             o.Coat = 0;

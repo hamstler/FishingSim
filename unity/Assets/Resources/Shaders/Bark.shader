@@ -29,7 +29,7 @@ Shader "FS/Bark"
         {
             float4 a = tex2D(_MainTex, IN.uv_MainTex);
             float3 n = tex2D(_BumpMap, IN.uv_MainTex).rgb;
-            n = pow(n, 0.4545) * 2 - 1;
+            n = n * 2 - 1;
             float3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Tint).rgb;
             float3 albedo = saturate(tint * a.rgb / max(_Mean.rgb, 0.01));
             // far trunks (the far LOD casts no shadows, so nothing shades them under the crowns) lit full by the sun
