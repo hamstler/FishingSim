@@ -17,7 +17,9 @@ A spec (SPECS below):
     inputs    built-ins: posOS normalOS tangentOS posWS (absolute world) normalWS tangentWS viewWS color uv0..uv3 time
               front screen; anything else is a property reference
     options   surface opaque|transparent, blend alpha|additive|premultiply, clip, sided (0 off, 1 on, 2 flip,
-              3 mirror), material standard|translucent|subsurface, coat, pass (render queue type), zwrite, normal_space
+              3 mirror), material standard|translucent|subsurface|anisotropy (HDRP Lit material types: anisotropy takes the
+              TangentWS + Anisotropy blocks, translucent Thickness + TransmissionMask with HDRP's foliage diffusion profile:
+              thin-object transmission), coat (clear coat: CoatMask), pass (render queue type), zwrite, normal_space
               tangent|world, fog (transparent), depth_prepass
 """
 import hashlib
@@ -113,6 +115,8 @@ BLOCKS = {
     "SpecularOcclusion": ("SurfaceDescription.SpecularOcclusion", "float", "Specular Occlusion", {"stage": 2, "value": 1.0}),
     "SubsurfaceMask": ("SurfaceDescription.SubsurfaceMask", "float", "Subsurface Mask", {"stage": 2, "value": 1.0}),
     "TransmissionMask": ("SurfaceDescription.TransmissionMask", "float", "Transmission Mask", {"stage": 2, "value": 1.0}),
+    "TangentWS": ("SurfaceDescription.TangentWS", "tangent", "Tangent (World Space)", {"stage": 2, "space": 2}),
+    "Anisotropy": ("SurfaceDescription.Anisotropy", "float", "Anisotropy", {"stage": 2}),
 }
 BLOCK_KIND = {"position": "vec3", "normal": "vec3", "tangent": "vec3", "color": "vec3", "float": "float"}
 
@@ -286,6 +290,8 @@ def build(spec):
         frag_blocks.append("CoatMask")
     if lit and spec.get("material") in ("translucent", "subsurface"):
         frag_blocks.append("Thickness")
+    if lit and spec.get("material") == "anisotropy":
+        frag_blocks += ["TangentWS", "Anisotropy"]
     for b in outs:
         if b not in frag_blocks:
             frag_blocks.append(b)
@@ -327,9 +333,11 @@ def build(spec):
                    "m_TransparentDepthPostpass": False, "m_SupportLodCrossFade": False})
     datas = [system, builtin]
     if lit:
-        material = {"standard": 0, "subsurface": 1, "translucent": 5}[spec.get("material", "standard")]
+        material = {"standard": 0, "subsurface": 1, "anisotropy": 2, "translucent": 5}[spec.get("material", "standard")]
+        # m_MaterialType is what a never-migrated graph (version 0) is upgraded from; the mask is HDRP 17's own field
+        mask = {0: 2, 1: 1}.get(material, 1 << material)
         litdata = add({"m_SGVersion": 0, "m_Type": hd + "HDLitData", "m_ObjectId": oid("litdata"), "m_RayTracing": False,
-                       "m_MaterialType": material, "m_RefractionModel": 0, "m_SSSTransmission": True,
+                       "m_MaterialType": material, "m_MaterialTypeMask": mask, "m_RefractionModel": 0, "m_SSSTransmission": True,
                        "m_EnergyConservingSpecular": True, "m_ClearCoat": bool(spec.get("coat"))})
         lighting = add({"m_SGVersion": 0, "m_Type": hd + "LightingData", "m_ObjectId": oid("lighting"),
                         "m_NormalDropOffSpace": 2 if spec.get("normal_space") == "world" else 0,
@@ -471,23 +479,27 @@ spec(name="Weathered", hlsl="FSModels.hlsl", normal_space="world",
      frag=("FSWeatheredFrag", ["posOS", "posWS", "normalWS", "uv0", "color", "_MainTex", "_NormalTex", "_Tint", "_Rough", "_NormalStrength", "_UVScale",
                               "_Triplanar", "_Weathering", "_Moss", "_DampHeight", "_BaseY", "_VertexColour", "_Mean", "_Grain"],
            ["BaseColor", "NormalWS", "Smoothness"]))
-spec(name="Fish", hlsl="FSModels.hlsl", sided=2, coat=True, normal_space="world",
+# stage 5: the fish are translucent (thin fins let light through) under a wet clear coat; the tackle anisotropic + coat
+spec(name="Fish", hlsl="FSModels.hlsl", sided=2, coat=True, normal_space="world", material="translucent", thickness=1.0,
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_Smooth", "float", 0.5), ("_Metal", "float", 0.1), ("_ScaleRelief", "float", 1.0), ("_Sheen", "float", 0.35),
-            ("_SwimPhase", "float", 0.0), ("_SwimAmp", "float", 0.0)],
+            ("_SwimPhase", "float", 0.0), ("_SwimAmp", "float", 0.0), ("_Wet", "float", 1.0), ("_FinMap", "tex", "black"),
+            ("_Eye", "vector", (0, 0, 0, 0))],
      vert=("FSFishVert", ["posOS", "normalOS", "_SwimPhase", "_SwimAmp"], ["Position", "Normal"]),
      frag=("FSFishFrag", ["posOS", "posWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth",
-                         "_Metal", "_ScaleRelief", "_Sheen"], ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask"]))
-spec(name="Tackle", hlsl="FSModels.hlsl", coat=True, normal_space="world",
+                         "_Metal", "_ScaleRelief", "_Sheen", "_Wet", "_FinMap", "_Eye"],
+           ["BaseColor", "NormalWS", "Smoothness", "CoatMask", "Thickness", "TransmissionMask"]))
+spec(name="Tackle", hlsl="FSModels.hlsl", coat=True, normal_space="world", material="anisotropy",
      props=[("_Color", "color", (0.05, 0.05, 0.06, 1)), ("_Color2", "color", (1, 0.4, 0.05, 1)), ("_Mode", "float", 0.0), ("_TipFrom", "float", 1000.0),
             ("_Smooth", "float", 0.6), ("_Metal", "float", 0.0), ("_Coat", "float", 1.0), ("_Pitch", "float", 0.0005), ("_Braid", "float", 0.0)],
      frag=("FSTackleFrag", ["posOS", "posRWS", "normalWS", "_Color", "_Color2", "_Mode", "_TipFrom", "_Smooth", "_Metal", "_Coat", "_Pitch", "_Braid"],
-           ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask"]))
-spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world",
+           ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask", "TangentWS", "Anisotropy"]))
+spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world", material="anisotropy",
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_MRMap", "tex", "white"), ("_MetalF", "float", 1.0), ("_RoughF", "float", 1.0), ("_Detail", "float", 1.0), ("_Unit", "float", 1.0)],
      frag=("FSTackleTexFrag", ["posOS", "posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale",
-                              "_MRMap", "_MetalF", "_RoughF", "_Detail", "_Unit"], ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask"]))
+                              "_MRMap", "_MetalF", "_RoughF", "_Detail", "_Unit"],
+           ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask", "TangentWS", "Anisotropy"]))
 
 # ---- the lake ---------------------------------------------------------------------------------------------------------
 spec(name="Water", hlsl="FSWater.hlsl", surface="transparent", normal_space="world", zwrite=True, ssr_transparent=True, decals=False,
