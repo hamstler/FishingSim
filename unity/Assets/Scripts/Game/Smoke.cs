@@ -113,12 +113,14 @@ namespace FishingSim.Game
                         case "terrain": yield return TerrainShots(); break;
                         case "inventory": yield return InventoryShots(); break;
                         case "quality": yield return QualityShots(); break;
+                        case "sound": yield return SoundCheck(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain, sound)");
                             ok = false;
                             break;
                     }
                 }
+                ok &= !_partFailed;
                 Debug.Log(ok ? $"SMOKE OK (only {string.Join(", ", Only)})" : "SMOKE FAIL");
                 Application.Quit(ok ? 0 : 1);
                 yield break;

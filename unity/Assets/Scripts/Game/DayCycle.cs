@@ -22,6 +22,10 @@ namespace FishingSim.Game
 
         /// <summary>Wind strength 0..1 (calm sunny days to rainy gusts), drifting slowly.</summary>
         public float Wind { get; private set; } = 0.25f;
+        /// <summary>The rain falling now, eased 0..1 (the sound follows it).</summary>
+        public float Rain => _rain;
+        /// <summary>A lightning flash (Sound: the thunder follows after the distance's delay).</summary>
+        public event System.Action? Lightning;
 
         /// <summary>The moon's phase (0 new .. 0.5 full .. 1), set from the profile's clock.</summary>
         public float MoonPhase { get; set; } = 0.35f;
@@ -361,6 +365,7 @@ namespace FishingSim.Game
                 if (_nextFlash <= 0f)
                 {
                     _flash = 0.45f;
+                    Lightning?.Invoke();
                     _nextFlash = 15f + _rng.NextFloat() * 45f;
                 }
             }

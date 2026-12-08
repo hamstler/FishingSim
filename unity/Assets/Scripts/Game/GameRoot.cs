@@ -146,10 +146,11 @@ namespace FishingSim.Game
             _sound.Rod = _rod;
             _sound.Day = _day;
             _sound.World = _world;
-            _rod.Cue += (kind, gain) => _sound.Play(kind, gain);
+            _sound.Boat = _boat;
+            _rod.Cue += (kind, gain) => _sound.Cue(kind, gain);
             _rod.BiteBonus = () => _profile.ActiveMeal?.BiteBonus ?? 0f;
             StartCoroutine(MakeArms());
-            _player.Step += wood => _sound.Play(wood ? Core.Audio.OneShot.StepWood : Core.Audio.OneShot.StepGrass, 0.7f);
+            _player.Step += wood => _sound.Step(wood);
             Settings.Apply(_player.Camera);
             _player.Frozen = true;
             _rod.Blocked = true;

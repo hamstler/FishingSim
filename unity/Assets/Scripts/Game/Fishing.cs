@@ -1958,6 +1958,8 @@ namespace FishingSim.Game
 
         /// <summary>For the smoke test: where the float, lure or feeder is.</summary>
         public Vector3 SmokeEndTackleAt => _bobber.position;
+        /// <summary>Where the hooked fish is (Sound: its splashes); the end tackle when there is none.</summary>
+        public Vector3 FishAt => _fish != null && _fish.gameObject.activeInHierarchy ? _fish.position : _bobber.position;
 
         /// <summary>For the smoke test: metres the crank has wound onto the spool while drawing the end tackle in.</summary>
         internal double SmokeWound { get; set; }
@@ -2015,6 +2017,15 @@ namespace FishingSim.Game
                 : null;
             NewBiteTimer();
             Set(RodState.Waiting);
+        }
+
+        /// <summary>A real cast the way the angler aims (Charging skipped): the flight and the landing with their sounds.</summary>
+        public void SmokeThrow(float power)
+        {
+            ApplyTackle();
+            CastPower = Mathf.Clamp01(power);
+            _swing = -1f;
+            Cast();
         }
 
         /// <summary>Makes the bite clock run out now.</summary>

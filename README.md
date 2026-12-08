@@ -490,4 +490,9 @@ znakami towarowymi żadnej firmy ani ich przeróbkami. Ewentualna zbieżność z
   **CC0 1.0** (domena publiczna, także do użytku komercyjnego). Modele złożone z ich części, z animacjami przeniesionymi
   na szkielet postaci, są w `assets/characters` (lista w [`assets/characters/CREDITS.md`](assets/characters/CREDITS.md));
   buduje je `tools/assets/quaternius.py`.
-- Dźwięki są syntezowane w kodzie, pozostałe tekstury malowane w kodzie, a czcionka to wbudowana czcionka Godota.
+- **Dźwięki nagrane** (kołowrotek, hamulec, rzut, plusk, woda przy brzegu, pomoście i łodzi, ptaki, wiatr, żaby,
+  świerszcze, deszcz, grzmoty, kroki, wiosła, ryba w holu, podbierak, ognisko) pochodzą z
+  [freesound.org](https://freesound.org) i są na licencji **CC0 1.0** (domena publiczna, także do użytku komercyjnego).
+  Lista nagrań z autorami jest w [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md). Gotowe pliki gry
+  (`unity/Assets/Resources/Sounds`) buduje `tools/audio/build_sounds.py`. Pozostałe dźwięki są syntezowane w kodzie.
+- Pozostałe tekstury są malowane w kodzie, a czcionka to wbudowana czcionka silnika.

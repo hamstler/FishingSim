@@ -24,6 +24,8 @@ namespace FishingSim.Game
         private float _yaw = 180f, _turn, _strokeL, _strokeR, _wasDriveL, _wasDriveR;
         /// <summary>The smoke test rows with these (-1..1) instead of the keys.</summary>
         public static float SmokeRow, SmokeTurn;
+        /// <summary>An oar blade bites into the water (true) or leaves it (false), at the blade (Sound: dip and rowlock).</summary>
+        public static event System.Action<Vector3, bool>? OarStroke;
         private Vector3 _anchorAt;
         private Transform _oarL = null!, _oarR = null!, _hull = null!;
 
@@ -364,9 +366,15 @@ namespace FishingSim.Game
         {
             var blade = oar.TransformPoint(new Vector3(side * 1.65f, 0f, 0f));
             if (drive > 0f && was <= 0f)
+            {
                 WaterRipples.Splash(blade, 0.16f, 0.012f);
+                OarStroke?.Invoke(blade, true);
+            }
             else if (drive <= 0f && was > 0f)
+            {
                 WaterRipples.Splash(blade, 0.12f, 0.006f);
+                OarStroke?.Invoke(blade, false);
+            }
             if (drive > 0f)
                 WaterRipples.Stir(blade, 0.22f, 0.05f * drive);
             was = drive;
