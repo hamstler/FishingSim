@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>Kołowrotki Fishfold: karty projektowe</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; background: #15181b; color: #dde2e6; margin: 0; padding: 24px 40px; }
+h1 { font-size: 24px; margin: 0 0 6px; } h2 { font-size: 20px; margin: 0 0 4px; color: #f0b84a; }
+h3 { font-size: 15px; margin: 14px 0 2px; color: #c8d0d6; }
+.card { background: #1d2226; border-radius: 10px; padding: 18px 22px; margin: 22px 0; }
+.meta { color: #9aa4ad; margin: 0 0 10px; }
+.hero { width: 100%; max-width: 1100px; border-radius: 6px; display: block; }
+.views { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.views figure { margin: 0; } .views img { width: 340px; border-radius: 4px; display: block; }
+figcaption { color: #9aa4ad; font-size: 13px; }
+.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 26px; }
+table { border-collapse: collapse; } td { border-bottom: 1px solid #333a40; padding: 3px 10px 3px 0; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin: 0 4px -2px 8px; border: 1px solid #555; }
+.rules { background: #1f2a22; border-left: 4px solid #6cbf7a; padding: 10px 14px; }
+</style></head><body>
+<h1>Kołowrotki Fishfold: karty projektowe</h1>
+<div class="rules"><b>Zasady.</b> Marki są wymyślone (Ostoja, Kaminari, Borealis, Ironwood, Hokuto, Fjordline). Bez logotypów, napisów
+i oznaczeń rozmiaru na modelu. Z prawdziwych kołowrotków bierzemy tylko to, co wspólne dla klasy (układ mechanizmu, proporcje
+szpuli do rozmiaru, rodzaj gałki, materiały); sylwetka korpusu, kształt ramion rotora, kolory i detale są nasze.
+Rendery: headless Blender (tools/assets/reel_designs.py), proceduralne materiały PBR, światło studyjne HDRI Poly Haven
+<i>studio_small_09</i> (CC0). Korbka kręci się do przodu, jak w grze.</div>
+
+<section class="card">
+<h2>Hokuto Mizu 2000: lekki spinningowy</h2>
+<p class="meta">Hokuto Mizu · rozmiar 2000 ·
+spinningowy · zastąpi model: <code>small_hokuto</code></p>
+<img class="hero" src="hokuto_mizu_hero.jpg">
+<div class="views"><figure><img src="hokuto_mizu_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="hokuto_mizu_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="hokuto_mizu_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Wąska, smukła sylwetka z jednego łuku: korpus jak kropla, ramiona rotora otwarte (prześwit w kształcie liścia), płytka szpula z wysokim kołnierzem, korbka jednoramienna z płaską gałką I.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#dbe0e6"></span>korpus <span class="sw" style="background:#dbe0e6"></span>rotor <span class="sw" style="background:#9ea3ad"></span>szpula <span class="sw" style="background:#0d408c"></span>akcent <span class="sw" style="background:#0d0d0f"></span>gałka <span class="sw" style="background:#d9d9cc"></span>żyłka <span class="sw" style="background:#ccccd1"></span>kabłąk </p><p>Perłowe srebro z granatowym paskiem na krawędzi rotora i na pokrywie. Bez nadruków rozmiaru.</p>
+<h3>Co jest nasze</h3><p>Korpus-kropla z jednego łuku i ramiona rotora z prześwitem w kształcie liścia; granatowy pasek tylko na krawędzi rotora. Z klasy: płytka szpula, I-gałka jak na rozmiarach 1000-2000.</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>42.5 mm</td></tr><tr><td>średnica kołnierza</td><td>46.9 mm</td></tr><tr><td>średnica rdzenia</td><td>29.0 mm</td></tr><tr><td>szerokość nawoju</td><td>13.5 mm</td></tr><tr><td>skok szpuli</td><td>11.5 mm</td></tr><tr><td>długość korpusu</td><td>46 mm</td></tr><tr><td>szerokość korpusu</td><td>30 mm</td></tr><tr><td>wysokość korpusu</td><td>40 mm</td></tr><tr><td>stopka od osi</td><td>62 mm</td></tr><tr><td>długość stopki</td><td>56 mm</td></tr><tr><td>ramię korbki</td><td>44 mm</td></tr><tr><td>długość całkowita</td><td>92.0 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Fjordline Fjell 2000: lekki uniwersalny</h2>
+<p class="meta">Fjordline Fjell · rozmiar 2000 ·
+spinningowy · zastąpi model: <code>small_fjordline</code></p>
+<img class="hero" src="fjordline_fjell_hero.jpg">
+<div class="views"><figure><img src="fjordline_fjell_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="fjordline_fjell_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="fjordline_fjell_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Spokojny, skandynawski wzór: zaokrąglony korpus jak otoczak, pełne ramiona rotora z jednym owalnym otworem, szpula w kolorze kości z szarym pasem, korbka z miękką gałką T.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#2b454c"></span>korpus <span class="sw" style="background:#2b454c"></span>rotor <span class="sw" style="background:#d1ccbd"></span>szpula <span class="sw" style="background:#8c999e"></span>akcent <span class="sw" style="background:#d1ccbd"></span>gałka <span class="sw" style="background:#e6e6db"></span>żyłka <span class="sw" style="background:#c7c7cc"></span>kabłąk </p><p>Matowy morski grafit (zieleń fiordu), szpula kremowa z szarą obwódką, gałka kremowa.</p>
+<h3>Co jest nasze</h3><p>Otoczak bez kantów, pełne ramiona z jednym owalnym okienkiem, kremowa szpula i gałka na morskim grafitowym korpusie. Z klasy: T-gałka, przedni hamulec.</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>42.5 mm</td></tr><tr><td>średnica kołnierza</td><td>46.5 mm</td></tr><tr><td>średnica rdzenia</td><td>29.0 mm</td></tr><tr><td>szerokość nawoju</td><td>13.5 mm</td></tr><tr><td>skok szpuli</td><td>11.5 mm</td></tr><tr><td>długość korpusu</td><td>50 mm</td></tr><tr><td>szerokość korpusu</td><td>33 mm</td></tr><tr><td>wysokość korpusu</td><td>42 mm</td></tr><tr><td>stopka od osi</td><td>64 mm</td></tr><tr><td>długość stopki</td><td>58 mm</td></tr><tr><td>ramię korbki</td><td>46 mm</td></tr><tr><td>długość całkowita</td><td>97.2 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Hokuto Kaiten 4000: średni z przednim hamulcem</h2>
+<p class="meta">Hokuto Kaiten · rozmiar 4000 ·
+spinningowy · zastąpi model: <code>medium_hokuto</code></p>
+<img class="hero" src="hokuto_kaiten_hero.jpg">
+<div class="views"><figure><img src="hokuto_kaiten_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="hokuto_kaiten_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="hokuto_kaiten_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Techniczny, kanciasty: korpus z fazowanymi krawędziami, rotor z trzema trójkątnymi okienkami na każdym ramieniu, frezowana szpula z rowkami na kołnierzu, korbka z okrągłą gałką.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#1a1a1c"></span>korpus <span class="sw" style="background:#1a1a1c"></span>rotor <span class="sw" style="background:#8c9199"></span>szpula <span class="sw" style="background:#bf1f14"></span>akcent <span class="sw" style="background:#141417"></span>gałka <span class="sw" style="background:#527547"></span>żyłka <span class="sw" style="background:#ccccd1"></span>kabłąk </p><p>Grafitowy czarny z ognistą czerwienią na krawędziach (pierścień pokrywy, linia rotora), szpula szczotkowane aluminium.</p>
+<h3>Co jest nasze</h3><p>Fazowany, kanciasty korpus, trzy trójkątne okienka w każdym ramieniu, sześć otworów w fartuchu, czerwone krawędzie. Z klasy: frezowana aluminiowa szpula, okrągła gałka na 4000.</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>50.0 mm</td></tr><tr><td>średnica kołnierza</td><td>55.2 mm</td></tr><tr><td>średnica rdzenia</td><td>34.0 mm</td></tr><tr><td>szerokość nawoju</td><td>16.0 mm</td></tr><tr><td>skok szpuli</td><td>13.6 mm</td></tr><tr><td>długość korpusu</td><td>56 mm</td></tr><tr><td>szerokość korpusu</td><td>36 mm</td></tr><tr><td>wysokość korpusu</td><td>48 mm</td></tr><tr><td>stopka od osi</td><td>72 mm</td></tr><tr><td>długość stopki</td><td>62 mm</td></tr><tr><td>ramię korbki</td><td>52 mm</td></tr><tr><td>długość całkowita</td><td>107.8 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Fjordline Frispole 6000: z wolnym biegiem</h2>
+<p class="meta">Fjordline Frispole · rozmiar 6000 ·
+z wolnym biegiem · zastąpi model: <code>baitrunner_fjordline</code></p>
+<img class="hero" src="fjordline_frispole_hero.jpg">
+<div class="views"><figure><img src="fjordline_frispole_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="fjordline_frispole_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="fjordline_frispole_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Kołowrotek z wolnym biegiem: tylna gałka wolnego biegu i dźwignia na grzbiecie korpusu, szeroki rotor z pełnymi ramionami, szpula z głębokim fartuchem i klipsem żyłki, korbka z gałką T.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#1f332e"></span>korpus <span class="sw" style="background:#1f332e"></span>rotor <span class="sw" style="background:#1f332e"></span>szpula <span class="sw" style="background:#db992e"></span>akcent <span class="sw" style="background:#1a1a1a"></span>gałka <span class="sw" style="background:#735938"></span>żyłka <span class="sw" style="background:#c7c7cc"></span>kabłąk </p><p>Butelkowa zieleń, złocisty bursztyn na dźwigni wolnego biegu i klipsie, czarna gałka.</p>
+<h3>Co jest nasze</h3><p>Butelkowa zieleń z bursztynową dźwignią wolnego biegu i klipsem, głęboki fartuch. Z klasy: tylna gałka i dźwignia wolnego biegu (jak każdy baitrunner).</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>57.9 mm</td></tr><tr><td>średnica kołnierza</td><td>63.1 mm</td></tr><tr><td>średnica rdzenia</td><td>38.3 mm</td></tr><tr><td>szerokość nawoju</td><td>19.6 mm</td></tr><tr><td>skok szpuli</td><td>16.6 mm</td></tr><tr><td>długość korpusu</td><td>72 mm</td></tr><tr><td>szerokość korpusu</td><td>42 mm</td></tr><tr><td>wysokość korpusu</td><td>56 mm</td></tr><tr><td>stopka od osi</td><td>82 mm</td></tr><tr><td>długość stopki</td><td>68 mm</td></tr><tr><td>ramię korbki</td><td>60 mm</td></tr><tr><td>długość całkowita</td><td>143.0 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Kaminari Long Cast 8000: dalekorzutowy z wolnym biegiem</h2>
+<p class="meta">Kaminari Long Cast · rozmiar 8000 ·
+dalekorzutowy z wolnym biegiem · zastąpi model: <code>baitrunner_kaminari</code></p>
+<img class="hero" src="kaminari_longcast_hero.jpg">
+<div class="views"><figure><img src="kaminari_longcast_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="kaminari_longcast_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="kaminari_longcast_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Dalekorzutowy: długa stożkowa szpula (skok 30+ mm), błyskawicowy przetłoczony grzbiet rotora, tylna dźwignia wolnego biegu, długie ramię korbki z dużą gałką power.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#0d0d0f"></span>korpus <span class="sw" style="background:#0d0d0f"></span>rotor <span class="sw" style="background:#b2b8bf"></span>szpula <span class="sw" style="background:#f2c71a"></span>akcent <span class="sw" style="background:#0d0d0f"></span>gałka <span class="sw" style="background:#334c33"></span>żyłka <span class="sw" style="background:#d1d1d6"></span>kabłąk </p><p>Czarny połysk z żółtym akcentem błyskawicy, szpula polerowane aluminium.</p>
+<h3>Co jest nasze</h3><p>Rotor z przetłoczeniem-błyskawicą (otwory jak zygzak), stożkowy kołnierz, osiem otworów w długim fartuchu, żółty akcent. Z klasy: długa płytka szpula (skok 30+ mm), duża gałka power.</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>64.0 mm</td></tr><tr><td>średnica kołnierza</td><td>70.0 mm</td></tr><tr><td>średnica rdzenia</td><td>42.0 mm</td></tr><tr><td>szerokość nawoju</td><td>29.7 mm</td></tr><tr><td>skok szpuli</td><td>25.2 mm</td></tr><tr><td>długość korpusu</td><td>78 mm</td></tr><tr><td>szerokość korpusu</td><td>44 mm</td></tr><tr><td>wysokość korpusu</td><td>60 mm</td></tr><tr><td>stopka od osi</td><td>92 mm</td></tr><tr><td>długość stopki</td><td>72 mm</td></tr><tr><td>ramię korbki</td><td>66 mm</td></tr><tr><td>długość całkowita</td><td>171.1 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Ironwood Titan 12000: sumowy, mocny hamulec</h2>
+<p class="meta">Ironwood Titan · rozmiar 12000 ·
+sumowy · zastąpi model: <code>big_ironwood</code></p>
+<img class="hero" src="ironwood_titan_hero.jpg">
+<div class="views"><figure><img src="ironwood_titan_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="ironwood_titan_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="ironwood_titan_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Ciężki, warsztatowy: masywny korpus z żebrami, krótki gruby stelaż stopki, rotor z pełnymi ramionami i grubym kabłąkiem, szpula metalowa z dużą gałką hamulca, krótka korbka z gałką z drewna.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#524c45"></span>korpus <span class="sw" style="background:#524c45"></span>rotor <span class="sw" style="background:#8c8780"></span>szpula <span class="sw" style="background:#995926"></span>akcent <span class="sw" style="background:#73421f"></span>gałka <span class="sw" style="background:#333338"></span>żyłka <span class="sw" style="background:#b2b2b8"></span>kabłąk </p><p>Surowy grafitowo-brązowy metal (jak kuta stal), miedziane śruby, gałka z orzecha.</p>
+<h3>Co jest nasze</h3><p>Warsztatowy korpus z żebrami i miedzianymi śrubami, gruby kabłąk, gałka z orzecha. Z klasy: duża metalowa szpula i gałka hamulca (sumowy).</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>74.9 mm</td></tr><tr><td>średnica kołnierza</td><td>81.7 mm</td></tr><tr><td>średnica rdzenia</td><td>49.3 mm</td></tr><tr><td>szerokość nawoju</td><td>27.5 mm</td></tr><tr><td>skok szpuli</td><td>23.3 mm</td></tr><tr><td>długość korpusu</td><td>86 mm</td></tr><tr><td>szerokość korpusu</td><td>52 mm</td></tr><tr><td>wysokość korpusu</td><td>68 mm</td></tr><tr><td>stopka od osi</td><td>96 mm</td></tr><tr><td>długość stopki</td><td>78 mm</td></tr><tr><td>ramię korbki</td><td>62 mm</td></tr><tr><td>długość całkowita</td><td>160.2 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Ostoja Klasyk 3000: tani uniwersalny (propozycja)</h2>
+<p class="meta">Ostoja Klasyk · rozmiar 3000 ·
+spinningowy · zastąpi model: <code>(nowa seria)</code></p>
+<img class="hero" src="ostoja_klasyk_hero.jpg">
+<div class="views"><figure><img src="ostoja_klasyk_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="ostoja_klasyk_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="ostoja_klasyk_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Klasyczny, prosty i tani: obły korpus z tworzywa, rotor z prostymi pełnymi ramionami, szpula z tworzywa z zapasową płytką szpulą, korbka składana z gałką T z tworzywa.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#3d291a"></span>korpus <span class="sw" style="background:#3d291a"></span>rotor <span class="sw" style="background:#bfb294"></span>szpula <span class="sw" style="background:#bfb294"></span>akcent <span class="sw" style="background:#3d291a"></span>gałka <span class="sw" style="background:#d9d9cc"></span>żyłka <span class="sw" style="background:#bfbfbf"></span>kabłąk </p><p>Brązowy jak kora z beżowym (len) akcentem: barwy wędek Ostoja z jesionu.</p>
+<h3>Co jest nasze</h3><p>Brąz kory z lnianym akcentem (barwy wędek Ostoja), proste pełne ramiona, szpula z tworzywa. Z klasy: tani uniwersalny 3000.</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>46.3 mm</td></tr><tr><td>średnica kołnierza</td><td>51.1 mm</td></tr><tr><td>średnica rdzenia</td><td>31.6 mm</td></tr><tr><td>szerokość nawoju</td><td>14.8 mm</td></tr><tr><td>skok szpuli</td><td>12.6 mm</td></tr><tr><td>długość korpusu</td><td>54 mm</td></tr><tr><td>szerokość korpusu</td><td>35 mm</td></tr><tr><td>wysokość korpusu</td><td>45 mm</td></tr><tr><td>stopka od osi</td><td>68 mm</td></tr><tr><td>długość stopki</td><td>60 mm</td></tr><tr><td>ramię korbki</td><td>50 mm</td></tr><tr><td>długość całkowita</td><td>103.6 mm</td></tr></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Borealis Nord Feeder 4000: feederowy (propozycja)</h2>
+<p class="meta">Borealis Nord Feeder · rozmiar 4000 ·
+feederowy · zastąpi model: <code>(nowa seria)</code></p>
+<img class="hero" src="borealis_feeder_hero.jpg">
+<div class="views"><figure><img src="borealis_feeder_side.jpg"><figcaption>bok (strona korbki)</figcaption></figure><figure><img src="borealis_feeder_front.jpg"><figcaption>przód</figcaption></figure><figure><img src="borealis_feeder_top.jpg"><figcaption>od stopki</figcaption></figure></div>
+<div class="cols">
+<div><h3>Pomysł</h3><p>Szybki feederowy: szybkie przełożenie, płytka szpula z lekkim stożkiem (dalekie rzuty koszykiem), klips żyłki, smukły korpus z zorzowym gradientem na pokrywie, korbka z okrągłą gałką.</p>
+<h3>Kolory i wykończenie</h3><p><span class="sw" style="background:#0f1a29"></span>korpus <span class="sw" style="background:#0f1a29"></span>rotor <span class="sw" style="background:#9ea8b2"></span>szpula <span class="sw" style="background:#1abf8c"></span>akcent <span class="sw" style="background:#0f1a29"></span>gałka <span class="sw" style="background:#263326"></span>żyłka <span class="sw" style="background:#ccccd1"></span>kabłąk </p><p>Nocny granat z zielono-turkusową zorzą na pierścieniu pokrywy i klipsie.</p>
+<h3>Co jest nasze</h3><p>Nocny granat z zielono-turkusową zorzą na pierścieniu pokrywy i klipsie, szpula z lekkim stożkiem. Z klasy: szybki feederowy z klipsem żyłki.</p></div>
+<div><h3>Wymiary</h3><table><tr><td>średnica nawoju</td><td>50.0 mm</td></tr><tr><td>średnica kołnierza</td><td>54.8 mm</td></tr><tr><td>średnica rdzenia</td><td>34.0 mm</td></tr><tr><td>szerokość nawoju</td><td>18.4 mm</td></tr><tr><td>skok szpuli</td><td>15.6 mm</td></tr><tr><td>długość korpusu</td><td>58 mm</td></tr><tr><td>szerokość korpusu</td><td>36 mm</td></tr><tr><td>wysokość korpusu</td><td>48 mm</td></tr><tr><td>stopka od osi</td><td>74 mm</td></tr><tr><td>długość stopki</td><td>62 mm</td></tr><tr><td>ramię korbki</td><td>54 mm</td></tr><tr><td>długość całkowita</td><td>115.8 mm</td></tr></table></div>
+</div>
+</section>
+</body></html>
