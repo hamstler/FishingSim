@@ -113,7 +113,7 @@ Użytkownik: „Tak, migruj”. Gra (nie tylko prototyp) działa na HDRP 17.6 w 
 
 - Dzień, świt z mgłą, złota godzina, wioska, łódź i woda wyglądają jak w Built-in. Niebo jest lepsze, a chmury są wolumetryczne. Średnie jasności kadrów zgadzają się z bazą (pomost 138 wobec 139, wioska 102 wobec 102).
 - **Noc** w smoke run wychodziła czarna. Przyczyna: `DayCycle.SetWeatherNow` zerował zapamiętaną godzinę, więc skok zegara ze złotej godziny do nocy nie przełączał ekspozycji na natychmiastową. Oko adaptowało się kilka sekund. Teraz godzinę do przeskoku ekspozycji zapamiętuje osobne pole, a przeskok trwa 8 klatek. Po ustaleniu ekspozycji noc ma jasność zbliżoną do Built-in (średnio ~12 wobec ~11).
-- **Podgląd sprzętu** (ekwipunek, sklep) i studia smoke są puste. Naprawia je osobna sesja (`hdrp-studio`).
+- **Podgląd sprzętu** (ekwipunek, sklep) i studia smoke były puste. Naprawione w `hdrp-studio`, scalone (notatki niżej).
 
 ### Równoległe sesje (gałęzie od graphics-overhaul)
 
@@ -124,4 +124,14 @@ Użytkownik: „Tak, migruj”. Gra (nie tylko prototyp) działa na HDRP 17.6 w 
 - `hdrp-vegetation`: etap 4b, roślinność (transmisja liści, mipmapy z zachowanym pokryciem, gęstsza trawa, kora).
 - `hdrp-quality`: etap 7, profile Low…Ultra/Photorealistic, DLSS/FSR, pomiary czasu klatki.
 
-Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfold.exe (RTX 3080, 10 GB); jeden folder buildu na worktree (dysk X:); każda sesja ma swoje pliki; scalanie do graphics-overhaul dopiero za zgodą użytkownika.
+Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfold.exe (RTX 3080, 10 GB); jeden folder buildu na worktree (dysk X:); każda sesja ma swoje pliki; sesję, która skończyła pracę, scalam do graphics-overhaul i archiwizuję (decyzja użytkownika); main i release dopiero za zgodą.
+
+## Etap 2: migracja gry na HDRP (notatki)
+
+### Studia: podgląd sprzętu i zrzuty smoke (2026-12-08)
+
+- Studia renderują warstwę 30 kamerą z `HdLook.Studio`, która widzi tylko Volume studia (EV 0, bez tonemappingu, niebo gradientowe). Światła działają przez rendering layers (bit 6).
+- Profil studia wyłącza też to, co włącza domyślny profil HDRP: motion blur (0,5), SSR, SSGI, głębię ostrości, aberrację, ziarno i dystorsję. Motion blur rozmazywał zdjęcia po przeskoku kamery.
+- Podgląd w ekwipunku, sklepie i dzienniku działa jak w Built-in. Zrzuty studia sprzętu i ryb też (img/studio_przed_po.jpg).
+- Kontrola: `FISHSIM_SMOKE_ONLY=inventory,tackle,fish,plants`. Część `inventory` robi zrzuty ekwipunku, sklepu i dziennika, a `TacklePreview` zapisuje `preview_<model>.png`.
+- Otwarte (shadery innych sesji): liście roślin w studiu są prześwietlone przez transmisję (FSNature), a nawój żyłki jest chłodniejszy niż w Built-in.

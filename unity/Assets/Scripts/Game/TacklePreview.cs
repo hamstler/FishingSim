@@ -262,6 +262,13 @@ namespace FishingSim.Game
             RenderTexture.active = prev;
             Debug.Log($"PREVIEW {_modelId}: centre {(Color32)t.GetPixel(0, 0)}, {_target.width}x{_target.height}");
             UnityEngine.Object.Destroy(t);
+            var full = new Texture2D(_target.width, _target.height, TextureFormat.RGBA32, false);
+            RenderTexture.active = _target;
+            full.ReadPixels(new Rect(0, 0, _target.width, _target.height), 0, 0);
+            full.Apply(false);
+            RenderTexture.active = prev;
+            Smoke.SaveFull(full, "preview_" + _modelId.Replace('/', '_'));
+            UnityEngine.Object.Destroy(full);
         }
 
         private void ReleaseTarget()
