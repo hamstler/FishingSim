@@ -16,7 +16,6 @@ Shader "Hidden/FS/Underwater"
     float4 _UWBody;         // the water's scattered colour (linear, normalised hue)
     float4 _UWExtinction;   // absorption per metre (rgb)
     float4 _UWParams;       // camera height (absolute), water level, light (0..1 daylight), wave time
-    TEXTURE2D(_UWCaustics); SAMPLER(sampler_UWCaustics);
     TEXTURE2D_X(_UWSource);  // the camera colour copied by WaterLook.UnderwaterPass
 
     float4 FullScreenPass(Varyings varyings) : SV_Target
@@ -43,10 +42,11 @@ Shader "Hidden/FS/Underwater"
         float3 sunk = exp(-below * ext * 0.6);
         float up = saturate(dir.y * 0.5 + 0.5);
         float3 inscatter = _UWBody.rgb * (0.012 + 0.2 * light) * lerp(0.35, 1.6, up * up) * sunk;
-        // faint shafts of light hanging down from the surface (the caustic pattern seen edge-on)
-        float2 shaftUv = float2(atan2(dir.x, dir.z) * 3.0, 0.0) + t * 0.01;
-        float shafts = SAMPLE_TEXTURE2D_LOD(_UWCaustics, sampler_UWCaustics, float2(shaftUv.x, t * 0.004), 0).r;
-        inscatter *= 1.0 + 0.5 * light * smoothstep(0.45, 0.8, shafts) * saturate(dir.y + 0.3);
+        // faint shafts of light hanging down from the surface: broad, slowly swaying bands round the eye, only looking
+        // level or up and only in daylight (a sampled caustic web drew hair-thin stripes)
+        float a = atan2(dir.x, dir.z);
+        float shafts = 0.5 + 0.3 * sin(a * 7.0 + t * 0.23) + 0.2 * sin(a * 17.0 - t * 0.31 + 1.7);
+        inscatter *= 1.0 + 0.45 * light * smoothstep(0.55, 0.95, shafts) * saturate(dir.y * 1.5 + 0.4);
         color = color * T + inscatter * (1.0 - T);
         return float4(color, 1.0);
     }

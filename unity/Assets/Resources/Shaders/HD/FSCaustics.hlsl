@@ -10,6 +10,12 @@
 
 float4 _FSSunLight;     // DayCycle: the sun's colour x strength (tints the web)
 
+float water_web(UnityTexture2D caustics, float2 a, float2 b, float lo, float hi)
+{
+    float c1 = FSSample(caustics, a).r, c2 = FSSample(caustics, b).r;
+    return smoothstep(lo, hi, c1 * 0.6 + c2 * 0.5 + c1 * c2 * 0.9);
+}
+
 float3 water_caustics(float3 wpos, float3 n, float3 base, UnityTexture2D caustics)
 {
     float height = wpos.y;
@@ -22,14 +28,17 @@ float3 water_caustics(float3 wpos, float3 n, float3 base, UnityTexture2D caustic
     float spread = 0.012 * saturate(-height * 0.4);
     float2 m1 = cuv + float2(_WaterTime * 0.03, _WaterTime * 0.02);
     float2 m2 = cuv * 1.3 - float2(_WaterTime * 0.025, _WaterTime * 0.035);
-    float sharp = lerp(0.12, 0.3, saturate(_WaterAmp * 10.0 - height * 0.15));
-    float cr = smoothstep(0.62 - sharp, 0.78, min(FSSample(caustics, m1 + spread).r, FSSample(caustics, m2 + spread).r));
-    float cg = smoothstep(0.62 - sharp, 0.78, min(FSSample(caustics, m1).r, FSSample(caustics, m2).r));
-    float cb = smoothstep(0.62 - sharp, 0.78, min(FSSample(caustics, m1 - spread).r, FSSample(caustics, m2 - spread).r));
+    // two webs drifting across each other: each line shows faintly, where they cross the light gathers (the min of
+    // the two thin webs left only scattered specks); calm water draws thinner, brighter lines
+    float calm = 1.0 - saturate(_WaterAmp * 6.0 - height * 0.1);
+    float lo = lerp(0.3, 0.42, calm), hi = lerp(0.95, 0.8, calm);
+    float cr = water_web(caustics, m1 + spread, m2 + spread, lo, hi);
+    float cg = water_web(caustics, m1, m2, lo, hi);
+    float cb = water_web(caustics, m1 - spread, m2 - spread, lo, hi);
     float sun = saturate(_Daylight * 1.6 - 0.6) * saturate(dot(n, L) * 1.5 + 0.2) * smoothstep(-0.03, 0.12, L.y);
     float fade = exp(height * 0.45) * smoothstep(-0.02, -0.12, height);
     float3 tint = _FSSunLight.rgb / max(dot(_FSSunLight.rgb, float3(0.3, 0.6, 0.1)), 0.35);
-    return float3(cr, cg, cb) * float3(0.95, 1.0, 0.92) * tint * fade * sun * 0.85 * base * GetInverseCurrentExposureMultiplier();
+    return float3(cr, cg, cb) * float3(0.95, 1.0, 0.92) * tint * fade * sun * 1.1 * base * GetInverseCurrentExposureMultiplier();
 }
 
 #endif

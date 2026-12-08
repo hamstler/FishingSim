@@ -117,7 +117,6 @@ namespace FishingSim.Game
             _pass = (UnderwaterPass)_volume.AddPassOfType(typeof(UnderwaterPass));
             _pass.name = "Underwater";
             _pass.Material = new Material(shader) { name = "Underwater" };
-            _pass.Material.SetTexture("_UWCaustics", ProcTextures.Caustics);
             _pass.enabled = false;
         }
 

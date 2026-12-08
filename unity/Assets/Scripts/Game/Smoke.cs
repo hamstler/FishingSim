@@ -2240,6 +2240,13 @@ namespace FishingSim.Game
             Player.Place(start, 180f);
             GameRoot.HideHud = true;
             Rod.ShowRod(false);
+            // the shots at High at least (the only-water run starts at Ultra Low, where the mirror is off)
+            int oldQuality = Settings.Quality;
+            bool oldVSync = Settings.VSync;
+            int oldFps = Settings.Fps;
+            if (Settings.Quality < 3)
+                Settings.Quality = 3;
+            Settings.Apply(cam);
             // out over the water from the start: the first point 2.5 m deep and a shore point beside it
             Vector3 deep = start, shoreAt = start, shoreLook = start;
             bool foundDeep = false, foundShore = false;
@@ -2370,6 +2377,8 @@ namespace FishingSim.Game
             }
             // frame time at the pier, the planar reflection on (the Reflections setting) and off
             int reflections = Settings.Reflections;
+            Settings.VSync = false;
+            Settings.Fps = 5;       // unlimited
             foreach (int setting in new[] { reflections, 0 })
             {
                 Settings.Reflections = setting;
@@ -2390,6 +2399,9 @@ namespace FishingSim.Game
                 Debug.Log($"SMOKE water perf reflections {setting}: {sum / frames * 1000f:0.00} ms avg, worst {worst * 1000f:0.0} ms, vsync {QualitySettings.vSyncCount}, fps limit {Application.targetFrameRate}");
             }
             Settings.Reflections = reflections;
+            Settings.VSync = oldVSync;
+            Settings.Fps = oldFps;
+            Settings.Quality = oldQuality;
             Settings.Apply(cam);
             // a point on the drawn water: the shader's waves and Waves.HeightAt agree by construction (the same
             // spectrum and wave map, pushed as globals every frame); log one sample for the record
