@@ -203,10 +203,11 @@ namespace FishingSim.Game
                 float water = Waves.HeightAt(_hookAt.x, _hookAt.z, Time.time);
                 bool wet = _hookAt.y < water;
                 // gravity on the shot and hook (in the water less its buoyancy) against a quadratic drag: about
-                // 0.3 m/s sinking in the water, the swing of a pendulum in the air
-                var g = wet ? new Vector3(0f, -2.4f, 0f) : new Vector3(0f, -9.81f, 0f);
+                // a third of a metre a second sinking in the water, the swing of a pendulum in the air
+                var g = wet ? new Vector3(0f, -4f, 0f) : new Vector3(0f, -9.81f, 0f);
                 float drag = wet ? 28f : 0.6f;
-                _hookVel += (g - _hookVel * (drag * _hookVel.magnitude + (wet ? 3f : 0.2f))) * dt;
+                // (the drag taken implicitly: a fast-drawn float never makes it overshoot)
+                _hookVel = (_hookVel + g * dt) / (1f + dt * (drag * _hookVel.magnitude + (wet ? 3f : 0.2f)));
                 var next = _hookAt + _hookVel * dt;
                 // the line from the float's eye: never longer than the depth setting (it pulls the hook along)
                 var from = next - eye;

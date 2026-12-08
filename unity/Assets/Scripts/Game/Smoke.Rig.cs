@@ -26,7 +26,7 @@ namespace FishingSim.Game
             for (int i = 0; i < 10; i++)
                 yield return null;
             Rod.ApplyTackle();
-            if (!Rod.SmokeTackleReady || Rod.Method != FishingMethod.Float)
+            if (!Rod.SmokeTackleReady || Rod.Method != FishingSim.Core.Methods.FishingMethod.Float)
             {
                 Debug.Log($"SMOKE FAIL (rig): tackle ready {Rod.SmokeTackleReady}, method {Rod.Method} (a float rod is needed)");
                 _partFailed = true;
@@ -81,7 +81,7 @@ namespace FishingSim.Game
             }
 
             // the rig settles: the shot sinks the hook until the line under the float is taut
-            yield return new WaitForSecondsRealtime(4f);
+            yield return new WaitForSecondsRealtime(6f);
             var side = Vector3.Cross(Vector3.up, ahead).normalized;
             (float Taut, float Slant, Vector3 Hook) Measure()
             {
@@ -98,8 +98,8 @@ namespace FishingSim.Game
                 ok = false;
             }
             (Vector3, Vector3) Above() => (Rod.SmokeFloatEye + side * 1.6f + Vector3.up * 0.35f - ahead * 0.3f, Rod.SmokeFloatEye + Vector3.down * 0.35f);
-            (Vector3, Vector3) Under() => (Rod.SmokeFloatEye + side * (0.9f + 0.6f * Rod.FloatDepth) + Vector3.down * (Rod.FloatDepth * 0.5f + 0.1f) - ahead * 0.2f,
-                Rod.SmokeFloatEye + Vector3.down * (Rod.FloatDepth * 0.5f));
+            (Vector3, Vector3) Under() => ((Rod.SmokeFloatEye + Rod.SmokeRigHook) * 0.5f + side * (1.0f + 0.8f * Rod.FloatDepth) - ahead * 0.2f,
+                (Rod.SmokeFloatEye + Rod.SmokeRigHook) * 0.5f);
             (Vector3, Vector3) HookClose() => (Rod.SmokeRigHook + side * 0.18f + Vector3.up * 0.05f, Rod.SmokeRigHook + Vector3.up * 0.04f);
             (Vector3, Vector3) Bank() => (Player.Camera.transform.position + side * 0.6f + Vector3.down * 0.3f, Rod.SmokeFloatEye);
             yield return Snap("rig_side_above", Above, 20);
@@ -144,6 +144,7 @@ namespace FishingSim.Game
                     foreach (bool onSide in new[] { true, false })
                     {
                         Rod.SmokeLeap(onSide);
+                        HdLook.SnapExposure(12);
                         var leap = Rod.SmokeLeapShape;
                         if (leap.Duration <= 0f)
                         {
@@ -173,9 +174,10 @@ namespace FishingSim.Game
                             var at = Rod.FishAt;
                             var heading = Rod.SmokeFishHeading;
                             var across = Vector3.Cross(Vector3.up, heading).normalized;
-                            var from = at + across * 3.2f - heading * 0.6f + Vector3.up * 0.25f;
-                            var look = new Vector3(at.x, Waves.HeightAt(at.x, at.z, Time.time) + 0.35f, at.z);
-                            yield return Snap($"leap_{kind}_{k:00}", () => (from, look), 2);
+                            float water = Waves.HeightAt(at.x, at.z, Time.time);
+                            var from = new Vector3(at.x, water + 0.3f, at.z) + across * 3.2f - heading * 0.6f;
+                            var look = new Vector3(at.x, water + 0.3f, at.z);
+                            yield return Snap($"leap_{kind}_{k:00}", () => (from, look), k == 0 ? 14 : 2);
                         }
                         Debug.Log($"SMOKE leap {kind}: steepest nose up in the air {most:0} deg, at the re-entry pitch {last:0} roll {lastRoll:0}");
                         if (most < 45f || (onSide ? Mathf.Abs(lastRoll) < 50f : last > -40f))
