@@ -104,7 +104,14 @@ namespace FishingSim.Game
         internal static List<(Mesh Mesh, Material Material)>? Plant(string id)
         {
             if (PlantModels.TryGetValue(id, out var done))
+            {
+                // A map reload can reuse the mesh after the player changes texture quality.
+                if (done != null && BarkPicture(id) is { } current)
+                    foreach (var (_, material) in done)
+                        if (material.shader.name == "FS/PlantBark" && material.mainTexture != current)
+                            material.mainTexture = current;
                 return done;
+            }
             if (Environment.GetEnvironmentVariable("FISHSIM_NO_PLANTS") == "1")
                 return PlantModels[id] = null;
             var model = ModelLibrary.Spawn("plants/" + id);
@@ -124,14 +131,23 @@ namespace FishingSim.Game
                         m.SetTexture("_MainTex", t);
                         break;
                     }
-                // a wood without a bark picture keeps its colour
-                if (!leaves)
+                // Keep the artist's bark UVs and the leaf atlas independent. Some of the
+                // wood materials only carry a colour factor, with no diffuse picture.
+                if (!leaves && BarkPicture(id) is { } bark)
+                {
+                    m.SetTexture("_MainTex", bark);
+                    if (id == "willow") m.EnableKeyword("BARK_TRIPLANAR");
+                    m.SetColor("_Color", Color.white);
+                }
+                else if (!leaves)
+                {
                     foreach (var n in new[] { "baseColorFactor", "_BaseColor", "_Color" })
                         if (src.HasProperty(n))
                         {
                             m.SetColor("_Color", src.GetColor(n));
                             break;
                         }
+                }
                 // the mesh in the plant's own frame (the node's transform baked in: glTFast may keep it on the node)
                 var mesh = Instantiate(mf.sharedMesh);
                 var toRoot = model.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
@@ -340,7 +356,7 @@ namespace FishingSim.Game
         private readonly Plane[] _planes = new Plane[6];
         private Lake _lake = null!;
         private Material? _foliage, _needles, _rock, _grassMat;
-        private readonly Dictionary<string, Material> _bark = new();
+        private readonly Dictionary<(string Kind, int Limit), Material> _bark = new();
 
         // the meadow field
         private Batch? _grass;
@@ -1257,32 +1273,35 @@ namespace FishingSim.Game
             return _rock;
         }
 
+        private static Texture2D? BarkPicture(string kind, bool normal = false) => kind switch
+        {
+            "pine" => Photos.Picture("pine_bark", normal ? "nor" : "diff", false),
+            "oak" or "birch" or "spruce" or "willow" or "maple" or "rowan" =>
+                Photos.Picture("tree_bark", normal ? kind + "_n" : kind, false),
+            _ => null
+        };
+
         private Material BarkMaterial(string kind)
         {
-            if (_bark.TryGetValue(kind, out var m))
+            var key = (kind, Photos.Limit);
+            if (_bark.TryGetValue(key, out var m))
                 return m;
             string id = kind is "pine" or "spruce" ? "pine_bark" : "bark_brown_02";
             m = new Material(FindShader("FS/Bark")) { name = "Bark_" + kind, enableInstancing = true };
-            Texture2D? diff = null, nor = null;
-            if (kind == "birch")
-                (diff, nor) = (BirchBark(), null);
-            else
-            {
-                diff = Load(id, "diff");
-                nor = Load(id, "nor");
-            }
+            var diff = BarkPicture(kind) ?? (kind == "birch" ? BirchBark() : Load(id, "diff"));
+            // FS/Bark converts the sampled normal from sRGB back to signed XYZ.
+            var nor = BarkPicture(kind, true) ?? (kind == "birch" ? null : Load(id, "nor"));
             if (diff != null)
             {
                 m.SetTexture("_MainTex", diff);
                 m.SetVector("_Mean", Mean(diff));   // already linear: SetColor would linearise it again (orange, clipped trunks)
-                m.mainTextureScale = kind == "birch" ? Vector2.one : new Vector2(1f, 1f);
             }
             if (nor != null)
                 m.SetTexture("_BumpMap", nor);
             else
                 m.SetFloat("_Relief", 0f);
             m.SetFloat("_Rough", 0.88f);
-            return _bark[kind] = m;
+            return _bark[key] = m;
         }
 
         private static readonly Dictionary<string, Texture2D?> Loaded = new();
