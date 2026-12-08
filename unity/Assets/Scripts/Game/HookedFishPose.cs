@@ -121,6 +121,30 @@ internal sealed class HookedFishPose : MonoBehaviour
             float angle = Mathf.Sin(_phase - 2.8f * t) * Mathf.Lerp(2f, 15f, t) * (.45f + effort);
             _spine[i].localRotation = Quaternion.Euler(0f, angle, 0f);
         }
+        AimHook(tip);
+    }
+
+    /// <summary>
+    /// The body in a leap: curled into a C (<paramref name="curl"/> -1..1, the side it bends to) with fast head-shaking
+    /// beats running down to the tail (<paramref name="shake"/> 0..1). Returns the whole body's shaking yaw (degrees) for
+    /// the fish's own turn, so the head swings across while the tail answers it.
+    /// </summary>
+    internal float Leap(float dt, float curl, float shake, Vector3 tip)
+    {
+        _phase = Mathf.Repeat(_phase + dt * 27f, 2f * Mathf.PI);       // about four shakes a second
+        for (int i = 0; i < _spine.Length; i++)
+        {
+            float t = i / (float)(_spine.Length - 1);
+            float angle = i == 0 ? 0f : curl * Mathf.Lerp(8f, 15f, t)
+                + Mathf.Sin(_phase - 2.4f * t) * Mathf.Lerp(6f, 24f, t) * (.25f + shake);
+            _spine[i].localRotation = Quaternion.Euler(0f, angle, 0f);
+        }
+        AimHook(tip);
+        return Mathf.Sin(_phase + .5f) * 20f * shake;
+    }
+
+    private void AimHook(Vector3 tip)
+    {
         ScaleHook();
         var pull = tip - _hook.position;
         if (pull.sqrMagnitude > .0001f)
@@ -155,5 +179,64 @@ internal sealed class HookedFishPose : MonoBehaviour
     {
         foreach (var mesh in _owned) Destroy(mesh);
         if (_wireMaterial != null) Destroy(_wireMaterial);
+    }
+}
+
+/// <summary>
+/// A hooked fish's leap over time (seconds from the surge): it drives up from <c>swim</c> depth and leaves the water
+/// nose up (about 70 degrees), rises curled on a ballistic arc as high as its length allows, shakes its head at the
+/// top while it tips over, and falls back on its side (rolled flat, a loud splash) or nose first, then rights itself
+/// under the water. Y is the body's centre over the surface; Pitch degrees nose up; Roll degrees about the body.
+/// </summary>
+internal struct Leap
+{
+    public float Rise, Air, Settle, V0, PitchEnd, RollEnd, CurlSide;
+    public bool OnSide;
+    public float Top => Rise + Air * .5f;
+    public float Entry => Rise + Air;
+    public float Duration => Rise + Air + Settle;
+    private const float G = 9.81f, ExitPitch = 70f;
+
+    /// <summary><paramref name="length"/> the fish's length (m), <paramref name="vary"/> 0..1 a random spread of height.</summary>
+    public static Leap Make(float length, float vary, bool onSide, float side)
+    {
+        float height = Mathf.Clamp(.22f + .55f * length, .28f, .95f) * (.75f + .5f * vary);
+        float v0 = Mathf.Sqrt(2f * G * height);
+        return new Leap
+        {
+            Rise = .16f,
+            Air = 2f * v0 / G,
+            Settle = .35f,
+            V0 = v0,
+            OnSide = onSide,
+            PitchEnd = onSide ? -15f : -72f,
+            RollEnd = (onSide ? 88f : 18f) * side,
+            CurlSide = side,
+        };
+    }
+
+    public (float Y, float Pitch, float Roll, float Curl, float Shake) At(float t, float swim)
+    {
+        if (t < Rise)
+        {
+            float u = t / Rise;
+            // the drive to the surface: the tail beats hard, the nose comes up
+            return (Mathf.Lerp(swim, 0f, u), ExitPitch * Mathf.SmoothStep(0f, 1f, u), 0f, .35f * CurlSide * u, .3f);
+        }
+        if (t < Entry)
+        {
+            float a = t - Rise, tau = a / Air;
+            float y = V0 * a - .5f * G * a * a;
+            // nose up on the way out, over the top, down (or flat on its side) as it falls
+            float pitch = Mathf.Lerp(ExitPitch, PitchEnd, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .9f, tau)));
+            float roll = RollEnd * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, .92f, tau));
+            float curl = CurlSide * (.35f + .55f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(tau * 1.2f)));
+            float shake = Mathf.Sin(Mathf.PI * Mathf.Clamp01((tau - .18f) / .6f));
+            return (y, pitch, roll, curl, shake);
+        }
+        float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - Entry) / Settle));
+        // under again: the momentum carries it down, then it rights itself and swims on
+        float dive = Mathf.Lerp(0f, swim, s) - .25f * Mathf.Sin(Mathf.PI * s) * (OnSide ? .4f : 1f);
+        return (dive, Mathf.Lerp(PitchEnd, 0f, s), Mathf.Lerp(RollEnd, 0f, s), Mathf.Lerp(CurlSide * .3f, 0f, s), .2f * (1f - s));
     }
 }
