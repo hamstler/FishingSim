@@ -23,8 +23,11 @@ namespace FishingSim.Game
         {
             var cam = GetComponent<Camera>();
             cam.allowHDR = true;
+            // post-processing back on (OnDisable's override off); HdLook.Camera decides whether the camera needs its
+            // own frame settings (no shadows at all)
+            if (cam.TryGetComponent<HDAdditionalCameraData>(out var was))
+                was.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.Postprocess] = false;
             _hd = HdLook.Camera(cam);
-            _hd.customRenderingSettings = false;
             Settings.Changed += Refresh;
         }
 

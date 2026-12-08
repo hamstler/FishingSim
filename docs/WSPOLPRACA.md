@@ -280,3 +280,10 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - RTX 3080, 1080p: 14,4 ms (69 FPS) przy wędkarzu, 16,2 ms (62 FPS) na panoramie.
 - Opis i obrazy: docs/GraphicsOverhaul/PROJECT_STATE.md, img/hdrp_*.jpg, img/prototyp_v1_v2.jpg.
 - Czeka na decyzję użytkownika o migracji (etap 2).
+
+## 2026-12-08 · Claude: etap 7, profile jakości i DLSS na HDRP (sesja hdrp-quality)
+
+- Presety: Bardzo niska, Niska, Średnia, Wysoka, Ultra i nowy Fotorealistyczna. Mapują się na mgłę i chmury wolumetryczne, SSR, SSAO, SSGI, rozmiar, zasięg i kaskady cieni słońca, cienie kontaktowe, LOD bias, tekstury i AA. Ustawienia mają 4 zakładki: Grafika, Oświetlenie, Efekty, Ekran.
+- „Rozdzielczość 3D” (100-50 %) skaluje przez DLSS, gdy jest karta NVIDIA, inaczej przez FSR 2, a bez nich przez TAA Upscale. DLSS i FSR 2 pochodzą z wbudowanych modułów edytora (nvidia, amd) w manifeście, nic nie było pobierane.
+- Pierwsze uruchomienie: grafika zintegrowana dostaje Niską i 67 %, reszta preset według VRAM (RTX 3080 → Wysoka).
+- Pomiary RTX 3080, 1080p, czas GPU na lądzie z lasem: Wysoka 7,8 ms, Ultra 16,3 ms, Fotorealistyczna 20,0 ms, Ultra z DLSS 67 % 9,5 ms. Do Wysokiej klatki dobijają do ~155 FPS: zewnętrzny limit, nie gra. Tabela i zrzuty: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 7), smoke `FISHSIM_SMOKE_ONLY=quality`.

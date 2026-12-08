@@ -12,7 +12,7 @@ namespace FishingSim.Game
     /// reel until the fight ends) and prints SMOKE lines, a small JPEG of the frame in base64, then quits (exit 0 on
     /// success, 1 on failure).
     /// </summary>
-    public sealed class Smoke : MonoBehaviour
+    public sealed partial class Smoke : MonoBehaviour
     {
         public Func<bool> Ready { get; set; } = () => false;
         public Action EnterPlay { get; set; } = () => { };
@@ -44,12 +44,15 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>How long the run may take (a part that reloads the map several times raises it).</summary>
+        private static float WatchdogSeconds = 900f;
+
         /// <summary>A watchdog: an exception inside the coroutine stops it silently, and the game must still quit.</summary>
         private void Update()
         {
-            if (Time.realtimeSinceStartup > 900f)
+            if (Time.realtimeSinceStartup > WatchdogSeconds)
             {
-                Debug.Log("SMOKE FAIL: still running after 900 s (the test coroutine stopped?)");
+                Debug.Log($"SMOKE FAIL: still running after {WatchdogSeconds:0} s (the test coroutine stopped?)");
                 Application.Quit(1);
             }
         }
@@ -64,7 +67,7 @@ namespace FishingSim.Game
             float started = Time.realtimeSinceStartup;
             // software rendering on CI is slow: lowest quality and a short view keep the frames coming
             // (on a real graphics card: FISHSIM_SMOKE_QUALITY=0..4 and FISHSIM_SMOKE_VIEW=0..2)
-            Settings.Quality = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_QUALITY"), out int q) ? Mathf.Clamp(q, 0, 4) : 0;
+            Settings.Quality = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_QUALITY"), out int q) ? Mathf.Clamp(q, 0, Settings.MaxQuality) : 0;
             Settings.View = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_VIEW"), out int v) ? Mathf.Clamp(v, 0, 2) : 0;
             Settings.Apply(Player.Camera);
             Debug.Log($"SMOKE app {Application.companyName} / {Application.productName} {Application.version}, data {Application.persistentDataPath}, gpu {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType})");
@@ -103,8 +106,9 @@ namespace FishingSim.Game
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
+                        case "quality": yield return QualityShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, quality)");
                             ok = false;
                             break;
                     }
@@ -279,7 +283,8 @@ namespace FishingSim.Game
                          ("gui_journal", on => GameRoot.ShowJournalForShot = on),
                          ("gui_career", on => GameRoot.ShowCareerForShot = on),
                          ("gui_settings_graphics", on => GameRoot.SettingsShotTab = on ? 0 : -1),
-                         ("gui_settings_effects", on => GameRoot.SettingsShotTab = on ? 1 : -1),
+                         ("gui_settings_lighting", on => GameRoot.SettingsShotTab = on ? 1 : -1),
+                         ("gui_settings_effects", on => GameRoot.SettingsShotTab = on ? 2 : -1),
                          ("gui_play", _ => { }),
                      })
             {
