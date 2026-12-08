@@ -136,6 +136,51 @@ Zasady wspólne: gra uruchamiana tylko wtedy, gdy nie działa inna kopia Fishfol
 - Kontrola: `FISHSIM_SMOKE_ONLY=inventory,tackle,fish,plants`. Część `inventory` robi zrzuty ekwipunku, sklepu i dziennika, a `TacklePreview` zapisuje `preview_<model>.png`.
 - Otwarte (shadery innych sesji): liście roślin w studiu są prześwietlone przez transmisję (FSNature), a nawój żyłki jest chłodniejszy niż w Built-in.
 
+## Etap 5: materiały ryb i sprzętu (HDRP, 2026-12-08, gałąź `claude/hdrp-materials-a7d94a`)
+
+Ryby zostają malowane (obrazy Meshy), sprzęt ma swoje tekstury. Zmienia się tylko to, jak powierzchnia oddaje światło.
+
+### Ryby (`FS/Fish`, `FSFishFrag` w `FSModels.hlsl`)
+
+- Typ materiału HDRP Translucent (profil dyfuzji Foliage, cienki obiekt) z clear coat i dwustronnością.
+- **Śluz:** clear coat w smugach (szum wzdłuż ciała). `_Wet` = 1 w wodzie; trzymana ryba schnie (`Fishing`: 0,18 + 0,82·e^(−t/50 s)). Sucha ryba traci lakier i połysk, skóra lekko szarzeje, najpierw na grzbiecie i płetwach.
+- **Łuski:** wzór namalowany na obrazie zostaje. Relief z górnoprzepustowego filtra jasności obrazu idzie do normalnej, a błysk łusek (wyższa gładkość na jasnych krawędziach) idzie za tą normalną. Boki dostają trochę srebrnego połysku według koloru.
+- **Płetwy:** mapa płetw liczona raz na gatunek z siatki Meshy (`FishAnatomy`: grubość ciała w osi X w siatce 128×96 w układzie ryby; cienkie = płetwa). Płetwy mają małą grubość i transmisję 0,85, więc słońce z tyłu prześwieca przez nie; ciało transmisji nie ma.
+- **Oko:** pozycję i promień oka znajduje filtr dopasowany na obrazie skóry (ciemna źrenica w jaśniejszym pierścieniu, w przedniej części głowy). Tam shader stawia kopułę rogówki: normalna wypukła, clear coat 1, gładkość 0,93, więc oko łapie odblask nieba i słońca.
+
+### Sprzęt (`FS/Tackle`, `FS/TackleTex`)
+
+- Oba typu HDRP Anisotropy z clear coat. Kierunek rys liczony z osi części (`tk_round`: wokół osi obrotu, czyli jak ślady toczenia).
+- Metal kołowrotka: obwodowe toczenie, anizotropia −0,6. Anodowane aluminium (kolorowy metal): drobniejsze rysy, −0,45, trochę bardziej matowe.
+- Karbonowy blank: lakier (clear coat) na splocie z włókien wzdłuż blanku. Wersja matowa: bez lakieru, mocniejsza anizotropia.
+- Korek: granulki, wypełniacz, pory i dziurki w normalnej, bez połysku. EVA: komórki pianki i „skórka pomarańczy”.
+- Żyłka na szpuli: połysk i lakier żyłki mono, anizotropia wzdłuż zwojów. Plecionka: matowa, bez lakieru.
+- Owijki przelotek i farba: lakier.
+
+### Generowanie i warianty
+
+- `tools/hdrp/shadergraphs.py`: nowe bloki `TangentWS` i `Anisotropy`, typy materiału `anisotropy` i `translucent` (`m_MaterialTypeMask`). Grafy Fish, Tackle i TackleTex wygenerowane na nowo.
+- `HdrpProject.VariantMaterials`: tabela `Features` sprawdza przy buildzie, czy zapisane warianty mają słowa kluczowe (`_MATERIAL_FEATURE_TRANSMISSION`, `_ANISOTROPY`, `_CLEAR_COAT`, `_DOUBLESIDED_ON`). Brak = błąd w logu.
+- `HdrpProject.CheckShaders` (FS/Fish, FS/Tackle, FS/TackleTex): 0 błędów.
+
+### Sprawdzenie
+
+- Build po scaleniu z graphics-overhaul (3c2c89e): 370 MB, 0 błędów. Smoke `catch,hands,tackle` (jakość 2): SMOKE OK. Wariant materiału bez słów kluczowych daje w logu `HDVARIANT ... missing`. Tak było w buildzie „przed”, w buildzie „po” tych błędów nie ma.
+- Nowa część smoke `catch`: okoń, szczupak, karp i pstrąg trzymani na wędce o 12:00 (świeżo wyjęci i po 4 min w powietrzu) i o 18:12 pod słońce. Każda ujęcie ma też zbliżenie zza ryby (`*_close`). Dochodzą zbliżenia kołowrotka i blanku w dłoni (`gear_*`).
+- „Przed” to ten sam build ze shaderami ryb i sprzętu z 6c13cfc, „po” to ten etap. Kadry są te same:
+  - `img/etap5_ryby_przed_po.jpg`: mokry karp i szczupak mają smugi śluzu i błyski łusek, okoń pod słońce ma jaśniejsze, prześwitujące płetwy i odblask na oku;
+  - `img/etap5_ryby_mokra_sucha.jpg`: ryba po 4 min w powietrzu jest matowa;
+  - `img/etap5_sprzet_przed_po.jpg`: w dłoni różnica jest mała (pasma odblasku na metalu szpuli i korbki, połysk żyłki);
+  - `img/etap5_studio_builtin_hdrp.jpg`: studio sprzętu Built-in obok HDRP.
+- Zrzuty PNG leżą poza repozytorium: `build/before2`, `build/after2` w worktree tej gałęzi.
+
+### Uwagi
+
+- Zmiana jest celowo umiarkowana: ryby zostają „malowane”, bo użytkownik odrzucił ryby zbyt fotograficzne. Siłę efektów można zwiększyć w `FSFishFrag`: zasięg śluzu (`filmCover`), błysk (`glint`), transmisja płetw (0,85).
+- Żyłka na szpuli była w HDRP chłodniejsza niż w Built-in (uwaga sesji studia). Mono ma teraz słabszy lakier (0,15) i lekko ocieplony kolor. Mały Hokuto w studiu nadal wygląda trochę chłodniej niż w Built-in.
+- `FishAnatomy` znajduje oko na obrazie skóry. Promień rogówki jest ograniczony do 0,028 długości ryby, bo przy płoci, karpiu i kleniu filtr trafiał w górną granicę.
+- Część gatunków bez modelu Meshy (np. pstrąg w tym buildzie) nie ma zbliżenia: kamera bierze model Meshy.
+
 ## Etap 7 (część 1): profile jakości i wydajność na HDRP (2026-12-08, sesja hdrp-quality)
 
 ### Presety
