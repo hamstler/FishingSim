@@ -100,6 +100,7 @@ namespace FishingSim.Game
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
                         case "tackle": yield return TackleShots(); break;
+                        case "reelgaps": yield return ReelGapShots(); break;
                         case "catch": yield return CatchShots(); break;
                         case "hands": yield return HandShots(true); break;
                         case "retrieve": yield return RetrieveShots(); break;

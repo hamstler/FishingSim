@@ -364,3 +364,16 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 
 - Do graphics-overhaul weszły gałęzie: studio podglądów, presety jakości, teren, roślinność, materiały ryb i sprzętu, trzcina i woda. Sesje zarchiwizowane.
 - Błąd po scaleniu: w pełnym smoke'u noc wyglądała jak słoneczny dzień (średnia 134 zamiast ~18). Winne było studio podglądu sprzętu (ekwipunek, sklep). Jego dwa światła kierunkowe (6–7 lx) zostawały włączone i oświetlały instancjonowany las i teren mimo warstw świateł HDRP, a w nocy auto-ekspozycja robiła z nich dzień (księżyc ma 0,36 lx). Smoke `light` sam w sobie był poprawny, a `inventory,light` odtwarzał błąd. Poprawka: `HdLook.Studio` wyłącza światła studia, a `HdLook.StudioRender` włącza je tylko na czas renderu podglądu.
+
+## 2026-12-08 · Claude: szczeliny w kołowrotkach i projekty nowych kołowrotków (gałąź claude/reel-refs-d321cc)
+
+- Szczeliny w 6 kołowrotkach Meshy. Części (Body/Rotor/Bail/Crank) są pocięte trójkątami w ząbki, a szpula jest rozdzielona między rotor i korpus. Gdy szpula chodzi w skoku, a rotor się obraca, widać było przez model na wylot. Poprawka (`ReelSeams.cs`, wywoływane po `ReelSizes.Apply`):
+  - fartuch szpuli: ciemna tuleja za nawojem, długa na skok szpuli; w spoczynku chowa się w kubku rotora;
+  - nieruchome kopie pasa cięcia rotora i piasty korbki, wpuszczone 0,4 mm pod powierzchnię;
+  - nawinięta żyłka ma zaślepione boki.
+- Smoke `reelgaps` (`FISHSIM_SMOKE_ONLY=reelgaps`): każdy model w spoczynku, obrócony i z otwartym kabłąkiem, w rozmiarze modelu, najmniejszym i największym, z 5 stron, na zielonym tle. Przed/po: `docs/GraphicsOverhaul/img/kolowrotki_szczeliny_przed_po.jpg`.
+- Zostało: drobne drzazgi przy cięciu kabłąka w small_fjordline i baitrunner_fjordline. Tekstury Meshy mają nadruki rozmiaru („5000”, „8000”, „4000”) na korpusach, co łamie zasadę „bez nadruku rozmiaru”.
+- Projekty nowych kołowrotków. 8 kart, Polski opis, wymiary, kolory, „co jest nasze”: `docs/reel_designs/index.html`. Są to Hokuto Mizu/Kaiten, Fjordline Fjell/Frispole, Kaminari Long Cast, Ironwood Titan oraz propozycje Ostoja Klasyk i Borealis Nord Feeder.
+  - Generator: `tools/assets/reel_designs.py` (headless Blender, proceduralne PBR, HDRI Poly Haven CC0 w `build/hdri`). Karty składa `tools/assets/reel_sheets.py`.
+  - Tablica referencji ze zdjęciami producentów (Daiwa, Okuma, Fox), linkami i danymi jest tylko lokalnie: `build/reel_refs/index.html` + `SOURCES.md`. Nie ma jej w git.
+  - Meshy nie był używany.
