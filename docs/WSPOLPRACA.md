@@ -358,3 +358,8 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - Worktree potrzebuje junction `unity/Assets/StreamingAssets/Textures` i `Models` do głównego folderu (są w .gitignore). Bez nich build nie ma zdjęć gruntu ani modeli łodzi i porównania z bazą wychodzą fałszywie.
 - Zasady brań dalej liczą przejrzystość mapy. Zmętnienie jest na razie tylko wizualne.
 - Scalono graphics-overhaul (9f6d603). Gałąź jest gotowa do scalenia.
+
+## 2026-12-08 · Claude: scalenia przed 0.21 i światła studia
+
+- Do graphics-overhaul weszły gałęzie: studio podglądów, presety jakości, teren, roślinność, materiały ryb i sprzętu, trzcina i woda. Sesje zarchiwizowane.
+- Błąd po scaleniu: w pełnym smoke'u noc wyglądała jak słoneczny dzień (średnia 134 zamiast ~18). Winne było studio podglądu sprzętu (ekwipunek, sklep). Jego dwa światła kierunkowe (6–7 lx) zostawały włączone i oświetlały instancjonowany las i teren mimo warstw świateł HDRP, a w nocy auto-ekspozycja robiła z nich dzień (księżyc ma 0,36 lx). Smoke `light` sam w sobie był poprawny, a `inventory,light` odtwarzał błąd. Poprawka: `HdLook.Studio` wyłącza światła studia, a `HdLook.StudioRender` włącza je tylko na czas renderu podglądu.

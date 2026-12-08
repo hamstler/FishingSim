@@ -115,7 +115,9 @@ Użytkownik: „Tak, migruj”. Gra (nie tylko prototyp) działa na HDRP 17.6 w 
 - **Noc** w smoke run wychodziła czarna. Przyczyna: `DayCycle.SetWeatherNow` zerował zapamiętaną godzinę, więc skok zegara ze złotej godziny do nocy nie przełączał ekspozycji na natychmiastową. Oko adaptowało się kilka sekund. Teraz godzinę do przeskoku ekspozycji zapamiętuje osobne pole, a przeskok trwa 8 klatek. Po ustaleniu ekspozycji noc ma jasność zbliżoną do Built-in (średnio ~12 wobec ~11).
 - **Podgląd sprzętu** (ekwipunek, sklep) i studia smoke były puste. Naprawione w `hdrp-studio`, scalone (notatki niżej).
 
-### Równoległe sesje (gałęzie od graphics-overhaul)
+- **Noc po scaleniu gałęzi** znów była jasna jak dzień, ale tylko po otwarciu ekwipunku. Światła studia podglądu oświetlały świat (las i teren rysowane instancyjnie nie respektowały warstw świateł). Teraz świecą tylko w czasie renderu studia (`HdLook.StudioRender`).
+
+### Równoległe sesje (gałęzie od graphics-overhaul; wszystkie poza dźwiękami scalone 2026-12-08)
 
 - `hdrp-studio`: podgląd sprzętu i studia renderów na HDRP.
 - `hdrp-water`: etap 3, woda HDRP sterowana wiatrem, kolorem mapy i zmętnieniem, zsynchronizowana z wysokością fal w kodzie.
