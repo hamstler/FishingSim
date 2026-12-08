@@ -368,9 +368,11 @@ Kierunek fal zostaje stały na mapę (`Waves.Direction`). Obracanie go za wiatre
 - Pełny smoke: SMOKE OK.
 - Porównanie z bazą Built-in i etapem 2 (te same kadry): `img/etap3_woda_przed_po.jpg`. Nowe ujęcia wody: `img/etap3_woda_nowe.jpg`.
 - Czas GPU na pomoście (RTX 3080, 1080p, preset Wysoka, bez vsync): odbicia wyłączone 5,6 ms; Wysoka (lustro 512) 6,5 ms, czyli +0,9 ms; Ultra (1024 i SSR 32 kroki) 7,3 ms; Fotorealistyczna (2048 i SSR 48 kroków) 9,9 ms. Odbicie renderuje scenę drugi raz bez map cieni słońca i z LOD ×0,5 (z cieniami 512 kosztowało +2,2 ms). Klatka i tak stoi na ~155 FPS (zewnętrzny limit, jak w etapie 7).
+- Po scaleniu graphics-overhaul 9f6d603 (gęstsza roślinność, która też trafia do odbicia): wyłączone 6,1 ms, Wysoka 7,4 ms (+1,4 ms), Ultra 7,9 ms, Fotorealistyczna 10,1 ms. Pełny smoke: SMOKE OK.
 
 ### Czego nie zrobiłem
 
 - Kaustyki nie są potwierdzone na zrzutach (patrz wyżej).
 - Zmętnienie nie zmienia zasad brań (kolor przynęty, widoczność żyłki). Gra liczy je z przejrzystości mapy, jak w Built-in. Zmiana zasad to decyzja użytkownika.
 - Piana i rozbryzgi wokół spławika przy braniu zostały takie jak były.
+- O świcie w odbiciu widać ostrą pionową krawędź pasma mgły (`DayCycle`, mist banks). Do poprawy: ominąć mgłę w lustrze albo rozmyć krawędzie pasm.

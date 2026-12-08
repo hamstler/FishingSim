@@ -353,7 +353,7 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
   - zmętnienie po deszczu (`DayCycle.Murk`, `Turbidity`) na wodzie, rybach i widoku pod wodą;
   - kręgi deszczu na wodzie, gładsza daleka woda przy ciszy;
   - kaustyki na dnie (`FSCaustics.hlsl`), jeszcze niewidoczne wyraźnie na zrzutach.
-- Koszt odbicia: +0,9 ms GPU przy lustrze 512 na RTX 3080 (1080p, pomost). Odbicie jest bez cieni i z LOD ×0,5.
+- Koszt odbicia na RTX 3080 (1080p, pomost): +0,9 ms GPU przy lustrze 512, a po scaleniu gęstszej roślinności +1,4 ms. Odbicie jest bez cieni i z LOD ×0,5.
 - Smoke: część `water` (`FISHSIM_SMOKE_ONLY=water`). Pełny przebieg: SMOKE OK. Porównanie z Built-in i etapem 2: `docs/GraphicsOverhaul/img/etap3_woda_przed_po.jpg`.
 - Worktree potrzebuje junction `unity/Assets/StreamingAssets/Textures` i `Models` do głównego folderu (są w .gitignore). Bez nich build nie ma zdjęć gruntu ani modeli łodzi i porównania z bazą wychodzą fałszywie.
 - Zasady brań dalej liczą przejrzystość mapy. Zmętnienie jest na razie tylko wizualne.
