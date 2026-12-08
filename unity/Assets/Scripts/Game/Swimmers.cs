@@ -11,13 +11,22 @@ namespace FishingSim.Game
 {
     /// <summary>
     /// The fish you can see in the lake (World/FishPopulation): schools per species by the map's abundance swimming in
-    /// Core's FishSwimModel, spooked by the angler; only the 14 nearest the angler can really see are drawn (through the
-    /// surface: Fresnel glare vs. what comes up through the water), each wearing the species' model.
+    /// Core's FishSwimModel, spooked by the angler; only the 28 nearest the angler can really see are drawn (through the
+    /// surface: Fresnel glare vs. what comes up through the water), each wearing the species' model. Every fish keeps its
+    /// whole body in the water (FishSwimModel: the bed under its nose, middle and tail, its back under the waves), sized
+    /// from its model. Schools left far behind the angler move to a spot 22-50 m round them (the shallows, weed beds and
+    /// the pier first, out of sight), so the water near the angler stays alive wherever they walk or row.
     /// </summary>
     public sealed class Swimmers : MonoBehaviour
     {
-        public const int MaxFish = 150, MaxShown = 14;
-        public const float VisibleRange = 28f, VisibleDepth = 1.4f, ViewScale = 1.4f, MinShownLength = 0.16f, MinSight = 0.08f;
+        public const int MaxFish = 240, MaxShown = 28;
+        public const float VisibleRange = 28f, VisibleDepth = 1.8f, ViewScale = 1.4f, MinShownLength = 0.16f, MinSight = 0.08f;
+
+        /// <summary>A school with no fish nearer the angler than this moves to RecycleNear..RecycleFar round them.</summary>
+        public const float RecycleRange = 60f, RecycleNear = 22f, RecycleFar = 50f;
+
+        /// <summary>Half a fish's height (fins included) over its length until its model is measured.</summary>
+        private const float DefaultHalfHeight = 0.17f;
 
         public Transform? Watcher { get; set; }
         public DayCycle? Day { get; set; }
@@ -34,6 +43,11 @@ namespace FishingSim.Game
         private readonly Dictionary<int, float> _seen = new();
         private readonly (float Dist, FishAgent? Agent)[] _nearest = new (float, FishAgent?)[MaxShown];
         private readonly List<int> _drop = new();
+        private readonly List<(FishSpecies Species, List<FishAgent> Fish)> _schools = new();
+        private readonly Dictionary<string, float> _halfHeight = new();
+        private readonly List<FishSpecies> _unmeasured = new();
+        private int _nextSchool;
+        private float _recycleDue;
         private float _clock;
         private Vector3 _lastWatcher;
 
@@ -51,8 +65,11 @@ namespace FishingSim.Game
             _shown.Clear();
             _seen.Clear();
             _byName.Clear();
+            _schools.Clear();
+            _unmeasured.Clear();
+            _nextSchool = 0;
             _lake = lake;
-            _model = new FishSwimModel(new Water(lake), _rng);
+            _model = new FishSwimModel(new Water(lake), _rng) { SurfaceMargin = SurfaceMargin() };
             float total = 0f;
             foreach (var sp in species)
             {
@@ -68,6 +85,7 @@ namespace FishingSim.Game
                 if (abundance <= 0f)
                     continue;
                 ModelLibrary.Start("fish/" + Id(sp));
+                float ratio = HalfHeightOf(sp);
                 int budget = _model.Agents.Count + Math.Max(2, (int)MathF.Round(MaxFish * abundance / total));
                 bool shoaling = sp.MaxWeight < 4f;
                 int schools = Math.Max(1, (int)MathF.Round(abundance * (shoaling ? 3f : 4f)));
@@ -75,17 +93,126 @@ namespace FishingSim.Game
                 {
                     if (!FindWater(sp, s % 2 == 0, out var centre))
                         continue;
+                    var members = new List<FishAgent>();
                     int size = shoaling ? 4 + (int)_rng.Range(0f, 5f) : 1 + (int)_rng.Range(0f, 2f);
                     for (int k = 0; k < size && _model.Agents.Count < budget; k++)
                     {
-                        var p = centre + new Vec2(_rng.Range(-1.5f, 1.5f), _rng.Range(-1.5f, 1.5f));
-                        if (lake.DepthAt(p.X, p.Y) < FishSwimModel.MinWaterDepth)
-                            p = centre;
                         float weight = sp.MinWeight + (sp.MaxWeight - sp.MinWeight) * MathF.Pow(_rng.NextFloat(), 2.2f);
-                        _model.Spawn(sp.SpeciesName, weight, p, school, sp.MinDepth, sp.MaxDepth, 0.35f + 0.25f * sp.Aggression);
+                        float length = LengthOf(sp, weight) * ViewScale;
+                        var p = centre + new Vec2(_rng.Range(-1.5f, 1.5f), _rng.Range(-1.5f, 1.5f));
+                        if (lake.DepthAt(p.X, p.Y) < _model.NeedDepth(length, length * ratio) + 0.1f)
+                            p = centre;
+                        var a = _model.Spawn(sp.SpeciesName, weight, p, school, sp.MinDepth, sp.MaxDepth, 0.35f + 0.25f * sp.Aggression,
+                                             length, length * ratio);
+                        a.Home = centre;
+                        members.Add(a);
                     }
+                    if (members.Count > 0)
+                        _schools.Add((sp, members));
                 }
             }
+        }
+
+        /// <summary>The waves' troughs under the rest level (a typical crest, at least 4 cm).</summary>
+        private static float SurfaceMargin() => Mathf.Clamp(Waves.Amplitude * 1.1f, 0.04f, 0.3f);
+
+        /// <summary>Half the fish's height over its length: from its model's box once it is loaded (fins included).</summary>
+        private float HalfHeightOf(FishSpecies sp)
+        {
+            if (_halfHeight.TryGetValue(sp.SpeciesName, out float r))
+                return r;
+            string id = "fish/" + Id(sp);
+            if (!ModelLibrary.Has(id))
+            {
+                if (!_unmeasured.Contains(sp))
+                    _unmeasured.Add(sp);
+                return DefaultHalfHeight;
+            }
+            var b = ModelLibrary.BoundsOf(id);
+            r = b.size.z > 1e-3f ? Mathf.Clamp(0.5f * b.size.y / b.size.z, 0.05f, 0.45f) : DefaultHalfHeight;
+            return _halfHeight[sp.SpeciesName] = r;
+        }
+
+        /// <summary>A species' model came in: its fish get their measured height (one species a frame).</summary>
+        private void MeasureLoaded()
+        {
+            for (int i = _unmeasured.Count - 1; i >= 0; i--)
+            {
+                var sp = _unmeasured[i];
+                if (!ModelLibrary.Has("fish/" + Id(sp)))
+                    continue;
+                _unmeasured.RemoveAt(i);
+                float r = HalfHeightOf(sp);
+                foreach (var a in _model!.Agents)
+                    if (a.Species == sp.SpeciesName)
+                        a.HalfHeight = a.Length * r;
+                return;
+            }
+        }
+
+        /// <summary>Schools far behind the angler come to the water round them: a few schools checked a quarter second.</summary>
+        private void Recycle(float dt, Vector3 w)
+        {
+            _recycleDue -= dt;
+            if (_recycleDue > 0f || _schools.Count == 0)
+                return;
+            _recycleDue = 0.25f;
+            for (int n = 0; n < 4; n++)
+            {
+                _nextSchool = (_nextSchool + 1) % _schools.Count;
+                var (sp, fish) = _schools[_nextSchool];
+                bool away = true;
+                foreach (var a in fish)
+                {
+                    float dx = a.Position.X - w.x, dz = a.Position.Y - w.z;
+                    if (a.Hooked || dx * dx + dz * dz < RecycleRange * RecycleRange || _shown.ContainsKey(a.Id))
+                    {
+                        away = false;
+                        break;
+                    }
+                }
+                if (!away)
+                    continue;
+                float biggest = 0f;
+                foreach (var a in fish)
+                    biggest = Mathf.Max(biggest, _model!.NeedDepth(a));
+                if (FindSpotNear(sp, biggest, w, out var centre))
+                    _model!.MoveSchool(fish, centre);
+            }
+        }
+
+        /// <summary>A spot 22-50 m round the angler deep enough for the school's biggest fish and inside the species'
+        /// band, the shallows (where fish can be seen), weed beds and the pier first.</summary>
+        private bool FindSpotNear(FishSpecies sp, float need, Vector3 w, out Vec2 point)
+        {
+            point = default;
+            float best = 0f;
+            for (int i = 0; i < 20; i++)
+            {
+                float ang = _rng.Range(0f, 2f * MathF.PI), r = _rng.Range(RecycleNear, RecycleFar);
+                float x = w.x + MathF.Sin(ang) * r, z = w.z + MathF.Cos(ang) * r;
+                float d = _lake!.DepthAt(x, z);
+                if (d < MathF.Max(sp.MinDepth, need + 0.25f) || d > sp.MaxDepth + 2f)
+                    continue;
+                float score = 1f;
+                if (d < 2.5f)
+                    score += 1.5f;
+                foreach (var (bx, bz, br) in Forest.WeedBeds)
+                    if ((x - bx) * (x - bx) + (z - bz) * (z - bz) < (br + 5f) * (br + 5f))
+                    {
+                        score += 2f;
+                        break;
+                    }
+                if (x * x + (z + 2f) * (z + 2f) < 18f * 18f)
+                    score += 1f;
+                score *= 0.5f + _rng.NextFloat();
+                if (score > best)
+                {
+                    best = score;
+                    point = new Vec2(x, z);
+                }
+            }
+            return best > 0f;
         }
 
         private static string Id(FishSpecies sp) => System.IO.Path.GetFileNameWithoutExtension(sp.ResourcePath);
@@ -120,7 +247,8 @@ namespace FishingSim.Game
             return MathF.Max(0f, (1f - fresnel) * MathF.Exp(-path * 1.4f / MathF.Max(clarity, 0.3f)) - 0.5f * fresnel);
         }
 
-        private float LengthOf(FishAgent a) => _byName.TryGetValue(a.Species, out var sp) ? sp.LengthRef * Mathf.Pow(Mathf.Max(a.Weight, 0.005f), 0.33f) : 0.3f;
+        private float LengthOf(FishAgent a) => _byName.TryGetValue(a.Species, out var sp) ? LengthOf(sp, a.Weight) : 0.3f;
+        private static float LengthOf(FishSpecies sp, float weight) => sp.LengthRef * Mathf.Pow(Mathf.Max(weight, 0.005f), 0.33f);
 
         // ---------------------------------------------------------------- rise rings (World/RiseRings)
         private const int RingPool = 10;
@@ -235,6 +363,9 @@ namespace FishingSim.Game
             var w = Watcher.position;
             float speed = (w - _lastWatcher).magnitude / Mathf.Max(Time.deltaTime, 1e-4f);
             _lastWatcher = w;
+            _model.SurfaceMargin = SurfaceMargin();
+            MeasureLoaded();
+            Recycle(dt, w);
             _model.Step(dt, new Vec2(w.x, w.z), Mathf.Min(speed, 8f));
 
             var cam = Camera.main;
@@ -285,7 +416,11 @@ namespace FishingSim.Game
                     swim.Amplitude = 0.03f + 0.06f * effort;
                 }
                 float sway = Mathf.Sin(_clock * (4f + Mathf.Min(a.Speed, 2f) * 4f) + a.Id) * (1.5f + a.Speed * 2f);
-                go.transform.SetPositionAndRotation(new Vector3(a.Position.X, -a.Depth, a.Position.Y), Quaternion.Euler(0f, a.Heading * Mathf.Rad2Deg + sway, 0f));
+                // the back under the wave over it now (a trough can be deeper than the model's margin), never at the
+                // price of the belly in the bed
+                float y = Mathf.Min(-a.Depth, Waves.HeightAt(a.Position.X, a.Position.Y) - a.HalfHeight - 0.02f);
+                y = Mathf.Max(y, -a.Bed + a.HalfHeight + 0.5f * FishSwimModel.Clearance(a));
+                go.transform.SetPositionAndRotation(new Vector3(a.Position.X, y, a.Position.Y), Quaternion.Euler(0f, a.Heading * Mathf.Rad2Deg + sway, 0f));
                 _seen[a.Id] = _clock;
                 drawn++;
             }

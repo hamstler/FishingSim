@@ -182,7 +182,7 @@ namespace FishingSim.Game
                     var closeShot = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(closeShot, $"lakefish_{spot.Name}_close");
                     Destroy(closeShot);
-                    Debug.Log($"SMOKE lakefish {spot.Name} close: fish at {fish} over {lake.DepthAt(fish.x, fish.z):0.00} m of water, its lowest point {close.NearestGap * 100f:0.0} cm over the bed");
+                    Debug.Log($"SMOKE lakefish {spot.Name} close: fish at {fish} over {lake.DepthAt(fish.x, fish.z):0.00} m of water, its lowest point {close.NearestGap * 100f:0.0} cm over the bed (negative: in it)");
                 }
                 if (spot.Boat)
                 {
