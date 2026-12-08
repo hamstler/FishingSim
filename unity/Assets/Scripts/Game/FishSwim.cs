@@ -15,11 +15,18 @@ namespace FishingSim.Game
         private static readonly int FromFish = Shader.PropertyToID("_FromFish");
         private static readonly int Phase = Shader.PropertyToID("_SwimPhase");
         private static readonly int Amp = Shader.PropertyToID("_SwimAmp");
+        private static readonly int Wet = Shader.PropertyToID("_Wet");
         private static readonly Dictionary<Material, Material> Converted = new();
+        private static readonly Dictionary<string, FishAnatomy> Anatomies = new();
 
         private readonly List<Renderer> _renderers = new();
+        private readonly List<Renderer> _skins = new();
         private MaterialPropertyBlock _block = null!;
+        private FishAnatomy _anatomy = FishAnatomy.None;
         private float _phase;
+
+        /// <summary>The slime film: 1 in the water, drying towards ~0.2 on the bank (Fishing sets it by the air time).</summary>
+        public float Wetness { get; set; } = 1f;
 
         /// <summary>The tail beats per second now (about 1 at rest .. 6 in a dash) and the sweep (of the length).</summary>
         public float Frequency { get; set; } = 1.2f;
@@ -31,17 +38,26 @@ namespace FishingSim.Game
             var swim = holder.AddComponent<FishSwim>();
             swim._block = new MaterialPropertyBlock();
             var toHolder = holder.transform.worldToLocalMatrix;
-            foreach (var r in holder.GetComponentsInChildren<Renderer>(true))
+            var renderers = holder.GetComponentsInChildren<Renderer>(true);
+            foreach (var r in renderers)
             {
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                     if (mats[i] != null)
                         mats[i] = Convert(mats[i]);
                 r.sharedMaterials = mats;
+            }
+            // the fins and the eye, worked out once per species from the model (stage 5: HDRP fish materials)
+            string key = holder.name;
+            if (!Anatomies.TryGetValue(key, out swim._anatomy))
+                Anatomies[key] = swim._anatomy = FishAnatomy.Of(holder.transform, renderers, key);
+            foreach (var r in renderers)
+            {
                 var m = toHolder * r.transform.localToWorldMatrix;
                 swim._block.Clear();
                 swim._block.SetMatrix(ToFish, m);
                 swim._block.SetMatrix(FromFish, m.inverse);
+                swim._anatomy.Apply(swim._block);
                 r.SetPropertyBlock(swim._block);
                 swim._renderers.Add(r);
             }
@@ -49,8 +65,9 @@ namespace FishingSim.Game
             return swim;
         }
 
-        /// <summary>A renderer whose mesh is already in the fish's frame (the hooked fish's skin): the frame only.</summary>
-        public static void FrameOnly(Renderer r, Transform fish)
+        /// <summary>A renderer whose mesh is already in the fish's frame (the hooked fish's skin): the frame only; with
+        /// <paramref name="model"/> (the fish model it was made from) also the model's fins and eye, and its Wetness.</summary>
+        public static void FrameOnly(Renderer r, Transform fish, FishSwim? model = null)
         {
             var block = new MaterialPropertyBlock();
             r.GetPropertyBlock(block);
@@ -58,6 +75,12 @@ namespace FishingSim.Game
             block.SetMatrix(ToFish, m);
             block.SetMatrix(FromFish, m.inverse);
             block.SetFloat(Amp, 0f);
+            if (model != null)
+            {
+                model._anatomy.Apply(block);
+                block.SetFloat(Wet, model.Wetness);
+                model._skins.Add(r);
+            }
             r.SetPropertyBlock(block);
         }
 
@@ -113,6 +136,16 @@ namespace FishingSim.Game
                 r.GetPropertyBlock(_block);
                 _block.SetFloat(Phase, _phase);
                 _block.SetFloat(Amp, Amplitude);
+                _block.SetFloat(Wet, Wetness);
+                r.SetPropertyBlock(_block);
+            }
+            for (int i = 0; i < _skins.Count; i++)
+            {
+                var r = _skins[i];
+                if (r == null || !r.enabled)
+                    continue;
+                r.GetPropertyBlock(_block);
+                _block.SetFloat(Wet, Wetness);
                 r.SetPropertyBlock(_block);
             }
         }

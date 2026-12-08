@@ -99,6 +99,7 @@ namespace FishingSim.Game
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
                         case "tackle": yield return TackleShots(); break;
+                        case "catch": yield return CatchShots(); break;
                         case "hands": yield return HandShots(true); break;
                         case "retrieve": yield return RetrieveShots(); break;
                         case "ground": yield return GroundShots(); break;
@@ -1586,6 +1587,148 @@ namespace FishingSim.Game
         /// FISHSIM_SMOKE_FISH=1: a few species in the studio (layer 30, own camera and lights): from the side and from above
         /// at three moments of the tail beat (FS/Fish's swimming wave), and the flank close up (the scales' detail).
         /// </summary>
+        /// <summary>
+        /// The landed fish held up before the camera in the world's light (stage 5, HDRP fish materials): fresh from the
+        /// water (catch_&lt;id&gt;_wet), its skin dried by four minutes in the air (_dry), and against a low sun (_backlit:
+        /// the fins let the light through).
+        /// </summary>
+        private IEnumerator CatchShots()
+        {
+            (string Name, string Id, float Kg)[] fish = { ("Okoń", "okon", 0.4f), ("Szczupak", "szczupak", 2.5f), ("Karp", "karp", 3f), ("Pstrąg potokowy", "pstrag_potokowy", 0.8f) };
+            var ids = new System.Collections.Generic.List<string>();
+            foreach (var f in fish) ids.Add("fish/" + f.Id);
+            yield return ModelLibrary.Preload(ids);
+            GameRoot.HideHud = true;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            // a camera close to the held fish, on the angler's side, for the close-ups of its skin
+            var close = new GameObject("CatchClose").AddComponent<Camera>();
+            close.enabled = false;
+            close.depth = Player.Camera.depth + 1f;
+            close.cullingMask = Player.Camera.cullingMask;
+            close.nearClipPlane = 0.01f;
+            close.fieldOfView = 30f;
+            close.allowHDR = true;
+            close.depthTextureMode |= DepthTextureMode.Depth;
+            close.gameObject.AddComponent<PostFx>();
+            IEnumerator Snap(string name)
+            {
+                close.enabled = false;
+                for (int i = 0; i < 4; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+                if (Rod.SmokeFishModel is not { } model)
+                    yield break;
+                var bounds = new Bounds(model.position, Vector3.zero);
+                foreach (var r in model.GetComponentsInChildren<Renderer>())
+                    bounds.Encapsulate(r.bounds);
+                // from beyond the fish, looking back at the angler: nothing (arms, rod) between the camera and the fish
+                var eye = Player.Camera.transform.position;
+                var toEye = eye - bounds.center;
+                toEye.y = 0f;
+                var from = bounds.center + (-toEye.normalized + Vector3.up * 0.2f).normalized * Mathf.Max(bounds.size.magnitude * 1.25f, 0.4f);
+                close.enabled = true;
+                HdLook.SnapExposure(12);
+                for (int i = 0; i < 12; i++)
+                {
+                    close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(bounds.center - from, Vector3.up));
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name + "_close");
+                Destroy(shot);
+                close.enabled = false;
+            }
+            // the reel and the blank in the angler's hand, from close by (the tackle studio's turning shots smear in HDRP)
+            IEnumerator GearCloseUps()
+            {
+                Rod.Reset();
+                for (int i = 0; i < 20; i++)
+                    yield return null;
+                var seat = Rod.SmokeReelSeat;
+                var reel = new Bounds(seat.position, Vector3.zero);
+                foreach (var r in seat.GetComponentsInChildren<Renderer>())
+                    reel.Encapsulate(r.bounds);
+                var view = Player.Camera.transform;
+                var tip = Rod.Frame != null ? Rod.Frame.TransformPoint(Rod.TipRestLocal) : seat.position + view.forward;
+                var blank = Vector3.Lerp(seat.position, tip, 0.1f);
+                var shots = new (string Name, Vector3 At, Vector3 From, float Distance)[]
+                {
+                    ("gear_reel_left", reel.center, -view.right + view.up * 0.3f - view.forward * 0.25f, reel.size.magnitude * 1.7f),
+                    ("gear_reel_right", reel.center, view.right + view.up * 0.35f - view.forward * 0.2f, reel.size.magnitude * 1.7f),
+                    ("gear_reel_low", reel.center, -view.up * 0.8f - view.forward * 0.6f - view.right * 0.3f, reel.size.magnitude * 1.7f),
+                    ("gear_blank", blank, -view.right * 0.9f + view.up * 0.4f, 0.32f),
+                };
+                foreach (var (name, at, dir, distance) in shots)
+                {
+                    var from = at + dir.normalized * Mathf.Max(distance, 0.12f);
+                    close.enabled = true;
+                    HdLook.SnapExposure(12);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from, view.up));
+                        yield return null;
+                    }
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, name);
+                    Destroy(shot);
+                }
+                close.enabled = false;
+                Debug.Log($"SMOKE gear close-ups: reel {reel.size.magnitude:0.000} m");
+            }
+            foreach (float hour in new[] { 12f, 18.2f })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                Player.Place(Player.World.Lake.StartPoint, 180f);
+                float yaw = 180f;
+                if (hour > 15f)
+                {
+                    // face the low sun, so it shines through the held fish's fins
+                    var sun = Shader.GetGlobalVector("_SunDirection");
+                    yaw = Mathf.Atan2(sun.x, sun.z) * Mathf.Rad2Deg;
+                }
+                Player.Look(yaw, 4f);
+                if (hour < 15f)
+                    yield return GearCloseUps();
+                foreach (var (name, id, kg) in fish)
+                {
+                    Rod.Reset();
+                    yield return null;
+                    Rod.SmokeCast(Player.transform.position + Player.transform.forward * 10f);
+                    Rod.SmokeHook(name, kg);
+                    yield return null;
+                    Rod.SmokeLand();
+                    Rod.SmokeAirSeconds = 0f;
+                    for (float t = 0f; t < 1.2f; t += Time.unscaledDeltaTime)
+                        yield return null;
+                    if (Rod.State != RodState.Landed)
+                    {
+                        Debug.Log($"SMOKE catch {id}: not landed ({Rod.State})");
+                        continue;
+                    }
+                    if (hour < 15f)
+                    {
+                        yield return Snap($"catch_{id}_wet");
+                        Rod.SmokeAirSeconds = 240f;
+                        yield return Snap($"catch_{id}_dry");
+                        Rod.SmokeAirSeconds = 0f;
+                    }
+                    else
+                        yield return Snap($"catch_{id}_backlit");
+                    Debug.Log($"SMOKE catch {id}: shots taken at {hour:0.0} h");
+                    Rod.Decide(false);
+                    yield return null;
+                }
+            }
+            Destroy(close.gameObject);
+            GameRoot.HideHud = false;
+        }
+
         private IEnumerator FishShots()
         {
             string[] species = { "okon", "szczupak", "karp", "leszcz", "pstrag_potokowy", "sum" };

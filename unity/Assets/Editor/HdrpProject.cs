@@ -115,6 +115,16 @@ namespace FishingSim.EditorTools
         /// glTFast's HDRP graphs (the models' own materials) opaque, cut out and transparent, one- and two-sided, with
         /// and without an occlusion map. A run-time combination not kept falls back to the nearest kept variant.
         /// </summary>
+        /// <summary>The HDRP material features a graph's materials must carry (stage 5: fish and tackle materials); a
+        /// saved variant without them means the build would strip the feature.</summary>
+        private static readonly (string Graph, string[] Keywords)[] Features =
+        {
+            ("Fish", new[] { "_MATERIAL_FEATURE_TRANSMISSION", "_MATERIAL_FEATURE_CLEAR_COAT", "_DOUBLESIDED_ON" }),
+            ("Tackle", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_MATERIAL_FEATURE_CLEAR_COAT" }),
+            ("TackleTex", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_MATERIAL_FEATURE_CLEAR_COAT" }),
+            ("LitTex", new[] { "_MATERIAL_FEATURE_CLEAR_COAT" }),
+        };
+
         public static void VariantMaterials()
         {
             const string dir = "Assets/Resources/HDVariants";
@@ -139,6 +149,10 @@ namespace FishingSim.EditorTools
                 made++;
                 var saved = AssetDatabase.LoadAssetAtPath<Material>(path);
                 Debug.Log($"HDVARIANT {name}: {string.Join(" ", saved.shaderKeywords)}");
+                foreach (var (graph, keywords) in Features)
+                    if (name == graph || name == graph + "_TwoSided")
+                        foreach (var k in keywords.Where(k => !saved.IsKeywordEnabled(k)))
+                            Debug.LogError($"HDVARIANT {name}: {k} missing (the build would strip the feature)");
             }
             foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/Resources/Shaders/HD" }))
             {
