@@ -724,6 +724,7 @@ namespace FishingSim.Game
                         float shellRadius;
                         (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line, shape);
                         _bailAxis = ReelSizes.Apply(model.transform, shape, rotorAt, _bailAxis);
+                        ReelSeams.Seal(model.transform, _spoolLine, SmokeSpoolStroke(reelId) * shape.Axial);
                         if (!shape.Identity)
                             Debug.Log($"REEL size {reel?.DisplayName}: {shape}");
                         _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
@@ -1086,6 +1087,26 @@ namespace FishingSim.Game
                     t.Add(a); t.Add(c); t.Add(b);
                     t.Add(b); t.Add(c); t.Add(d);
                 }
+            // the winding's two flanks, down towards the spool's core: no slot to see through beside the lips
+            float lip = radius - 0.0012f * 0.9f;
+            foreach (var (y, up) in new[] { (y0, -1f), (y1, 1f) })
+            {
+                int ring = v.Count;
+                for (int i = 0; i <= 1; i++)
+                    for (int j = 0; j <= sides; j++)
+                    {
+                        float a = j / (float)sides * Mathf.PI * 2f;
+                        var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                        v.Add(dir * (i == 0 ? lip : radius * 0.55f) + Vector3.up * y);
+                        n.Add(Vector3.up * up);
+                    }
+                for (int j = 0; j < sides; j++)
+                {
+                    int a = ring + j;
+                    t.Add(a); t.Add(a + w); t.Add(a + 1);
+                    t.Add(a + 1); t.Add(a + w); t.Add(a + w + 1);
+                }
+            }
             TackleLook.FaceOut(v, n, t);
             m = new Mesh { name = "WoundLine" };
             m.SetVertices(v);
@@ -1096,6 +1117,9 @@ namespace FishingSim.Game
         }
 
         private static readonly Dictionary<string, (Mesh Body, Mesh? Shell, float Radius, float Y0, float Y1)> SpoolShells = new();
+
+        /// <summary>For the smoke test: the spool's half stroke (m, the modelled size) of a reel model already dressed.</summary>
+        internal static float SmokeSpoolStroke(string id) => SpoolShells.TryGetValue(id, out var band) ? Mathf.Max(0f, band.Y1 - band.Y0) * 0.5f : 0f;
 
         /// <summary>
         /// Finds the axial band of painted winding and cuts it out of the body. The replacement follows the outside
