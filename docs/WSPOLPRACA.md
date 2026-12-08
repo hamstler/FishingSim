@@ -344,3 +344,23 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - HDRP: wystarczy dowolny nieprzezroczysty, dwustronny shader lit z kolorem wierzchołków i kołysaniem według alfy.
 - Smoke `FISHSIM_SMOKE_ONLY=reeds`: kępa najbliższa startu z brzegu z 4 i 14 m, z wody z 18 i 45 m, o złotej godzinie, wzdłuż brzegu, widok startowy i studio trzech poziomów (`reeds_*.png`), z liczbą instancji i trójkątów; z `FISHSIM_NO_REED_MODEL=1` to samo ze starą trzciną do porównania. Na mapie startowej (95 kęp, 172 instancje) blisko 150 instancji = 1,8 M trójkątów, średnio 0,46 M, daleko 0,05 M; bez cieni. SMOKE OK.
 - Do zrobienia: liczby klatek na mapach z gęstym szuwarem (ReedDensity 2: do ~5 tys. kęp) na komputerze użytkownika (F11). Gdyby bliski poziom był za drogi, wystarczy zmniejszyć `ReedNearRange`.
+
+## 2026-12-08 · Claude: woda HDRP (etap 3, gałąź claude/hdrp-water-239617)
+
+- Zostaje woda gry (`Waves.cs` + `FSWater.hlsl`), nie HDRP WaterSurface. Spławik, łódź i żyłka czytają `Waves.HeightAt`, czyli te same fale co shader. Łódź na smoke'u: kadłub y -0,08 przy wodzie 0,00.
+- Nowe (`Game/WaterLook`):
+  - odbicie planarne gór, brzegów i pomostu (wg ustawienia „Odbicia”: Wysoka 512, Ultra 1024, Fotorealistyczna 2048);
+  - widok pod wodą (custom pass `Underwater.shader` + okno Snella na tylnych ścianach wody);
+  - zmętnienie po deszczu (`DayCycle.Murk`, `Turbidity`) na wodzie, rybach i widoku pod wodą;
+  - kręgi deszczu na wodzie, gładsza daleka woda przy ciszy;
+  - kaustyki na dnie (`FSCaustics.hlsl`), jeszcze niewidoczne wyraźnie na zrzutach.
+- Koszt odbicia na RTX 3080 (1080p, pomost): +0,9 ms GPU przy lustrze 512, a po scaleniu gęstszej roślinności +1,4 ms. Odbicie jest bez cieni i z LOD ×0,5.
+- Smoke: część `water` (`FISHSIM_SMOKE_ONLY=water`). Pełny przebieg: SMOKE OK. Porównanie z Built-in i etapem 2: `docs/GraphicsOverhaul/img/etap3_woda_przed_po.jpg`.
+- Worktree potrzebuje junction `unity/Assets/StreamingAssets/Textures` i `Models` do głównego folderu (są w .gitignore). Bez nich build nie ma zdjęć gruntu ani modeli łodzi i porównania z bazą wychodzą fałszywie.
+- Zasady brań dalej liczą przejrzystość mapy. Zmętnienie jest na razie tylko wizualne.
+- Scalono graphics-overhaul (9f6d603). Gałąź jest gotowa do scalenia.
+
+## 2026-12-08 · Claude: scalenia przed 0.21 i światła studia
+
+- Do graphics-overhaul weszły gałęzie: studio podglądów, presety jakości, teren, roślinność, materiały ryb i sprzętu, trzcina i woda. Sesje zarchiwizowane.
+- Błąd po scaleniu: w pełnym smoke'u noc wyglądała jak słoneczny dzień (średnia 134 zamiast ~18). Winne było studio podglądu sprzętu (ekwipunek, sklep). Jego dwa światła kierunkowe (6–7 lx) zostawały włączone i oświetlały instancjonowany las i teren mimo warstw świateł HDRP, a w nocy auto-ekspozycja robiła z nich dzień (księżyc ma 0,36 lx). Smoke `light` sam w sobie był poprawny, a `inventory,light` odtwarzał błąd. Poprawka: `HdLook.Studio` wyłącza światła studia, a `HdLook.StudioRender` włącza je tylko na czas renderu podglądu.

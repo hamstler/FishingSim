@@ -6,6 +6,7 @@
 
 #include "FSCommon.hlsl"
 #include "FSWaves.hlsl"
+#include "FSCaustics.hlsl"
 
 float4 _LayerTint[7];       // material arrays (WorldView), not Shader Graph properties
 float _LayerRough[7];
@@ -444,14 +445,7 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
 
     float3 pn = normalize(n + tilt * _Bump);
 
-    if (height < -0.02)
-    {
-        float2 cuv = wpos.xz * 0.22;
-        float c1 = FSSample(caustics, cuv + float2(_WaterTime * 0.03, _WaterTime * 0.02)).r;
-        float c2 = FSSample(caustics, cuv * 1.3 - float2(_WaterTime * 0.025, _WaterTime * 0.035)).r;
-        float caustic = smoothstep(0.55, 0.75, min(c1, c2)) * 0.8;
-        emission = float3(0.9, 1.0, 0.95) * caustic * exp(height * 0.6) * _Daylight * 0.35 * base * GetInverseCurrentExposureMultiplier();
-    }
+    emission = water_caustics(wpos, n, base, caustics);
 
     // far away (90-280 m): the Godot game's distant ground, as FS/Backdrop paints the land beyond the map: the forest
     // floor becomes a dark mottled canopy (it fills the gaps between far trees), meadows olive heath, rock cool grey

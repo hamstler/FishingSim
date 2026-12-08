@@ -34,6 +34,7 @@ namespace FishingSim.Game
         private Player _player = null!;
         private Fishing _rod = null!;
         private Swimmers? _swimmers;
+        private WaterLook? _waterLook;
         private Gulls? _gulls;
         private Anglers? _anglers;
         private Mayflies? _mayflies;
@@ -511,6 +512,9 @@ namespace FishingSim.Game
                 _loadedPlants = plants;
                 _warmedFor = -1;
                 _day.Water = _world.WaterMaterial;
+                _waterLook ??= new GameObject("WaterLook").AddComponent<WaterLook>();
+                _waterLook.Day = _day;
+                _waterLook.Attach(_world.WaterMaterial, _world.WaterObject, _locations[index].WaterClarity);
                 _day.BuildEffects(_world.Lake);
                 _rod.ClearPlace();
                 if (_swimmers == null)
@@ -529,6 +533,7 @@ namespace FishingSim.Game
                     _gulls.Day = _day;
                 }
                 _swimmers.Clarity = _locations[index].WaterClarity;
+                _waterLook.Swimmers = _swimmers;
                 _swimmers.Populate(_world.Lake, Tackle.AllSpecies);
                 GC.Collect();
             }

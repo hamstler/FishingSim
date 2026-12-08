@@ -367,6 +367,9 @@ namespace FishingSim.Game
             {
                 StudioLights.Add(l);
                 LightOnly(l, StudioBit, l.intensity * StudioLuxPerUnit);
+                // off outside the studio's own renders (StudioRender): the instanced forest and the ground took the
+                // studio's warm key despite the light layers, so after the inventory the night looked like a sunny day
+                l.enabled = false;
             }
         }
 
@@ -378,7 +381,18 @@ namespace FishingSim.Game
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.gameObject.layer == StudioLayer)
                     r.renderingLayerMask = 1u << StudioBit;
-            cam.Render();
+            StudioLights.RemoveWhere(l => l == null);
+            foreach (var l in StudioLights)
+                l.enabled = true;
+            try
+            {
+                cam.Render();
+            }
+            finally
+            {
+                foreach (var l in StudioLights)
+                    l.enabled = false;
+            }
         }
 
         /// <summary>

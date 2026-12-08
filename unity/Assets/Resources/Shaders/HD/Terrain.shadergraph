@@ -2809,6 +2809,7 @@
     "m_ObjectId": "cc0c8b8b691a55d3c81208e031374488",
     "m_RayTracing": false,
     "m_MaterialType": 0,
+    "m_MaterialTypeMask": 2,
     "m_RefractionModel": 0,
     "m_SSSTransmission": true,
     "m_EnergyConservingSpecular": true,

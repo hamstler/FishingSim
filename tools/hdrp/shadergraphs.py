@@ -510,13 +510,14 @@ spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world", ma
            ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask", "TangentWS", "Anisotropy"]))
 
 # ---- the lake ---------------------------------------------------------------------------------------------------------
-spec(name="Water", hlsl="FSWater.hlsl", surface="transparent", normal_space="world", zwrite=True, ssr_transparent=True, decals=False,
+# two-sided: from under the water (WaterLook's underwater view) the surface shows the Snell window and the reflected water
+spec(name="Water", hlsl="FSWater.hlsl", surface="transparent", normal_space="world", zwrite=True, ssr_transparent=True, decals=False, sided=1,
      props=[("_Shallow", "color", (0.04, 0.26, 0.26, 1)), ("_Deep", "color", (0.01, 0.07, 0.11, 1)), ("_Clarity", "float", 2.6),
-            ("_Extinction", "vector", (2.4, 1.0, 0.8, 0)), ("_Wind", "float", 0.3), ("_Rain", "float", 0.0), ("_Detail", "float", 1.0),
+            ("_Extinction", "vector", (2.4, 1.0, 0.8, 0)), ("_Wind", "float", 0.3), ("_Rain", "float", 0.0), ("_Murk", "float", 0.0), ("_Detail", "float", 1.0),
             ("_SsrSteps", "float", 20.0), ("_MaxDepth", "float", 16.0), ("_OpenDepth", "float", 16.0), ("_MapRect", "vector", (-170, -200, 340, 240)),
             ("_DepthMap", "tex", "black"), ("_Ripples", "tex", "grey"), ("_FoamNoise", "tex", "grey")],
      vert=("FSWaterVert", ["posWS"], ["Position"]),
-     frag=("FSWaterFrag", ["posWS", "_DepthMap", "_Ripples", "_FoamNoise", "_Shallow", "_Deep", "_Clarity", "_Extinction", "_Wind", "_Rain", "_Detail",
+     frag=("FSWaterFrag", ["posWS", "front", "_DepthMap", "_Ripples", "_FoamNoise", "_Shallow", "_Deep", "_Clarity", "_Extinction", "_Wind", "_Rain", "_Murk", "_Detail",
                           "_MaxDepth", "_OpenDepth", "_MapRect"], ["BaseColor", "NormalWS", "Smoothness", "Emission", "Alpha"]))
 
 

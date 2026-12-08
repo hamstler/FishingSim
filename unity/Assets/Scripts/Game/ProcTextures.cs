@@ -147,8 +147,10 @@ namespace FishingSim.Game
                                 if (d < d1) { d2 = d1; d1 = d; }
                                 else if (d < d2) d2 = d;
                             }
-                        float edge = Mathf.Clamp01(1f - (d2 - d1) * 3.2f);
-                        px[y * size + x] = (byte)(Mathf.Pow(edge, 3f) * 255f);
+                        // a broad soft band (a third of a cell): FSCaustics sharpens it, and a thin line would melt
+                        // away in the mip levels a few metres off
+                        float edge = Mathf.Clamp01(1f - (d2 - d1) / 0.35f);
+                        px[y * size + x] = (byte)(edge * edge * (3f - 2f * edge) * 255f);
                     }
                 });
                 var tex = new Texture2D(size, size, TextureFormat.R8, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, name = "Caustics" };
