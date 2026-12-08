@@ -1,0 +1,334 @@
+// The forest, plants and stones on HDRP (ported from BuiltinShaders/Plant, Foliage, GrassCard, PlantLeaf, PlantBark,
+// Bark, Rock, RockModel, Backdrop). The light through leaves is HDRP's translucency (the Foliage diffusion profile)
+// instead of the Built-in shaders' backlight term; the per-instance tint is FSTint().
+#ifndef FS_NATURE_HLSL
+#define FS_NATURE_HLSL
+
+#define FS_USE_TINT
+#include "FSCommon.hlsl"
+#include "FSWaves.hlsl"
+
+float3 FSTintOrWhite()
+{
+    float3 t = FSTint().rgb;
+    return dot(t, 1) < 1e-4 ? 1 : t;
+}
+
+// ---- FS/Plant: vertex colour x tint, swaying by vertex alpha, floating plants ride the waves -----------------------
+void FSPlantVert_float(float3 posWS, float4 colour, float floating, float swayAmount, out float3 position)
+{
+    float3 origin = FSOrigin();
+    float3 w = posWS;
+    if (floating > 0.5)
+    {
+        float3 d = gerstner(w.xz, 0, VERTEX_WAVES);
+        w.y += d.y + 0.45 * _WaterAmp;
+        w.xz += d.xz;
+    }
+    else
+    {
+        float sway = (1.0 - colour.a) * swayAmount;
+        float phase = origin.x * 0.7 + origin.z * 0.53;
+        float2 bend = float2(sin(_FoliageTime * 1.4 + phase), cos(_FoliageTime * 1.1 + phase * 1.3)) * (0.04 + 0.16 * _FoliageWind);
+        bend += sin(_FoliageTime * 5.0 + w.y * 3.0 + phase) * 0.015 * (0.3 + _FoliageWind);
+        w.xz += bend * sway;
+    }
+    position = FSWorldToObjectPos(w);
+}
+
+void FSPlantFrag_float(float4 colour, float gloss, out float3 baseColour, out float smoothness)
+{
+    baseColour = colour.rgb * FSTint().rgb;
+    smoothness = gloss;
+}
+
+// ---- FS/Foliage: leaf-card crowns (atlas), darker deep inside (vertex alpha), far crowns darker and greyer ----------
+void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
+{
+    float3 origin = FSOrigin();
+    float phase = origin.x * 0.31 + origin.z * 0.27;
+    float h = clamp(posOS.y + 2.0, 0.0, 6.0);
+    float gust = 0.6 + 0.4 * sin(_FoliageTime * 0.35 + phase * 0.2);
+    float2 sway = float2(sin(_FoliageTime * 1.1 + phase), cos(_FoliageTime * 0.9 + phase * 1.3)) * 0.025 * h * _FoliageWind * gust;
+    float flutter = sin(_FoliageTime * 8.0 + dot(posWS, float3(3.1, 4.7, 2.3))) * 0.02 * _FoliageWind;
+    position = posOS;
+    position.xz += sway + flutter;
+    position.y += flutter * 0.5;
+}
+
+void FSFoliageFrag_float(float3 posWS, float4 uv0, float4 colour, UnityTexture2D leaves, float4 translucency,
+    out float3 baseColour, out float occlusion, out float smoothness, out float alpha, out float clipAt, out float thickness)
+{
+    float4 leaf = FSSample(leaves, uv0.xy);
+    float dist = distance(posWS, _WorldSpaceCameraPos);
+    alpha = leaf.a;
+    clipAt = lerp(0.5, 0.12, smoothstep(25.0, 110.0, dist));
+    float shade = colour.a;
+    float3 tint = FSTint().rgb;
+    float3 albedo = leaf.rgb * tint * lerp(0.72, 1.0, shade);
+    float far = smoothstep(30.0, 220.0, dist);
+    float grey = FSLum(albedo);
+    baseColour = lerp(albedo, lerp(grey, albedo, 0.68) * 0.66, far);
+    occlusion = lerp(0.4, 1.0, saturate(shade * 1.4 - 0.4)) * (1.0 - 0.3 * far);
+    smoothness = 0.38;
+    // the Built-in backlight (translucency colour x 0.56) as HDRP's thickness: thin cards let the sun through
+    thickness = lerp(0.25, 0.8, far) * (1.0 - 0.4 * FSLum(translucency.rgb));
+}
+
+// ---- FS/GrassCard: photographed clumps, each instance one atlas cell, tinted part way to the meadow ---------------
+int gc_cell(float3 origin)
+{
+    float pick = frac(sin(dot(floor(origin.xz * 7.0), float2(12.9898, 78.233))) * 43758.5453);
+    return (int)min(pick * 4.0, 3.0);
+}
+
+void FSGrassCardVert_float(float3 posOS, float3 normalOS, float4 uv0, float4 cellHeight, float4 cellWidth, UnityTexture2D noiseTex,
+    out float3 position, out float3 normal)
+{
+    float3 origin = FSOrigin();
+    int cell = gc_cell(origin);
+    float h = cellHeight[cell], w = cellWidth[cell];
+    float3 v = posOS;
+    v.y *= h / 0.5;
+    v.xz *= w;
+    float tip = uv0.y;
+    float g = FSSampleLod(noiseTex, origin.xz * 0.02 + float2(_FoliageTime * 0.04, _FoliageTime * 0.015), 0).r;
+    float bend = (0.12 + _FoliageWind * 0.8) * (0.3 + g) * tip * tip;
+    float flutter = sin(_FoliageTime * 3.2 + origin.x * 1.7 + origin.z * 1.3 + v.x * 7.0) * 0.035 * tip * (0.3 + _FoliageWind);
+    v.x += bend * 0.3 + flutter;
+    v.z += bend * 0.18;
+    v.y -= bend * 0.06;
+    position = v;
+    // the cards' normals lean up (a clump is lit like the meadow it stands in)
+    normal = normalize(lerp(normalOS, float3(0, 1, 0), 0.65));
+}
+
+void FSGrassCardFrag_float(float4 uv0, UnityTexture2D cards, float4 cellHeight, float4 cellWidth, float4 cardMean, UnityTexture2D noiseTex,
+    out float3 baseColour, out float3 emission, out float occlusion, out float smoothness, out float alpha, out float clipAt)
+{
+    float3 origin = FSOrigin();
+    int cell = gc_cell(origin);
+    float h = cellHeight[cell], w = cellWidth[cell];
+    float2 corner = float2((cell % 2) * 0.5, 0.5 - (cell / 2) * 0.5);
+    float4 cellBox = float4(corner + float2(0.5 * (1.0 - w) * 0.5, 0.0), 0.5 * w, 0.5 * h);
+    // the meadow's colour per clump (the Built-in shader worked it out per vertex; the same for every pixel of a clump)
+    float3 base = FSTint().rgb;
+    float macro = FSSampleLod(noiseTex, origin.xz * 0.013, 0).r;
+    float mid = FSSampleLod(noiseTex, origin.xz * 0.09 + float2(0.37, 0.11), 0).r;
+    float fine = FSSampleLod(noiseTex, origin.xz * 0.43 + float2(0.71, 0.29), 0).r;
+    float finer = FSSampleLod(noiseTex, origin.xz * 1.7 + float2(0.13, 0.57), 0).r;
+    float dry = smoothstep(0.52, 0.78, macro * 0.6 + fine * 0.25 + finer * 0.15);
+    float lush = smoothstep(0.55, 0.8, (1.0 - macro) * 0.55 + mid * 0.45);
+    float lumBase = FSLum(base), lumMean = max(FSLum(cardMean.rgb), 0.002);
+    float3 hue = base / max(lumBase, 0.002) * lumMean / max(cardMean.rgb, 0.002);
+    float3 k = clamp(lumBase / lumMean, 0.65, 1.0) * lerp(1.0, clamp(hue, 0.85, 1.15), 0.3);
+    k *= lerp(0.88, 1.08, macro);
+    k = lerp(k, k * float3(1.16, 1.02, 0.7), dry * 0.55);
+    k = lerp(k, k * float3(0.8, 0.9, 0.76), lush * 0.45);
+    float3 tintK = clamp(k, 0.35, 1.05);
+
+    float2 uv = cellBox.xy + uv0.xy * cellBox.zw;
+    float4 c = FSSample(cards, uv);
+    float2 size = cards.texelSize.zw;
+    float2 dx = ddx(uv * size), dy = ddy(uv * size);
+    float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy))), 0.0);
+    alpha = saturate(c.a * (1.0 + lod * 0.22));
+    clipAt = 0.5;
+    float t = smoothstep(0.0, 1.0, uv0.y);
+    baseColour = c.rgb * tintK;
+    emission = c.rgb * tintK * 0.02 * t * GetInverseCurrentExposureMultiplier();
+    occlusion = lerp(0.55, 1.0, t);
+    smoothness = 0.1;
+}
+
+// ---- FS/PlantLeaf: the Meshy plant set's leaves (R tint, G phase, A height on the leaf) -----------------------------
+void FSPlantLeafVert_float(float3 posOS, float4 colour, out float3 position)
+{
+    float3 origin = FSOrigin();
+    float phase = origin.x * 0.31 + origin.z * 0.27;
+    float h = saturate(posOS.y);
+    float gust = 0.6 + 0.4 * sin(_FoliageTime * 0.35 + phase * 0.2);
+    float2 sway = float2(sin(_FoliageTime * 1.1 + phase), cos(_FoliageTime * 0.9 + phase * 1.3)) * 0.012 * h * h * _FoliageWind * gust;
+    float leafPhase = colour.g * 6.2832;
+    float f = sin(_FoliageTime * 9.0 + leafPhase) * 0.0035 * colour.a * (0.4 + _FoliageWind);
+    position = posOS;
+    position.xz += sway + float2(f, -f * 0.6);
+    position.y += f * 0.5;
+}
+
+void FSPlantLeafFrag_float(float3 posWS, float4 uv0, float4 colour, UnityTexture2D leafTex, float4 translucency, float cutoff, float photo,
+    out float3 baseColour, out float occlusion, out float smoothness, out float alpha, out float clipAt, out float thickness)
+{
+    float2 uv = uv0.xy;
+    float pick = frac(colour.g * 7.31 + 0.13);
+    if (photo > 0.5 && uv.x < 0.5)
+    {
+        float k = floor(pick * 4.0);
+        float2 cell = float2(fmod(k, 2.0), floor(k * 0.5));
+        uv = float2((cell.x + uv.x * 2.0) * 0.25, (cell.y + uv.y) * 0.5);
+    }
+    float4 leaf = FSSample(leafTex, uv);
+    float dist = distance(posWS, _WorldSpaceCameraPos);
+    alpha = leaf.a;
+    clipAt = lerp(cutoff, 0.15, smoothstep(20.0, 90.0, dist));
+    bool fruit = uv0.x > 0.99 && uv0.y > 0.97;
+    float3 tint = FSTintOrWhite();
+    float3 albedo = fruit ? colour.rgb : leaf.rgb * lerp(0.85, 1.12, colour.r) * tint;
+    if (!fruit)
+    {
+        float g0 = FSLum(albedo);
+        albedo = lerp(g0.xxx, albedo, 0.82) * 0.8;
+        float v1 = frac(colour.g * 91.7), v2 = frac(colour.g * 37.3 + 0.5), v3 = frac(colour.g * 53.9 + 0.21);
+        albedo *= lerp(0.7, 1.18, v1 * v1 * (3.0 - 2.0 * v1)) * float3(lerp(0.92, 1.08, v2), 1.0, lerp(1.06, 0.88, v2));
+        float yellow = smoothstep(0.91, 0.97, v3);
+        float red = smoothstep(0.97, 0.995, v3);
+        float l = FSLum(albedo);
+        albedo = lerp(albedo, l * float3(1.45, 1.25, 0.42), yellow * lerp(0.55, 0.9, v2));
+        albedo = lerp(albedo, l * float3(1.7, 0.78, 0.38), red * 0.85);
+    }
+    float far = smoothstep(30.0, 200.0, dist);
+    float grey = FSLum(albedo);
+    baseColour = lerp(albedo, lerp(grey, albedo, 0.7) * 0.7, far);
+    occlusion = fruit ? 1.0 : lerp(0.75, 1.0, colour.a);
+    smoothness = 0.35;
+    thickness = fruit ? 1.0 : lerp(0.3, 0.8, far);
+}
+
+// ---- FS/PlantBark: the Meshy plant set's wood; _BarkTriplanar (the willow's packed atlas) and _BarkScan (scanned
+// normal map) replace the Built-in BARK_TRIPLANAR / BARK_SCAN keywords --------------------------------------------
+void FSPlantBarkVert_float(float3 posOS, out float3 position)
+{
+    float3 origin = FSOrigin();
+    float phase = origin.x * 0.31 + origin.z * 0.27;
+    float h = saturate(posOS.y);
+    float gust = 0.6 + 0.4 * sin(_FoliageTime * 0.35 + phase * 0.2);
+    float2 sway = float2(sin(_FoliageTime * 1.1 + phase), cos(_FoliageTime * 0.9 + phase * 1.3)) * 0.012 * h * h * _FoliageWind * gust;
+    position = posOS;
+    position.xz += sway;
+}
+
+float3 pb_scannedSlope(UnityTexture2D barkNormal, float2 uv, float3 dpdx, float3 dpdy, float3 n)
+{
+    float2 du = ddx(uv), dv = ddy(uv);
+    float3 a = cross(dpdy, n), b = cross(n, dpdx);
+    float3 t = a * du.x + b * dv.x;
+    float3 v = a * du.y + b * dv.y;
+    float scale = sign(dot(dpdx, a)) * rsqrt(max(max(dot(t, t), dot(v, v)), 1e-20));
+    float3 sampleNormal = FSSample(barkNormal, uv).rgb * 2.0 - 1.0;
+    return (t * sampleNormal.x + v * sampleNormal.y) * scale / max(sampleNormal.z, 0.35);
+}
+
+void FSPlantBarkFrag_float(float3 posOS, float3 posRWS, float3 normalOS, float3 normalWS, float4 uv0, UnityTexture2D mainTex, UnityTexture2D barkNormal,
+    float normalStrength, float woodExposure, float4 tint, float relief, float triplanar, float scan,
+    out float3 baseColour, out float3 normal, out float smoothness)
+{
+    float3 weights = pow(abs(normalize(normalOS)), 6.0);
+    weights /= max(dot(weights, 1.0), 1e-5);
+    // (the Built-in shader projected the unswayed vertex; the sway is a few centimetres at the crown)
+    float3 p = posOS * FSObjectScale();
+    float4 c;
+    if (triplanar > 0.5)
+        c = (FSSample(mainTex, p.zy) * weights.x + FSSample(mainTex, p.xz) * weights.y + FSSample(mainTex, p.xy) * weights.z) * tint;
+    else
+        c = FSSample(mainTex, uv0.xy) * tint;
+    float l = FSLum(c.rgb);
+    float3 n = normalize(normalWS);
+    if (scan > 0.5)
+    {
+        float3 dx = ddx(posRWS), dy = ddy(posRWS);
+        float3 slope;
+        if (triplanar > 0.5)
+            slope = pb_scannedSlope(barkNormal, p.zy, dx, dy, n) * weights.x + pb_scannedSlope(barkNormal, p.xz, dx, dy, n) * weights.y
+                  + pb_scannedSlope(barkNormal, p.xy, dx, dy, n) * weights.z;
+        else
+            slope = pb_scannedSlope(barkNormal, uv0.xy, dx, dy, n);
+        normal = normalize(n + slope * normalStrength);
+    }
+    else
+        normal = tk_bump(n, posRWS, l * relief);
+    baseColour = c.rgb * woodExposure * FSTintOrWhite();
+    smoothness = 0.12;
+}
+
+// ---- FS/Bark: photographed bark tinted to the tree's colour, far trunks darker and flat ----------------------------
+void FSBarkFrag_float(float3 posWS, float4 uv0, UnityTexture2D mainTex, UnityTexture2D bumpMap, float4 mean, float relief, float rough,
+    out float3 baseColour, out float3 normalTS, out float occlusion, out float smoothness)
+{
+    float4 a = FSSample(mainTex, uv0.xy);
+    float3 n = FSSample(bumpMap, uv0.xy).rgb * 2 - 1;
+    float3 tint = FSTint().rgb;
+    float3 albedo = saturate(tint * a.rgb / max(mean.rgb, 0.01));
+    float dist = distance(posWS, _WorldSpaceCameraPos);
+    float far = smoothstep(25.0, 160.0, dist);
+    float grey = FSLum(albedo);
+    float canopy = smoothstep(_TreeShadowReach * 0.7, _TreeShadowReach + 5.0, dist);
+    float3 shaded = lerp(albedo, lerp(grey, albedo, 0.6) * 0.55, canopy);
+    baseColour = lerp(shaded, lerp(grey, albedo, 0.5) * 0.4, far);
+    normalTS = normalize(float3(n.xy * relief * (1.0 - far), max(n.z, 0.3)));
+    float lum = FSLum(a.rgb) / max(FSLum(mean.rgb), 0.01);
+    occlusion = lerp(0.5, 1.0, saturate(lum)) * (1.0 - 0.45 * far);
+    smoothness = (1.0 - rough) * (1.0 - far);
+}
+
+// ---- FS/Rock: the ground's rock layer (Texture2DArray layer 5), triplanar, moss on top ------------------------------
+void FSRockFrag_float(float3 posWS, float3 normalWS, UnityTexture2DArray groundAlb, UnityTexture2DArray groundNrm, UnityTexture2D noiseTex,
+    float4 rockMean, float4 mossTint, float moss, float tile,
+    out float3 baseColour, out float3 normal, out float smoothness)
+{
+    float3 n = normalize(normalWS);
+    float3 tw = pow(abs(n), 4.0);
+    tw /= (tw.x + tw.y + tw.z);
+    float t = tile * 0.8;
+    float2 uy = posWS.xz / t, ux = posWS.zy / t, uz = posWS.xy / t;
+    float4 a = SAMPLE_TEXTURE2D_ARRAY(groundAlb.tex, groundAlb.samplerstate, uy, 5) * tw.y
+             + SAMPLE_TEXTURE2D_ARRAY(groundAlb.tex, groundAlb.samplerstate, ux, 5) * tw.x
+             + SAMPLE_TEXTURE2D_ARRAY(groundAlb.tex, groundAlb.samplerstate, uz, 5) * tw.z;
+    float4 qy = SAMPLE_TEXTURE2D_ARRAY(groundNrm.tex, groundNrm.samplerstate, uy, 5);
+    float4 qx = SAMPLE_TEXTURE2D_ARRAY(groundNrm.tex, groundNrm.samplerstate, ux, 5);
+    float4 qz = SAMPLE_TEXTURE2D_ARRAY(groundNrm.tex, groundNrm.samplerstate, uz, 5);
+    float3 tilt = float3(qy.r * 2 - 1, 0, qy.g * 2 - 1) * tw.y + float3(0, qx.g * 2 - 1, qx.r * 2 - 1) * tw.x + float3(qz.r * 2 - 1, qz.g * 2 - 1, 0) * tw.z;
+    float3 tint = FSTint().rgb;
+    float3 col = a.rgb * tint / max(rockMean.rgb, 0.01);
+    col = min(col, float3(0.3, 0.3, 0.29));
+    float nz = FSSample(noiseTex, posWS.xz * 0.35 + posWS.y * 0.21).r;
+    float m = smoothstep(0.45, 0.8, n.y + (nz - 0.5) * 0.7 + (0.5 - a.a) * 0.4) * moss;
+    float3 mossc = mossTint.rgb * (0.7 + 0.6 * nz) * lerp(0.8, 1.2, a.a);
+    col = lerp(col, mossc, m);
+    normal = normalize(n + tilt * lerp(1.2, 0.4, m));
+    baseColour = saturate(col);
+    smoothness = 1.0 - lerp(0.75, 0.95, m);
+}
+
+// ---- FS/RockModel: the photographed rocks, per-stone tint, moss on faces that look up ------------------------------
+void FSRockModelFrag_float(float3 posWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
+    UnityTexture2D mainTex, UnityTexture2D bumpMap, UnityTexture2D noiseTex, float4 mossTint, float moss, float gloss,
+    out float3 baseColour, out float3 normal, out float smoothness)
+{
+    float4 tint = FSTint();
+    if (dot(tint.rgb, tint.rgb) < 1e-4) tint = float4(1, 1, 1, 0);
+    float3 c = FSSample(mainTex, uv0.xy).rgb * tint.rgb;
+    float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
+    float3 wn = normalize(tangentWS * tn.x + bitangentWS * tn.y + normalWS * tn.z);
+    float n1 = FSSample(noiseTex, posWS.xz * 0.35).r;
+    float n2 = FSSample(noiseTex, posWS.xz * 2.1 + posWS.y * 0.7).r;
+    float m = smoothstep(0.35, 0.8, wn.y + (n1 - 0.5) * 0.6) * smoothstep(0.3, 0.6, n2 * 0.6 + n1 * 0.4) * moss * (0.6 + tint.a);
+    c = lerp(c, mossTint.rgb * (0.7 + 0.6 * n2) * dot(c, float3(0.3, 0.6, 0.1)) * 3.2, saturate(m));
+    baseColour = c;
+    normal = wn;
+    smoothness = lerp(gloss, 0.08, saturate(m));
+}
+
+// ---- FS/Backdrop: the land beyond the map (HDRP's fog does the haze the Built-in shader drew itself) ---------------
+void FSBackdropFrag_float(float3 posWS, float3 normalWS, float4 colour, UnityTexture2D grain, out float3 baseColour, out float smoothness)
+{
+    float3 p = posWS;
+    float g = FSSample(grain, p.xz * 0.004).r * 0.45 + FSSample(grain, p.xz * 0.019 + 0.3).r * 0.3 + FSSample(grain, p.xz * 0.09 + 0.7).r * 0.25;
+    float steep = saturate((0.78 - normalWS.y) * 3.0);
+    float3 c = colour.rgb;
+    float lum = FSLum(c);
+    c = lerp(c, lerp(c, float3(0.11, 0.105, 0.095), 0.7), steep * (lum < 0.3 ? 0.65 : 0.85));
+    baseColour = c * (0.7 + 0.6 * g);
+    smoothness = 0.05;
+}
+
+#endif

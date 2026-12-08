@@ -67,7 +67,7 @@ namespace FishingSim.Game
                 return src;
             if (Converted.TryGetValue(src, out var done) && done != null)
                 return done;
-            var m = new Material(Materials.Find("FS/Fish")) { name = src.name + " (fish)" };
+            var m = HdLook.Ready(new Material(Materials.Find("FS/Fish")) { name = src.name + " (fish)" });
             foreach (var n in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
                 if (src.HasProperty(n) && src.GetTexture(n) is { } t)
                 {

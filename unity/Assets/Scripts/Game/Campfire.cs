@@ -134,6 +134,7 @@ namespace FishingSim.Game
             _light.color = new Color(1f, 0.6f, 0.3f);
             _light.range = 12f;
             _light.shadows = LightShadows.None;
+            HdLook.Lamp(_light);
         }
 
         private void Update()
@@ -144,7 +145,7 @@ namespace FishingSim.Game
             if (!lit)
                 return;
             _flicker = Mathf.Lerp(_flicker, Random.Range(0.75f, 1.25f), Time.deltaTime * 12f);
-            _light.intensity = 2.2f * _flicker;
+            _light.intensity = HdLook.Lumen(2.2f * _flicker);
             _flameMat.SetFloat("_Strength", 0.9f + 0.2f * _flicker);
         }
     }

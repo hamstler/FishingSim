@@ -134,7 +134,7 @@ namespace FishingSim.Game
 
         private void MakeRings()
         {
-            _ringMat = new Material(Shader.Find("FS/RiseRing")) { name = "RiseRing" };
+            _ringMat = HdLook.Ready(new Material(Shader.Find("FS/RiseRing")) { name = "RiseRing" });
             _ringProps = new MaterialPropertyBlock();
             var mesh = new Mesh { name = "RiseRing" };
             var v = new List<Vector3>();

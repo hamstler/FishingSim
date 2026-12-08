@@ -56,7 +56,7 @@ namespace FishingSim.Game
             _mesh.triangles = tris;
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             var mr = gameObject.AddComponent<MeshRenderer>();
-            _material = new Material(Materials.Find("FS/FishingLine")) { name = "FishingLine" };
+            _material = HdLook.Ready(new Material(Materials.Find("FS/FishingLine")) { name = "FishingLine" });
             mr.sharedMaterial = _material;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;

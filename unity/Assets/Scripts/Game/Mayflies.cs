@@ -29,7 +29,7 @@ namespace FishingSim.Game
                         candidates.Add(new Vector3(x, h, z));
                 }
             candidates.Sort((a, b) => (a.x * a.x + a.z * a.z).CompareTo(b.x * b.x + b.z * b.z));
-            _mat ??= new Material(Shader.Find("FS/Mayfly")) { name = "Mayfly" };
+            _mat ??= HdLook.Ready(new Material(Shader.Find("FS/Mayfly")) { name = "Mayfly" });
             _mesh ??= MakeMesh();
             var placed = new List<Vector3>();
             foreach (var c in candidates)

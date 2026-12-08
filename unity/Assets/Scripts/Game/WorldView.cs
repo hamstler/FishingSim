@@ -250,7 +250,7 @@ namespace FishingSim.Game
         /// <summary>FS/Terrain with the photographed layers, tinted to the map's colours (LakeBed.ApplyGroundTints).</summary>
         private static Material TerrainMaterial(Data.LocationData loc)
         {
-            var m = new Material(Shader.Find("FS/Terrain")) { name = "Terrain" };
+            var m = HdLook.Ready(new Material(Shader.Find("FS/Terrain")) { name = "Terrain" });
             m.SetTexture("_GroundAlb", GroundLayers.Albedo);
             m.SetTexture("_GroundNrm", GroundLayers.Normal);
             m.SetTexture("_Noise", ProcTextures.NoiseField);
@@ -606,6 +606,7 @@ namespace FishingSim.Game
             _pierLamp.type = LightType.Point;
             _pierLamp.color = new Color(1f, 0.75f, 0.45f);
             _pierLamp.range = 12f;
+            HdLook.Lamp(_pierLamp);
             _parts.Add(lamp);
         }
 
@@ -618,7 +619,7 @@ namespace FishingSim.Game
                 _bulbPart.SetActive(night > 0.05f);   // the model's own glass by day
             if (_pierLamp != null)
             {
-                _pierLamp.intensity = 1.2f * night;
+                _pierLamp.intensity = HdLook.Lumen(1.2f * night);
                 _pierLamp.enabled = night > 0.02f;
             }
         }

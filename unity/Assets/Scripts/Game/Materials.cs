@@ -10,6 +10,9 @@ namespace FishingSim.Game
         public static Shader Find(string name) =>
             Shader.Find(name) ?? throw new System.InvalidOperationException($"Shader {name} missing from the build");
 
+        /// <summary>HDRP: a material made from one of the game's Shader Graphs, made ready (HdLook.Ready).</summary>
+        public static Material Make(string shader, string name) => HdLook.Ready(new Material(Find(shader)) { name = name });
+
         /// <summary>A tileable grain picture (soil, bark, stone texture under the vertex colours), made once.</summary>
         public static Texture2D Grain
         {
@@ -68,7 +71,7 @@ namespace FishingSim.Game
             m.SetFloat("_GrainStrength", grain);
             m.SetFloat("_GrainScale", 0.8f);
             m.enableInstancing = true;
-            return m;
+            return HdLook.Ready(m);
         }
 
         public static Material Ground()
@@ -76,7 +79,7 @@ namespace FishingSim.Game
             var m = Lit(0.08f, 0.45f);
             m.name = "Ground";
             m.SetFloat("_GrainScale", 0.45f);
-            return m;
+            return HdLook.Ready(m);
         }
 
         private static Material? _backdrop;
@@ -88,6 +91,7 @@ namespace FishingSim.Game
                 return _backdrop;
             _backdrop = new Material(Find("FS/Backdrop")) { name = "Backdrop" };
             _backdrop.SetTexture("_Grain", Grain);
+            HdLook.Ready(_backdrop);
             return _backdrop;
         }
 
@@ -98,12 +102,16 @@ namespace FishingSim.Game
             m.SetFloat("_Wind", 1f);
             m.SetFloat("_GrainScale", 1.6f);
             m.SetFloat("_Cull", twoSided ? 0f : 2f);
-            return m;
+            return HdLook.Ready(m);
         }
 
-        public static Material Flame() => new(Find("FS/Flame")) { name = "Flame" };
-        public static Material Water() => new(Find("FS/Water")) { name = "Water" };
-        public static Material Sky() => new(Find("FS/Sky")) { name = "Sky" };
-        public static Material Unlit(Color c) => new(Find("FS/Unlit")) { name = "Unlit", color = c };
+        public static Material Flame() => Make("FS/Flame", "Flame");
+        public static Material Water() => Make("FS/Water", "Water");
+        public static Material Unlit(Color c)
+        {
+            var m = Make("FS/Unlit", "Unlit");
+            m.SetColor("_Color", c);
+            return m;
+        }
     }
 }

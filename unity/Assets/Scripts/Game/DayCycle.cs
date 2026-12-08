@@ -2,6 +2,7 @@ using FishingSim.Core;
 using UnityEngine;
 using System.Collections.Generic;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace FishingSim.Game
 {
@@ -33,7 +34,7 @@ namespace FishingSim.Game
         public float LastStepHours { get; private set; }
 
         private Light _sun = null!, _moon = null!;
-        private Material _sky = null!;
+        private VolumetricClouds.CloudPresets _cloudPreset = (VolumetricClouds.CloudPresets)(-1);
         private float _cloud = 0.35f, _rain, _wetness;
         private float _nextWeather = 3f;
         private bool _started => Time.timeSinceLevelLoad > 1f;
@@ -41,12 +42,9 @@ namespace FishingSim.Game
 
         private void Awake()
         {
-            _sky = Materials.Sky();
-            RenderSettings.skybox = _sky;
-            gameObject.AddComponent<WaterSky>();   // the live sky the lake reflects
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
+            // HDRP: the sky, its clouds, the fog and the exposure are the global Volume's (HdLook); the lake reflects
+            // HDRP's sky and screen-space reflections (the Built-in FS/Sky and WaterSky's cubemap are gone)
+            HdLook.Ensure();
             _sun = MakeLight("Sun", 1f, LightShadows.Soft);
             _moon = MakeLight("Moon", 0.15f, LightShadows.None);
             _moon.color = new Color(0.55f, 0.65f, 0.9f);
@@ -66,6 +64,8 @@ namespace FishingSim.Game
             go.transform.SetParent(transform, false);
             var l = go.AddComponent<Light>();
             l.type = LightType.Directional;
+            HdLook.Light(l);
+            l.lightUnit = LightUnit.Lux;
             l.intensity = intensity;
             l.shadows = shadows;
             l.shadowStrength = 0.85f;
@@ -130,6 +130,7 @@ namespace FishingSim.Game
             Shader.SetGlobalFloat("_FoliageWind", Mathf.Clamp01(Wind + _rain * 0.25f));
             Shader.SetGlobalFloat("_FoliageTime", Time.time);
             Storm(dt);
+            HdLook.Tick();
             // the sun, sky and fog change in steps (2 game minutes or a noticeable change of the weather)
             var state = (Mathf.Floor(Hour * 30f) / 30f, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             if (!state.Equals(_applied))
@@ -204,6 +205,9 @@ namespace FishingSim.Game
         public void Apply()
         {
             float hour = Mathf.Floor(Hour * 30f) / 30f;
+            // a jump of the clock (sleep, the smoke's times of day): the eye adapts at once
+            if (!float.IsNaN(_applied.Item1) && Mathf.Abs(Mathf.DeltaAngle(_applied.Item1 * 15f, hour * 15f)) > 0.25f * 15f)
+                HdLook.SnapExposure();
             _applied = (hour, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             float el = Mathf.Sin((hour - 6f) / 24f * Mathf.PI * 2f);
             float elDeg = Mathf.Asin(Mathf.Clamp(el, -1f, 1f)) * Mathf.Rad2Deg;
@@ -221,28 +225,33 @@ namespace FishingSim.Game
             var flat = LightTravel(0f, -30f);
             var sunColour = SunColour(el);
 
+            // the Built-in game's sun strength (1.9 at a clear noon), still what the water's glow and the line's glint read
+            float sunStrength = 1.9f * day * (1f - _cloud * 0.65f);
+            // HDRP: the sun in lux, white: the physically based sky reddens and dims it through the air and hides it
+            // under the horizon (twilight comes from the sky), the clouds' cover dims it here
             _sun.transform.rotation = Quaternion.LookRotation(sunTravel);
-            _sun.color = sunColour;
-            _sun.intensity = 1.9f * day * (1f - _cloud * 0.65f);
-            _sun.enabled = el > -0.12f;
-            _sun.shadows = _cloud < 0.75f && day > 0.02f ? LightShadows.Soft : LightShadows.None;
-            _moon.transform.rotation = Quaternion.LookRotation(LightTravel(elDeg, 150f));
+            _sun.color = Color.white;
+            _sun.intensity = HdLook.SunLux * (1f - _cloud * 0.65f);
+            _sun.enabled = el > -0.25f;
+            _sun.shadows = _cloud < 0.75f && el > -0.02f ? LightShadows.Soft : LightShadows.None;
+            // the moon opposite the sun, above the horizon (HDRP's sky hides a light below it; the Built-in game lit the
+            // night mostly with its ambient colours, which HDRP does not use)
+            _moon.transform.rotation = Quaternion.LookRotation(LightTravel(Mathf.Max(-elDeg, 12f), 150f));
             _moon.color = new Color(0.58f, 0.68f, 1f);
-            _moon.intensity = 0.5f * (0.3f + 0.8f * FishingSim.Core.Methods.Moon.Illumination(MoonPhase)) * Mathf.Clamp01(-el * 2.5f) * (1f - _cloud * 0.6f);
-            _moon.enabled = _moon.intensity > 0.001f;
+            float moonStrength = 0.5f * (0.3f + 0.8f * FishingSim.Core.Methods.Moon.Illumination(MoonPhase)) * Mathf.Clamp01(-el * 2.5f) * (1f - _cloud * 0.6f);
+            _moon.intensity = moonStrength * HdLook.MoonLuxPerUnit;
+            _moon.enabled = moonStrength > 0.001f;
 
-            _sky.SetFloat("_CloudCover", cover);
-            _sky.SetFloat("_Night", night);
-            _sky.SetFloat("_Stars", Mathf.Clamp01((-el - 0.08f) * 6f) * (1f - _cloud * 0.6f));
-            _sky.SetFloat("_Twilight", twilight);
-            _sky.SetVector("_SunFlat", new Vector4(-flat.x, 0f, -flat.z, 0f));
-            _sky.SetFloat("_Turbidity", 4f + _cloud * 6f + _rain * 20f);
-            _sky.SetVector("_SunDir", sunDir);
-            _sky.SetColor("_SunColor", sunColour.linear);
-            _sky.SetFloat("_SunEnergy", _sun.intensity);
-            _sky.SetFloat("_SunOn", el > -0.12f ? 1f : 0f);
-            if (_sky.GetTexture("_CloudNoise") == null)
-                _sky.SetTexture("_CloudNoise", ProcTextures.CloudNoise);
+            // the clouds by the weather (a preset as the cover crosses a third / two thirds), the haze thicker in grey weather
+            var preset = cover < 0.45f ? VolumetricClouds.CloudPresets.Sparse : cover < 0.8f ? VolumetricClouds.CloudPresets.Cloudy : VolumetricClouds.CloudPresets.Overcast;
+            if (preset != _cloudPreset)
+            {
+                _cloudPreset = preset;
+                HdLook.Clouds.cloudPreset = preset;
+            }
+            HdLook.Sky.aerosolDensity.Override(Mathf.Lerp(0.15f, 0.3f, _cloud) + 0.2f * _rain);
+            // the night a little lighter (the user: one should see something), like the Built-in _SceneExposure
+            HdLook.Exposure.compensation.Override(Mathf.Lerp(2.3f, 1.7f, day));   // the Built-in game's brightness (smoke frames' means)
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
             float golden = Mathf.Clamp01(1f - Mathf.Abs(el - 0.12f) / 0.16f) * (1f - _cloud * 0.8f);
@@ -251,6 +260,7 @@ namespace FishingSim.Game
             float skyShare = Mathf.Lerp(0.35f, 1f, day);
             var skyTop = Color.Lerp(top, grey, cover * 0.6f) * Mathf.Lerp(0.15f, 1f, day);
             var skyHor = hor * Mathf.Lerp(0.15f, 1f, day);
+            // (the Built-in ambient and fog are kept for anything that still reads RenderSettings; HDRP lights from its sky)
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = Color.Lerp(fixedAmb, skyTop, skyShare) * energy;
             RenderSettings.ambientEquatorColor = Color.Lerp(fixedAmb, skyHor, skyShare) * energy * 0.85f;
@@ -283,6 +293,15 @@ namespace FishingSim.Game
             float fogGrey = RenderSettings.fogColor.grayscale;
             RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, new Color(fogGrey * 0.98f, fogGrey, fogGrey * 1.03f), Mathf.Clamp01(_cloud * 1.1f - 0.2f) * 0.8f);
 
+            // HDRP's fog: the same density as a mean free path, the morning mist as a low ceiling (the "height fog"
+            // option is HDRP's volumetric fog)
+            HdLook.Fog.enabled.Override(fogFactor > 0f);
+            // the Built-in height fog's thick low layer (0.022 x mist at the water) as HDRP's fog near the ground, thinning
+            // upwards over a few metres while the mist lasts (the far haze then mostly from the sky's aerosols)
+            float ground = density + 0.011f * mist * fogFactor;
+            HdLook.Fog.meanFreePath.Override(1f / Mathf.Max(ground, 1e-5f));
+            HdLook.Fog.maximumHeight.Override(Mathf.Lerp(150f, 10f, Mathf.Sqrt(mist)));
+            Shader.SetGlobalColor("_FSFogColor", RenderSettings.fogColor.linear);
             Shader.SetGlobalFloat("_HFOn", heightFog ? 1f : 0f);
             if (heightFog)
             {
@@ -290,7 +309,7 @@ namespace FishingSim.Game
                 Shader.SetGlobalVector("_HFParams", new Vector4(density * 0.5f + 0.022f * mist * fogFactor, Mathf.Lerp(0.04f, 0.32f, mist), 0f, 0f));
                 Shader.SetGlobalColor("_HFColor", RenderSettings.fogColor.linear);
                 float sunScatter = el > -0.05f ? (0.035f + 0.05f * mist + 0.04f * golden) * (1f - _cloud * 0.75f) * (1f - _rain * 0.6f) : 0f;
-                Shader.SetGlobalColor("_HFSun", sunColour.linear * _sun.intensity * sunScatter);
+                Shader.SetGlobalColor("_HFSun", sunColour.linear * sunStrength * sunScatter);
             }
 
             // mist banks (dawn mist glows with the low sun; at dusk it goes blue-grey)
@@ -310,7 +329,8 @@ namespace FishingSim.Game
             Shader.SetGlobalColor("_SkyTop", Color.Lerp(top, grey, cover * 0.6f) * Mathf.Lerp(0.15f, 1f, day));
             Shader.SetGlobalColor("_SkyHorizon", hor * hazeLight);
             Shader.SetGlobalVector("_SunDirection", sunDir);
-            Shader.SetGlobalColor("_SunTint", sunColour * _sun.intensity);
+            Shader.SetGlobalColor("_SunTint", sunColour * sunStrength);
+            Shader.SetGlobalColor("_FSSunLight", sunColour.linear * sunStrength);
             Shader.SetGlobalFloat("_Daylight", Mathf.Clamp01(day * (1f - _cloud * 0.5f)));
             Waves.Wind = Mathf.Clamp01(Wind + _rain * 0.25f);
             if (Water != null)
@@ -338,13 +358,14 @@ namespace FishingSim.Game
                 if (_lightning == null)
                 {
                     _lightning = MakeLight("Lightning", 0f, LightShadows.None);
+                    HdLook.Light(_lightning).interactsWithSky = false;
                     _lightning.color = new Color(0.82f, 0.86f, 1f);
                     _lightning.transform.rotation = Quaternion.Euler(70f, 30f, 0f);
                 }
                 _flash = Mathf.Max(0f, _flash - dt);
                 float t = 0.45f - _flash;
                 float pulse = t < 0.08f ? 1f : t < 0.16f ? 0.15f : t < 0.26f ? 0.8f : Mathf.Max(0f, 1f - (t - 0.26f) * 5f) * 0.5f;
-                _lightning.intensity = _flash > 0f ? 3.5f * pulse : 0f;
+                _lightning.intensity = _flash > 0f ? 3.5f * pulse * HdLook.SunLux / 1.9f * 0.3f : 0f;
             }
         }
 
@@ -400,7 +421,7 @@ namespace FishingSim.Game
                 _rainRenderer = go.AddComponent<MeshRenderer>();
                 _rainRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 _rainRenderer.receiveShadows = false;
-                _rainMat = new Material(Shader.Find("FS/Rain")) { name = "Rain" };
+                _rainMat = HdLook.Ready(new Material(Shader.Find("FS/Rain")) { name = "Rain" });
                 _rainRenderer.sharedMaterial = _rainMat;
                 _rainRenderer.enabled = false;
             }
@@ -430,7 +451,7 @@ namespace FishingSim.Game
                 _mistRenderer = go.AddComponent<MeshRenderer>();
                 _mistRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 _mistRenderer.receiveShadows = false;
-                _mistMat = new Material(Shader.Find("FS/Mist")) { name = "Mist" };
+                _mistMat = HdLook.Ready(new Material(Shader.Find("FS/Mist")) { name = "Mist" });
                 _mistMat.SetTexture("_Noise", ProcTextures.NoiseField);
                 _mistRenderer.sharedMaterial = _mistMat;
                 _mistRenderer.enabled = false;

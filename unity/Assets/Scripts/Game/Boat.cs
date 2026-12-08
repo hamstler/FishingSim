@@ -41,6 +41,7 @@ namespace FishingSim.Game
             {
                 mat = Materials.Lit(0.25f, 0.35f);
                 mat.SetFloat("_Cull", 0f);
+                HdLook.Ready(mat);
             }
             _hull.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
             // plain straight wooden oars like an old rowboat's (the user: the Meshy oars did not fit)

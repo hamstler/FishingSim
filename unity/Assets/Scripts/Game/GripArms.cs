@@ -117,12 +117,14 @@ namespace FishingSim.Game
             fill.transform.localEulerAngles = new Vector3(-24f, 155f, 0f);
             fill.type = LightType.Directional;
             fill.color = new Color(0.83f, 0.89f, 1f);
-            fill.cullingMask = 1 << ArmsLayer;
+            fill.cullingMask = 1 << ArmsLayer;   // Built-in; HDRP: the rendering layer below
+            HdLook.LightOnly(fill, HdLook.ArmsBit, 0f);
             fill.shadows = LightShadows.None;
             arms._fill = fill;
             foreach (var r in model.GetComponentsInChildren<Renderer>())
             {
                 r.gameObject.layer = ArmsLayer;
+                r.renderingLayerMask = 1u | (1u << HdLook.ArmsBit);   // the sun's and the fill's
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (r is SkinnedMeshRenderer s)
                 {
@@ -302,7 +304,7 @@ namespace FishingSim.Game
                     result[i] = current[i];
                     continue;
                 }
-                var m = new Material(shader);
+                var m = HdLook.Ready(new Material(shader));
                 if (name.Contains("rekaw"))
                 {
                     m.name = "Sleeve linen";
@@ -458,7 +460,7 @@ namespace FishingSim.Game
             _fill.enabled = show;
             if (!show)
                 return;
-            _fill.intensity = Mathf.Lerp(0.02f, 0.55f, Rod.Day.Light);
+            _fill.intensity = Mathf.Lerp(0.02f, 0.55f, Rod.Day.Light) * HdLook.LuxPerUnit;
             foreach (var (bone, rest) in _rest)
                 bone.localRotation = rest;
             if (_rigid)

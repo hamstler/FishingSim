@@ -285,6 +285,7 @@ namespace FishingSim.Game
             l.range = 9f;
             l.intensity = 0f;
             l.shadows = LightShadows.None;
+            HdLook.Lamp(l);
             Lamps.Add(l);
         }
 
@@ -293,7 +294,7 @@ namespace FishingSim.Game
         {
             foreach (var l in Lamps)
             {
-                l.intensity = night * 1.6f;
+                l.intensity = HdLook.Lumen(night * 1.6f);
                 l.enabled = night > 0.02f;
             }
         }

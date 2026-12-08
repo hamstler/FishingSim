@@ -73,7 +73,7 @@ namespace FishingSim.Game
                 if (mf.sharedMesh == null || !mf.TryGetComponent<MeshRenderer>(out var r) || r.sharedMaterial == null)
                     continue;
                 var src = r.sharedMaterial;
-                var m = new Material(Materials.Find("FS/RockModel")) { enableInstancing = true, name = id };
+                var m = HdLook.Ready(new Material(Materials.Find("FS/RockModel")) { enableInstancing = true, name = id });
                 foreach (var n in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
                     if (src.HasProperty(n) && src.GetTexture(n) is { } t) { m.SetTexture("_MainTex", t); break; }
                 foreach (var n in new[] { "normalTexture", "_BumpMap" })
@@ -124,7 +124,7 @@ namespace FishingSim.Game
                     continue;
                 bool leaves = mf.name.StartsWith("Leaves") || r.sharedMaterial.name.StartsWith("Leaf");
                 var src = r.sharedMaterial;
-                var m = new Material(Materials.Find(leaves ? "FS/PlantLeaf" : "FS/PlantBark")) { enableInstancing = true, name = id + (leaves ? " leaves" : " wood") };
+                var m = HdLook.Ready(new Material(Materials.Find(leaves ? "FS/PlantLeaf" : "FS/PlantBark")) { enableInstancing = true, name = id + (leaves ? " leaves" : " wood") });
                 foreach (var n in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
                     if (src.HasProperty(n) && src.GetTexture(n) is { } t)
                     {
@@ -1240,8 +1240,8 @@ namespace FishingSim.Game
         // ---------------------------------------------------------------- materials
         private static Shader FindShader(string name) => Shader.Find(name) ?? Shader.Find("Standard");
 
-        private Material LeafMaterial() => _foliage ??= new Material(FindShader("FS/Foliage")) { name = "Leaves", enableInstancing = true, mainTexture = LeafPainter.Leaves };
-        private Material NeedleMaterial() => _needles ??= new Material(FindShader("FS/Foliage")) { name = "Needles", enableInstancing = true, mainTexture = LeafPainter.Needles };
+        private Material LeafMaterial() => _foliage ??= HdLook.Ready(new Material(FindShader("FS/Foliage")) { name = "Leaves", enableInstancing = true, mainTexture = LeafPainter.Leaves });
+        private Material NeedleMaterial() => _needles ??= HdLook.Ready(new Material(FindShader("FS/Foliage")) { name = "Needles", enableInstancing = true, mainTexture = LeafPainter.Needles });
 
         private readonly Material?[] _plant = new Material?[2];
 
@@ -1250,7 +1250,7 @@ namespace FishingSim.Game
             int i = floating ? 1 : 0;
             if (_plant[i] != null)
                 return _plant[i]!;
-            var m = new Material(FindShader("FS/Plant")) { name = floating ? "Floating" : "Plant", enableInstancing = true };
+            var m = HdLook.Ready(new Material(FindShader("FS/Plant")) { name = floating ? "Floating" : "Plant", enableInstancing = true });
             m.SetFloat("_Float", floating ? 1f : 0f);
             m.SetFloat("_Gloss", floating ? 0.45f : 0.2f);
             return _plant[i] = m;
@@ -1260,7 +1260,7 @@ namespace FishingSim.Game
         {
             if (_rock != null)
                 return _rock;
-            _rock = new Material(FindShader("FS/Rock")) { name = "Rock", enableInstancing = true };
+            _rock = HdLook.Ready(new Material(FindShader("FS/Rock")) { name = "Rock", enableInstancing = true });
             _rock.SetTexture("_Noise", ProcTextures.NoiseField);
             if (GroundLayers.Albedo != null)
             {
@@ -1274,10 +1274,11 @@ namespace FishingSim.Game
         private static void SetPlantBark(Material material, string kind, Texture2D diffuse)
         {
             material.mainTexture = diffuse;
-            if (kind == "willow") material.EnableKeyword("BARK_TRIPLANAR");
+            if (kind == "willow") { material.EnableKeyword("BARK_TRIPLANAR"); material.SetFloat("_BarkTriplanar", 1f); }
             if (BarkPicture(kind, true) is { } normal)
             {
                 material.EnableKeyword("BARK_SCAN");
+                material.SetFloat("_BarkScan", 1f);
                 material.SetTexture("_BarkNormal", normal);
                 material.SetFloat("_NormalStrength", kind == "birch" || kind == "rowan" ? 1.05f : 1.45f);
             }
@@ -1298,7 +1299,7 @@ namespace FishingSim.Game
             if (_bark.TryGetValue(key, out var m))
                 return m;
             string id = kind is "pine" or "spruce" ? "pine_bark" : "bark_brown_02";
-            m = new Material(FindShader("FS/Bark")) { name = "Bark_" + kind, enableInstancing = true };
+            m = HdLook.Ready(new Material(FindShader("FS/Bark")) { name = "Bark_" + kind, enableInstancing = true });
             var diff = BarkPicture(kind) ?? (kind == "birch" ? BirchBark() : Load(id, "diff"));
             var nor = BarkPicture(kind, true) ?? (kind == "birch" ? null : Photos.Picture(id, "nor", true));
             if (diff != null)
@@ -1399,7 +1400,7 @@ namespace FishingSim.Game
             var cards = Load("grass_medium_01", "cards");
             if (cards == null)
                 return null;
-            _grassMat = new Material(FindShader("FS/GrassCard")) { name = "GrassCards", enableInstancing = true, mainTexture = cards };
+            _grassMat = HdLook.Ready(new Material(FindShader("FS/GrassCard")) { name = "GrassCards", enableInstancing = true, mainTexture = cards });
             _grassMat.SetTexture("_Noise", ProcTextures.NoiseField);
             _grassMat.SetVector("_CardMean", Mean(cards));   // already linear: through SetColor the meadow came out glaring yellow
             string info = Path.Combine(GroundLayers.Dir("grass_medium_01"), "info.json");

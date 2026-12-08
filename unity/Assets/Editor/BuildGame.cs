@@ -27,6 +27,8 @@ namespace FishingSim.EditorTools
         public static void PrepareProject()
         {
             Directory.CreateDirectory("Assets/Scenes");
+            // HDRP (docs/GraphicsOverhaul stage 2): the pipeline asset on every quality level
+            HdrpProject.Pipeline();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new GameObject("Boot");
             // The game sets exponential fog by the time of day: with it on in the scene the build keeps that fog
@@ -57,8 +59,8 @@ namespace FishingSim.EditorTools
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon.png");
             if (icon != null)
                 PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
-            IncludeGltfShaders();
-            InstancedMaterials();
+            // the run-time materials' shader variants (the game's graphs and glTFast's HDRP graphs): HdrpProject
+            HdrpProject.VariantMaterials();
             AssetDatabase.SaveAssets();
         }
 

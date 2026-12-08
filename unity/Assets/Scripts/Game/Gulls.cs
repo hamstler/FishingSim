@@ -24,6 +24,7 @@ namespace FishingSim.Game
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             var mat = Materials.Lit(0.2f, 0f);
             mat.SetFloat("_Cull", 0f);
+            HdLook.Ready(mat);
             var white = Col.Lin(0.97f, 0.97f, 0.95f);
             var grey = Col.Lin(0.55f, 0.58f, 0.62f);
             Mesh Box(Vector3 size, Vector3 at, Color c)

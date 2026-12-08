@@ -1,0 +1,373 @@
+// Characters, buildings, fish and tackle on HDRP (ported from BuiltinShaders/LitTex, Weathered, Fish, Tackle,
+// TackleTex). The Built-in custom lighting maps onto HDRP's: the clear coat (lacquer, epoxy, wet eyes, the fish's wet
+// film) is HDRP's clear coat; the rim and wrap terms have no HDRP equivalent and are left out (HDRP's own specular
+// and translucency-free shading give the sheen); two-sided faces flip their normals through HDRP's double-sided mode.
+#ifndef FS_MODELS_HLSL
+#define FS_MODELS_HLSL
+
+#include "FSCommon.hlsl"
+
+// ---- FS/LitTex: villagers and the angler's arms --------------------------------------------------------------------
+void FSLitTexFrag_float(float4 uv0, UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale,
+    UnityTexture2D aoMap, float aoStrength, float aoLight, float glossiness, float clearcoat, float cutoff,
+    out float3 baseColour, out float3 normalTS, out float occlusion, out float smoothness, out float coatMask,
+    out float alpha, out float clipAt)
+{
+    float4 c = FSSample(mainTex, uv0.xy) * tint;
+    alpha = c.a;
+    clipAt = cutoff;
+    float ao = lerp(1.0, FSSample(aoMap, uv0.xy).r, aoStrength);
+    // the baked shade darkens the direct light too, by AOLight (HDRP's occlusion darkens only the indirect)
+    baseColour = c.rgb * lerp(1.0, ao, aoLight);
+    occlusion = ao;
+    float3 nm = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
+    nm.xy *= bumpScale;
+    normalTS = normalize(float3(nm.xy, max(nm.z, 0.2)));
+    smoothness = glossiness;
+    coatMask = clearcoat;
+}
+
+// ---- FS/Weathered: photographed building materials, weathered --------------------------------------------------------
+float3 wt_unpack(float4 t, float strength) { float3 n = t.xyz * 2.0 - 1.0; n.xy *= strength; return n; }
+
+void FSWeatheredFrag_float(float3 posOS, float3 posWS, float3 normalWS, float4 uv0, float4 colour,
+    UnityTexture2D mainTex, UnityTexture2D normalTex, float4 tint, float roughIn, float normalStrength, float uvScale,
+    float triplanar, float weathering, float mossAmount, float dampHeight, float baseY, float vertexColour, float4 mean, float grain,
+    out float3 baseColour, out float3 normal, out float smoothness)
+{
+    // (normalWS is already turned to the viewer on a two-sided material's back faces)
+    float3 wgeo = normalize(normalWS);
+    float3 ln = normalize(mul(wgeo, (float3x3)GetObjectToWorldMatrix()));
+    float3 col;
+    float3 wn;
+    if (triplanar > 0.5)
+    {
+        float3 w = pow(abs(ln), 5.0);
+        w /= (w.x + w.y + w.z);
+        float3 p = posOS * uvScale;
+        float2 uvx = float2(p.z * sign(ln.x), p.y);
+        float2 uvy = float2(p.x, -p.z * sign(ln.y));
+        float2 uvz = float2(-p.x * sign(ln.z), p.y);
+        col = 0;
+        float3 nobj = 0;
+        if (w.x > 0.01) { col += FSSample(mainTex, uvx).rgb * w.x; float3 t = wt_unpack(FSSample(normalTex, uvx), normalStrength); nobj += float3(t.z * sign(ln.x), t.y, t.x * sign(ln.x)) * w.x; }
+        if (w.y > 0.01) { col += FSSample(mainTex, uvy).rgb * w.y; float3 t = wt_unpack(FSSample(normalTex, uvy), normalStrength); nobj += float3(t.x, t.z * sign(ln.y), -t.y * sign(ln.y)) * w.y; }
+        if (w.z > 0.01) { col += FSSample(mainTex, uvz).rgb * w.z; float3 t = wt_unpack(FSSample(normalTex, uvz), normalStrength); nobj += float3(-t.x * sign(ln.z), t.y, t.z * sign(ln.z)) * w.z; }
+        nobj = normalize(ln + (nobj - ln * dot(nobj, ln)));
+        wn = normalize(mul((float3x3)GetObjectToWorldMatrix(), nobj));
+    }
+    else
+    {
+        float2 uv = uv0.xy * uvScale;
+        col = FSSample(mainTex, uv).rgb;
+        float3 t = wt_unpack(FSSample(normalTex, uv), normalStrength);
+        float3 tObj = normalize(cross(ln, abs(ln.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
+        float3 wT = FSObjectToWorldDir(tObj);
+        float3 T = normalize(wT - wgeo * dot(wT, wgeo));
+        float3 B = cross(wgeo, T);
+        wn = normalize(T * t.x + B * t.y + wgeo * t.z);
+    }
+    if (vertexColour > 0.5)
+        col = colour.rgb * lerp(1.0, clamp(col / max(mean.rgb, 0.02), 1.0 - 0.58 * grain, 1.0 + 0.75 * grain), grain);
+    col *= tint.rgb;
+    float rough = roughIn;
+    float big = fs_fbm2(posWS.xz * 0.11 + posWS.y * 0.07);
+    float mid = fs_fbm2(float2(posWS.x + posWS.z, posWS.y) * 0.55);
+    col *= lerp(1.0, lerp(0.86, 1.08, big) * lerp(float3(0.97, 0.99, 1.03), float3(1.04, 1.0, 0.94), mid), weathering);
+    float vertical = 1.0 - abs(wgeo.y);
+    float along = dot(posWS.xz, normalize(float2(-wgeo.z, wgeo.x) + 1e-4));
+    float streak = smoothstep(0.55, 0.85, fs_noise2(float2(along * 6.0, posWS.y * 0.35)) * 0.7 + fs_noise2(float2(along * 1.3, 3.1)) * 0.5);
+    col *= 1.0 - 0.16 * streak * vertical * weathering;
+    float h = posWS.y - baseY;
+    if (h > -2.0 && h < dampHeight * 2.5)
+    {
+        float edge = dampHeight * (0.7 + 0.6 * fs_fbm2(float2(along, posWS.y) * 1.3 + posWS.xz * 0.2));
+        float damp = (1.0 - smoothstep(edge * 0.35, edge, h)) * weathering * vertical;
+        col = lerp(col, col * float3(0.66, 0.62, 0.55), damp * 0.85);
+        float splash = (1.0 - smoothstep(0.0, 0.22, h)) * smoothstep(0.35, 0.7, fs_noise2(float2(along, posWS.y) * 9.0));
+        col = lerp(col, float3(0.3, 0.26, 0.2), splash * 0.45 * weathering * vertical);
+        rough = lerp(rough, min(rough + 0.08, 1.0), damp);
+    }
+    float up = smoothstep(0.35, 0.8, wgeo.y);
+    float patch = smoothstep(0.5, 0.75, fs_fbm2(posWS.xz * 0.9 + 11.0) + fs_noise2(posWS.xz * 7.0) * 0.25);
+    float mossy = saturate(up * patch * mossAmount);
+    float3 mossCol = lerp(float3(0.22, 0.27, 0.1), float3(0.36, 0.4, 0.16), fs_noise2(posWS.xz * 13.0));
+    col = lerp(col, mossCol * (0.75 + 0.5 * dot(col, 0.333)), mossy * 0.75);
+    rough = lerp(rough, 0.95, mossy);
+    baseColour = col;
+    normal = wn;
+    smoothness = 1.0 - rough;
+}
+
+// ---- FS/Fish: the Meshy fish with the swimming wave; _ToFish / _FromFish per renderer ------------------------------
+float4x4 _ToFish, _FromFish;
+
+float fi_bend(float z, float phase, float amp, out float slope)
+{
+    float s = saturate((0.32 - z) / 0.82);
+    float env = 0.06 + 0.94 * s * s;
+    float k = 7.5;
+    float arg = phase - k * (0.5 - z);
+    float w = sin(arg);
+    float denv = -0.94 * 2.0 * s / 0.82;
+    slope = amp * (denv * w + env * cos(arg) * k);
+    return amp * env * w;
+}
+
+void FSFishVert_float(float3 posOS, float3 normalOS, float swimPhase, float swimAmp, out float3 position, out float3 normal)
+{
+    position = posOS;
+    normal = normalOS;
+    if (swimAmp > 0.0001)
+    {
+        float3 f = mul(_ToFish, float4(posOS, 1)).xyz;
+        float slope;
+        f.x += fi_bend(f.z, swimPhase, swimAmp, slope);
+        float3 nf = mul((float3x3)_ToFish, normalOS);
+        nf = normalize(float3(nf.x, nf.y, nf.z - slope * nf.x));
+        position = mul(_FromFish, float4(f, 1)).xyz;
+        normal = normalize(mul((float3x3)_FromFish, nf));
+    }
+}
+
+float fi_lum(UnityTexture2D t, float2 uv) { return FSLum(FSSample(t, uv).rgb); }
+
+void FSFishFrag_float(float3 posOS, float3 posWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
+    UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, float smooth, float metal, float scaleRelief, float sheen,
+    out float3 baseColour, out float3 normal, out float metallic, out float smoothness, out float coatMask)
+{
+    float2 tc = uv0.xy * mainTex.scaleTranslate.xy + mainTex.scaleTranslate.zw;
+    float4 c = FSSample(mainTex, tc) * tint;
+    float3 tn = FSUnpackNormal(FSSample(bumpMap, tc));
+    tn.xy *= bumpScale;
+    float2 texel = mainTex.texelSize.xy * 1.2;
+    float px = max(length(fwidth(tc * mainTex.texelSize.zw)), 1e-4);
+    float near = saturate(1.6 - px);
+    float lc = FSLum(c.rgb);
+    float lu = fi_lum(mainTex, tc + float2(texel.x, 0)), lu2 = fi_lum(mainTex, tc - float2(texel.x, 0));
+    float lv = fi_lum(mainTex, tc + float2(0, texel.y)), lv2 = fi_lum(mainTex, tc - float2(0, texel.y));
+    tn.xy -= float2(lu - lu2, lv - lv2) * 2.2 * scaleRelief * near;
+    float blur = (lu + lu2 + lv + lv2) * 0.25;
+    float3 col = c.rgb * (1.0 + (lc - blur) / max(lc, 0.02) * 0.45 * near);
+    tn = normalize(float3(tn.xy, max(tn.z, 0.2)));
+    float3 n = normalize(normalWS);
+    float3 wn = normalize(tangentWS * tn.x + bitangentWS * tn.y + n * tn.z);
+    // (the fish's frame from the bent mesh: the bend moves x only, the body mask reads y and z)
+    float3 f = mul(_ToFish, float4(posOS, 1)).xyz;
+    float body = smoothstep(0.30, 0.20, f.z) * smoothstep(-0.36, -0.26, f.z);
+    float3 view = normalize(_WorldSpaceCameraPos - posWS);
+    float nv = saturate(dot(wn, view));
+    float3 film = 0.5 + 0.5 * cos(6.2832 * (float3(0.0, 0.33, 0.67) + nv * 1.6));
+    float flank = body * saturate(1.0 - abs(f.y) * 4.0);
+    col += film * sheen * 0.08 * flank * (1.0 - nv) * c.rgb * 2.0;
+    baseColour = saturate(col);
+    normal = wn;
+    metallic = metal + 0.06 * flank;
+    smoothness = smooth;
+    coatMask = 0.18 * body + 0.06;
+}
+
+// ---- FS/Tackle: the rod's parts without pictures (modes 0-10, see BuiltinShaders/Tackle.shader) ---------------------
+float tk_stripe(float x, float width)
+{
+    float d = abs(frac(x) - 0.5) * 2.0;
+    float aa = max(fwidth(x) * 2.0, 1e-4);
+    return smoothstep(width + aa, width - aa, 1.0 - d);
+}
+
+void FSTackleFrag_float(float3 posOS, float3 posRWS, float3 normalWS, float4 colour1, float4 colour2, float modeIn, float tipFrom,
+    float smoothIn, float metalIn, float coatIn, float pitchIn, float braid,
+    out float3 baseColour, out float3 normal, out float metallic, out float smoothness, out float coatMask)
+{
+    float3 p = posOS;
+    float r = max(length(p.xz), 1e-5);
+    float ang = atan2(p.z, p.x);
+    float u = ang * r;
+    float v = p.y;
+    float3 col = colour1.rgb;
+    if (p.y > tipFrom)
+        col = colour2.rgb;
+    float h = 0.0;
+    float smooth = smoothIn, metal = metalIn, coat = coatIn;
+    float3 flakeTilt = 0;
+    float fade = saturate(1.0 - fwidth(v) / 0.0006);
+    int mode = (int)round(modeIn);
+    if (mode <= 2 || mode == 6)
+    {
+        float spiral = tk_stripe((v + u * 0.18) / 0.0028, 0.18);
+        h += spiral * 0.000012 * fade;
+        col *= 1.0 + (spiral - 0.5) * 0.06 * fade;
+    }
+    if (mode == 0)
+    {
+        smooth = max(smooth, 0.45);
+    }
+    else if (mode == 1)
+    {
+        float g = tk_noise(p * float3(1800, 120, 1800));
+        h += g * 0.000006 * fade;
+        col *= 0.96 + 0.08 * g;
+        coat = 0.0;
+    }
+    else if (mode == 2)
+    {
+        float3 cell = floor(p / 0.00022);
+        float rnd = tk_hash13(cell);
+        float3 t = tk_hash33(cell + 3.1) - 0.5;
+        float on = step(0.55, rnd) * fade;
+        flakeTilt = t * 0.9 * on;
+        metal = lerp(metal, 0.7, on);
+        col = lerp(col, col * 3.0 + 0.004, on * 0.6);
+        smooth = lerp(smooth, 0.66, on);
+    }
+    else if (mode == 3)
+    {
+        float s = tk_stripe((v + u * 0.22) / 0.0025, 0.32);
+        h += s * 0.00003 * fade;
+        col *= 1.0 + (s - 0.5) * 0.18 * fade;
+        smooth = lerp(0.32, 0.55, s);
+        coat = 0.0;
+    }
+    else if (mode == 4)
+    {
+        float w = tk_fbm(float3(u * 160.0, v * 6.0, 0.0));
+        float lines = tk_stripe(u / 0.0011 + w * 3.0, 0.22);
+        float pores = tk_noise(float3(u * 3000.0, v * 300.0, 1.0));
+        col *= 0.86 + 0.22 * w - 0.12 * lines * fade - 0.06 * step(0.78, pores) * fade;
+        h += (lines * 0.00002 + step(0.8, pores) * -0.00001) * fade;
+    }
+    else if (mode == 5)
+    {
+        float f = tk_noise(float3(u * 2600.0, v * 40.0, 0.0));
+        col *= 0.9 + 0.2 * f;
+        h += f * 0.000006 * fade;
+    }
+    else if (mode == 6)
+    {
+        float a = u / 0.0022, b = v / 0.0022;
+        float ia = floor(a), ib = floor(b);
+        float over = step(frac((ia + ib) * 0.25), 0.375);
+        float across = over > 0.5 ? frac(b) : frac(a);
+        float tow = sin(across * 3.14159);
+        float tone = lerp(0.86, 1.14, over) * (0.95 + 0.05 * tow);
+        col *= lerp(1.0, tone, fade);
+        h += tow * 0.000006 * fade;
+        coat = 0.7;
+    }
+    else if (mode == 7)
+    {
+        float g = tk_noise(p * float3(4000, 4000, 4000));
+        h += g * 0.000002;
+        metal = 1.0;
+        coat = 0.0;
+    }
+    else if (mode == 8)
+    {
+        float edge = saturate(1.0 - (r - pitchIn) / 0.0006);
+        col = lerp(col, col * 2.4 + 0.04, edge);
+        smooth = 0.78;
+        metal = 0.3;
+        coat = 0.0;
+    }
+    else if (mode == 9)
+    {
+        float t = tk_stripe(v / 0.00022, 0.6);
+        col *= 0.82 + 0.3 * t;
+        h += t * 0.00002 * fade;
+        coat = 0.45;
+    }
+    else if (mode == 10)
+    {
+        float pitch = max(pitchIn, 0.00006);
+        float layPitch = max(5.0 * pitch, 0.00076);
+        float2 along = float2(v + u * 0.076, v - u * 0.076);
+        float2 pixel = fwidth(along);
+        float layer = smoothstep(0.30, 0.70, tk_noise(float3(u * 141.0, v * 119.0, 2.7)));
+        float2 thread = 0.5 + 0.5 * cos(along * (6.2831853 / pitch));
+        float2 lay = 0.5 + 0.5 * cos(along * (6.2831853 / layPitch) + float2(0.0, 1.3));
+        float2 threadsVisible = 1.0 - smoothstep(0.25, 0.88, pixel / pitch);
+        float2 layersVisible = 1.0 - smoothstep(0.38, 1.08, pixel / layPitch);
+        float threadRelief = lerp((thread.x - 0.5) * threadsVisible.x, (thread.y - 0.5) * threadsVisible.y, layer);
+        float layRelief = lerp((lay.x - 0.5) * layersVisible.x, (lay.y - 0.5) * layersVisible.y, layer);
+        float fibre = tk_noise(float3(u * 2150.0, v * 2850.0, 4.0)) - 0.5;
+        float grainVisible = 1.0 - smoothstep(0.00016, 0.00044, max(fwidth(u), fwidth(v)));
+        col *= 0.96 + 0.44 * layRelief + 0.31 * threadRelief + 0.12 * braid * fibre * grainVisible;
+        h += pitch * threadRelief * 0.33 + layPitch * layRelief * 0.082;
+        smooth = saturate(lerp(0.43, 0.28, braid) + 0.14 * layRelief + 0.10 * threadRelief);
+        coat = 0.0;
+    }
+    float3 n = normalize(normalWS);
+    float3 wn = tk_bump(n, posRWS, h);
+    if (any(flakeTilt != 0))
+        wn = normalize(wn + flakeTilt);
+    normal = wn;
+    baseColour = saturate(col);
+    metallic = metal;
+    smoothness = smooth;
+    coatMask = coat;
+}
+
+// ---- FS/TackleTex: the Meshy rods' handles and the reels with close-up detail by what each texel is ----------------
+void FSTackleTexFrag_float(float3 posOS, float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
+    UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, UnityTexture2D mrMap, float metalF, float roughF,
+    float detail, float unit,
+    out float3 baseColour, out float3 normal, out float metallic, out float smoothness, out float coatMask)
+{
+    float2 tc = uv0.xy * mainTex.scaleTranslate.xy + mainTex.scaleTranslate.zw;
+    float4 c = FSSample(mainTex, tc) * tint;
+    float4 mr = FSSample(mrMap, tc);
+    float metal = saturate(mr.b * metalF);
+    float rough = max(saturate(mr.g * roughF), 0.34);
+    float3 tn = FSUnpackNormal(FSSample(bumpMap, tc));
+    tn.xy *= bumpScale;
+    tn = normalize(float3(tn.xy, max(tn.z, 0.2)));
+    float3 col = c.rgb;
+    float lum = FSLum(col);
+    float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));
+    float sat = (mx - mn) / max(mx, 1e-3);
+    float isMetal = smoothstep(0.45, 0.7, metal);
+    float warm = saturate((col.r - col.b) / max(mx, 1e-3));
+    float isCork = (1 - isMetal) * smoothstep(0.3, 0.5, warm) * smoothstep(0.15, 0.3, lum) * (1 - smoothstep(0.75, 0.9, lum))
+        * smoothstep(0.35, 0.55, rough);
+    float isFoam = (1 - isMetal) * (1 - isCork) * (1 - smoothstep(0.1, 0.2, lum)) * smoothstep(0.4, 0.6, rough) * (1 - smoothstep(0.3, 0.5, sat));
+    float isPaint = (1 - isMetal) * (1 - isCork) * (1 - isFoam);
+    float3 p = posOS / max(unit, 1e-4);
+    float fade = saturate(1.0 - length(fwidth(posRWS)) / 0.0005) * detail;
+    float h = 0;
+    if (isCork > 0.01)
+    {
+        float2 g = tk_cells(p / 0.0015);
+        float pit = step(0.86, tk_hash13(floor(p / 0.0007)));
+        col *= lerp(1.0, (0.82 + 0.3 * g.y) * (1 - 0.45 * pit), isCork * fade);
+        h += isCork * (smoothstep(0.65, 0.2, g.x) * 0.00012 - pit * 0.0001);
+        rough = lerp(rough, 0.72, isCork);
+    }
+    if (isFoam > 0.01)
+    {
+        float2 g = tk_cells(p / 0.0004);
+        float pore = smoothstep(0.32, 0.18, g.x) * step(0.45, g.y);
+        h += isFoam * (-pore * 0.00006 + tk_noise(p / 0.00015) * 0.00001);
+        col *= lerp(1.0, 1.0 - 0.25 * pore, isFoam * fade);
+        rough = lerp(rough, 0.62, isFoam);
+    }
+    if (isMetal > 0.01)
+    {
+        h += isMetal * tk_noise(p / 0.00006) * 0.000004;
+        rough = lerp(rough, clamp(rough, 0.34, 0.62), isMetal);
+    }
+    float coat = 0;
+    if (isPaint > 0.01)
+    {
+        h += isPaint * tk_noise(p / 0.0008) * 0.000008;
+        coat = isPaint * smoothstep(0.5, 0.34, rough) * 0.35;
+    }
+    float3 n = normalize(normalWS);
+    float3 mapped = normalize(tangentWS * tn.x + bitangentWS * tn.y + n * tn.z);
+    normal = tk_bump(mapped, posRWS, h * fade);
+    baseColour = saturate(col);
+    metallic = metal;
+    smoothness = 1 - rough;
+    coatMask = coat;
+}
+
+#endif

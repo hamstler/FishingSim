@@ -59,7 +59,7 @@ namespace FishingSim.Game
             string key = $"{mode}|{colour}|{smooth:0.00}|{metal:0.00}|{coat:0.00}|{t}|{tipFrom:0.000}|{pitch:0.000000}|{braid}";
             if (ProcMaterials.TryGetValue(key, out var m) && m != null)
                 return m;
-            m = new Material(Materials.Find("FS/Tackle")) { name = "Tackle" + mode };
+            m = HdLook.Ready(new Material(Materials.Find("FS/Tackle")) { name = "Tackle" + mode });
             m.SetColor("_Color", colour);
             m.SetColor("_Color2", t);
             m.SetFloat("_Mode", mode);
@@ -99,7 +99,7 @@ namespace FishingSim.Game
                         continue;
                     if (!TexMaterials.TryGetValue((src, tint), out var m) || m == null)
                     {
-                        m = new Material(Materials.Find("FS/TackleTex")) { name = src.name + " (tackle)" };
+                        m = HdLook.Ready(new Material(Materials.Find("FS/TackleTex")) { name = src.name + " (tackle)" });
                         Texture? Tex(params string[] names)
                         {
                             foreach (var n in names)

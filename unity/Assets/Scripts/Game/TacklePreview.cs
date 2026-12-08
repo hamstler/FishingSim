@@ -20,6 +20,7 @@ namespace FishingSim.Game
         private Bounds _bounds;
         private float _zoom;
         private bool _dirty;
+        private int _renders;
         private LineData? _previewLine;
         private static readonly int ControlHint = "TacklePreview".GetHashCode();
         private static readonly string[] TintProperties = { "baseColorFactor", "_BaseColor", "_Color" };
@@ -37,11 +38,11 @@ namespace FishingSim.Game
             _camera.nearClipPlane = 0.01f;
             _camera.farClipPlane = 40f;
             _camera.allowHDR = false;
-            AddLight(new Vector3(28f, -35f, 0f), new Color(1f, .92f, .77f), 1.9f);
-            AddLight(new Vector3(-32f, 148f, 0f), new Color(.55f, .8f, 1f), 1.5f);
+            HdLook.Studio(_camera, AddLight(new Vector3(28f, -35f, 0f), new Color(1f, .92f, .77f), 1.9f),
+                AddLight(new Vector3(-32f, 148f, 0f), new Color(.55f, .8f, 1f), 1.5f));
         }
 
-        private void AddLight(Vector3 angles, Color color, float intensity)
+        private Light AddLight(Vector3 angles, Color color, float intensity)
         {
             var light = new GameObject("Studio light").AddComponent<Light>();
             light.transform.SetParent(_stage.transform, false);
@@ -50,6 +51,7 @@ namespace FishingSim.Game
             light.color = color;
             light.intensity = intensity;
             light.cullingMask = 1 << Layer;
+            return light;
         }
 
         public bool Loading => _modelId.Length != 0 && !ModelLibrary.Settled(_modelId);
@@ -75,16 +77,24 @@ namespace FishingSim.Game
             if (_target == null || _target.width != width || _target.height != height)
             {
                 ReleaseTarget();
-                _target = new RenderTexture(width, height, 16) { antiAliasing = 2, name = "Tackle preview" };
+                _target = new RenderTexture(width, height, 16) { name = "Tackle preview" };
                 _camera.targetTexture = _target;
                 _dirty = true;
             }
             if (_dirty)
             {
-                Render(width / (float)height);
+                _renders = 3;
                 _dirty = false;
             }
-            GUI.DrawTexture(area, _target, ScaleMode.StretchToFill);
+            // HDRP: a camera's first frames set up its history (exposure, anti-aliasing), so a change is drawn a few times
+            if (_renders > 0)
+            {
+                _renders--;
+                Render(width / (float)height);
+                if (_renders == 0 && Smoke.Enabled)
+                    LogCentre();
+            }
+            GUI.DrawTexture(area, _target, ScaleMode.StretchToFill, false);   // HDRP's colour buffer has no alpha
             return true;
         }
 
@@ -237,7 +247,21 @@ namespace FishingSim.Game
             _camera.aspect = aspect;
             _camera.orthographicSize = Mathf.Max(.025f, Mathf.Max(horizontal / aspect, vertical) * 1.18f / _zoom);
             _camera.transform.localPosition = new Vector3(0f, 0f, -Mathf.Max(2f, extent.magnitude * 3f));
-            _camera.Render();
+            HdLook.StudioRender(_camera);
+        }
+
+        /// <summary>The smoke run: the picture's middle texel (an empty studio shows the background colour).</summary>
+        private void LogCentre()
+        {
+            if (_target == null)
+                return;
+            var prev = RenderTexture.active;
+            RenderTexture.active = _target;
+            var t = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            t.ReadPixels(new Rect(_target.width / 2, _target.height / 2, 1, 1), 0, 0);
+            RenderTexture.active = prev;
+            Debug.Log($"PREVIEW {_modelId}: centre {(Color32)t.GetPixel(0, 0)}, {_target.width}x{_target.height}");
+            UnityEngine.Object.Destroy(t);
         }
 
         private void ReleaseTarget()

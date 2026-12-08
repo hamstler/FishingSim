@@ -122,7 +122,7 @@ namespace FishingSim.Game
                     m.SetVector("_Mean", Mean(albedo));   // already linear (SetColor would linearise it again)
                 }
             }
-            return Mats[key] = m;
+            return Mats[key] = m != null ? HdLook.Ready(m) : null;
         }
     }
 }

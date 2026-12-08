@@ -99,6 +99,7 @@ namespace FishingSim.Game
                         case "retrieve": yield return RetrieveShots(); break;
                         case "ground": yield return GroundShots(); break;
                         case "horizon": yield return Horizon(); break;
+                        case "light": yield return LightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
@@ -1602,6 +1603,7 @@ namespace FishingSim.Game
             }
             var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
             cam.targetTexture = rt;
+            HdLook.Studio(cam);
             var shot = new Texture2D(1600, 900, TextureFormat.RGB24, false);
             bool fog = RenderSettings.fog;
             RenderSettings.fog = false;
@@ -1609,7 +1611,7 @@ namespace FishingSim.Game
             {
                 cam.transform.position = from;
                 cam.transform.LookAt(at);
-                cam.Render();
+                HdLook.StudioRender(cam);
                 RenderTexture.active = rt;
                 shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
                 shot.Apply(false);
@@ -1754,6 +1756,7 @@ namespace FishingSim.Game
             }
             var rt = new RenderTexture(1200, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
             cam.targetTexture = rt;
+            HdLook.Studio(cam);
             var shot = new Texture2D(1200, 900, TextureFormat.RGB24, false);
             bool fog = RenderSettings.fog;
             RenderSettings.fog = false;
@@ -1781,7 +1784,7 @@ namespace FishingSim.Game
                 var c = root.position + Vector3.up * height * 0.5f;
                 cam.transform.position = c + new Vector3(0f, height * 0.05f, -height * 1.45f);
                 cam.transform.LookAt(c);
-                cam.Render();
+                HdLook.StudioRender(cam);
                 RenderTexture.active = rt;
                 shot.ReadPixels(new Rect(0, 0, 1200, 900), 0, 0);
                 shot.Apply(false);
@@ -2177,6 +2180,40 @@ namespace FishingSim.Game
         /// scene left out at a time (SMOKE perf lines: ms, main-thread ms, batches, triangles), to see what the land costs.
         /// </summary>
         /// <summary>Diagnostics: the pier's view over the water with each part of the scene hidden in turn.</summary>
+        /// <summary>
+        /// HDRP's light at the times of day (FISHSIM_SMOKE_ONLY=light): the sun's and the moon's state, then each time
+        /// with the automatic exposure and with a fixed one (light_<hour>_auto / _fixed), to tell a missing light from
+        /// a wrong exposure.
+        /// </summary>
+        private IEnumerator LightShots()
+        {
+            Player.Place(new Vector3(-2f, Player.World.Lake.HeightAt(-2f, 9f), 9f), 0f);
+            Day.SetWeatherNow(Core.Weather.Clear);
+            foreach (float hour in new[] { 12f, 19.5f, 20.5f, 23f })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (l.type == LightType.Directional)
+                        Debug.Log($"SMOKE light {hour:0.0} h {l.name}: on {l.enabled && l.gameObject.activeInHierarchy}, {l.intensity:0.###} {l.lightUnit}, forward {l.transform.forward}, colour {l.color}");
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, $"light_{hour:00.0}_auto");
+                Destroy(shot);
+                HdLook.Exposure.mode.Override(UnityEngine.Rendering.HighDefinition.ExposureMode.Fixed);
+                HdLook.Exposure.fixedExposure.Override(hour > 20f ? -3f : hour > 19f ? 8f : 14f);
+                for (int i = 0; i < 10; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, $"light_{hour:00.0}_fixed");
+                Destroy(shot);
+                HdLook.Exposure.mode.Override(UnityEngine.Rendering.HighDefinition.ExposureMode.AutomaticHistogram);
+            }
+        }
+
         private IEnumerator Horizon()
         {
             float started = Time.realtimeSinceStartup;
@@ -2468,6 +2505,7 @@ namespace FishingSim.Game
             fill.transform.rotation = Quaternion.Euler(20f, 150f, 0f);
             var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
             cam.targetTexture = rt;
+            HdLook.Studio(cam);
             var shot = new Texture2D(1600, 900, TextureFormat.RGB24, false);
             bool fog = RenderSettings.fog;
             RenderSettings.fog = false;
@@ -2476,7 +2514,7 @@ namespace FishingSim.Game
             {
                 cam.transform.position = target + from.normalized * distance;
                 cam.transform.LookAt(target);
-                cam.Render();
+                HdLook.StudioRender(cam);
                 RenderTexture.active = rt;
                 shot.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
                 shot.Apply(false);

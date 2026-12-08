@@ -333,7 +333,7 @@ namespace FishingSim.Game
                                     m.SetFloat("_Cull", 0f);
                                 break;
                         }
-                        Mats[key] = m;
+                        Mats[key] = HdLook.Ready(m);
                     }
                     mats[i] = m;
                 }

@@ -14,7 +14,7 @@ namespace FishingSim.Game
         public static readonly int[] FpsLimits = { 30, 60, 90, 120, 144, 0 };
         public static readonly string[] TextureNames = { "1K", "2K", "4K", "8K" };
         public static readonly string[] ShadowNames = { "wyłączone", "niskie", "średnie", "wysokie", "ultra" };
-        public static readonly string[] AANames = { "wyłączone", "MSAA 2x", "MSAA 4x", "MSAA 8x" };
+        public static readonly string[] AANames = { "wyłączone", "FXAA", "SMAA", "TAA" };
         public static readonly string[] PlantNames = { "bez trawy", "mało", "średnio", "dużo" };
         public static readonly string[] AONames = { "wyłączona", "normalna", "wysoka" };
         public static readonly string[] FogNames = { "wyłączona", "lekka", "realistyczna", "gęsta" };
@@ -177,6 +177,7 @@ namespace FishingSim.Game
                 camera.layerCullDistances = distances;
                 camera.allowMSAA = AntiAliasing > 0;
             }
+            HdLook.ApplySettings();
             Changed?.Invoke();
         }
     }

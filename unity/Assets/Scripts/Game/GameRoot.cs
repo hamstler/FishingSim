@@ -161,6 +161,7 @@ namespace FishingSim.Game
             _backdrop.depth = -100f;
             _backdrop.allowHDR = false;
             _backdrop.allowMSAA = false;
+            HdLook.Camera(_backdrop);
             ShowWorld(false);
             SetCursor(false);
 
