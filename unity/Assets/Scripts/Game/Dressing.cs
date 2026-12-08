@@ -73,8 +73,27 @@ namespace FishingSim.Game
                 return null;
             }
             Visible(holder, range);
+            if (LiesOnGround.Contains(id))
+                GroundClear.Add(holder, round: id is "props/canoe" or "props/fallen_log" ? 0.9f : 0.6f);
             return holder;
         }
+
+        /// <summary>
+        /// The Meshy props with a closed footprint on the ground: the meadow grass and small plants keep off them
+        /// (<see cref="GroundClear"/>; the user saw grass through the canoe). Frames on legs (racks, the chair, the cart),
+        /// things on the pier or in the water and the forest pickings are left out: grass between their legs is right.
+        /// </summary>
+        private static readonly HashSet<string> LiesOnGround = new()
+        {
+            "props/canoe", "props/shore_stones", "props/camping_tent", "props/sleeping_bag", "props/angler_backpack", "props/tackle_box",
+            "props/groundbait_bucket", "props/firewood_stack", "props/enamel_kettle", "props/frying_pan_fish", "props/worm_tin",
+            "props/milk_churn", "props/chopping_block", "props/fish_crate_ice", "props/wicker_fish_trap", "props/crayfish_trap",
+            "props/fallen_log", "props/boulder_granite", "props/tree_stump_roots", "props/anthill", "props/birch_stump", "props/stone_cairn",
+        };
+
+        /// <summary>Poly Haven scans that lie on the ground like <see cref="LiesOnGround"/> (logs, stumps, stones).</summary>
+        private static readonly HashSet<string> ScansOnGround = new()
+            { "rock_moss_set_01", "rock_moss_set_02", "dead_tree_trunk_02", "tree_stump_02", "stone_01" };
 
         private static readonly HashSet<string> Plants = new() { "fern_02", "nettle_plant", "shrub_03", "moss_01" };
 
@@ -283,6 +302,8 @@ namespace FishingSim.Game
             }
             float r = Mathf.Max(b.size.x, b.size.z) * 0.5f;
             Taken.Add((holder.position, Mathf.Max(r, 0.15f)));
+            if (onTop == null && ScansOnGround.Contains(id))
+                GroundClear.Add(holder);
             if (solid > 0f)
                 _village.Solids.Add((holder.position, solid));
             if (r > 0.6f || b.size.y > 1f)

@@ -105,6 +105,7 @@ namespace FishingSim.Game
                         case "retrieve": yield return RetrieveShots(); break;
                         case "ground": yield return GroundShots(); break;
                         case "horizon": yield return Horizon(); break;
+                        case "boatsfar": yield return BoatsAndFar(); break;
                         case "water": yield return WaterShots(); break;
                         case "light": yield return LightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
@@ -2971,6 +2972,157 @@ namespace FishingSim.Game
                 Destroy(tex);
                 off();
             }
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_ONLY=boatsfar (grass through the boats, the far forest): the moored rowboat from the pier and
+        /// from the bank, the canoe on the beach from two sides, the rowboat set down on the shore's edge (the grass's
+        /// clearance follows it), then the view across the lake (normal and a 20-degree telephoto of the far shore) with
+        /// the far trees drawn and the frame time (avg of 240 frames, VSync and the frame limit off).
+        /// Pictures boats_*.png and far_*.png; the log lines SMOKE boatsfar ...
+        /// </summary>
+        private IEnumerator BoatsAndFar()
+        {
+            var lake = Player.World.Lake;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 13f;
+            Day.Apply();
+            yield return null;
+            yield return null;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            GameRoot.HideHud = true;
+            Rod.ShowRod(false);
+            string q = $"q{Settings.Quality}v{Settings.View}";
+            IEnumerator Shot(Vector3 eye, Vector3 target, string name, int frames = 50)
+            {
+                float yaw = Mathf.Atan2(target.x - eye.x, target.z - eye.z) * Mathf.Rad2Deg;
+                var flat = new Vector2(target.x - eye.x, target.z - eye.z).magnitude;
+                float pitch = Mathf.Atan2(eye.y + Player.EyeHeight - target.y, Mathf.Max(flat, 0.1f)) * Mathf.Rad2Deg;
+                Player.Place(eye, yaw);
+                Player.Look(yaw, pitch);
+                for (int i = 0; i < frames; i++)   // the grass field round the new place is built on a worker
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(tex, $"{name}_{q}");
+                Destroy(tex);
+            }
+            // a dry standing point round a thing (r metres out), the first on land of 16 directions from the given one
+            Vector3? Stand(Vector3 at, float r, float startAngle)
+            {
+                for (int k = 0; k < 16; k++)
+                {
+                    float a = startAngle + k * Mathf.PI / 8f;
+                    float x = at.x + Mathf.Sin(a) * r, z = at.z + Mathf.Cos(a) * r;
+                    float h = lake.HeightAt(x, z);
+                    if (Lake.OnPier(x, z))
+                        return new Vector3(x, WorldView.PierDeck, z);
+                    if (h > 0.25f && lake.IsWalkable(x, z))
+                        return new Vector3(x, h, z);
+                }
+                return null;
+            }
+            var boat = Boat;
+            if (boat != null)
+            {
+                var bp = boat.transform.position;
+                Debug.Log($"SMOKE boatsfar boat at {bp}, ground under the stern {lake.HeightAt(bp.x, bp.z + 2.2f):0.00} m");
+                yield return Shot(new Vector3(bp.x - 2.4f, WorldView.PierDeck, bp.z + 2.6f), bp, "boats_pier");
+                if (Stand(bp, 5.5f, 0f) is { } bank)
+                    yield return Shot(bank, bp, "boats_pier_bank");
+            }
+            var canoe = GameObject.Find("props/canoe");
+            if (canoe != null)
+            {
+                var cp = canoe.transform.position;
+                Debug.Log($"SMOKE boatsfar canoe at {cp}, yaw {canoe.transform.eulerAngles.y:0}");
+                if (Stand(cp, 3.2f, canoe.transform.eulerAngles.y * Mathf.Deg2Rad + Mathf.PI * 0.5f) is { } a)
+                    yield return Shot(a, cp, "boats_canoe_a");
+                if (Stand(cp, 3.2f, canoe.transform.eulerAngles.y * Mathf.Deg2Rad - Mathf.PI * 0.5f) is { } b)
+                    yield return Shot(b, cp, "boats_canoe_b");
+            }
+            else
+                Debug.Log("SMOKE boatsfar: no canoe on this map");
+            // the rowboat dragged up onto the meadow (it stays where it is put: Boat.SmokeBeached): grass must keep out of it
+            if (boat != null)
+            {
+                Vector3? meadow = null;
+                var start = lake.StartPoint;
+                for (int k = 0; k < 600 && meadow == null; k++)
+                {
+                    float a = k * 0.61f, r = 4f + k * 0.12f;
+                    float x = start.x + Mathf.Sin(a) * r, z = start.z + Mathf.Cos(a) * r;
+                    float h = lake.HeightAt(x, z);
+                    if (h < 1f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 4f || lake.PadDistance(x, z) < 4f || lake.Built(x, z, 3f))
+                        continue;
+                    if (Mathf.Abs(lake.HeightAt(x + 2.5f, z) - h) + Mathf.Abs(lake.HeightAt(x, z + 2.5f) - h) > 0.35f)
+                        continue;
+                    var g = lake.GroundAt(x, z, h);
+                    var col = lake.ColorAt(x, z, h);
+                    if (1f - g.Sand - g.Path - g.Forest - g.Bed > 0.8f && col.G > col.R * 1.05f && col.G > col.B)
+                        meadow = new Vector3(x, h, z);
+                }
+                if (meadow is { } e)
+                {
+                    Boat.SmokeBeached = true;
+                    boat.transform.position = new Vector3(e.x, e.y + 0.05f, e.z);
+                    if (Stand(e, 4.5f, 0.6f) is { } s)
+                    {
+                        for (int i = 0; i < 30; i++)
+                            yield return null;   // the grass field rebuilt round the new camera
+                        Debug.Log($"SMOKE boatsfar boat moved onto the meadow at {e}");
+                        yield return Shot(s, e, "boats_moved");
+                    }
+                    Boat.SmokeBeached = false;
+                    boat.ResetToMooring();
+                }
+                else
+                    Debug.Log("SMOKE boatsfar: no meadow found for the moved boat");
+            }
+            // the far forest across the lake
+            var cam = Player.Camera;
+            int vsync = QualitySettings.vSyncCount, rate = Application.targetFrameRate;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            foreach (var (name, yaw, pitch, fov) in new[] { ("far_lake", 180f, 1f, 70f), ("far_tele", 180f, -0.5f, 20f), ("far_side", 140f, 1f, 70f) })
+            {
+                cam.fieldOfView = fov;
+                Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), yaw);
+                Player.Look(yaw, pitch);
+                for (int i = 0; i < 60; i++)
+                    yield return null;
+                Forest.Stats = new System.Collections.Generic.Dictionary<string, (long, long, bool)>();
+                yield return null;
+                long far = 0, all = 0;
+                foreach (var (key, st) in Forest.Stats)
+                {
+                    all += st.Instances;
+                    if (key.Contains("/far"))
+                        far += st.Instances;
+                }
+                Forest.Stats = null;
+                float sum = 0f, worst = 0f;
+                float last = Time.realtimeSinceStartup;
+                for (int i = 0; i < 240; i++)
+                {
+                    yield return null;
+                    float now = Time.realtimeSinceStartup, ms = (now - last) * 1000f;
+                    last = now;
+                    sum += ms;
+                    worst = Mathf.Max(worst, ms);
+                }
+                Debug.Log($"SMOKE boatsfar {name} {q}: forest instances {all} (far {far}), frame avg {sum / 240f:0.00} ms, worst {worst:0.00} ms");
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(tex, $"{name}_{q}");
+                Destroy(tex);
+            }
+            cam.fieldOfView = 70f;
+            QualitySettings.vSyncCount = vsync;
+            Application.targetFrameRate = rate;
+            Rod.ShowRod(true);
+            GameRoot.HideHud = false;
+            Player.Place(lake.StartPoint, 180f);
         }
 
         private IEnumerator PerfBreakdown()

@@ -40,6 +40,7 @@ namespace FishingSim.Game
             var fire = go.AddComponent<Campfire>();
             fire.Name = name;
             fire.Build(seats);
+            GroundClear.Add(at, 0f, 0.85f, 0.85f, 1f);   // the stone ring and the ash: no grass in the fire
             return fire;
         }
 
@@ -86,6 +87,7 @@ namespace FishingSim.Game
                     seat.SetParent(transform, false);
                     seat.localPosition = c;
                     seat.localRotation = Quaternion.LookRotation(side);
+                    GroundClear.Add(seat.position, seat.eulerAngles.y, 0.3f, 0.92f, 0.8f);   // no grass through the seat
                     if (ModelFit.PlaceBox("dead_tree_trunk", seat, new Vector3(0.42f, 0.4f, 1.7f), Quaternion.Euler(0f, 90f, 0f), ModelFit.Anchor.Bottom, "Trunk") == null)
                         k.Tube(c - side + Vector3.up * 0.2f, c + side + Vector3.up * 0.2f, 0.2f, 0.19f, 12, Col.Lin(0.3f, 0.24f, 0.18f), Col.Lin(0.36f, 0.29f, 0.2f), true);
                 }

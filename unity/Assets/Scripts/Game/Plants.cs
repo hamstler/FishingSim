@@ -37,6 +37,33 @@ namespace FishingSim.Game
             }
         }
 
+        private static readonly Dictionary<string, Mesh> HorizonCache = new();
+
+        /// <summary>
+        /// The crown for the trees beyond the far versions' range (Forest.HorizonRange: the far shores and hills of the
+        /// big maps): a dozen or two large cards, no trunk (a tree there is a few pixels: only its outline and colour show).
+        /// </summary>
+        public static Mesh GetHorizon(string kind)
+        {
+            if (HorizonCache.TryGetValue(kind, out var cached))
+                return cached;
+            var near = Get(kind);
+            Cache.Remove(kind);
+            bool conifer = kind is "spruce" or "pine";
+            (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (0.05f, conifer ? 2.4f : 2.8f, 6, 2);
+            try
+            {
+                var crown = Get(kind).Crown;
+                crown.name = "Horizon " + kind;
+                return HorizonCache[kind] = crown;
+            }
+            finally
+            {
+                (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (1f, 1f, 12, 8);
+                Cache[kind] = near;
+            }
+        }
+
         public static PlantMeshes Get(string kind)
         {
             if (Cache.TryGetValue(kind, out var cached))

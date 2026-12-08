@@ -123,6 +123,8 @@ namespace FishingSim.Game
             while (!backdropTask.IsCompleted)
                 yield return null;
             _parts.Add(Backdrop.Build(backdropTask.Result, transform));
+            Forest.FarStands.Clear();
+            Forest.FarStands.AddRange(backdropTask.Result.Stands);
             LoadLog.End("backdrop");
             Progress = 0.5f;
             yield return null;

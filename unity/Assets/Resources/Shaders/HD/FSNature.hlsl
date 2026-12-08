@@ -44,10 +44,37 @@ float3 fs_windBend(float3 p, float phase)
     return float3(d.x * lean - d.y * across, 0, d.y * lean + d.x * across);
 }
 
+// ---- the ground kept clear of plants (GroundClear in Forest.cs) -------------------------------------------------------
+// Things lying on the ground (the rowboat, following its hull every frame; the canoe, camp gear, logs, shore stones)
+// give their footprints: centre xz and their right axis (x, z), half width, half length and roundness (0 box .. 1
+// ellipse). A grass clump or a small plant whose foot stands in one is not drawn (the user: grass through the boats).
+#define FS_CLEAR_MAX 32
+float4 _GroundClear[FS_CLEAR_MAX];
+float4 _GroundClearSize[FS_CLEAR_MAX];
+float _GroundClearCount;
+
+// 0 where a plant standing at origin would come up through a thing on the ground, else 1
+float fs_groundKeep(float3 origin)
+{
+    int n = min((int)_GroundClearCount, FS_CLEAR_MAX);
+    [loop] for (int i = 0; i < n; i++)
+    {
+        float4 c = _GroundClear[i];
+        float4 s = _GroundClearSize[i];
+        float2 d = origin.xz - c.xy;
+        float2 l = float2(dot(d, c.zw), dot(d, float2(-c.w, c.z))) / s.xy;
+        float inside = lerp(max(abs(l.x), abs(l.y)), length(l), s.z);
+        if (inside < 1.0)
+            return 0.0;
+    }
+    return 1.0;
+}
+
 // ---- FS/Plant: vertex colour x tint, swaying by vertex alpha, floating plants ride the waves -----------------------
 void FSPlantVert_float(float3 posWS, float4 colour, float floating, float swayAmount, out float3 position)
 {
     float3 origin = FSOrigin();
+    float keep = fs_groundKeep(origin);
     float3 w = posWS;
     if (floating > 0.5)
     {
@@ -64,7 +91,8 @@ void FSPlantVert_float(float3 posWS, float4 colour, float floating, float swayAm
         w.xz += bend.xz * sway;
         w.y -= dot(bend.xz, bend.xz) * sway * 0.5;   // the tip swings round, not out
     }
-    position = FSWorldToObjectPos(w);
+    // a plant under a thing on the ground folds into its foot (degenerate triangles, nothing drawn)
+    position = FSWorldToObjectPos(w) * keep;
 }
 
 // reeds, flowers, lilies: lit through from behind like the leaves (thin blades; lily pads face the sky, so the sun
@@ -78,9 +106,21 @@ void FSPlantFrag_float(float4 colour, float gloss, out float3 baseColour, out fl
 }
 
 // ---- FS/Foliage: leaf-card crowns (atlas), darker deep inside (vertex alpha), far crowns darker and greyer ----------
+// Forest's far crowns end and its horizon crowns (tint alpha 2: a few big cards per tree) begin at _FarTreeEnd, each
+// tree at its own distance between 0.88 and 1 of it (no seam line; the two never overlap or leave a gap). 0 = unset.
+float _FarTreeEnd;
+
 void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
 {
     float3 origin = FSOrigin();
+    float swap = _FarTreeEnd * (0.88 + 0.12 * frac(sin(dot(origin.xz, float2(12.9898, 78.233))) * 43758.5453));
+    float seen = distance(origin, _WorldSpaceCameraPos);
+    float keep = FSTint().a > 1.5 ? step(swap, seen) * step(0.5, _FarTreeEnd) : (_FarTreeEnd < 0.5 || seen < swap ? 1.0 : 0.0);
+    if (keep < 0.5)
+    {
+        position = 0;   // folded into the crown's middle: nothing drawn
+        return;
+    }
     float phase = origin.x * 0.31 + origin.z * 0.27;
     float h = clamp(posOS.y + 2.0, 0.0, 6.0);
     float3 bend = FSWorldToObjectDir(fs_windBend(origin, phase)) * FSObjectScale();
@@ -141,7 +181,7 @@ void FSGrassCardVert_float(float3 posOS, float3 normalOS, float4 uv0, float4 cel
     float3 offWS = (bend + flutter) * tip * tip;
     offWS.y = -dot(offWS.xz, offWS.xz) * 0.8;
     v += FSWorldToObjectDir(offWS);
-    position = v;
+    position = v * fs_groundKeep(origin);
     // the clump's normals (up and out from its middle) lean further up (a clump is lit much like the meadow it stands in)
     normal = normalize(lerp(normalOS, float3(0, 1, 0), 0.4));
 }

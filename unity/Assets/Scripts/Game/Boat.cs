@@ -24,6 +24,8 @@ namespace FishingSim.Game
         private float _yaw = 180f, _turn, _strokeL, _strokeR, _wasDriveL, _wasDriveR;
         /// <summary>The smoke test rows with these (-1..1) instead of the keys.</summary>
         public static float SmokeRow, SmokeTurn;
+        /// <summary>Smoke: the boat stays where it was put (on the bank), not riding the water.</summary>
+        public static bool SmokeBeached;
         /// <summary>An oar blade bites into the water (true) or leaves it (false), at the blade (Sound: dip and rowlock).</summary>
         public static event System.Action<Vector3, bool>? OarStroke;
         private Vector3 _anchorAt;
@@ -51,6 +53,9 @@ namespace FishingSim.Game
             _oarL = Oar(-1f, oarWood);
             _oarR = Oar(1f, oarWood);
             UseModel();
+            // the meadow's grass and the small plants keep off the hull wherever it is rowed or set down (the user: grass
+            // came up through the boat)
+            GroundClear.Follow(transform, 0.8f, 2.25f);
         }
 
         private bool _modelled;
@@ -283,6 +288,8 @@ namespace FishingSim.Game
         /// <summary>Rows with the keys while aboard (only with empty hands: the rod idle).</summary>
         public void Tick(float dt, bool canRow)
         {
+            if (SmokeBeached)
+                return;
             var lake = World.Lake;
             float w = canRow && Aboard && Input.GetKey(KeyCode.W) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.S) ? -1f : 0f;
             float turn = canRow && Aboard && Input.GetKey(KeyCode.D) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.A) ? -1f : 0f;

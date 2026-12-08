@@ -467,6 +467,7 @@ namespace FishingSim.Game
                 LoadLog.Begin("village");
                 try
                 {
+                    GroundClear.ClearFixed();   // the old map's footprints (the village, the camp and the shore register theirs)
                     if (village)
                         _village.Build(_world.Lake);
                 }
