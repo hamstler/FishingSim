@@ -2188,12 +2188,13 @@ namespace FishingSim.Game
         private IEnumerator LightShots()
         {
             Player.Place(new Vector3(-2f, Player.World.Lake.HeightAt(-2f, 9f), 9f), 0f);
-            Day.SetWeatherNow(Core.Weather.Clear);
-            foreach (float hour in new[] { 12f, 19.5f, 20.5f, 23f })
+            // as the world views do it: the weather set before every hour (that once skipped the exposure's snap)
+            foreach (float hour in new[] { 12f, 17.3f, 20.5f, 23f, 12f, 19.5f })
             {
+                Day.SetWeatherNow(Core.Weather.Clear);
                 Day.Hour = hour;
                 Day.Apply();
-                for (int i = 0; i < 30; i++)
+                for (int i = 0; i < 20; i++)
                     yield return null;
                 foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional)
@@ -2201,6 +2202,11 @@ namespace FishingSim.Game
                 yield return new WaitForEndOfFrame();
                 var shot = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(shot, $"light_{hour:00.0}_auto");
+                var px = shot.GetPixels32();
+                long sum = 0;
+                foreach (var c in px)
+                    sum += c.r + c.g + c.b;
+                Debug.Log($"SMOKE light {hour:0.0} h mean {sum / (3f * px.Length):0.0}");
                 Destroy(shot);
                 HdLook.Exposure.mode.Override(UnityEngine.Rendering.HighDefinition.ExposureMode.Fixed);
                 HdLook.Exposure.fixedExposure.Override(hour > 20f ? -3f : hour > 19f ? 8f : 14f);

@@ -202,12 +202,16 @@ namespace FishingSim.Game
             return new Vector3(f.x * Mathf.Cos(y) + f.z * Mathf.Sin(y), f.y, -f.x * Mathf.Sin(y) + f.z * Mathf.Cos(y));
         }
 
+        private float _exposureHour = float.NaN;
+
         public void Apply()
         {
             float hour = Mathf.Floor(Hour * 30f) / 30f;
             // a jump of the clock (sleep, the smoke's times of day): the eye adapts at once
-            if (!float.IsNaN(_applied.Item1) && Mathf.Abs(Mathf.DeltaAngle(_applied.Item1 * 15f, hour * 15f)) > 0.25f * 15f)
+            // (its own last hour: SetWeatherNow clears _applied, and the smoke sets the weather before every view)
+            if (!float.IsNaN(_exposureHour) && Mathf.Abs(Mathf.DeltaAngle(_exposureHour * 15f, hour * 15f)) > 0.25f * 15f)
                 HdLook.SnapExposure();
+            _exposureHour = hour;
             _applied = (hour, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             float el = Mathf.Sin((hour - 6f) / 24f * Mathf.PI * 2f);
             float elDeg = Mathf.Asin(Mathf.Clamp(el, -1f, 1f)) * Mathf.Rad2Deg;

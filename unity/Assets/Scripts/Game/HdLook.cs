@@ -99,7 +99,7 @@ namespace FishingSim.Game
         /// The exposure jumps to the scene's at once for a few frames (a new map, a skip of the clock, a cut to another
         /// place): HDRP's eye adaptation otherwise takes seconds to come out of a bright noon into the night.
         /// </summary>
-        public static void SnapExposure(int frames = 4)
+        public static void SnapExposure(int frames = 8)
         {
             if (_volume == null)
                 return;
