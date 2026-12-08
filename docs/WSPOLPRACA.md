@@ -316,3 +316,11 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - „Rozdzielczość 3D” (100-50 %) skaluje przez DLSS, gdy jest karta NVIDIA, inaczej przez FSR 2, a bez nich przez TAA Upscale. DLSS i FSR 2 pochodzą z wbudowanych modułów edytora (nvidia, amd) w manifeście, nic nie było pobierane.
 - Pierwsze uruchomienie: grafika zintegrowana dostaje Niską i 67 %, reszta preset według VRAM (RTX 3080 → Wysoka).
 - Pomiary RTX 3080, 1080p, czas GPU na lądzie z lasem: Wysoka 7,8 ms, Ultra 16,3 ms, Fotorealistyczna 20,0 ms, Ultra z DLSS 67 % 9,5 ms. Do Wysokiej klatki dobijają do ~155 FPS: zewnętrzny limit, nie gra. Tabela i zrzuty: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 7), smoke `FISHSIM_SMOKE_ONLY=quality`.
+
+## 2026-12-08 · Claude: etap 4a, teren i brzeg na HDRP
+
+- Zadanie z sesji nadrzędnej (etap 4a przebudowy grafiki), gałąź `claude/hdrp-terrain-b7c306`. Opis w docs/GraphicsOverhaul/PROJECT_STATE.md, porównania w img/teren_*.jpg.
+- FS/Terrain: okluzja z wysokości zdjęć, chłodniejsza skała z zaciekami, plamy łąki przeciw powtarzaniu kafla, mokry pas brzegu, linia szczątków, nasiąkanie i kałuże po deszczu (`_Wetness`), a od 90 do 280 m daleki wygląd z gry Godot.
+- FS/Backdrop: tło dostaje udziały gruntu w UV i rysuje ciemny, cętkowany las, wrzosowiska, szarą skałę z żlebami i śnieg tymi samymi funkcjami (`FSLandFrag` w FSTerrain.hlsl).
+- Decale HDRP (Game/GroundDecals): błoto, ślady butów i liście przy pomoście albo przy miejscu startu. Obrazy są w texcache, więc wczytanie mapy się nie wydłuża.
+- Rodzaje gruntu w rozgrywce bez zmian. Bez pobierania nowych assetów.

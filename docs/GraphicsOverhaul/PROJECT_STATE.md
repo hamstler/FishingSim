@@ -216,3 +216,30 @@ Pełne PNG i ekrany ustawień (`gui_settings_graphics/lighting/effects/screen`, 
 - Tekstury modeli (Meshy 4K, glTFast) nie słuchają jeszcze opcji Tekstury: ograniczenie jest tylko dla tekstur malowanych i zdjęć. Na kartach 4 GB warto to dodać przy ładowaniu modeli (ModelLibrary).
 - Na widoku lądu z pomostu nie ma trawy nawet przy „dużo”. Do sprawdzenia w sesji roślinności.
 - Pomiary na słabszych kartach (zintegrowana, GTX 1060) i w pełnym ekranie.
+
+## Etap 4a: teren i brzeg na HDRP (2026-12-08, gałąź claude/hdrp-terrain-b7c306)
+
+Teren mapy (FS/Terrain, `FSTerrain.hlsl`) i ląd poza mapą (FS/Backdrop, `Backdrop.cs`) w HDRP. Rodzaje gruntu w rozgrywce (kopanie, zbieranie) się nie zmieniły: liczy je nadal `Lake.GroundAt`, shader tylko rysuje.
+
+### Co się zmieniło
+
+- **Warstwy zdjęć z PBR.** Wyjście shadera ma teraz także okluzję (z wysokości w alfie zdjęcia: zagłębienia ciemniejsze). Skała jest chłodniejsza i mniej nasycona, ma zacieki i mech. Łąka ma plamy (przesuszone i bujniejsze) w dwóch skalach i łagodne pofalowanie przez nachylenie normalnej, przeciw powtarzaniu się kafla.
+- **Daleki wygląd jak w Godocie.** Wspólne funkcje `Land*` w `FSTerrain.hlsl`: ciemny, cętkowany baldachim lasu (świerk i liściaste), oliwkowe wrzosowiska i łąki z kępami drzew, chłodna szara skała z żlebami wzdłuż spadku, warstwami i wrzosem na półkach, śnieg zsuwający się ze stromizn. Teren mapy przechodzi w ten wygląd między 90 a 280 m.
+- **Tło (Backdrop).** Siatka niesie udziały gruntu (uv0: las, skała, śnieg, wrzos; uv1.x: woda), a FS/Backdrop rysuje je tymi samymi funkcjami (`FSLandFrag`). Skała z daleka bierze ziarno zdjęcia rock_face_04. Rzeźba z szumu jest wygaszana, gdy wzór jest mniejszy niż kilka pikseli (`LandResolved`), bo inaczej skos z pochodnych ekranu robił „schodki”.
+- **Brzeg.** Mokry, ciemniejszy i bardziej błyszczący pas nad wodą (szerszy na porowatym gruncie), ciemna linia wyrzuconych szczątków nad linią wody, po deszczu (`_Wetness`) grunt nasiąka zależnie od porowatości, a w płaskich zagłębieniach stoją kałuże.
+- **Decale HDRP** (`Game/GroundDecals.cs`): rozdeptane mokre błoto przy pomoście (albo, na mapie bez pomostu, przy miejscu startu wędkarza), ślad butów w górę brzegu (malowany, z mapą normalnych) i plamy liści na leśnym gruncie w promieniu 6-18 m. Zdjęcia CC0 z repozytorium (forest_ground_04, forest_leaves_02) z postrzępioną krawędzią. Szablon materiału `HDVariants/GroundDecal` robi `HdrpProject.VariantMaterials` (z zastępczymi teksturami, bo bez nich HDRP zdejmuje słowa kluczowe `_COLORMAP`/`_NORMALMAP`). Obrazy decali są malowane raz i trzymane w texcache: zdjęcia mają 8K, a ich dekodowanie wydłużało wczytanie mapy o 5,7 s. Z cache etap „water and pier” trwa 0,36 s (wcześniej 0,34 s).
+- Smoke: część `terrain` (`FISHSIM_SMOKE_ONLY=terrain`): pier, dawn, golden_a/b, terrain_bank, terrain_far, terrain_pierfoot (decale), terrain_bank_rain, menu10, menu17.
+
+### Wyniki
+
+Porównania (Built-in, HDRP przed, HDRP po): img/teren_menu17.jpg, img/teren_golden_b.jpg, img/teren_dawn.jpg. Brzeg z decalami, po deszczu i na sucho: img/teren_decale.jpg.
+
+- Dalekie wzgórza: zamiast gładkiego trawnika jest cętkowany las, szara skała z żlebami i wrzos. Najlepiej widać to w kadrach menu i o świcie.
+- Brzeg o zachodzie: mokry pas i linia szczątków są widoczne, grunt ma okluzję w zagłębieniach.
+- Pułapki HDRP przy decalach: projektor trzeba włączać dopiero po przypisaniu materiału, a „Global Opacity” (`_DecalBlend`) ma domyślnie 0,5.
+
+### Czego nie zrobiłem
+
+- Na krawędziach dalekich klifów zostały drobne kanciaste plamy. To raczej rozdzielczość siatki tła (udziały gruntu interpolowane między wierzchołkami) niż shader.
+- Na zrzucie golden_b „przed” były karty trawy, których „po” nie ma. To nie wynika z moich zmian (trawa należy do sesji roślinności).
+- Nie mierzyłem FPS (zmiany są w shaderach terenu, dodatkowe próbki szumu są tanie). Do sprawdzenia F11 na RTX 3080.

@@ -446,14 +446,17 @@ spec(name="RockModel", hlsl="FSNature.hlsl", normal_space="world",
             ("_Moss", "float", 0.6), ("_Gloss", "float", 0.18)],
      frag=("FSRockModelFrag", ["posWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_BumpMap", "_Noise", "_MossTint", "_Moss", "_Gloss"],
            ["BaseColor", "NormalWS", "Smoothness"]))
-spec(name="Backdrop", hlsl="FSNature.hlsl", props=[("_Grain", "tex", "grey")],
-     frag=("FSBackdropFrag", ["posWS", "normalWS", "color", "_Grain"], ["BaseColor", "Smoothness"]))
+spec(name="Backdrop", hlsl="FSTerrain.hlsl", normal_space="world",
+     props=[("_Grain", "tex", "grey"), ("_Noise", "tex", "grey"), ("_GroundAlb", "texarray", None), ("_GroundNrm", "texarray", None),
+            ("_HasPhotos", "float", 0.0)],
+     frag=("FSLandFrag", ["posWS", "normalWS", "color", "uv0", "uv1", "_Grain", "_Noise", "_GroundAlb", "_GroundNrm", "_HasPhotos"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion"]))
 spec(name="Terrain", hlsl="FSTerrain.hlsl", sided=1, normal_space="world",
      props=[("_GroundAlb", "texarray", None), ("_GroundNrm", "texarray", None), ("_Noise", "tex", "grey"), ("_Caustics", "tex", "black"),
             ("_Tile", "float", 2.0), ("_Bump", "float", 1.0), ("_SnowLine", "float", 26.0), ("_RockLine", "float", 10.5),
             ("_DarkGrassTint", "vector", (1, 1, 1, 0)), ("_ShoreMix", "vector", (0, 0, 0, 0)), ("_Plaza", "vector", (0, 0, 0, 0))],
      frag=("FSTerrainFrag", ["posWS", "normalWS", "uv0", "uv1", "color", "_GroundAlb", "_GroundNrm", "_Noise", "_Caustics", "_Tile", "_Bump",
-                            "_SnowLine", "_RockLine", "_DarkGrassTint", "_ShoreMix", "_Plaza"], ["BaseColor", "NormalWS", "Smoothness", "Emission"]))
+                            "_SnowLine", "_RockLine", "_DarkGrassTint", "_ShoreMix", "_Plaza"], ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Emission"]))
 
 # ---- models: characters, buildings, fish, tackle ------------------------------------------------------------------
 spec(name="LitTex", hlsl="FSModels.hlsl", clip=True, coat=True,
