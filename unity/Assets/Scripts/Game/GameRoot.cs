@@ -94,6 +94,8 @@ namespace FishingSim.Game
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
+            if (FindAnyObjectByType<FishingSim.Benchmark.LakeBenchmark>() != null)
+                return;                         // the HDRP benchmark scene runs on its own
             if (FindAnyObjectByType<GameRoot>() == null)
                 new GameObject("Game").AddComponent<GameRoot>();
         }

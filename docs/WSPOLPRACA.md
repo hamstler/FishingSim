@@ -258,3 +258,10 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 ## 2026-12-08 · Claude: plan fotorealizmu (bez zmian w grze)
 
 - Użytkownik wybrał „najpierw plan” dla wklejonej instrukcji PROJECT PHOTOREALISM. Audyt: Unity 6000.6.4f1 na Built-in RP, 29 własnych shaderów, świat budowany z kodu, glTFast, RTX 3080 10 GB, bez URP/HDRP/Shader Graph. Plan w docs/GraphicsOverhaul/ROADMAP.md: rekomendacja HDRP, ale najpierw odizolowany prototyp (kopia projektu, scena Photorealistic_Lake_Benchmark z prawdziwych elementów gry, 8 kamer, pory dnia, pomiar FPS), migracja głównego projektu dopiero po akceptacji renderów. Budżet na zakupy 0 zł, płatne pluginy tylko jako propozycje.
+
+## 2026-12-08 · Claude: etap 0 i prototyp HDRP (gałąź graphics-overhaul)
+
+- Użytkownik: „Yes, start” dla etapu 0 i 1 planu fotorealizmu. Prototyp powstał w osobnym worktree `X:\Gra\FishingSim-hdrp` na gałęzi `graphics-overhaul`. Główny projekt jest bez zmian. Zrzuty bazowe obecnej gry są w `build/graphics_baseline/` (poza repozytorium).
+- HDRP 17.6.0 z edytora (bez pobierania). Editor/HdrpBenchmark buduje scenę Photorealistic_Lake_Benchmark z mapy gry (DEM, rodzaje gruntu, warstwy Poly Haven zabarwione do kolorów mapy, skała na stokach), HDRP Water, PBR Sky, chmury i mgłę wolumetryczną, SSR/SSGI/SSAO. Benchmark/LakeBenchmark wstawia drzewa gry (Forest.Plant) na materiałach HDRP (liście z wycięciem i translucencją), kamienie, szczupaka i kołowrotek, a potem robi 8 kamer x 5 pór i mierzy czas klatki.
+- Wynik (docs/GraphicsOverhaul/PROJECT_STATE.md, img/): woda, niebo, chmury, mgła i bliskie liście wyraźnie lepsze; dalekie korony, gładkie wzgórza bez trawy, za ciemna woda przy zachmurzeniu i puste dno gorsze lub niegotowe. RTX 3080, 1080p, wszystkie efekty: 13,7 ms (73 FPS) przy wędkarzu, 15,6 ms (64 FPS) na panoramie, z 4 tys. drzew jako zwykłymi obiektami.
+- Czeka na decyzję użytkownika, czy migrować główny projekt na HDRP (etap 2).
