@@ -309,3 +309,10 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - Smoke: nowa część `FISHSIM_SMOKE_ONLY=inventory` robi zrzuty ekwipunku, sklepu (wędki, kołowrotki) i dziennika z rybą. Pełny przebieg czeka 5 klatek na zrzut ekwipunku. `TacklePreview` zapisuje obraz podglądu (`preview_<model>.png`).
 - Sprawdzone na RTX 3080 (smoke inventory, tackle, fish, plants): podgląd, studio sprzętu i ryby wyglądają jak w Built-in (docs/GraphicsOverhaul/img/studio_przed_po.jpg).
 - Dla innych sesji: liście roślin (PlantLeaf, transmisja w FSNature.hlsl) w studiu wychodzą blade i prześwietlone, a pień jest poprawny. Nawój żyłki na szpuli (FS/Tackle) jest chłodniejszy niż kremowy w Built-in. Domyślny profil HDRP ma motion blur 0,5 także w świecie gry, bo „HDRP Look” go nie nadpisuje.
+
+## 2026-12-08 · Claude: etap 7, profile jakości i DLSS na HDRP (sesja hdrp-quality)
+
+- Presety: Bardzo niska, Niska, Średnia, Wysoka, Ultra i nowy Fotorealistyczna. Mapują się na mgłę i chmury wolumetryczne, SSR, SSAO, SSGI, rozmiar, zasięg i kaskady cieni słońca, cienie kontaktowe, LOD bias, tekstury i AA. Ustawienia mają 4 zakładki: Grafika, Oświetlenie, Efekty, Ekran.
+- „Rozdzielczość 3D” (100-50 %) skaluje przez DLSS, gdy jest karta NVIDIA, inaczej przez FSR 2, a bez nich przez TAA Upscale. DLSS i FSR 2 pochodzą z wbudowanych modułów edytora (nvidia, amd) w manifeście, nic nie było pobierane.
+- Pierwsze uruchomienie: grafika zintegrowana dostaje Niską i 67 %, reszta preset według VRAM (RTX 3080 → Wysoka).
+- Pomiary RTX 3080, 1080p, czas GPU na lądzie z lasem: Wysoka 7,8 ms, Ultra 16,3 ms, Fotorealistyczna 20,0 ms, Ultra z DLSS 67 % 9,5 ms. Do Wysokiej klatki dobijają do ~155 FPS: zewnętrzny limit, nie gra. Tabela i zrzuty: docs/GraphicsOverhaul/PROJECT_STATE.md (etap 7), smoke `FISHSIM_SMOKE_ONLY=quality`.
