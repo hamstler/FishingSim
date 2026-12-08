@@ -31,6 +31,7 @@ namespace FishingSim.Game
         public static Vignette Vignette { get; private set; } = null!;
         public static ScreenSpaceAmbientOcclusion Ao { get; private set; } = null!;
         public static ScreenSpaceReflection Ssr { get; private set; } = null!;
+        public static GlobalIllumination Ssgi { get; private set; } = null!;
         public static ContactShadows Contact { get; private set; } = null!;
         public static HDShadowSettings Shadows { get; private set; } = null!;
         public static ColorAdjustments Colour { get; private set; } = null!;
@@ -82,12 +83,17 @@ namespace FishingSim.Game
             Ssr = p.Add<ScreenSpaceReflection>(true);
             Ssr.enabled.Override(true);
             Ssr.enabledTransparent.Override(true);
+            Ssgi = p.Add<GlobalIllumination>(true);
+            Ssgi.enable.Override(false);
             Contact = p.Add<ContactShadows>(true);
             Contact.enable.Override(true);
             Shadows = p.Add<HDShadowSettings>(true);
             Shadows.maxShadowDistance.Override(110f);
             Colour = p.Add<ColorAdjustments>(true);
             Grade = p.Add<SplitToning>(true);
+            // the 3D resolution option: HDRP asks this each frame for the render size of the cameras that allow dynamic
+            // resolution (Camera below); DLSS / FSR 2 / TAA Upscale bring the picture up to the screen
+            DynamicResolutionHandler.SetDynamicResScaler(() => Settings.RenderPercent, DynamicResScalePolicyType.ReturnsPercentage);
             ApplySettings();
             SnapExposure();
             return _volume;
@@ -99,7 +105,7 @@ namespace FishingSim.Game
         /// The exposure jumps to the scene's at once for a few frames (a new map, a skip of the clock, a cut to another
         /// place): HDRP's eye adaptation otherwise takes seconds to come out of a bright noon into the night.
         /// </summary>
-        public static void SnapExposure(int frames = 4)
+        public static void SnapExposure(int frames = 8)
         {
             if (_volume == null)
                 return;
@@ -114,21 +120,88 @@ namespace FishingSim.Game
                 Exposure.adaptationMode.Override(AdaptationMode.Progressive);
         }
 
-        /// <summary>The graphics options (Settings) onto the Volume.</summary>
+        /// <summary>
+        /// The graphics options (Settings) onto the Volume (docs/GraphicsOverhaul, stage 7: the presets Bardzo niska ..
+        /// Fotorealistyczna). HDRP's own quality levels (0 low, 1 medium, 2 high: the pipeline asset's tables) carry the
+        /// effects up to Ultra; the maximum steps (Fotorealistyczna) are custom values. The sun's shadow map size goes to
+        /// its HDRP data (RenderSettings.sun, DayCycle's).
+        /// </summary>
         public static void ApplySettings()
         {
             if (_volume == null)
                 return;
+            // ambient occlusion: half resolution (normal), full (high), full with twice the steps and a wider reach (maximum)
             Ao.active = Settings.AO > 0;
-            Ao.fullResolution = Settings.AO >= 2;
+            Ao.quality.Override(Settings.AO >= 3 ? CustomQuality : Mathf.Clamp(Settings.AO, 0, 2));
+            if (Settings.AO >= 3)
+            {
+                Ao.fullResolution = true;
+                Ao.stepCount = 32;
+                Ao.maximumRadiusInPixels = 80;
+                Ao.bilateralUpsample = true;
+                Ao.directionCount = 4;
+            }
+            else
+                Ao.fullResolution = Settings.AO >= 2;
+            // screen-space global illumination (the ground's and the leaves' bounced light): half resolution / full
+            Ssgi.active = Settings.GI > 0;
+            Ssgi.enable.Override(Settings.GI > 0);
+            Ssgi.quality.Override(Settings.GI >= 2 ? CustomQuality : 0);
+            Ssgi.fullResolutionSS.Override(Settings.GI >= 2);
+            if (Settings.GI >= 2)
+            {
+                Ssgi.maxRaySteps = 64;
+                Ssgi.denoiseSS = true;
+                Ssgi.halfResolutionDenoiserSS = false;
+                Ssgi.denoiserRadiusSS = 0.6f;
+                Ssgi.secondDenoiserPassSS = true;
+            }
             Bloom.active = Settings.Bloom;
+            Bloom.quality.Override(Settings.Quality >= 4 ? 2 : Settings.Quality >= 2 ? 1 : 0);
             Vignette.active = Settings.Vignette;
+            // reflections: HDRP's SSR (the land and the boats in the lake) by level; maximum = custom march
             Ssr.active = Settings.Reflections > 0;
+            Ssr.quality.Override(Settings.Reflections >= 4 ? CustomQuality : Mathf.Clamp(Settings.Reflections - 1, 0, 2));
+            if (Settings.Reflections >= 4)
+                Ssr.rayMaxIterations = 128;
+            // fog: the haze always (Settings.Fog), the volumetric part by its own switch and quality (voxel budget)
             Fog.enabled.Override(Settings.Fog > 0);
             Fog.enableVolumetricFog.Override(Settings.VolumetricFog);
-            Contact.active = Settings.Shadows >= 3;
-            Shadows.maxShadowDistance.Override(Settings.Shadows switch { 0 => 0f, 1 => 40f, 2 => 70f, 3 => 110f, _ => 160f });
-            Shadows.cascadeShadowSplitCount.Override(Settings.Shadows >= 3 ? 4 : Settings.Shadows == 2 ? 2 : 1);
+            Fog.quality.Override(Settings.FogQuality >= 3 ? CustomQuality : Settings.FogQuality);
+            if (Settings.FogQuality >= 3)
+            {
+                Fog.volumetricFogBudget = 0.85f;
+                Fog.resolutionDepthRatio = 0.5f;
+            }
+            Fog.denoisingMode.Override(Settings.FogQuality >= 2 ? FogDenoisingMode.Both : FogDenoisingMode.Gaussian);
+            Fog.depthExtent.Override(Settings.FogQuality >= 3 ? 128f : Settings.FogQuality == 2 ? 96f : 64f);
+            // volumetric clouds: ray-march steps, light steps, the quality mode and the clouds' shadow on the land
+            int c = Mathf.Clamp(Settings.Clouds, 0, 3);
+            Clouds.numPrimarySteps.Override(new[] { 32, 48, 64, 128 }[c]);
+            Clouds.numLightSteps.Override(new[] { 4, 6, 8, 16 }[c]);
+            Clouds.cloudSimpleMode.Override(c >= 2 ? VolumetricClouds.CloudSimpleMode.Quality : VolumetricClouds.CloudSimpleMode.Performance);
+            Clouds.shadows.Override(c >= 2);
+            Clouds.shadowResolution.Override(c >= 3 ? VolumetricClouds.CloudShadowResolution.High512 : VolumetricClouds.CloudShadowResolution.Medium256);
+            // contact shadows: the gaps under the stones, the pier's planks and the hands that the shadow map misses
+            Contact.active = Settings.ContactShadows > 0 && Settings.Shadows > 0;
+            Contact.quality.Override(Settings.ContactShadows >= 2 ? 2 : 0);
+            Contact.length.Override(Settings.ContactShadows >= 2 ? 0.25f : 0.15f);
+            Contact.maxDistance.Override(Settings.ContactShadows >= 2 ? 80f : 50f);
+            // the sun's shadow map: reach and cascades here, the map's size on the light
+            Shadows.maxShadowDistance.Override(Settings.ShadowDistance);
+            Shadows.cascadeShadowSplitCount.Override(Settings.ShadowCascades);
+            // (HDRP's default splits 5 / 15 / 30 %; the 250 m reach keeps its near cascades as tight: 3.5 / 10 / 28 %)
+            bool far = Settings.Shadows >= 5;
+            Shadows.cascadeShadowSplit0.Override(far ? 0.035f : 0.05f);
+            Shadows.cascadeShadowSplit1.Override(far ? 0.1f : 0.15f);
+            Shadows.cascadeShadowSplit2.Override(far ? 0.28f : 0.3f);
+            var sun = RenderSettings.sun;
+            if (sun != null && Settings.ShadowResolution > 0)
+            {
+                var hd = Light(sun);
+                hd.SetShadowResolutionOverride(true);
+                hd.SetShadowResolution(Settings.ShadowResolution);
+            }
             // realistic: a gentle contrast; the Nordic grade: more contrast and saturation, teal shadows and warm light
             bool nordic = Settings.Colours == 1;
             Colour.contrast.Override(nordic ? 12f : 5f);
@@ -138,7 +211,20 @@ namespace FishingSim.Game
             Grade.highlights.Override(new Color(0.85f, 0.7f, 0.5f));
         }
 
-        /// <summary>A camera's HDRP data: anti-aliasing from the options, a solid-colour clear where the camera asks for one.</summary>
+        /// <summary>The Volume components' "Custom" quality level (their own values instead of the asset's tables).</summary>
+        private const int CustomQuality = 3;
+
+        /// <summary>
+        /// The upscaler HDRP picks below 100 % (HdrpProject.Pipeline: DLSS, then FSR 2, else TAA Upscale): what the
+        /// 3D resolution row names.
+        /// </summary>
+        public static string Upscaler =>
+            HDDynamicResolutionPlatformCapabilities.DLSSDetected ? "DLSS"
+            : HDDynamicResolutionPlatformCapabilities.FSR2Detected ? "FSR 2"
+            : "TAA Upscale";
+
+        /// <summary>A camera's HDRP data: anti-aliasing from the options, a solid-colour clear where the camera asks for one,
+        /// the 3D resolution (dynamic resolution and the upscaler) on the cameras that draw the world to the screen.</summary>
         public static HDAdditionalCameraData Camera(Camera cam)
         {
             Ensure();
@@ -150,7 +236,31 @@ namespace FishingSim.Game
                 2 => HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing,
                 _ => HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing,
             };
+            hd.TAAQuality = Settings.Quality >= 4 ? HDAdditionalCameraData.TAAQualityLevel.High : HDAdditionalCameraData.TAAQualityLevel.Medium;
+            hd.SMAAQuality = Settings.Quality >= 3 ? HDAdditionalCameraData.SMAAQualityLevel.High : HDAdditionalCameraData.SMAAQualityLevel.Medium;
             hd.taaSharpenStrength = Settings.Sharpen ? 0.6f : 0.3f;
+            // below 100 %: HDRP renders smaller and the upscaler (DLSS / FSR 2 / TAAU) brings it up (the percentage comes
+            // from the scaler set in Ensure); only the world's cameras on the screen, not the studios' textures
+            bool world = cam.targetTexture == null && cam.cullingMask != 0;
+            hd.allowDynamicResolution = world && Settings.RenderPercent < 100f;
+            hd.allowDeepLearningSuperSampling = true;
+            hd.allowFidelityFX2SuperResolution = true;
+            hd.deepLearningSuperSamplingUseCustomQualitySettings = true;
+            // NVIDIA.DLSSQuality: 0 performance, 1 balanced, 2 quality, 3 ultra performance (the network's preset; the
+            // resolution itself is the 3D resolution option)
+            float pct = Settings.RenderPercent;
+            hd.deepLearningSuperSamplingQuality = pct >= 66f ? 2u : pct >= 57f ? 1u : pct >= 49f ? 0u : 3u;
+            hd.fidelityFX2SuperResolutionUseCustomAttributes = true;
+            hd.fidelityFX2SuperResolutionUseOptimalSettings = false;
+            hd.fidelityFX2SuperResolutionEnableSharpening = Settings.Sharpen;
+            hd.fidelityFX2SuperResolutionSharpening = 0.5f;
+            // no shadows at all: the shadow maps are not drawn (HDRP's frame settings; the sun keeps its shadow switch)
+            bool noShadows = Settings.Shadows == 0 && world;
+            var mask = hd.renderingPathCustomFrameSettingsOverrideMask;
+            mask.mask[(uint)FrameSettingsField.ShadowMaps] = noShadows;
+            hd.renderingPathCustomFrameSettingsOverrideMask = mask;
+            hd.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.ShadowMaps, !noShadows);
+            hd.customRenderingSettings = noShadows || mask.mask[(uint)FrameSettingsField.Postprocess];
             if (cam.clearFlags == CameraClearFlags.SolidColor)
             {
                 hd.clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
@@ -234,6 +344,15 @@ namespace FishingSim.Game
                 p.Add<Vignette>(true).intensity.Override(0f);
                 p.Add<ContactShadows>(true).enable.Override(false);
                 p.Add<ScreenSpaceAmbientOcclusion>(true).intensity.Override(0f);
+                // HDRP's default profile blurs motion (intensity 0.5) and adds screen-space effects: a studio camera
+                // jumps between shots, so its first frame at a new place smeared the model along the jump
+                p.Add<MotionBlur>(true).intensity.Override(0f);
+                p.Add<ScreenSpaceReflection>(true).enabled.Override(false);
+                p.Add<GlobalIllumination>(true).enable.Override(false);
+                p.Add<DepthOfField>(true).focusMode.Override(DepthOfFieldMode.Off);
+                p.Add<ChromaticAberration>(true).intensity.Override(0f);
+                p.Add<FilmGrain>(true).intensity.Override(0f);
+                p.Add<LensDistortion>(true).intensity.Override(0f);
             }
             if (lights.Length == 0)
             {
