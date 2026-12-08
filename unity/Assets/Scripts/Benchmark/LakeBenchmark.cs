@@ -245,6 +245,9 @@ namespace FishingSim.Benchmark
                 reel.transform.position += Vector3.up * (seat - bottom);
             }
 
+            PlaceShallows(start, shore, root);
+            PlaceGrass(start);
+
             var eye = start + Vector3.up * 1.68f;
             var behind = start - fwd * 26f;
             _cams.Add(("1_angler", eye, eye + fwd * 30f - Vector3.up * 2.6f));
@@ -263,6 +266,190 @@ namespace FishingSim.Benchmark
             _cams.Add(("7_fish", fishAt + Vector3.up * 0.5f - right * 0.35f - fwd * 0.25f, fishAt + Vector3.up * 0.04f));
             _cams.Add(("8_gear", new Vector3(gearAt.x, seat, gearAt.z) + Vector3.up * 0.22f + right * 0.28f - fwd * 0.18f,
                 new Vector3(gearAt.x, seat + 0.05f, gearAt.z)));
+        }
+
+        // ---------------------------------------------------------------- meadow grass (the game's photographed clumps)
+        private readonly List<(Mesh Mesh, Material Mat, Matrix4x4[] M, int N)> _grass = new();
+
+        /// <summary>The game's meadow (Forest.GrassField: its spots, heights and colours) round the angler as Poly Haven
+        /// grass_medium_01 clumps: three crossed cards, one of the atlas's four cells each, drawn instanced. The cells'
+        /// cut and size follow GrassCard.shader; the meadow's dry and lush patches pick one of three tints.</summary>
+        private void PlaceGrass(Vector3 start)
+        {
+            string png = Path.Combine(Application.streamingAssetsPath, "Textures", "grass_medium_01", "cards.png");
+            var field = typeof(Forest).GetMethod("GrassField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            if (!File.Exists(png) || field == null)
+            {
+                Debug.LogWarning("BENCH grass: no cards or no Forest.GrassField");
+                return;
+            }
+            var raw = new Texture2D(2, 2);
+            raw.LoadImage(File.ReadAllBytes(png));
+            var cards = CoverageMips.Make(raw, 0.45f, 2048, "grass cards");
+            Destroy(raw);
+            var cellH = new[] { 0.490f, 0.496f, 0.305f, 0.490f };
+            const float cellW = 0.984f;
+            var meshes = new Mesh[4];
+            for (int cell = 0; cell < 4; cell++)
+            {
+                var m = Instantiate(Plants.MeadowCards());
+                var v = m.vertices;
+                var uv = m.uv;
+                var n = m.normals;
+                var corner = new Vector2((cell % 2) * 0.5f, 0.5f - (cell / 2) * 0.5f);
+                var box = new Vector4(corner.x + 0.5f * (1f - cellW) * 0.5f, corner.y, 0.5f * cellW, 0.5f * cellH[cell]);
+                for (int i = 0; i < v.Length; i++)
+                {
+                    v[i] = new Vector3(v[i].x * cellW, v[i].y * cellH[cell] / 0.5f, v[i].z * cellW);
+                    uv[i] = new Vector2(box.x + uv[i].x * box.z, box.y + uv[i].y * box.w);
+                    n[i] = Vector3.Lerp(n[i], Vector3.up, 0.65f).normalized;
+                }
+                m.vertices = v;
+                m.uv = uv;
+                m.normals = n;
+                m.RecalculateBounds();
+                meshes[cell] = m;
+            }
+            var tints = new[] { new Color(0.9f, 0.9f, 0.88f), new Color(1.0f, 0.9f, 0.62f), new Color(0.7f, 0.8f, 0.66f) };
+            var mats = new Material[3];
+            for (int t = 0; t < 3; t++)
+            {
+                mats[t] = new Material(LeafTemplate) { name = "grass " + t, enableInstancing = true };
+                mats[t].SetTexture("_BaseColorMap", cards);
+                mats[t].SetColor("_BaseColor", tints[t]);
+            }
+            var (spots, _) = ((List<Matrix4x4>, List<Vector4>))field.Invoke(null, new object[] { _lake, new Vector2(start.x, start.z), 55f, 0.42f * 0.78f })!;
+            var lists = new List<Matrix4x4>[12];
+            for (int i = 0; i < 12; i++) lists[i] = new List<Matrix4x4>();
+            foreach (var mtx in spots)
+            {
+                var at = mtx.GetColumn(3);
+                int cell = Mathf.Min((int)(Hash(at.x, at.z, 1) * 4f), 3);
+                float macro = Mathf.PerlinNoise(at.x * 0.045f + 3.1f, at.z * 0.045f + 7.7f);
+                float fine = Mathf.PerlinNoise(at.x * 0.31f, at.z * 0.31f);
+                int tone = macro * 0.7f + fine * 0.3f > 0.62f ? 1 : macro * 0.7f + fine * 0.3f < 0.36f ? 2 : 0;
+                lists[cell * 3 + tone].Add(mtx);
+            }
+            foreach (var (cell, tone) in new[] { (0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2) })
+            {
+                var list = lists[cell * 3 + tone];
+                for (int i = 0; i < list.Count; i += 1023)
+                {
+                    int count = Mathf.Min(1023, list.Count - i);
+                    _grass.Add((meshes[cell], mats[tone], list.GetRange(i, count).ToArray(), count));
+                }
+            }
+            Debug.Log($"BENCH grass: {spots.Count} clumps in {_grass.Count} batches");
+        }
+
+        private static float Hash(float x, float z, int k)
+        {
+            float h = Mathf.Sin(x * 12.9898f + z * 78.233f + k * 37.719f) * 43758.5453f;
+            return h - Mathf.Floor(h);
+        }
+
+        private void Update()
+        {
+            foreach (var (mesh, mat, m, n) in _grass)
+                Graphics.RenderMeshInstanced(new RenderParams(mat) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true }, mesh, 0, m, n);
+        }
+
+        // ---------------------------------------------------------------- the shallows: reeds, lilies, stones on the bed
+        private readonly Dictionary<string, Material> _palettes = new();
+        private readonly Dictionary<string, Mesh> _paletted = new();
+
+        /// <summary>A small plant of the game (Plants.SmallPlant: vertex colours) for HDRP/Lit, which has no vertex colour:
+        /// its colours go into a palette picture and each vertex's UV points at its own.</summary>
+        private (Mesh, Material) Paletted(string kind)
+        {
+            if (_paletted.TryGetValue(kind, out var done))
+                return (done, _palettes[kind]);
+            var src = Plants.SmallPlant(kind);
+            var mesh = Instantiate(src);
+            var cols = mesh.colors32;
+            // FS/Plant multiplies the vertex colours by the item's tint (Forest's reed and rush colours)
+            var tint = kind switch
+            {
+                "reed" or "cattail" => new Color(0.42f, 0.5f, 0.2f),
+                "rush" => new Color(0.22f, 0.34f, 0.13f),
+                _ => Color.white,
+            };
+            if (cols.Length != mesh.vertexCount)
+            {
+                cols = new Color32[mesh.vertexCount];
+                for (int i = 0; i < cols.Length; i++) cols[i] = new Color32(90, 110, 60, 255);
+            }
+            var palette = new List<Color32>();
+            var index = new Dictionary<int, int>();
+            var uv = new Vector2[cols.Length];
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                int key = (c.r >> 2) << 12 | (c.g >> 2) << 6 | (c.b >> 2);
+                if (!index.TryGetValue(key, out int at))
+                {
+                    at = palette.Count;
+                    index[key] = at;
+                    palette.Add(new Color32((byte)(c.r * tint.r), (byte)(c.g * tint.g), (byte)(c.b * tint.b), 255));
+                }
+                uv[i] = new Vector2(at, 0.5f);
+            }
+            int size = Mathf.Max(1, palette.Count);
+            var tex = new Texture2D(size, 1, TextureFormat.RGBA32, false, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = kind + " palette" };
+            tex.SetPixels32(palette.Count > 0 ? palette.ToArray() : new[] { new Color32(90, 110, 60, 255) });
+            tex.Apply(false, true);
+            for (int i = 0; i < uv.Length; i++)
+                uv[i].x = (uv[i].x + 0.5f) / size;
+            mesh.uv = uv;
+            var mat = new Material(LeafTemplate) { name = kind, enableInstancing = true };
+            mat.SetTexture("_BaseColorMap", tex);
+            _paletted[kind] = mesh;
+            _palettes[kind] = mat;
+            return (mesh, mat);
+        }
+
+        private void PlaceSmall(string kind, Vector3 at, float scale, Transform root)
+        {
+            var (mesh, mat) = Paletted(kind);
+            var go = new GameObject(kind);
+            go.transform.SetParent(root, false);
+            go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, Range(0f, 360f), 0f));
+            go.transform.localScale = Vector3.one * scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+
+        /// <summary>Within 70 m of the angler: reed and rush beds along parts of the waterline, lily and pondweed patches
+        /// over 0.4-2 m of water, and stones scattered over the bed (none in the angler's own swim).</summary>
+        private void PlaceShallows(Vector3 start, Vector3 shore, Transform root)
+        {
+            int reeds = 0, lilies = 0, stones = 0;
+            for (float z = start.z - 70f; z < start.z + 70f; z += 0.9f)
+                for (float x = start.x - 70f; x < start.x + 70f; x += 0.9f)
+                {
+                    float px = x + Range(-0.4f, 0.4f), pz = z + Range(-0.4f, 0.4f);
+                    float h = H(px, pz);
+                    float swim = new Vector2(px - shore.x, pz - shore.z).magnitude;
+                    float patch = Mathf.PerlinNoise(px * 0.05f + 11.3f, pz * 0.05f + 4.1f);
+                    if (h > -0.35f && h < 0.15f && swim > 6f && patch > 0.55f && _rng.NextDouble() < 0.5)
+                    {
+                        string kind = _rng.NextDouble() < 0.6 ? "reed" : _rng.NextDouble() < 0.5 ? "rush" : "cattail";
+                        PlaceSmall(kind, new Vector3(px, h - 0.05f, pz), Range(0.8f, 1.25f), root);
+                        reeds++;
+                    }
+                    else if (h < -0.4f && h > -2f && swim > 8f && patch < 0.3f && _rng.NextDouble() < 0.25)
+                    {
+                        PlaceSmall(_rng.NextDouble() < 0.7 ? "lilypad" : _rng.NextDouble() < 0.6 ? "pondweed" : "lilyflower",
+                            new Vector3(px, 0.01f, pz), Range(0.8f, 1.3f), root);
+                        lilies++;
+                    }
+                    else if (h < -0.15f && h > -4f && _rng.NextDouble() < 0.025)
+                    {
+                        Spawn(Rocks[_rng.Next(Rocks.Length)], new Vector3(px, h - 0.06f, pz), Range(0.08f, 0.35f), root);
+                        stones++;
+                    }
+                }
+            Debug.Log($"BENCH shallows: {reeds} reeds, {lilies} lilies, {stones} stones on the bed");
         }
 
         private bool NearWater(float x, float z, float r)
@@ -329,33 +516,8 @@ namespace FishingSim.Benchmark
 
         /// <summary>The game's plant (Forest.Plant) with HDRP materials: leaves on the clipped translucent template, the
         /// cards' atlas cells baked into the UVs (FS/PlantLeaf picked them in the shader), wood with its scanned bark.</summary>
-        private List<(Mesh Mesh, Material Material)>? HdPlant(string id, bool far = false)
+        private List<(Mesh Mesh, Material Material)>? HdPlant(string id)
         {
-            if (far)
-            {
-                // far crowns: the leaf picture's small mips average the alpha away and the cards vanish at 0.45, leaving
-                // bare branches; a low cutoff keeps the crown's mass
-                if (_plants.TryGetValue(id + "|far", out var farDone))
-                    return farDone;
-                List<(Mesh, Material)>? farParts = null;
-                if (HdPlant(id) is { } near)
-                {
-                    farParts = new();
-                    foreach (var (mesh, mat) in near)
-                    {
-                        var m = mat;
-                        if (mat.name.EndsWith(" leaves"))
-                        {
-                            m = new Material(mat) { name = mat.name + " far" };
-                            HDMaterial.SetAlphaCutoff(m, 0.28f);
-                            // the small mips mix the cards' black surround into the leaves: lift them back
-                            m.SetColor("_BaseColor", mat.GetColor("_BaseColor") * 1.7f);
-                        }
-                        farParts.Add((mesh, m));
-                    }
-                }
-                return _plants[id + "|far"] = farParts;
-            }
             if (_plants.TryGetValue(id, out var done))
                 return done;
             List<(Mesh, Material)>? parts = null;
@@ -367,7 +529,8 @@ namespace FishingSim.Benchmark
                     bool leaf = m.shader.name == "FS/PlantLeaf";
                     var hd = new Material(leaf ? LeafTemplate : BarkTemplate) { name = id + (leaf ? " leaves" : " wood"), enableInstancing = true };
                     if (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") is { } tex)
-                        hd.SetTexture("_BaseColorMap", tex);
+                        // leaves: mips that keep their coverage (whole crowns at any distance), wood as it is
+                        hd.SetTexture("_BaseColorMap", leaf ? CoverageMips.Make(tex, 0.45f, 2048, id + " leaves") : tex);
                     else if (m.HasProperty("_Color"))
                         hd.SetColor("_BaseColor", m.GetColor("_Color"));
                     if (!leaf && m.HasProperty("_BarkNormal") && m.GetTexture("_BarkNormal") is { } nrm)
@@ -405,7 +568,7 @@ namespace FishingSim.Benchmark
 
         private bool PlacePlant(string id, Vector3 at, float height, Transform root)
         {
-            var parts = HdPlant(id, new Vector2(at.x - _lake.StartPoint.x, at.z - _lake.StartPoint.z).magnitude > 90f);
+            var parts = HdPlant(id);
             if (parts == null)
                 return false;
             var go = new GameObject(id);
@@ -474,7 +637,19 @@ namespace FishingSim.Benchmark
             Sun.intensity = lux;
             Sun.color = preset == "night" ? new Color(0.62f, 0.72f, 1f) : Color.white;
             if (clouds != null)
+            {
                 clouds.cloudPreset = cloud;
+                if (preset == "overcast")
+                {
+                    // the Overcast preset's thick deck came out dark brown in the water's reflection: a thinner, more
+                    // scattering deck is the bright grey of a real overcast sky
+                    clouds.cloudPreset = VolumetricClouds.CloudPresets.Custom;
+                    clouds.densityMultiplier.value = 0.25f;
+                    clouds.multiScattering.value = 0.95f;
+                    clouds.cumulusMapMultiplier.value = 1f;
+                    clouds.altoStratusMapMultiplier.value = 1f;
+                }
+            }
             if (sky != null)
                 sky.aerosolDensity.value = preset switch { "dawn" => 0.2f, "overcast" => 0.25f, "sunset" => 0.15f, _ => 0.15f };
             if (fog != null)

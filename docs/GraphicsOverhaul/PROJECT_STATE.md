@@ -15,7 +15,9 @@ Plan: ROADMAP.md. Ten plik jest aktualizowany po każdym etapie.
 - `unity/Assets/Editor/HdrpBenchmark.cs`: `FishingSim.EditorTools.HdrpBenchmark.Build` buduje całość z linii poleceń. Pipeline HDRP z HDRP Water, chmurami i mgłą wolumetryczną, SSR, SSGI, SSAO i wektorami ruchu. Volume: Physically Based Sky z mgiełką aerozoli, chmury wolumetryczne, mgła wolumetryczna, ekspozycja automatyczna (histogram), ACES, SSR, SSGI, SSAO, cienie kontaktowe, lista profili dyfuzji z „Foliage”. Szablony HDRP/Lit: liście z wycinaniem alfy, dwustronne, z translucencją przez profil Foliage, oraz drewno. Terrain HDRP zbudowany z mapy gry (`Lake`: wysokości z DEM, rodzaje gruntu z `GroundAt`) z pięcioma warstwami Poly Haven (łąka, ściółka, piasek, dno, skała na stokach i nad linią skał). Warstwy są przyciemnione/zabarwione do kolorów mapy tak jak w grze: zdjęcie leafy_grass jest średnio beżowe (0,58/0,50/0,34) i bez tego wzgórza wyglądały jak wydmy. Wynik to scena `Assets/Scenes/Photorealistic_Lake_Benchmark.unity`. Scena i jej assety (`Assets/Benchmark/`) są generowane, nie leżą w repozytorium.
 - `unity/Assets/Scripts/Benchmark/LakeBenchmark.cs`, w czasie działania:
   - mapa Bellcliff Lake (jezioro.tres), kolor i przejrzystość wody z `LocationData`;
-  - drzewa i krzewy gry (`Forest.Plant`: drewno Meshy i fotografowane liście z atlasu, komórki atlasu przeniesione z shadera do UV) na materiałach HDRP: 4083 drzewa do 900 m, dalej co czwarte pole siatki, a dalsze korony z niższym progiem alfy;
+  - drzewa i krzewy gry (`Forest.Plant`: drewno Meshy i fotografowane liście z atlasu, komórki atlasu przeniesione z shadera do UV) na materiałach HDRP: 4083 drzewa do 900 m, dalej co czwarte pole siatki. Atlasy liści i kart trawy dostają mipmapy z zachowanym pokryciem (`Benchmark/CoverageMips.cs`, opis niżej);
+  - trawa łąki gry: karty `grass_medium_01` z `Forest.GrassField`, 7303 kępy w 16 paczkach instancji, w promieniu 55 m od kamery roślinności;
+  - płycizny: trzciny, sit i pałka (98, w kolorach roślin gry), grążele i rdestnica (52), kamienie na dnie (35);
   - kamienie Poly Haven, pień, gałęzie, paprocie, pokrzywy, mech;
   - szczupak Meshy i kołowrotek Hokuto Sora (`Fishing.AssembleReel`) na taborecie;
   - osiem stałych kamer (1_angler, 2_panorama, 3_water, 4_shore, 5_vegetation, 6_underwater, 7_fish, 8_gear) w pięciu ustawieniach światła (noon, dawn z mgłą przy wodzie, overcast, sunset, night z księżycem); 45 klatek na ustalenie się TAA, ekspozycji i chmur;
@@ -30,12 +32,32 @@ set FISHSIM_SMOKE_DIR=...   (opcjonalnie FISHSIM_BENCH_PRESETS=noon,dawn)
 Benchmark.exe -screen-fullscreen 0 -screen-width 1920 -screen-height 1080
 ```
 
+### Poprawki prototypu (v2, 2026-12-08)
+
+Użytkownik: „Najpierw popraw prototyp”. Poprawione słabe punkty z pierwszej oceny:
+
+- **Teren rysował wszędzie tylko pierwszą warstwę (łąkę).**
+  - Przyczyna: `TerrainData` trafiał do assetu dopiero po `SetAlphamaps`, więc mapy kontrolne nie zapisywały się w pliku. W buildzie dno, plaża i góry były w trawie.
+  - Poprawka: asset powstaje przed malowaniem, a mapy kontrolne są do niego dodawane.
+  - Materiał TerrainLit dostał słowa kluczowe `_TERRAIN_8_LAYERS`, `_NORMALMAP` i `_MASKMAP`, które normalnie ustawia GUI edytora. Bez nich nie działały piąta warstwa (skała) ani mapy normalnych.
+  - Efekt: dno z kamyków, piaszczysty pas przy wodzie, skała na stokach i szczytach, wypukłość gruntu z map normalnych.
+  - Wzdłuż linii wody trawa przechodzi w piasek do 0,35 m nad wodą (teksel mapy ma 2,4 m).
+- **Dalekie korony.** Zwykłe mipmapy uśredniały alfę, więc z odległością korony łysiały, a niższy próg alfy robił z nich czarne bloki. `CoverageMips` liczy każdy poziom mip tak, żeby przy progu wycięcia zostało tyle samo liści co w pełnej teksturze. Kolor liści rozlewa w przezroczyste tło (pull-push). Dalekie lasy mają teraz pełne, zielone korony.
+- **Łąka bez trawy.** Karty trawy gry są rysowane przez `Graphics.RenderMeshInstanced` na materiale HDRP z tymi samymi mipmapami, w trzech odcieniach (zwykła, sucha, bujna) według szumu.
+- **Puste dno.** Kamyki z warstwy terenu (patrz wyżej), kamienie, rośliny wynurzone i pływające.
+- **Woda przy zachmurzeniu.** Cieńsza warstwa chmur o większym rozpraszaniu i jaśniejsze kolory rozpraszania wody. Woda jest teraz szaroołowiana zamiast czarnobrązowej.
+- **Ogólnie za ciemno.** Więcej aerozoli w niebie, kompensacja ekspozycji +0,8 (noc +1,5).
+
+Porównanie tych samych kamer przed i po: `img/prototyp_v1_v2.jpg`.
+
 ### Wyniki
 
-- Rendery: `img/hdrp_<pora>.jpg` (8 kamer na arkusz), porównanie z obecną grą `img/porownanie_przed_po.jpg`. Kamera obecnej gry stoi na pomoście innej mapy, więc porównanie dotyczy wyglądu, nie tego samego kadru. Pełne PNG 1920x1080 leżą w `X:\Gra\FishingSim-hdrp\build\hdrp\shots_all\` (poza repozytorium).
+- Rendery v2: `img/hdrp_<pora>.jpg` (8 kamer na arkusz).
+- Porównanie z obecną grą: `img/porownanie_przed_po.jpg` (z v1). Kamera obecnej gry stoi na pomoście innej mapy, więc porównanie dotyczy wyglądu, nie tego samego kadru.
+- Pełne PNG 1920x1080 leżą poza repozytorium: v2 w `X:\Gra\FishingSim-hdrp\build\hdrp\shots_final\`, v1 w `shots_all\`.
 - Wydajność (RTX 3080, 1920x1080, TAA, wszystkie efekty włączone, 300 klatek, południe):
-  - widok wędkarza: 13,7 ms (73 FPS), najgorsza klatka 15,0 ms;
-  - panorama: 15,6 ms (64 FPS), najgorsza 17,4 ms;
+  - widok wędkarza: 14,4 ms (69 FPS), najgorsza klatka 15,9 ms (v1: 13,7 ms);
+  - panorama: 16,2 ms (62 FPS), najgorsza 17,8 ms (v1: 15,6 ms);
   - bez lasu (tylko 1783 stare drzewa bez liści): ~6,5 ms (155 FPS).
 
   Las jest tu zwykłymi GameObjectami (8 tys. rendererów), nie instancjami jak w grze, więc w migracji ten koszt spadnie.
@@ -49,15 +71,16 @@ Lepiej niż obecna gra:
 - **Bliskie liście.** Translucencja przy słońcu z tyłu, miękkie cienie i SSAO pod krzewami.
 - **Model sprzętu i ryby.** Metal kołowrotka i drewno taboretu dobrze reagują na światło.
 
-Słabsze lub gorsze:
+Po poprawkach v2 dno, plaża, skały w górach, dalekie lasy i trawa przy roślinności są poprawne (opis wyżej).
 
-- **Dalekie korony** (powyżej 90 m) to płaskie żółtozielone plamy. Na fotografię potrzebny jest prawdziwy LOD (imposter) zamiast obniżonego progu alfy.
-- **Wzgórza** są gładkie, jednolicie zielone, bez trawy, krzewów i odcieni. Obecna gra ma tu więcej szczegółów (kępy, wrzosowiska, skały w żlebach). To jest do zrobienia w etapie 4.
-- **Woda przy zachmurzeniu** jest za ciemna, prawie czarnobrązowa: kolor rozpraszania trzeba stroić z mapą.
-- **Pod wodą** jest jedna płaszczyzna ściółki. Gra ma kamyki, rośliny wodne i drewno, w prototypie ich nie ma.
-- **Brak trawy na łące.** GrassCard gry działa tylko na Built-in.
+Nadal słabsze. To praca na etapy 3-4 i nie blokuje decyzji o migracji:
 
-**Wniosek:** HDRP daje to, czego Built-in nie dostanie tanio: wodę, niebo, chmury, mgłę i translucencję liści. Ma przy tym zapas wydajności na RTX 3080. Kosztem jest przepisanie warstwy renderowania (ROADMAP, etap 2). Prototyp nie jest jeszcze „fotograficzny” w całym kadrze: dalekie drzewa, łąki i dno wymagają pracy z etapów 3-4.
+- **Dalekie wzgórza** są gładkie. Nie ma wrzosowisk, żlebów ani zmienności makro, które gra maluje w shaderze terenu. Skała w górach jest brązowa i jednolita.
+- **Trawa** rośnie tylko w promieniu 55 m od jednej kamery i tylko na łące powyżej 0,6 m (zasada gry). Na brzegu przy wędkarzu jest jej mało.
+- **Grążele** są w scenie, ale żadna kamera dobrze ich nie pokazuje.
+- **Woda przy zachmurzeniu** jest poprawna, ale ciemna. Do strojenia razem z kolorami map.
+
+**Wniosek:** HDRP daje to, czego Built-in nie dostanie tanio: wodę, niebo, chmury, mgłę i translucencję liści. Ma przy tym zapas wydajności na RTX 3080. Kosztem jest przepisanie warstwy renderowania (ROADMAP, etap 2). Po poprawkach v2 kadr jest spójny od dna po horyzont. Do „fotografii” brakuje jeszcze szczegółów dalekiego terenu i gęstszej roślinności (etapy 3-4).
 
 ### Licencje
 

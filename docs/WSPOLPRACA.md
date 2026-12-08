@@ -265,3 +265,18 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - HDRP 17.6.0 z edytora (bez pobierania). Editor/HdrpBenchmark buduje scenę Photorealistic_Lake_Benchmark z mapy gry (DEM, rodzaje gruntu, warstwy Poly Haven zabarwione do kolorów mapy, skała na stokach), HDRP Water, PBR Sky, chmury i mgłę wolumetryczną, SSR/SSGI/SSAO. Benchmark/LakeBenchmark wstawia drzewa gry (Forest.Plant) na materiałach HDRP (liście z wycięciem i translucencją), kamienie, szczupaka i kołowrotek, a potem robi 8 kamer x 5 pór i mierzy czas klatki.
 - Wynik (docs/GraphicsOverhaul/PROJECT_STATE.md, img/): woda, niebo, chmury, mgła i bliskie liście wyraźnie lepsze; dalekie korony, gładkie wzgórza bez trawy, za ciemna woda przy zachmurzeniu i puste dno gorsze lub niegotowe. RTX 3080, 1080p, wszystkie efekty: 13,7 ms (73 FPS) przy wędkarzu, 15,6 ms (64 FPS) na panoramie, z 4 tys. drzew jako zwykłymi obiektami.
 - Czeka na decyzję użytkownika, czy migrować główny projekt na HDRP (etap 2).
+
+## 2026-12-08 · Claude: poprawki prototypu HDRP (v2)
+
+- Użytkownik: „Najpierw popraw prototyp”. Na gałęzi `graphics-overhaul`, główny projekt bez zmian.
+- Największy błąd: teren w buildzie rysował wszędzie tylko łąkę.
+  - Mapy kontrolne nie trafiały do assetu, bo `CreateAsset` był po `SetAlphamaps`.
+  - Materiałowi TerrainLit brakowało słów kluczowych `_TERRAIN_8_LAYERS`, `_NORMALMAP` i `_MASKMAP`.
+  - Po poprawce dno jest z kamyków, przy wodzie jest piasek, w górach skała, a mapy normalnych działają.
+- Benchmark/CoverageMips: mipmapy atlasów liści i trawy z zachowanym pokryciem i rozlanym kolorem, więc dalekie korony są pełne zamiast łysych.
+- Trawa łąki gry (karty `grass_medium_01`, `Forest.GrassField`) jest rysowana instancjami HDRP.
+- Płycizny: trzciny, sit, pałka, grążele i kamienie.
+- Cieńsze chmury przy zachmurzeniu, jaśniejsza woda i niebo.
+- RTX 3080, 1080p: 14,4 ms (69 FPS) przy wędkarzu, 16,2 ms (62 FPS) na panoramie.
+- Opis i obrazy: docs/GraphicsOverhaul/PROJECT_STATE.md, img/hdrp_*.jpg, img/prototyp_v1_v2.jpg.
+- Czeka na decyzję użytkownika o migracji (etap 2).

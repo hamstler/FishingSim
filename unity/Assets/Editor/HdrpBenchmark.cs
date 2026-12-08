@@ -298,6 +298,11 @@ namespace FishingSim.EditorTools
                     hs[j, i] = (raw[j, i] - lo) / (hi - lo);
             var td = new TerrainData { heightmapResolution = res, alphamapResolution = splat, baseMapResolution = 1024 };
             td.size = new Vector3(size, hi - lo, size);
+            // the asset first: alphamaps set before CreateAsset stayed out of the file and the build drew
+            // only the first layer everywhere
+            const string tdPath = Folder + "/LakeTerrain.asset";
+            AssetDatabase.DeleteAsset(tdPath);
+            AssetDatabase.CreateAsset(td, tdPath);
             td.SetHeights(0, 0, hs);
 
             var loc = lake.Location;
@@ -324,7 +329,19 @@ namespace FishingSim.EditorTools
                     float forest = Mathf.Max(g.Forest, g.Path * 0.6f);
                     float sand = g.Sand + g.Path * 0.4f;
                     float bed = Mathf.Max(g.Bed, h < -0.15f ? 1f : 0f);
+                    if (h < 0f)
+                    {
+                        // under water only the bed and its sand/gravel (the shallows showed the meadow's leaf litter)
+                        forest = 0f;
+                        sand = Mathf.Clamp01(g.Sand);
+                        bed = 1f - sand;
+                    }
                     float grass = Mathf.Max(0f, 1f - forest - sand - bed);
+                    // a wet strip of sand/gravel along the waterline: a 1.5 m alphamap texel there spans the
+                    // water's edge and blended the meadow under the water
+                    float wet = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, h));
+                    sand += grass * wet;
+                    grass *= 1f - wet;
                     float sum = grass + forest + sand + bed + 1e-5f;
                     // rock on steep slopes and over the map's rock line, broken up by noise (terrain.gdshader's rule)
                     float steep = td.GetSteepness((i + 0.5f) / splat, (j + 0.5f) / splat);
@@ -340,14 +357,20 @@ namespace FishingSim.EditorTools
                     alpha[j, i, 4] = rock;
                 }
             td.SetAlphamaps(0, 0, alpha);
-            const string tdPath = Folder + "/LakeTerrain.asset";
-            AssetDatabase.DeleteAsset(tdPath);
-            AssetDatabase.CreateAsset(td, tdPath);
+            foreach (var t in td.alphamapTextures)
+                if (!AssetDatabase.Contains(t))
+                    AssetDatabase.AddObjectToAsset(t, td);
+            EditorUtility.SetDirty(td);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"BENCH terrain alphamaps {td.alphamapTextureCount}, in asset {td.alphamapTextures.All(AssetDatabase.Contains)}");
 
             var mat = new Material(Shader.Find("HDRP/TerrainLit"));
-            mat.SetFloat("_EnableHeightBlend", 1f);
-            mat.EnableKeyword("_TERRAIN_BLEND_HEIGHT");
-            mat.SetFloat("_HeightTransition", 0.25f);
+            // no height blend: with it a layer of weight 0 but tall relief (leafy_grass) won through the lake bed
+            mat.SetFloat("_EnableHeightBlend", 0f);
+            // what TerrainLitGUI would switch on: five layers, normal and mask maps
+            mat.EnableKeyword("_TERRAIN_8_LAYERS");
+            mat.EnableKeyword("_NORMALMAP");
+            mat.EnableKeyword("_MASKMAP");
             AssetDatabase.CreateAsset(mat, Folder + "/LakeTerrain.mat");
 
             var go = Terrain.CreateTerrainGameObject(td);
