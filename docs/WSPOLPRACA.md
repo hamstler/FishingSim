@@ -280,3 +280,11 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - RTX 3080, 1080p: 14,4 ms (69 FPS) przy wędkarzu, 16,2 ms (62 FPS) na panoramie.
 - Opis i obrazy: docs/GraphicsOverhaul/PROJECT_STATE.md, img/hdrp_*.jpg, img/prototyp_v1_v2.jpg.
 - Czeka na decyzję użytkownika o migracji (etap 2).
+
+## 2026-12-08 · Claude: etap 4a, teren i brzeg na HDRP
+
+- Zadanie z sesji nadrzędnej (etap 4a przebudowy grafiki), gałąź `claude/hdrp-terrain-b7c306`. Opis w docs/GraphicsOverhaul/PROJECT_STATE.md, porównania w img/teren_*.jpg.
+- FS/Terrain: okluzja z wysokości zdjęć, chłodniejsza skała z zaciekami, plamy łąki przeciw powtarzaniu kafla, mokry pas brzegu, linia szczątków, nasiąkanie i kałuże po deszczu (`_Wetness`), a od 90 do 280 m daleki wygląd z gry Godot.
+- FS/Backdrop: tło dostaje udziały gruntu w UV i rysuje ciemny, cętkowany las, wrzosowiska, szarą skałę z żlebami i śnieg tymi samymi funkcjami (`FSLandFrag` w FSTerrain.hlsl).
+- Decale HDRP (Game/GroundDecals): błoto, ślady butów i liście przy pomoście albo przy miejscu startu. Obrazy są w texcache, więc wczytanie mapy się nie wydłuża.
+- Rodzaje gruntu w rozgrywce bez zmian. Bez pobierania nowych assetów.

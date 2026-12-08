@@ -103,6 +103,7 @@ namespace FishingSim.Game
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
+                        case "terrain": yield return TerrainShots(); break;
                         default:
                             Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, plants, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures)");
                             ok = false;
@@ -2212,6 +2213,100 @@ namespace FishingSim.Game
                 Destroy(shot);
                 HdLook.Exposure.mode.Override(UnityEngine.Rendering.HighDefinition.ExposureMode.AutomaticHistogram);
             }
+        }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_ONLY=terrain (stage 4a, the ground on HDRP): the full run's pier, dawn and golden-hour views
+        /// and its menu views (same places, hours and names, to compare with the full run's pictures), then the bank
+        /// at the pier's foot dry and in rain (the damp band, drift line, wetness and puddles).
+        /// </summary>
+        private IEnumerator TerrainShots()
+        {
+            var views = new (float Hour, string Name, float Yaw, float Pitch)[]
+            {
+                (12f, "pier", 180f, float.NaN), (7f, "dawn", 180f, float.NaN), (17.3f, "golden_a", 180f, float.NaN),
+                (17.3f, "golden_b", 60f, float.NaN), (12f, "terrain_bank", 215f, 28f), (12f, "terrain_far", 150f, -2f),
+                (12f, "terrain_pierfoot", float.NaN, 30f),
+            };
+            foreach (var (hour, name, yaw, pitch) in views)
+            {
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Settings.Apply(Player.Camera);
+                if (float.IsNaN(yaw))
+                {
+                    // the decals at the foot of the bank (GroundDecals.Foot), from up the trail of prints
+                    var foot = GroundDecals.Foot;
+                    float back = GroundDecals.TrailYaw * Mathf.Deg2Rad;
+                    var from = new Vector3(foot.x + Mathf.Sin(back) * 5.5f + Mathf.Cos(back) * 1.5f, 0f,
+                        foot.y + Mathf.Cos(back) * 5.5f - Mathf.Sin(back) * 1.5f);
+                    from.y = Player.World.Lake.HeightAt(from.x, from.z);
+                    float toFoot = Mathf.Atan2(foot.x - from.x, foot.y - from.z) * Mathf.Rad2Deg;
+                    Player.Place(from, toFoot);
+                    Player.Look(toFoot, pitch);
+                }
+                else
+                {
+                    Player.Place(Player.World.Lake.StartPoint, yaw);
+                    if (!float.IsNaN(pitch))
+                        Player.Look(yaw, pitch);
+                }
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 20; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+                if (name == "terrain_pierfoot")
+                    GroundDecals.Report();
+            }
+            Day.SetWeatherNow(Core.Weather.Rain);
+            Day.Hour = 15f;
+            Day.Apply();
+            Player.Place(Player.World.Lake.StartPoint, 215f);
+            Player.Look(215f, 28f);
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            yield return new WaitForEndOfFrame();
+            {
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, "terrain_bank_rain");
+                Destroy(shot);
+            }
+            Day.SetWeatherNow(Core.Weather.Clear);
+            int quality = Settings.Quality;
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            GameRoot.HideHud = true;
+            var hidden = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in Player.Camera.GetComponentsInChildren<Renderer>())
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            if (GameObject.Find("AnglerArms") is { } arms)
+                foreach (var r in arms.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            foreach (var r in UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None))
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            foreach (var l in UnityEngine.Object.FindObjectsByType<LineRibbon>(FindObjectsSortMode.None))
+                if (l.GetComponent<Renderer>() is { enabled: true } r) { r.enabled = false; hidden.Add(r); }
+            foreach (var (hour, name) in new[] { (10f, "menu10"), (17f, "menu17") })
+            {
+                Player.Place(new Vector3(0f, WorldView.PierDeck + 7f, -3.5f), 210f);
+                Player.Look(210f, 6f);
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+            }
+            foreach (var r in hidden)
+                r.enabled = true;
+            GameRoot.HideHud = false;
+            Settings.Quality = quality;
+            Settings.Apply(Player.Camera);
         }
 
         private IEnumerator Horizon()

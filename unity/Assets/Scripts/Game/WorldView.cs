@@ -106,6 +106,8 @@ namespace FishingSim.Game
                 MakePier();
                 PierGear();
             }
+            if (photos)
+                GroundDecals.Place(Lake, transform, _parts, Lake.PierBuilt);
             LoadLog.End("water and pier");
             LoadLog.Begin("backdrop");
             var backdropLake = Lake;
