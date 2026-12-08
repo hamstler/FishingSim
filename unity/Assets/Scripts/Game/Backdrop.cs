@@ -229,7 +229,7 @@ namespace FishingSim.Game
         private const float StandReach = 4200f;
         /// <summary>Ground per tree (m²) where the grid is fine enough; further out one tree per grid cell, the cells
         /// keep an even angle (0.5°) across the view, so the far crowns (grown with the distance) still close up.</summary>
-        private const float StandArea = 24f;
+        private const float StandArea = 36f;
 
         private static Vector4[] Stands(Vector3[] verts, Vector4[] grounds, Vector2[] waters, bool[] raster, float[] radii, int seed)
         {

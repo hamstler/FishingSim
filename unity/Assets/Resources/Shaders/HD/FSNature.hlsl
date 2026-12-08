@@ -108,14 +108,18 @@ void FSPlantFrag_float(float4 colour, float gloss, out float3 baseColour, out fl
 // ---- FS/Foliage: leaf-card crowns (atlas), darker deep inside (vertex alpha), far crowns darker and greyer ----------
 // Forest's far crowns end and its horizon crowns (tint alpha 2: a few big cards per tree) begin at _FarTreeEnd, each
 // tree at its own distance between 0.88 and 1 of it (no seam line; the two never overlap or leave a gap). 0 = unset.
+// The stands on the land round the map swap at FS_STAND_SWAP of it (far crown alpha 1.25, horizon crown alpha 3).
 float _FarTreeEnd;
+#define FS_STAND_SWAP 0.4
 
 void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
 {
     float3 origin = FSOrigin();
-    float swap = _FarTreeEnd * (0.88 + 0.12 * frac(sin(dot(origin.xz, float2(12.9898, 78.233))) * 43758.5453));
+    float a = FSTint().a;
+    float end = _FarTreeEnd * (a > 2.5 || (a > 1.1 && a < 1.5) ? FS_STAND_SWAP : 1.0);
+    float swap = end * (0.88 + 0.12 * frac(sin(dot(origin.xz, float2(12.9898, 78.233))) * 43758.5453));
     float seen = distance(origin, _WorldSpaceCameraPos);
-    float keep = FSTint().a > 1.5 ? step(swap, seen) * step(0.5, _FarTreeEnd) : (_FarTreeEnd < 0.5 || seen < swap ? 1.0 : 0.0);
+    float keep = a > 1.5 ? step(swap, seen) * step(0.5, _FarTreeEnd) : (_FarTreeEnd < 0.5 || seen < swap ? 1.0 : 0.0);
     if (keep < 0.5)
     {
         position = 0;   // folded into the crown's middle: nothing drawn

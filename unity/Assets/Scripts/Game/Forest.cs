@@ -751,6 +751,9 @@ namespace FishingSim.Game
         /// wooded land, a far crown (no shadow, a far trunk only near the rim) within the far trees' range and a horizon
         /// crown past it, in big cells (few draw calls); the crowns grow with the distance as the stands thin out.
         /// </summary>
+        /// <summary>Where the stands' far crowns give way to horizon crowns, of <see cref="FarTreeRange"/> (FS_STAND_SWAP).</summary>
+        private const float StandSwap = 0.4f;
+
         private void FarForest(Lake lake)
         {
             if (FarStands.Count == 0)
@@ -778,15 +781,19 @@ namespace FishingSim.Game
                 horizons[k] = new List<Item>();
                 trunks[k] = new List<Item>();
             }
-            float reach = HorizonRange;
-            int n = 0;
+            float reach = HorizonRange * 0.8f;
+            float share = Settings.Plants switch { 0 => 0.35f, 1 => 0.5f, 2 => 0.75f, _ => 1f };
             foreach (var st in FarStands)
             {
-                float pick = st.w * total, s = R(rng, 0.9f, 1.7f), yaw = R(rng, 0f, 360f), tint = R(rng, -0.07f, 0.05f);
+                float pick = st.w * total, s = R(rng, 0.9f, 1.7f), yaw = R(rng, 0f, 360f), tint = R(rng, -0.07f, 0.05f), keep = (float)rng.NextDouble();
                 float ox = Mathf.Max(lake.XMin - st.x, st.x - lake.XMax, 0f), oz = Mathf.Max(lake.ZMin - st.z, st.z - lake.ZMax, 0f);
                 float outside = Mathf.Sqrt(ox * ox + oz * oz);
-                if (outside > reach || (Settings.Plants == 0 && (n++ & 1) == 1))
+                // fewer and bigger far off (the haze hides them), fewer on the lower plant settings
+                float thin = outside > 1500f ? 0.6f : 1f;
+                if (outside > reach || keep > share * thin)
                     continue;
+                if (thin < 1f)
+                    s *= 1.15f;
                 int k = 0;
                 for (; k < Kinds.Length - 1; k++)
                 {
@@ -801,8 +808,9 @@ namespace FishingSim.Game
                 var pos = new Vector3(st.x, st.y - 0.4f * s, st.z);
                 var leaf = LeafTint(CrownColor(Kinds[k]), tint);
                 var crown = Matrix4x4.TRS(pos + Vector3.up * meshes.CrownLift * s, rot, Vector3.one * s);
+                leaf.w = 1.25f;   // FS/Foliage: a stand's far crown, to FS_STAND_SWAP of the far trees' range
                 crowns[k].Add(new Item(5 + k, crown, leaf));
-                leaf.w = 2f;   // FS/Foliage: a horizon crown
+                leaf.w = 3f;   // and its horizon crown past that
                 horizons[k].Add(new Item(5 + k, crown, leaf));
                 if (meshes.Trunk != null && outside < 260f)
                     trunks[k].Add(new Item(k, Matrix4x4.TRS(pos + Vector3.up * meshes.TrunkLift * s, rot, Vector3.one * s),
@@ -815,11 +823,11 @@ namespace FishingSim.Game
                     continue;
                 var far = Plants.GetFar(Kinds[k]);
                 var mat = Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial();
-                AddCells(crowns[k], far.Crown, far.Crown, mat, 0f, FarTreeRange, false, 128f);
+                AddCells(crowns[k], far.Crown, far.Crown, mat, 0f, FarTreeRange * StandSwap, false, 128f);
                 if (far.Trunk != null && trunks[k].Count > 0)
-                    AddCells(trunks[k], far.Trunk, far.Trunk, BarkMaterial(Kinds[k]), 0f, FarTrunkRange, false, 128f);
+                    AddCells(trunks[k], far.Trunk, far.Trunk, BarkMaterial(Kinds[k]), 0f, Mathf.Min(FarTrunkRange, FarTreeRange * StandSwap), false, 128f);
                 AddCells(horizons[k], Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), mat, 0f, HorizonRange, false, 512f,
-                    minRange: FarTreeRange * 0.88f);
+                    minRange: FarTreeRange * StandSwap * 0.88f);
                 count += horizons[k].Count;
             }
             Debug.Log($"FOREST far stands: {count} trees on the land round the map (of {FarStands.Count} stands)");
