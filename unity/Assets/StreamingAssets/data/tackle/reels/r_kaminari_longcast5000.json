@@ -19,5 +19,6 @@
   "B": 0.8,
   "A": 1.0
  },
- "Model": "reels/baitrunner_kaminari"
+ "Model": "reels/baitrunner_kaminari",
+ "ModelScale": 0.855
 }

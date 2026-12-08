@@ -19,5 +19,6 @@
   "B": 0.3,
   "A": 1.0
  },
- "Model": "reels/small_fjordline"
+ "Model": "reels/small_fjordline",
+ "ModelScale": 1.077
 }

@@ -714,8 +714,13 @@ namespace FishingSim.Game
                         _bailAxis = frames.bail_axis is { Length: 3 } ? M(frames.bail_axis).normalized : Vector3.right;
                         // the wound line cut out of the body, shrinking towards the spool's axis as line goes out
                         var rotorAt = M(frames.rotor);
+                        // this size's own shape of the series' model (ReelSizes): the spool, the rotor, the crank
+                        var shape = ReelSizes.Of(reel);
                         float shellRadius;
-                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line);
+                        (_spoolLine, _spoolRenderer, shellRadius) = DressSpool(model.transform, reelId, rotorAt, line, shape);
+                        _bailAxis = ReelSizes.Apply(model.transform, shape, rotorAt, _bailAxis);
+                        if (!shape.Identity)
+                            Debug.Log($"REEL size {reel?.DisplayName}: {shape}");
                         _spoolMover = _spoolLine != null ? _spoolLine.parent : null;
                         if (_spoolMover != null && _spoolMover.name != "SpoolMove") _spoolMover = null;
                         _spoolMoverRot = _spoolMover != null ? _spoolMover.localRotation : Quaternion.identity;
@@ -725,11 +730,11 @@ namespace FishingSim.Game
                             var bounds = _spoolRenderer.GetComponent<MeshFilter>().sharedMesh.bounds;
                             _spoolBand = new Vector2(bounds.min.y, bounds.max.y);
                             var band = SpoolShells[reelId];
-                            _spoolStroke = Mathf.Max(0f, band.Y1 - band.Y0) * 0.5f;
+                            _spoolStroke = Mathf.Max(0f, band.Y1 - band.Y0) * 0.5f * shape.Axial;
                         }
                         _lineExit = new GameObject("LineExit").transform;
                         _lineExit.SetParent(model.transform, false);
-                        _lineExit.localPosition = rotorAt + new Vector3(0f, 0.045f, shellRadius > 0f ? shellRadius : 0.028f);
+                        _lineExit.localPosition = rotorAt + new Vector3(0f, shape.AlongAxis(0.045f), shellRadius > 0f ? shellRadius : 0.028f);
                         if (_crank != null)
                         {
                             // the knob: out from the hub along the crank's axis, the arm's length down
@@ -902,8 +907,10 @@ namespace FishingSim.Game
         /// under a node that shrinks towards the spool's axis as line goes out. Returns that node, its renderer and the
         /// wound line's radius (0 when the model has no line to cut).
         /// </summary>
-        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, LineData? line)
+        internal static (Transform? Spool, MeshRenderer? Renderer, float Radius) DressSpool(Transform model, string reelId, Vector3 rotorAt, LineData? line,
+            ReelSizes.Shape? size = null)
         {
+            var shape = size ?? ReelSizes.Same;
             if (ModelLibrary.Find(model, "Body") is not { } bodyNode || bodyNode.GetComponent<MeshFilter>() is not { } mf || mf.sharedMesh == null)
                 return (null, null, 0f);
             var (rest, shell, radius, y0, y1) = SpoolShell(reelId, mf.sharedMesh, rotorAt);
@@ -931,7 +938,10 @@ namespace FishingSim.Game
             spool.localPosition = new Vector3(rotorAt.x, 0f, rotorAt.z);
             var go = new GameObject("Shell");
             go.transform.SetParent(spool, false);
-            go.AddComponent<MeshFilter>().sharedMesh = WoundLine(radius, rotorAt.y + rear + 0.0006f, y1 - 0.0006f);
+            // found on the modelled spool, wound on this size's (ReelSizes reshapes the rest after this)
+            radius *= shape.Radial;
+            float from = rotorAt.y + shape.AlongAxis(rear + 0.0006f), to = rotorAt.y + shape.AlongAxis(y1 - 0.0006f - rotorAt.y);
+            go.AddComponent<MeshFilter>().sharedMesh = WoundLine(radius, from, to);
             var sr = go.AddComponent<MeshRenderer>();
             sr.sharedMaterial = SpoolMaterial(line);
             sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

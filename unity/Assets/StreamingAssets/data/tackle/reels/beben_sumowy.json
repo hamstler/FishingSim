@@ -19,5 +19,6 @@
   "B": 0.72,
   "A": 1.0
  },
- "Model": "reels/big_ironwood"
+ "Model": "reels/big_ironwood",
+ "ModelScale": 0.874
 }

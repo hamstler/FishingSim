@@ -19,5 +19,6 @@
   "B": 0.62,
   "A": 1.0
  },
- "Model": "reels/small_hokuto"
+ "Model": "reels/small_hokuto",
+ "ModelScale": 0.794
 }

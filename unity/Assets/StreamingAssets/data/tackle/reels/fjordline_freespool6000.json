@@ -19,5 +19,6 @@
   "B": 0.3,
   "A": 1.0
  },
- "Model": "reels/baitrunner_fjordline"
+ "Model": "reels/baitrunner_fjordline",
+ "ModelScale": 0.909
 }

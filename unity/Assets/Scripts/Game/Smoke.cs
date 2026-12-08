@@ -2576,6 +2576,72 @@ namespace FishingSim.Game
                 Destroy(holder.gameObject);
                 yield return null;
             }
+            // each reel model's sizes side by side (ReelSizes: the series' own shape per size, ModelScale), plain finish
+            foreach (var reelId in ModelLibrary.IdsIn("reels"))
+            {
+                var sizes = new System.Collections.Generic.List<FishingSim.Data.ReelData>();
+                foreach (var reel in Tackle.Reels)
+                    if (reel.Model == reelId && !reel.ItemId.EndsWith("hs") && !reel.ItemId.EndsWith("pro"))
+                        sizes.Add(reel);
+                sizes.Sort((x, y) => Core.Physics.SpoolCapacity.SizeFromName(x.DisplayName, x.LineCapacity)
+                    .CompareTo(Core.Physics.SpoolCapacity.SizeFromName(y.DisplayName, y.LineCapacity)));
+                if (sizes.Count < 2 || !(ModelLibrary.Json(reelId) is { } json && JsonUtility.FromJson<Fishing.ReelFrame>(json) is { rotor: { Length: 3 } r }))
+                    continue;
+                // pass 1: the same row only scaled (no shape of its own), to compare
+                for (int pass = 0; pass < 2; pass++)
+                {
+                var line = new GameObject("Sizes").transform;
+                line.SetParent(root, false);
+                // the reels stand foot up (the model's z) in a row along the rod's axis (the model's y)
+                line.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                float x = 0f;
+                foreach (var reel in sizes)
+                {
+                    var model = ModelLibrary.Spawn(reelId, line);
+                    if (model == null)
+                        continue;
+                    TackleLook.DressTextured(model, Color.white);
+                    var frames = JsonUtility.FromJson<Fishing.ReelFrame>(json);
+                    Fishing.AssembleReel(model.transform, frames);
+                    var rotorAt = new Vector3(-r[0], r[1], r[2]);
+                    var shape = pass == 0 ? ReelSizes.Of(reel) : ReelSizes.Same;
+                    Fishing.DressSpool(model.transform, reelId, rotorAt, null, shape);
+                    ReelSizes.Apply(model.transform, shape, rotorAt, Vector3.right);
+                    float g = reel.ModelScale > 0.1f ? reel.ModelScale : 1f;
+                    model.transform.localScale = Vector3.one * g;
+                    model.transform.localPosition = new Vector3(0f, -x, 0f);
+                    // the crank turned a quarter so its arm and knob show from the side
+                    foreach (var t in model.GetComponentsInChildren<Transform>(true))
+                        if (t.name == "CrankPivot")
+                            t.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                    x += 0.16f * g + 0.03f;
+                    Debug.Log($"SMOKE reel size {reel.ItemId}: scale {g:0.000}, {shape}");
+                }
+                yield return null;
+                foreach (var t in line.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.layer = layer;
+                var lb = new Bounds(line.position, Vector3.zero);
+                bool first = true;
+                foreach (var rend in line.GetComponentsInChildren<Renderer>())
+                {
+                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    if (first) { lb = rend.bounds; first = false; }
+                    else lb.Encapsulate(rend.bounds);
+                }
+                string name = reelId.Substring(reelId.IndexOf('/') + 1) + (pass == 0 ? "" : "_uniform");
+                // orthographic: the sizes compare true, nearer ones are not drawn bigger
+                float dist = Mathf.Max(lb.size.x, lb.size.z) * 1.15f;
+                cam.orthographic = true;
+                cam.orthographicSize = lb.size.z * 0.5f / cam.aspect * 1.08f;
+                Snap($"tackle_sizes_{name}_left", lb.center, new Vector3(-1f, 0f, 0f), dist);
+                Snap($"tackle_sizes_{name}_right", lb.center, new Vector3(1f, 0f, 0f), dist);
+                cam.orthographicSize = lb.size.z * 0.5f / cam.aspect * 1.2f;
+                Snap($"tackle_sizes_{name}_front", lb.center, new Vector3(-0.8f, 0.35f, -0.25f), dist);
+                cam.orthographic = false;
+                Destroy(line.gameObject);
+                yield return null;
+                }
+            }
             RenderSettings.fog = fog;
             RenderTexture.active = null;
             Destroy(shot);

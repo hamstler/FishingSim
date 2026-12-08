@@ -149,7 +149,12 @@ namespace FishingSim.Game
                 {
                     Fishing.AssembleReel(model.transform, frames);
                     if (frames.rotor is { Length: 3 } r)
-                        Fishing.DressSpool(model.transform, _modelId, new Vector3(-r[0], r[1], r[2]), _previewLine);
+                    {
+                        var rotorAt = new Vector3(-r[0], r[1], r[2]);
+                        var shape = ReelSizes.Of(reel);
+                        Fishing.DressSpool(model.transform, _modelId, rotorAt, _previewLine, shape);
+                        ReelSizes.Apply(model.transform, shape, rotorAt, Vector3.right);
+                    }
                 }
             }
 
