@@ -3,7 +3,7 @@ patches, gives every material key its Cycles material (or one clay grey), skins 
 renders control views and macros, and exports the game GLB.
 
     blender -b --factory-startup --python tools/equipment_factory/efactory/lure_blender.py -- \
-        BUILD_DIR LURE_ID OUT_DIR [--mode clay|mat] [--views side,top,q34,...] [--res 1600x1000] [--samples 128]
+        BUILD_DIR LURE_ID OUT_DIR [--mode clay|mat|game] [--glb OTHER.glb] [--views side,top,q34,...] [--res 1600x1000] [--samples 128]
         [--prefix x_] [--export GAME.glb] [--blend MASTER.blend] [--wire] [--scale]
 
 Views (the lure's frame after import: nose -Y, up +Z, left +X):
@@ -88,6 +88,11 @@ def import_lure(path):
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     bpy.ops.import_scene.gltf(filepath=path)
+    # Blender 5.x's glTF importer gives imported bones a display shape (an "Icosphere" mesh object, 1 m): not a part
+    shapes = {pb.custom_shape for a in bpy.data.objects if a.type == 'ARMATURE' for pb in a.pose.bones
+              if pb.custom_shape is not None}
+    for ob in shapes:
+        bpy.data.objects.remove(ob)
     meshes = [o for o in bpy.data.objects if o.type == 'MESH']
     for ob in meshes:
         weld_and_shade(ob)
@@ -288,7 +293,7 @@ def fit_distance(obs, target, d, up, lens, aspect, margin=1.1, radius=None):
 
 def main():
     o = args()
-    path = os.path.join(o["build"], o["id"] + ".glb")
+    path = o.get("glb") or os.path.join(o["build"], o["id"] + ".glb")
     manifest = json.load(open(os.path.join(o["build"], o["id"] + ".json"), encoding="utf-8"))
     spec_finish = {}
     sp = o.get("spec")
@@ -299,7 +304,8 @@ def main():
     for ob in meshes:
         if ob.name.split(".")[0] in hide:
             ob.hide_render = True
-    assign(meshes, o["mode"], spec_finish)
+    if o["mode"] != "game":     # game: the GLB's own (baked) materials, as the game will show them
+        assign(meshes, o["mode"], spec_finish)
     arms = skin_soft(manifest) if o["mode"] == "mat" or o["export"] else None
     rx, ry = (int(v) for v in o["res"].split("x"))
     setup_render(int(o["samples"]), (rx, ry))
@@ -365,4 +371,5 @@ def main():
         print("[lure] exported", o["export"])
 
 
-main()
+if __name__ == "__main__":
+    main()

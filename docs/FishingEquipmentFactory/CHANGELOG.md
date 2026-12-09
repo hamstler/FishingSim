@@ -1,5 +1,40 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.2.0 (2026-12-09), poprawki według listy v0.2
+- Swimbait:
+  - segmenty budowane przez `HardBody.segment_mesh`;
+  - czoło tylnego segmentu to walec wokół osi zawiasu, gniazdo przedniego to walec większy o szczelinę, więc szczelina 1,2 mm jest stała przy każdym skręcie;
+  - zaokrąglona krawędź czoła;
+  - ogniwa na osi zawiasu;
+  - ciemniejszy grzbiet ogona, SSS 0,3.
+- Korpusy twarde:
+  - wypukła pokrywa skrzelowa (`body.gill`: łuk wypukły ku ogonowi, malowana linia na tej samej krawędzi);
+  - kołnierze oczek drutowych i uszka holu (`boss`);
+  - linia podziału formy (rowek 0,3 mm w bumpie);
+  - folia jako nieregularne łuski (Voronoi z jasnym przodem i cieniem pod krawędzią poprzedniej łuski) zamiast rombów.
+- Wahadłówka:
+  - farba kończy się przed fazką, więc brzeg jest goły;
+  - lakier szorstkość 0,24, warstwa 1,0 / 0,015.
+- Agrafka z krętlikiem od nowa:
+  - oczko górne;
+  - baryłka toczona z profilu;
+  - oczko dolne w drugiej płaszczyźnie;
+  - drut agrafki z pętlą, nogami, zgięciem i zatrzaskiem zakręconym wokół nogi.
+- Nowe `efactory/lure_game.py` i `cad/lure_game.sh`:
+  - wypalanie materiałów proceduralnych do tekstur (albedo, ORM, normal) na nowym układzie Smart UV;
+  - materiały czynnikowe z transmisją dla przezroczystego plastiku;
+  - decymacja do budżetów;
+  - LOD1–3 z drutami z buildów o mniejszej gęstości (`LURE_TESS` w `cad/lure_mesh.py`: ścieżka, boki, czapki, kółka łącznikowe, zadziory pominięte poniżej 0,3);
+  - skóra ogonów;
+  - raport `<id>_game.json` z odczytu GLB.
+- `lure_blender.py`:
+  - tryb `game` (render GLB z gry z jego materiałami) i `--glb`;
+  - usuwa kształty kości, które importer glTF Blendera 5.x dokłada jako „Icosphere” 1 m;
+  - `main()` pod `__main__`.
+- Specy:
+  - `textures.game` 1024 (swimbait 2048);
+  - budżety LOD2–3 podniesione: sam osprzęt (2 kotwice, 3 kółka) w najprostszej formie ma ok. 2 tys. trójkątów.
+
 ## Przynęty spinningowe 0.1.0 (2026-12-09), generator przynęt: benchmark etapu 1
 - Nowy generator `tools/equipment_factory/cad/lure_*.py` (siatki numpy + blacha B-rep build123d), opis w [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md).
 - Osprzęt z tabel rozmiarów (S):

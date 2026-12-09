@@ -228,8 +228,8 @@ def hard_paint(finish, name="body_paint"):
     # gill line: a thin dark arc just behind the head
     if f.get("gill"):
         gc = f.get("gill_u", 0.17)
-        arc = math_node(nt, 'MULTIPLY_ADD', math_node(nt, 'POWER', math_node(nt, 'ABSOLUTE', hgt), 2.0), -0.07,
-                        math_node(nt, 'SUBTRACT', u, gc))
+        sin2 = math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'POWER', math_node(nt, 'ABSOLUTE', hgt), 2.0))
+        arc = math_node(nt, 'MULTIPLY_ADD', sin2, -f.get("gill_bulge", 0.05), math_node(nt, 'SUBTRACT', u, gc))
         line = smoothstep(nt, math_node(nt, 'ABSOLUTE', arc), 0.0035, 0.001)
         line = math_node(nt, 'MULTIPLY', line, smoothstep(nt, math_node(nt, 'ABSOLUTE', hgt), 0.85, 0.6))
         col = mix_rgb(nt, math_node(nt, 'MULTIPLY', line, 0.4), col, (0.12, 0.08, 0.05))
@@ -238,27 +238,49 @@ def hard_paint(finish, name="body_paint"):
     C = f.get("girth_mm", 45.0)
     sv = combine(nt, math_node(nt, 'MULTIPLY', u, L), math_node(nt, 'MULTIPLY', v, C))
     scale_mm = f.get("scale_mm", 1.3)
+    # a scale-pattern foil (the holographic sheets laid under lure paint): rows of slightly irregular scales; each
+    # scale is lit from its covered front to its free rear edge, which the next scale's shadow outlines
     mp = nt.nodes.new('ShaderNodeMapping')
-    # a regular diamond scale foil (the holographic sheets laid under lure paint): a square grid turned 45 degrees,
-    # stretched along the body
-    mp.inputs['Rotation'].default_value = (0.0, 0.0, math.radians(45))
-    mp.inputs['Scale'].default_value = (0.8, 0.8, 1.0)
+    mp.inputs['Scale'].default_value = (1.0, f.get("scale_aspect", 1.35), 1.0)
     nt.links.new(sv, mp.inputs['Vector'])
-    cell = voronoi(nt, mp.outputs[0], 1.0 / scale_mm, 'F1', 0.0, '2D')
-    cid = voronoi(nt, mp.outputs[0], 1.0 / scale_mm, 'F1', 0.0, '2D', 'Color')
-    edge = voronoi(nt, mp.outputs[0], 1.0 / scale_mm, 'DISTANCE_TO_EDGE', 0.0, '2D')
+    sc = 1.0 / scale_mm
+    vn = nt.nodes.new('ShaderNodeTexVoronoi')
+    vn.voronoi_dimensions = '2D'
+    vn.feature = 'F1'
+    vn.inputs['Scale'].default_value = sc
+    vn.inputs['Randomness'].default_value = f.get("scale_jitter", 0.35)
+    nt.links.new(mp.outputs[0], vn.inputs['Vector'])
+    ve = nt.nodes.new('ShaderNodeTexVoronoi')
+    ve.voronoi_dimensions = '2D'
+    ve.feature = 'DISTANCE_TO_EDGE'
+    ve.inputs['Scale'].default_value = sc
+    ve.inputs['Randomness'].default_value = f.get("scale_jitter", 0.35)
+    nt.links.new(mp.outputs[0], ve.inputs['Vector'])
+    cell = vn.outputs['Distance']
+    edge = ve.outputs['Distance']
+    dv = nt.nodes.new('ShaderNodeVectorMath')
+    dv.operation = 'SUBTRACT'
+    nt.links.new(mp.outputs[0], dv.inputs[0])
+    nt.links.new(vn.outputs['Position'], dv.inputs[1])
+    dsep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(dv.outputs[0], dsep.inputs[0])
+    dx = math_node(nt, 'MULTIPLY', dsep.outputs['X'], sc)          # -0.5 front .. +0.5 rear of the scale
+    lit = math_node(nt, 'MULTIPLY_ADD', smoothstep(nt, dx, -0.45, 0.35), 0.5, 0.5)
+    shadow = math_node(nt, 'MULTIPLY', smoothstep(nt, edge, 0.07, 0.0), smoothstep(nt, dx, 0.0, 0.25))
+    lit = math_node(nt, 'MULTIPLY', lit, math_node(nt, 'SUBTRACT', 1.0, math_node(nt, 'MULTIPLY', shadow, 0.7)))
+    cid = vn.outputs['Color']
     rsep = nt.nodes.new('ShaderNodeSeparateColor')
     nt.links.new(cid, rsep.inputs[0])
     rnd = rsep.outputs[0]
     lw = nt.nodes.new('ShaderNodeLayerWeight')
     lw.inputs['Blend'].default_value = 0.4
-    # each scale of the foil is a small mirror at its own tilt: its own hue and brightness, turning with the view
-    hue_in = math_node(nt, 'MULTIPLY_ADD', sock(lw, "Facing", out=True), 1.3, math_node(nt, 'MULTIPLY', rnd, 0.35))
+    # each scale is a small mirror at its own tilt: its own hue, turning with the view
+    hue_in = math_node(nt, 'MULTIPLY_ADD', sock(lw, "Facing", out=True), 1.3, math_node(nt, 'MULTIPLY', rnd, 0.25))
     hsv = nt.nodes.new('ShaderNodeCombineColor')
     hsv.mode = 'HSV'
     nt.links.new(math_node(nt, 'FRACT', hue_in), hsv.inputs[0])
     hsv.inputs[1].default_value = f.get("foil_saturation", 0.22)
-    nt.links.new(math_node(nt, 'MULTIPLY_ADD', rnd, 0.35, 0.65), hsv.inputs[2])
+    nt.links.new(math_node(nt, 'MULTIPLY', lit, math_node(nt, 'MULTIPLY_ADD', rnd, 0.2, 0.8)), hsv.inputs[2])
     foil_col = hsv.outputs[0]
     foil_on = 0.0 if f.get("foil") in (None, "none") else 1.0
     # paint is thinner on the flanks: the foil shows there (and not where the bars/dots are painted on top)
@@ -275,11 +297,12 @@ def hard_paint(finish, name="body_paint"):
     set_in(b, coat=f.get("clear_coat", 1.0), coat_rough=0.02, coat_ior=1.52)
     # relief under the coat: each scale a low dome with a faint rim (embossed in the mould), the mould's parting line
     dome = math_node(nt, 'POWER', math_node(nt, 'SUBTRACT', 1.0, smoothstep(nt, cell, 0.0, 0.75)), 1.5)
-    rim = smoothstep(nt, edge, 0.05, 0.0)
-    rel = math_node(nt, 'MULTIPLY_ADD', rim, 0.25, dome)
+    rel = math_node(nt, 'MULTIPLY_ADD', shadow, -0.35, math_node(nt, 'MULTIPLY', dome, 0.4))
+    rel = math_node(nt, 'ADD', rel, math_node(nt, 'MULTIPLY', lit, 0.6))
     rel = math_node(nt, 'MULTIPLY', rel, math_node(nt, 'ADD', show, 0.15))
-    part = smoothstep(nt, math_node(nt, 'ABSOLUTE', math_node(nt, 'SINE', ang)), 0.004, 0.0)
-    hsum = math_node(nt, 'MULTIPLY_ADD', part, 0.6, rel)
+    pw = 2 * math.pi * f.get("seam_mm", 0.3) / C
+    part = smoothstep(nt, math_node(nt, 'ABSOLUTE', math_node(nt, 'SINE', ang)), pw, pw * 0.2)
+    hsum = math_node(nt, 'MULTIPLY_ADD', part, 1.6, rel)
     bmp = nt.nodes.new('ShaderNodeBump')
     bmp.inputs['Strength'].default_value = 0.12
     bmp.inputs['Distance'].default_value = 0.00004
@@ -336,7 +359,7 @@ def plate_paint(finish, name="spoon_paint"):
         band = math_node(nt, 'MULTIPLY', band, smoothstep(nt, edge, 0.47, 0.3))
         col = mix_rgb(nt, math_node(nt, 'MULTIPLY', band, 0.85), col, f.get("bar_colour", (0.05, 0.07, 0.03)))
     nt.links.new(col, b.inputs['Base Color'])
-    set_in(b, rough=0.32, coat=1.0, coat_rough=0.04)
+    set_in(b, rough=0.24, coat=1.0, coat_rough=0.015)
     oc = obj_coord(nt)
     bump(nt, b, noise(nt, oc, 3000.0, 2.0, 0.5), 0.03, 0.00002)
     return m
@@ -348,9 +371,18 @@ def soft_plastic(finish, name="soft_plastic"):
     f = finish
     m, nt, b = new(name)
     col = f.get("soft_colour", f.get("main", (0.92, 0.91, 0.86)))
-    set_in(b, base=col, rough=0.42, sss=f.get("sss", 0.55), sss_scale=0.0035, spec=0.45)
+    set_in(b, base=col, rough=0.42, sss=f.get("sss", 0.55), sss_scale=f.get("sss_mm", 3.5) * 0.001, spec=0.45)
     b.inputs['Subsurface Radius'].default_value = (1.0, 0.85, 0.7)
     oc = obj_coord(nt)
+    if f.get("soft_back"):
+        # darker back fading into the flank: by the height over the part's centre line (object Z, metres; the
+        # tail's node sits on the body's axis), the border wandering a little
+        sepo = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(oc, sepo.inputs[0])
+        wob = noise(nt, oc, 400.0, 2.0, 0.5)
+        up = math_node(nt, 'MULTIPLY_ADD', wob, 0.0012, sepo.outputs['Z'])
+        lo_, hi_ = f.get("soft_back_from", -0.0012), f.get("soft_back_to", 0.0022)
+        col = mix_rgb(nt, smoothstep(nt, up, lo_, hi_), col, f["soft_back"])
     # pearl: a soft sheen that shifts with the view
     lw = nt.nodes.new('ShaderNodeLayerWeight')
     lw.inputs['Blend'].default_value = 0.3
@@ -424,6 +456,9 @@ def make(key, finish):
         tf = dict(f)
         tf["soft_colour"] = f.get("tail_colour", f.get("flank", (0.6, 0.55, 0.4)))
         tf["glitter"] = f.get("tail_glitter", 0.04)
+        tf["soft_back"] = f.get("tail_back")
+        tf["sss"] = f.get("tail_sss", 0.35)
+        tf["pearl"] = f.get("tail_pearl", 0.15)
         return soft_plastic(tf, "soft_tail")
     if key == "lead_paint":
         return lead_paint(f)

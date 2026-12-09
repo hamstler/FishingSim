@@ -16,9 +16,15 @@ solid (VISUAL_QA V0.2), while a wire's geometry is fully defined by its centreli
 evaluates exactly to a chosen chord tolerance."""
 import json
 import math
+import os
 import struct
 
 import numpy as np
+
+# tessellation of wire parts for the game LODs: LURE_TESS < 1 keeps that share of a centreline's points (by index, so
+# bends formed with dense points stay denser), sqrt(LURE_TESS) of the section's sides (at least 5, 4 below 0.15) and
+# of a round cap's rings; hardware tables use it too (split rings, barbs); 1 = master
+TESS = float(os.environ.get("LURE_TESS", "1"))
 
 
 class Mesh:
@@ -318,7 +324,7 @@ def sweep(path, section, caps=("round", "round"), up=None, twist=None, uv_scale=
         sec = S[i]
         r = float(np.mean(np.linalg.norm(sec, axis=1)))
         if kind == "round":
-            m = 6
+            m = max(1, int(round(6 * min(TESS, 1.0) ** 0.5)))
             out = []
             for k in range(1, m + 1):
                 a = (math.pi / 2) * k / m
@@ -361,6 +367,12 @@ def tube(path, radius, n=16, caps=("round", "round"), up=None):
     """A wire of radius (scalar or per-point array) along the path."""
     P = np.asarray(path, float)
     r = np.broadcast_to(np.asarray(radius, float), (len(P),))
+    if TESS < 1.0:
+        n = max(4 if TESS < 0.15 else 5, int(round(n * TESS ** 0.5)))
+        m = max(min(len(P), 3), int(round(len(P) * TESS)))
+        if m < len(P):
+            idx = np.unique(np.round(np.linspace(0, len(P) - 1, m)).astype(int))
+            P, r = P[idx], r[idx]
     base = circle2d(1.0, n)
     S = r[:, None, None] * base[None]
     return sweep(P, S, caps, up)

@@ -1,35 +1,44 @@
 # Project Precision: stan projektu
 
-## Przynęty spinningowe: stan na 2026-12-09, generator 0.1.0 (benchmark etapu 1), **niezaakceptowane**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.2.0, **niezaakceptowane**
+
+Użytkownik po etapie 1 (0.1.0) kazał poprawiać według listy v0.2 z VISUAL_QA.md. Punkty 1–5 listy są zrobione (z wyjątkami niżej), 6–7 nie.
 
 Zrobione:
-- **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
-- **6 benchmarków** z różnych rodzin oraz arkusz kontrolny osprzętu:
-  - minnow 90 (okoń);
-  - wahadłówka classic 18 g;
-  - obrotówka round nr 3;
-  - ripper 10 cm na główce 15 g;
-  - swimbait łamany 160;
-  - popper 60.
-- **Kontrola masy**: wahadłówka 18,5 g wobec 18 g w grze, obrotówka 7,4 g wobec 8 g, główka z hakiem 14,6 g wobec 15 g. Twarde korpusy są puste, więc ich nie liczymy.
-- **Rendery** clay i materiałowe z bliska: makra oka, steru, kotwicy, paletki ze strzemiączkiem, główki jigowej i przegubu swimbaita; ujęcia na macie 1 mm.
-  - Arkusze: [renders/lure_v0.1_clay.jpg](renders/lure_v0.1_clay.jpg), [renders/lure_v0.1_mat_1.jpg](renders/lure_v0.1_mat_1.jpg), [renders/lure_v0.1_mat_2.jpg](renders/lure_v0.1_mat_2.jpg), [renders/lure_v0.1_mat_3.jpg](renders/lure_v0.1_mat_3.jpg).
-  - Pełne PNG: `X:\Gra\equipment-factory-builds\lures\renders\`.
-- **Eksport GLB** ze skórą miękkich ogonów (ripper, swimbait) i punktami, sprawdzony odczytem z powrotem.
+- **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`, `lure_game.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
+- **6 benchmarków** i arkusz kontrolny osprzętu: minnow 90 (okoń), wahadłówka classic 18 g, obrotówka round nr 3, ripper 10 cm na główce 15 g, swimbait łamany 160, popper 60.
+- **v0.2, geometria i wygląd**:
+  - swimbait z przegubami kula–gniazdo, stałą szczeliną i ciągłym obrysem;
+  - twarde korpusy z wypukłą pokrywą skrzelową, kołnierzami oczek drutowych, linią podziału formy i folią z łusek;
+  - wahadłówka z gołą fazką brzegu i cieńszym lakierem;
+  - nowa agrafka z krętlikiem baryłkowym i zatrzaskiem.
+- **v0.2, gra**:
+  - wypalone tekstury (albedo, ORM, normal; 1024, swimbait 2048);
+  - hero i LOD1–3 jako osobne GLB, druty LOD-ów z generatora o mniejszej gęstości;
+  - skóra ogonów, przezroczysty ster jako transmisja;
+  - kontrola po odczycie: punkty, przeguby i kości zachowane na każdym poziomie.
+- **Rendery**:
+  - [renders/lure_v0.2_mat_1.jpg](renders/lure_v0.2_mat_1.jpg) i [renders/lure_v0.2_mat_2.jpg](renders/lure_v0.2_mat_2.jpg): master w Cycles;
+  - [renders/lure_v0.2_game.jpg](renders/lure_v0.2_game.jpg): GLB z gry z własnymi materiałami, hero / LOD2 / LOD3;
+  - etap 1: `renders/lure_v0.1_*.jpg`;
+  - pełne PNG: `X:\Gra\equipment-factory-builds\lures\renders\`, GLB do gry: `X:\Gra\equipment-factory-builds\lures\game\`.
 
-Uczciwa ocena (szczegóły i lista v0.2 w VISUAL_QA.md):
-- Najlepiej wypadają obrotówka i ripper.
-- Minnow, popper i wahadłówka są dobre, ale bez detali formy (linia podziału, rzeźba głowy, fazka blachy).
-- Swimbait jest najsłabszy: segmenty jak beczułki.
+Uczciwa ocena (szczegóły w VISUAL_QA.md):
+- Swimbait przestał wyglądać jak beczułki.
+- Minnow ma rzeźbę głowy i łuski.
+- Wersje do gry trzymają wygląd mastera na hero i LOD1.
+- Na LOD2–3 widać ograniczenia:
+  - paletka obrotówki ma smugi normal mapy;
+  - ripper na LOD3 jest kanciasty;
+  - LOD3 przekracza budżet o 25–50 % (patrz VISUAL_QA).
 
 Nie zrobione:
-- wypalone tekstury i LOD dla gry (GLB niesie dziś tylko kolory bazowe);
-- budżety hero: master ma 106–343 tys. trójkątów;
-- pozostałe rodziny;
-- warianty serii;
-- Unity.
+- kieszeń steru, wariant „naklejka holo” wahadłówki;
+- krętlik łożyskowy, przypon stalowy;
+- pozostałe rodziny (punkt 6 listy);
+- warianty serii i Unity (punkt 7: dopiero po akceptacji benchmarku).
 
-Czekamy na ocenę użytkownika, zanim zrobimy warianty i podpięcie do Unity.
+Czekamy na ocenę użytkownika.
 
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 

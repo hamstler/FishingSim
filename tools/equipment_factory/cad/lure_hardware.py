@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-from cad.lure_mesh import (Mesh, merge, tube, sweep, join, smooth_joins, arc_points, helix_points, circle2d,
+from cad.lure_mesh import (TESS, Mesh, merge, tube, sweep, join, smooth_joins, arc_points, helix_points, circle2d,
                            rounded_rect2d, rot, affine, basis_from)
 
 # ------------------------------------------------------------------ size tables (S)
@@ -99,6 +99,8 @@ def treble(size="#6", mat="hook_black_nickel", phase_deg=0.0, seg=14, point_styl
         u = (s[m] - s_tip0) / lp
         rr[m] = r * np.maximum(1 - u, 0.0) ** (0.75 if point_style == "needle" else 1.0) + 0.012 * d * (1 - u)
         meshes.append(tube(path, rr, seg, caps=("round", "point")))
+        if TESS < 0.3:      # LOD2-3: a barb of 0.4 mm is below a pixel there
+            continue
         # barb: a wedge cut up from the inner side, pointing back down and in
         sb = s_tip0 + 0.32 * lp
         ib = int(np.searchsorted(s, sb))
@@ -135,6 +137,10 @@ def split_ring(size="#3", mat="steel_ring", seg_round=360, start_deg=-60.0):
     ri = od / 2 - w
     Rc = ri + w / 2
     turns = 2.0
+    corner = 4
+    if TESS < 1.0:          # game LODs (cad/lure_mesh.py LURE_TESS)
+        seg_round = max(12, int(round(seg_round * TESS ** 1.5)))
+        corner = max(1, int(round(4 * TESS)))
     a0 = math.radians(start_deg)
     a1 = a0 + 2 * math.pi * turns - 0.12
     n = int(seg_round * turns)
@@ -144,7 +150,7 @@ def split_ring(size="#3", mat="steel_ring", seg_round=360, start_deg=-60.0):
     path = helix_points(cen, (1, 0, 0), (0, 1, 0), Rc, pitch, a0, a1, n)
     path[:, 0] -= path[:, 0].mean()
     # section in the sweep's (N, B): N ~ radial (the RMF of a helix stays close to the principal normal)
-    base = rounded_rect2d(t * 0.98, w, min(t, w) * 0.38, 4)
+    base = rounded_rect2d(t * 0.98, w, min(t, w) * 0.38, corner)
     sec = np.broadcast_to(base, (len(path),) + base.shape).copy()
     # bevelled ends: over the last ~35 degrees the radial width shrinks from the outside
     ang = np.linspace(a0, a1, n)
@@ -325,60 +331,95 @@ def jig_hook(size="2/0", eye_angle_deg=90.0, mat="hook_black_nickel", collar_len
 # ------------------------------------------------------------------ snap with a barrel swivel
 
 def snap_swivel(size="#2", mat="steel_wire", brass="brass_swivel"):
-    """A barrel swivel with a safety snap (agrafka z kretlikiem): the swivel's line eye at the top (origin = its
-    inner top), the barrel, the snap's eye below, the snap's bent wire with its hooked latch. Hangs along -Y."""
+    """A barrel swivel with a safety snap (agrafka z kretlikiem). Hangs along -Y, origin = the inner top of the
+    swivel's line eye.
+      swivel: a brass barrel (rounded ends, a slight waist at each end where the wire goes in), a closed wire eye at
+              each end on a short neck; the top eye in the YZ plane, the bottom one turned 90 deg (XY plane)
+      snap:   one wire: a loop through the swivel's bottom eye (YZ plane), leg A down, a round bend at the bottom,
+              leg B up with an outward bow, and the latch, a small hook that wraps leg A from behind."""
     Ls, Lb, d = SNAP_SWIVELS[size]
     r = d / 2
-    meshes = []
-    eye_in = 1.6
+    meshes, brass_m = [], []
+    eye_in = 1.5 * d / 0.6
     Re = eye_in / 2 + r
-    # top eye (plane YZ)
-    top = arc_points((0, -Re + r - r, 0), (0, 1, 0), (0, 0, 1), Re, 0.4, 2 * math.pi - 0.4, 50)
-    top[:, 1] -= 0.0
-    meshes.append(tube(top, r, 12, caps=("round", "round")))
-    # barrel: a revolved bead (brass), hole ends
-    yb0 = -2 * Re - 0.2
-    prof = []
-    for t in np.linspace(0, 1, 30):
-        y = yb0 - t * (Lb - 2 * 2 * Re)
-        rad = 1.15 + 0.55 * math.sin(math.pi * t) ** 0.6
-        prof.append((rad, y))
-    from cad.lure_mesh import grid
+    # top eye (YZ plane): inner top at y = 0
+    yc_top = -eye_in / 2
+    meshes.append(tube(arc_points((0, yc_top, 0), (0, 1, 0), (0, 0, 1), Re, 0.0, 2 * math.pi, 64), r, 12,
+                       caps=(None, None)))
+    neck = 0.6
+    y_bar0 = yc_top - Re - neck                       # barrel's top end
+    meshes.append(tube(np.array([[0, yc_top - Re + 0.2, 0], [0, y_bar0 - 0.6, 0]]), r * 1.05, 12, ("flat", "flat")))
+    Lbar = max(Lb - 2 * (2 * Re + neck), 3.0)
+    Rb = 1.05 * d / 0.6 * 1.15
+    prof = smooth_profile_pts([(0.0, 0.0), (r * 1.3, 0.0), (Rb * 0.62, -0.18), (Rb * 0.78, -0.5),
+                               (Rb * 0.95, -Lbar * 0.3), (Rb, -Lbar * 0.5), (Rb * 0.95, -Lbar * 0.7),
+                               (Rb * 0.78, -Lbar + 0.5), (Rb * 0.62, -Lbar + 0.18), (r * 1.3, -Lbar),
+                               (0.0, -Lbar)])
+    G = []
     ang = np.linspace(0, 2 * math.pi, 40, endpoint=False)
-    G = np.array([[[rad * math.cos(a), y, rad * math.sin(a)] for a in ang] for rad, y in prof])
-    bar = grid(G[::-1], True, False, False)
+    for rad, yy in prof:
+        G.append([[rad * math.cos(t), y_bar0 + yy, rad * math.sin(t)] for t in ang])
+    from cad.lure_mesh import grid
+    bar = grid(np.array(G), True, True, True)
     if bar.volume() < 0:
         bar.F = bar.F[:, ::-1]
-    # close the barrel ends with small discs
-    bar_m = bar
-    bar_m.mat = brass
-    meshes_b = [bar_m]
-    for yy, rad in ((prof[0][1], prof[0][0]), (prof[-1][1], prof[-1][0])):
-        disk = tube(np.array([[0, yy + 0.01, 0], [0, yy - 0.01, 0]]), rad, 40, caps=("flat", "flat"))
-        disk.mat = brass
-        meshes_b.append(disk)
-    # lower eye
-    y_bar_end = prof[-1][1]
-    low_c = np.array([0, y_bar_end - Re - 0.1, 0])
-    low = arc_points(low_c, (1, 0, 0), (0, -1, 0), Re, -math.pi / 2 + 0.4, 3 * math.pi / 2 - 0.4, 50)
-    low = np.stack([np.zeros(len(low)), low[:, 1], low[:, 0]], 1)
-    meshes.append(tube(low, r, 12, caps=("round", "round")))
-    # the snap: a long loop of wire (pear shaped) hanging from the lower eye, closing with a hooked latch
-    ys = low_c[1] - Re
+    bar.mat, bar.name = brass, "Barrel"
+    brass_m.append(bar)
+    y_bar1 = y_bar0 - Lbar
+    # bottom eye (XY plane, normal Z)
+    yc_low = y_bar1 - neck - Re
+    meshes.append(tube(np.array([[0, y_bar1 + 0.6, 0], [0, yc_low + Re - 0.2, 0]]), r * 1.05, 12, ("flat", "flat")))
+    meshes.append(tube(arc_points((0, yc_low, 0), (0, 1, 0), (1, 0, 0), Re, 0.0, 2 * math.pi, 64), r, 12,
+                       caps=(None, None)))
+    # the snap: its loop (YZ plane) round the bottom eye's wire, through the eye
+    ys = yc_low - Re                                   # the bottom eye's wire centre at its bottom
+    rl = Re * 0.85
+    loop_c = np.array([0, ys - r * 0.2 - rl + r, 0.0])
+    loop = arc_points(loop_c, (0, 1, 0), (0, 0, -1), rl, -0.6, 2 * math.pi - 0.9, 60)
     H = Ls
-    W = 0.30 * Ls
-    pts = []
-    for t in np.linspace(0, 2 * math.pi, 140):
-        y = ys - H * (0.5 - 0.5 * math.cos(t)) * 1.0
-        x = (W / 2) * math.sin(t) * (0.55 + 0.45 * (0.5 - 0.5 * math.cos(t)))
-        pts.append((x, y, 0.0))
-    snap = np.array(pts)
-    meshes.append(tube(snap[3:-3], r, 12, caps=("round", "round")))
-    hang = np.array([0, ys - H, 0.0])
+    y_top = loop_c[1] - rl
+    rb = 0.15 * Ls                                     # bottom bend radius
+    yb = y_top - H + rb
+    zA0, zA1 = -0.5 * d, -rb                           # leg A from under the loop out to the bend
+    legA = np.array([[0, y_top - k * (y_top - yb) / 30, zA0 + (zA1 - zA0) * (k / 30) ** 1.6] for k in range(31)])
+    bend = arc_points((0, yb, 0), (0, 0, -1), (0, -1, 0), rb, 0.0, math.pi, 40)
+    # leg B back up with a slight outward bow, ending level with the latch
+    y_latch = y_top - 0.32 * H
+    legB = []
+    for k in range(1, 31):
+        q = k / 30
+        y = yb + q * (y_latch - yb)
+        z = rb * (1 - q) + (0.9 * d) * q + 0.08 * Ls * math.sin(math.pi * q)
+        legB.append([0, y, z])
+    legB = np.array(legB)
+    # latch: across behind leg A (+X side) and round it
+    zA_l = zA0 + (zA1 - zA0) * ((y_top - y_latch) / (y_top - yb)) ** 1.6
+    cross = np.array([[d * 0.6 * k / 10, y_latch + 0.05 * k, legB[-1, 2] + (zA_l - legB[-1, 2]) * k / 10]
+                      for k in range(1, 11)])
+    rc = d * 1.08
+    curl = arc_points((0, y_latch + 0.5, zA_l), (1, 0, 0), (0, 0, -1), rc, 0.0, math.pi * 1.25, 30)
+    path, jn = join(loop, legA, bend, legB, cross, curl)
+    path = smooth_joins(path, jn, 0.5)
+    meshes.append(tube(path, r, 12, caps=("round", "round")))
+    hang = np.array([0, yb - rb - r, 0.0])
     m = merge(meshes, mat, "Snap")
-    return Part("SnapSwivel", [m] + [merge(meshes_b, brass, "Barrel")], hang_point=hang,
+    return Part("SnapSwivel", [m, merge(brass_m, brass, "Barrel")], hang_point=hang,
                 info={"kind": "snap_swivel", "size": size, "snap_mm": Ls, "swivel_mm": Lb, "wire_mm": d,
                       "status": "S"})
+
+
+def smooth_profile_pts(points, n=12):
+    """A smooth (r, z) profile through control points (Catmull-Rom)."""
+    P = np.asarray(points, float)
+    out = []
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]
+        for k in range(n):
+            t = k / n
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-1])
+    return [tuple(map(float, p)) for p in out]
 
 
 # ------------------------------------------------------------------ chains

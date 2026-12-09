@@ -17,7 +17,7 @@
   "finish": {"kind": "plate_paint", "pattern": "bars", "main": [0.42, 0.55, 0.08], "accent": [0.98, 0.62, 0.06],
              "bars": 5, "bar_colour": [0.04, 0.06, 0.02], "back_metal": [0.92, 0.92, 0.94], "back_hammered": false},
   "wear": "new", "lod": "master",
-  "budgets": {"master": "unlimited", "hero": 30000, "lod1": 6000, "lod2": 1500, "lod3": 400},
-  "textures": {"bake": 2048, "game": 1024},
+  "budgets": {"master": "unlimited", "hero": 30000, "lod1": 6000, "lod2": 1800, "lod3": 900},
+  "textures": {"bake": 1024, "game": 1024},
   "references": "type study only (classic casting spoon); no product copied"
 }

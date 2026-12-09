@@ -74,6 +74,7 @@ class HardBody:
         self.nose_z = nose_z
         self.cup = cup              # popper mouth: dict(depth (of L), rim (of the local half size))
         self.dimples = []           # (t, phi, radius_mm, depth_mm)
+        self.gill = None            # moulded gill cover: dict(u, bulge, height mm, edge (of L))
 
     def sizes(self, t):
         t = np.asarray(t, float)
@@ -119,6 +120,32 @@ class HardBody:
         phi = math.acos(min(1.0, c))
         return phi if h >= 0 else math.pi - phi
 
+    def relief(self, P, T, phi):
+        """Moulded relief on the side surface P (rows along t, columns round phi): the gill cover stands `height` mm
+        proud of the body ahead of its edge, an arc convex towards the tail (u = u0 + bulge sin^2 phi) that fades out
+        towards the back and the belly."""
+        if not self.gill:
+            return P
+        g = self.gill
+        T = np.broadcast_to(np.asarray(T, float).reshape(len(P), -1), P.shape[:2])
+        ph = np.broadcast_to(phi[None, :], P.shape[:2])
+        ug = g["u"] + g.get("bulge", 0.05) * np.sin(ph) ** 2
+        e = g.get("edge", 0.0045)
+        ahead = np.clip((ug - T) / e, 0, 1)
+        ahead = ahead * ahead * (3 - 2 * ahead)
+        # only on the head: fade in from the snout over the first 40 % of the cover
+        ahead = ahead * np.clip((T - g.get("from", 0.04)) / 0.05, 0, 1)
+        side = np.clip((0.86 - np.abs(np.cos(ph))) / 0.25, 0, 1)
+        h = g.get("height", 0.12) * ahead * side
+        top, bot, hw, ex = self.sizes(T[:, 0])
+        yc = (0.5 * (top + bot))[:, None]
+        rx, ry = P[..., 0], P[..., 1] - yc
+        rr = np.maximum(np.hypot(rx, ry), 1e-6)
+        out = P.copy()
+        out[..., 0] += h * rx / rr
+        out[..., 1] += h * ry / rr
+        return out
+
     def add_dimple(self, t, phi, radius, depth):
         self.dimples.append((t, phi, radius, depth))
 
@@ -134,6 +161,7 @@ class HardBody:
         X, Y = self.section(top[:, None], bot[:, None], hw[:, None], ex[:, None], phi[None, :])
         Z = np.broadcast_to((self.nose_z - t * self.L)[:, None], X.shape)
         P = np.stack([X, Y, Z], -1)
+        P = self.relief(P, t, phi)
         rows_pre = []
         if self.cup and t0 == 0.0:
             # the cupped mouth: from the centre of the cup out to the rim (row 0 of the body)
@@ -164,6 +192,117 @@ class HardBody:
         pole_s = pole_s or bool(round0) or bool(rows_pre)
         pole_e = (t1 == 1.0 and self.tail_round > 0) or bool(round1)
         m = grid(G, True, pole_s, pole_e, np.stack([uu, vv], -1))
+        if m.volume() < 0:
+            m.F = m.F[:, ::-1]
+        m.mat, m.name = mat, name
+        return m
+
+
+    def segment_mesh(self, t0, t1, cut0=None, cut1=None, nu=200, nv=112, edge_r=0.6, ncap=14, mat="body_paint",
+                     name="Seg"):
+        """One segment of a jointed body whose cut ends follow the joint's faces instead of shrinking the section.
+
+        cut0 (front end) / cut1 (rear end): None = the body's own end (nose/tail rounding, or a flat end with a small
+        rounded edge when the body is still full there), or dict(zh, R, side) = the face is a vertical cylinder of
+        radius R about the hinge axis (x = 0, z = zh): side "convex" keeps the part with z <= zh + sqrt(R^2 - x^2)
+        (the rear segment's rounded nose), "concave" keeps z >= zh + sqrt(R^2 - x^2) (the front segment's socket).
+        Yawing about the hinge keeps the gap between a convex face of R and a concave face of R + gap constant.
+        edge_r (mm) rounds the edge between the side and a cut face."""
+        L = self.L
+        phi = np.linspace(0, 2 * math.pi, nv, endpoint=False)
+
+        def side(t):
+            top, bot, hw, ex = self.sizes(np.atleast_1d(t))
+            x, y = self.section(top[:, None], bot[:, None], hw[:, None], ex[:, None], phi[None, :])
+            return x, y, top, bot
+
+        def face_z(cut, x):
+            return cut["zh"] + np.sqrt(np.maximum(cut["R"] ** 2 - x ** 2, 0.0))
+
+        def t_on_face(cut, t_guess):
+            """Per column: the t where the body's side meets the cut face (bisection, z decreases with t)."""
+            lo = np.full(nv, max(t_guess - 0.15, 0.0))
+            hi = np.full(nv, min(t_guess + 0.15, 1.0))
+            for _ in range(40):
+                mid = 0.5 * (lo + hi)
+                top, bot, hw, ex = self.sizes(mid)
+                x, _ = self.section(top, bot, hw, ex, phi)
+                f = (self.nose_z - mid * L) - face_z(cut, x)          # > 0: in front of the face
+                lo = np.where(f > 0, mid, lo)
+                hi = np.where(f > 0, hi, mid)
+            return 0.5 * (lo + hi)
+
+        ta = t_on_face(cut0, t0) if cut0 else np.full(nv, t0)
+        tb = t_on_face(cut1, t1) if cut1 else np.full(nv, t1)
+        s = np.linspace(0, 1, nu)
+        w = 0.5 - 0.5 * np.cos(math.pi * s)
+        T = ta[None, :] + (tb - ta)[None, :] * w[:, None]               # (nu, nv)
+        top, bot, hw, ex = self.sizes(T.ravel())
+        top, bot, hw, ex = (a.reshape(T.shape) for a in (top, bot, hw, ex))
+        X, Y = self.section(top, bot, hw, ex, phi[None, :])
+        Z = self.nose_z - T * L
+        yc = 0.5 * (top + bot)
+        # round the edges at cut ends: pull the side in towards the section's centre within edge_r of the face
+        flat0 = cut0 is None and (t0 > 0.0 or self.cup is None and self.nose_round <= 0)
+        flat1 = cut1 is None and (t1 < 1.0 or self.tail_round <= 0)
+        for cut, flat, zend in ((cut0, flat0, Z[0]), (cut1, flat1, Z[-1])):
+            if not (cut or flat):
+                continue
+            d = np.abs(Z - zend[None, :]) / edge_r
+            ins = edge_r * (1 - np.sqrt(np.clip(1 - (1 - np.clip(d, 0, 1)) ** 2, 0, 1)))
+            rad = np.maximum(np.hypot(X, Y - yc), 1e-6)
+            k = np.maximum(1 - ins / rad, 0.0)
+            X, Y = X * k, yc + (Y - yc) * k
+        P = self.relief(np.stack([X, Y, Z], -1), T, phi)
+        UV = np.stack([T, np.broadcast_to(np.linspace(0, 1, nv + 1)[None, :-1], T.shape)], -1)
+
+        def cap(row, uvrow, cut, centre_z):
+            """Rows from the edge loop to the face's centre, on the face."""
+            c = row.mean(axis=0)
+            c[2] = centre_z
+            rows, uvs = [], []
+            for j in range(1, ncap + 1):
+                q = 1 - j / ncap
+                pr = c + (row - c) * q
+                if cut:
+                    pr[:, 2] = face_z(cut, pr[:, 0])
+                else:
+                    pr[:, 2] = row[:, 2]
+                rows.append(pr)
+                uvs.append(uvrow)
+            return rows, uvs
+        if cut0:
+            P[0, :, 2] = face_z(cut0, P[0, :, 0])
+        if cut1:
+            P[-1, :, 2] = face_z(cut1, P[-1, :, 0])
+        rows = list(P)
+        uvr = list(UV)
+        pole0 = pole1 = False
+        if cut0 or flat0:
+            cr, cu = cap(P[0], UV[0], cut0, face_z(cut0, np.array([0.0]))[0] if cut0 else P[0, 0, 2])
+            rows = cr[::-1] + rows
+            uvr = cu[::-1] + uvr
+            pole0 = True
+        else:
+            pole0 = True       # the nose's own rounding ends in a point
+        if cut1 or flat1:
+            cr, cu = cap(P[-1], UV[-1], cut1, face_z(cut1, np.array([0.0]))[0] if cut1 else P[-1, 0, 2])
+            rows = rows + cr
+            uvr = uvr + cu
+            pole1 = True
+        else:
+            pole1 = True
+        G = np.array(rows)
+        # eye dimples, as in mesh()
+        for (td, pd, rd, dd) in self.dimples:
+            cpt = self.point(td, pd)
+            nrm = self.normal(td, pd)
+            dist = np.linalg.norm(G - cpt, axis=-1)
+            wgt = np.clip(1 - (dist / rd) ** 2, 0, 1) ** 2
+            G = G - (wgt * dd)[..., None] * nrm
+        uv = np.array(uvr)
+        uv = np.concatenate([uv, np.stack([uv[:, :1, 0], np.ones((len(uv), 1))], -1)], 1)
+        m = grid(G, True, pole0, pole1, uv)
         if m.volume() < 0:
             m.F = m.F[:, ::-1]
         m.mat, m.name = mat, name

@@ -72,6 +72,14 @@ class Assembly:
         return self.add_world(name, parent, Rm @ np.asarray(R_b, float), tm + Rm @ np.asarray(p_b, float), meshes,
                               extras)
 
+    def attach_body_mesh(self, node, mesh):
+        """Adds a mesh given in the body frame to a node (converted into the node's frame)."""
+        Rn, tn = self.world(node)
+        Rm, tm = self.world(self.frame)
+        m = mesh.copy()
+        m.V = (tm + mesh.V @ Rm.T - tn) @ Rn
+        self.nodes[node]["meshes"].append(m)
+
     def point(self, name, parent, p_local, extras=None):
         i = self.node("pt_" + name, parent, p_local, None, (), extras)
         self.points[name] = i
@@ -187,7 +195,33 @@ def hard_body_from(spec):
     b = spec["body"]
     body = lb.HardBody(b["length"], b["stations"], b.get("nose_round", 0.06), b.get("tail_round", 0.02),
                        cup=b.get("cup"))
+    body.gill = b.get("gill")
     return body
+
+
+def boss(body, t, phi, wire_d, name="Boss"):
+    """The moulded boss round a wire eye where it leaves the body: a low rounded collar, sunk into the surface,
+    painted like the body there (UV = the body's at that point)."""
+    p = body.point(t, phi)
+    n = body.normal(t, phi)
+    r0, r1, h = wire_d * 0.55, wire_d * 1.9, 0.38
+    # from the hole's wall (going down into the body) over a rounded top out to the foot, which sinks in
+    prof = [(r0, -0.6), (r0, h * 0.7)]
+    for a in np.linspace(0.0, math.pi / 2, 9):
+        prof.append((r0 + 0.25 * (r1 - r0) + 0.75 * (r1 - r0) * math.sin(a), h * math.cos(a)))
+    prof.append((r1 + 0.15, -0.6))
+    m = lb.revolve_mesh(prof, 40, "body_paint", name, closed_ends=False)
+    z = n
+    x = np.cross(np.array([0, 0, 1.0]), z) if abs(z[2]) < 0.9 else np.array([1.0, 0, 0])
+    x /= np.linalg.norm(x)
+    y = np.cross(z, x)
+    M = np.eye(4)
+    M[:3, :3] = np.stack([x, y, z], 1)
+    M[:3, 3] = p - n * 0.1
+    m = m.transformed(M)
+    m.mat, m.name = "body_paint", name
+    m.UV = np.tile([[t, phi / (2 * math.pi)]], (len(m.V), 1))
+    return m
 
 
 def lip_mesh(lip):
@@ -251,6 +285,9 @@ def wobbler(spec):
                                                              spec.get("mesh", {}).get("nv", 120))])
     asm.mass_parts.append(("body", "hollow ABS: not counted"))
     ti = asm.add_body("LineTie", model, R_tie, tie_p, eye_part.meshes, {"joint": "fixed"})
+    if tie["at"] == "nose":
+        asm.attach_body_mesh(nb, boss(body, tie.get("t", 0.012), math.pi * tie.get("phi", 1.0), tie["wire_d"],
+                                      "BossTie"))
     asm.point("LineTie", ti, eye_part.hang_point)
     place_eyes(asm, model, body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.18))
     # lip
@@ -275,6 +312,8 @@ def wobbler(spec):
                           body.nose_z - L])
             R = np.stack([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]], 1)
         hi = asm.add_body("Hanger%d" % k, model, R, p, ep.meshes, {"joint": "fixed"})
+        if h["at"] == "belly":
+            asm.attach_body_mesh(nb, boss(body, h["t"], math.pi, h["eye_wire_d"], "Boss%d" % k))
         parts = []
         if h.get("ring"):
             parts.append(hw.split_ring(h["ring"]))
@@ -316,50 +355,58 @@ def swimbait(spec):
     model = asm.node("Model", root, -tow_w)
     asm.frame = model
     segs = spec["segments"]
-    gap = spec.get("joint_gap", 3.0) / L
-    rr = spec.get("joint_round", 0.035)
-    rf = spec.get("joint_round_front", rr)   # the front face of a rear segment (convex nose into the gap)
-    rb = spec.get("joint_round_rear", rr)    # the rear face of a front segment
+    g = spec.get("joint_gap", 2.0)                       # mm, radial gap between the faces
+    kR = spec.get("joint_radius", 1.15)                  # face radius as a share of the local half width
+    edge_r = spec.get("joint_edge_r", 0.7)
     parent = model
     seg_nodes = []
     link = spec.get("link", {"inner_d": 1.3, "wire_d": 0.7})
+    # ball-and-socket joints: the rear segment's nose is a vertical cylinder of radius R about the hinge axis, the
+    # front segment's socket one of R + g about the same axis, so the gap stays g whichever way the joint yaws
+    joints = []
+    for k in range(1, len(segs)):
+        tj = segs[k][0]
+        zj = body.nose_z - tj * L
+        top, bot, hwj, _ = body.sizes(np.array([tj]))
+        R = kR * hwj[0]
+        zh = zj - g / 2 - R
+        joints.append({"zh": zh, "R": R, "yc": 0.5 * (top[0] + bot[0]), "zj": zj})
     for k, (t0, t1) in enumerate(segs):
-        m = body.mesh(200, 112, t0 + (gap / 2 if k else 0), t1 - (gap / 2 if k < len(segs) - 1 else 0),
-                      round0=rf if k else None,
-                      round1=rb if k < len(segs) - 1 else spec["body"].get("tail_round") or None, name="Seg%d" % k)
+        cut0 = dict(zh=joints[k - 1]["zh"], R=joints[k - 1]["R"]) if k else None
+        cut1 = dict(zh=joints[k]["zh"], R=joints[k]["R"] + g) if k < len(segs) - 1 else None
+        m = body.segment_mesh(t0, t1, cut0, cut1, 220, 120, edge_r=edge_r, name="Seg%d" % k)
         if k == 0:
             ni = asm.node("Seg0", parent, (0, 0, 0), None, [m])
         else:
-            # the hinge: at the gap's middle on the body's centre line, yaw about +Y
-            zj = body.nose_z - t0 * L
-            top, bot, _, _ = body.sizes(np.array([t0]))
-            pj = np.array([0, 0.5 * (top[0] + bot[0]), zj])
+            jt = joints[k - 1]
+            pj = np.array([0, jt["yc"], jt["zh"]])        # the hinge axis (vertical, through the faces' centre)
             ni = asm.add_body("Seg%d" % k, seg_nodes[-1], np.eye(3), pj, [m.moved(-pj)],
-                               {"joint": "hinge", "axis": [0, 1, 0], "limit_deg": spec.get("joint_limit_deg", 32)})
+                              {"joint": "hinge", "axis": [0, 1, 0], "limit_deg": spec.get("joint_limit_deg", 32),
+                               "face_radius_mm": round(jt["R"], 3), "gap_mm": g})
             asm.joints.append({"node": "Seg%d" % k, "type": "hinge", "axis": [0, 1, 0],
                                "parent": "Seg%d" % (k - 1)})
             asm.point("Hinge%d" % k, ni, (0, 0, 0))
-            # interlocked wire eyes: the front segment's eye lies flat (normal Y), the rear one's stands (normal X)
+            # interlocked wire eyes on the hinge axis inside the rear segment's nose: the rear one stands (normal X)
+            # round the axis, the front one lies flat (normal Y) through it and runs forwards across the gap into
+            # the front segment (only the wire crossing the gap shows, as on the real joints)
             ri = link["inner_d"] / 2 + link["wire_d"] / 2
-            front = arc_points((0, 0, -ri * 0.35), (0, 0, -1), (1, 0, 0), ri, 0, 2 * math.pi, 48)
-            rear = arc_points((0, 0, ri * 0.35), (0, 0, 1), (0, 1, 0), ri, 0, 2 * math.pi, 48)
-            stem_f = np.array([[0, 0, gap * L / 2 + 4.0], [0, 0, ri * 0.35 + ri * 0.0 + ri]])
-            stem_r = np.array([[0, 0, -gap * L / 2 - 4.0], [0, 0, -ri * 0.35 - ri]])
-            asm.node("LinkFront%d" % k, seg_nodes[-1], pj - (asm.world(seg_nodes[-1])[1] - asm.world(model)[1]) * 0,
-                     None, [])
-            # meshes: the front eye on the front segment (in its frame), the rear eye on this segment
+            front = arc_points((0, 0, ri * 0.55), (0, 0, -1), (1, 0, 0), ri, 0, 2 * math.pi, 48)
+            rear = arc_points((0, 0, 0.0), (0, 0, 1), (0, 1, 0), ri, 0, 2 * math.pi, 48)
+            stem_f = np.array([[0, 0, jt["R"] + g + 4.0], [0, 0, ri * 1.55]])
+            stem_r = np.array([[0, 0, -ri], [0, 0, -ri - 5.0]])
             Rf, tf = asm.world(seg_nodes[-1])
             Rm, tm = asm.world(model)
             pj_front_local = Rf.T @ (tm + Rm @ pj - tf)
             mf = merge([tube(front, link["wire_d"] / 2, 10, caps=(None, None)),
                         tube(stem_f, link["wire_d"] / 2, 10, caps=("flat", "flat"))], "steel_wire", "LinkA")
-            asm.nodes[-1]["t"] = pj_front_local
-            asm.nodes[-1]["meshes"] = [mf]
+            asm.node("LinkFront%d" % k, seg_nodes[-1], pj_front_local, None, [mf])
             mr = merge([tube(rear, link["wire_d"] / 2, 10, caps=(None, None)),
                         tube(stem_r, link["wire_d"] / 2, 10, caps=("flat", "flat"))], "steel_wire", "LinkB")
             asm.nodes[ni]["meshes"].append(mr)
         seg_nodes.append(ni)
     asm.add_body("LineTie", model, R_tie, tie_p, eye_part.meshes, {"joint": "fixed"})
+    asm.attach_body_mesh(seg_nodes[0], boss(body, tie.get("t", 0.012), math.pi * tie.get("phi", 1.0), tie["wire_d"],
+                                            "BossTie"))
     asm.point("LineTie", model, tow_w)
     if tie.get("ring"):
         asm.chain(len(asm.nodes) - 2, eye_part.hang_point, (1, 0, 0), np.array([0, 0, 1.0]),
@@ -378,6 +425,7 @@ def swimbait(spec):
         p = body.point(h["t"], math.pi)
         ep = hw.wire_eye(h["eye_inner_d"], h["eye_wire_d"], stem=3.0, name="Hanger%d" % k)
         hi = asm.add_body("Hanger%d" % k, si, np.eye(3), p, ep.meshes, {"joint": "fixed"})
+        asm.attach_body_mesh(si, boss(body, h["t"], math.pi, h["eye_wire_d"], "Boss%d" % k))
         parts = [hw.split_ring(h["ring"]), hw.treble(h["treble"], h.get("mat", "hook_black_nickel"),
                                                      phase_deg=h.get("phase", 0.0))]
         idx = asm.chain(hi, ep.hang_point, (1, 0, 0), down_vec(trail), parts, "Hook%d" % k)
@@ -449,7 +497,7 @@ def spoon(spec):
         c = m.V[m.F].mean(axis=1)
         fn = np.cross(m.V[m.F[:, 1]] - m.V[m.F[:, 0]], m.V[m.F[:, 2]] - m.V[m.F[:, 0]])
         fn /= np.maximum(np.linalg.norm(fn, axis=1), 1e-12)[:, None]
-        bot = (fn[:, 2] < -0.35) & (c[:, 2] < th * 0.5)
+        bot = (fn[:, 2] < -0.9) & (c[:, 2] < th * 0.25)
         face_top = Mesh(m.V, m.F[bot], m.UV, "spoon_paint", "face")
         rest = Mesh(m.V, m.F[~bot], m.UV, "spoon_metal", "back")
     pressed = lb.press(Mesh(m.V, m.F, m.UV), dish, th)

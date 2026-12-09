@@ -1,0 +1,346 @@
+"""Game export of a lure (Blender headless): bakes the procedural Cycles materials into textures, decimates the master
+to the spec's budgets (hero, LOD1-3), skins the soft tails and writes one GLB per level, then reads the hero GLB back
+and checks it.
+
+    blender -b --factory-startup --python tools/equipment_factory/efactory/lure_game.py -- \\
+        BUILD_DIR LURE_ID OUT_DIR --spec SPEC.json [--samples 4] [--levels hero,lod1,lod2,lod3]
+
+Textures (per baked part, its own atlas on a fresh Smart-UV layout, the master's UVs drive the procedural look):
+  <part>_albedo.png (sRGB), <part>_orm.png (R = 1, G = roughness, B = metallic), <part>_normal.png (OpenGL tangent
+  space, from the shaders' relief). Parts whose look is a plain factor (hooks, rings, wire, clear plastic, eyes) keep
+  the master GLB's factor materials and get no texture. Size = spec textures.game (1024 up to 10 cm, 2048 above).
+Output: OUT_DIR/<id>.glb (hero), <id>_lod1.glb .. _lod3.glb, OUT_DIR/<id>_textures/, <id>_game.json (report)."""
+import json
+import math
+import os
+import sys
+
+import bpy
+import bmesh  # noqa: F401
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from efactory import lure_mat  # noqa: E402
+from efactory.lure_blender import import_lure, skin_soft, weld_and_shade  # noqa: E402
+
+BAKE_KEYS = {"body_paint", "spoon_paint", "spoon_metal", "soft_plastic", "soft_tail", "lead_paint", "blade_face",
+             "blade_back"}
+
+
+# wire parts of the LODs come from builds at a lower tessellation (cad/lure_mesh.py LURE_TESS): a collapse of a
+# 0.3 mm wire's tube flattens hooks into black fins long before the body shows any loss
+TESS = {"lod1": 0.15, "lod2": 0.08, "lod3": 0.05}
+_FACTOR = {}
+
+
+def factor_material(key, finish):
+    """The game material of a part without a texture: the Cycles material of the key with every procedural link cut,
+    so only factors are left (base colour, metallic, roughness, transmission + IOR for clear plastic, clear coat),
+    which the glTF exporter writes (KHR_materials_transmission/ior/clearcoat)."""
+    if key in _FACTOR:
+        return _FACTOR[key]
+    m = lure_mat.make(key, finish)
+    m.name = "game_" + key
+    nt = m.node_tree
+    b = principled(m)
+    for sk in b.inputs:
+        for ln in list(sk.links):
+            nt.links.remove(ln)
+    _FACTOR[key] = m
+    return m
+
+
+def tris_of(obs):
+    dg = bpy.context.evaluated_depsgraph_get()
+    n = 0
+    for ob in obs:
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        me.calc_loop_triangles()
+        n += len(me.loop_triangles)
+        ev.to_mesh_clear()
+    return n
+
+
+def swap_wires(meshes, glb, finish):
+    """Replaces the meshes of the untextured parts by the same nodes' meshes from a lower-tessellation build.
+    Parts that became lighter (the wire parts) are marked lod_wire; the others stay in the decimation pool."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=glb)
+    new = [o for o in bpy.data.objects if o not in before]
+    by = {o.name.split(".")[0]: o for o in new if o.type == 'MESH'}
+    for ob in meshes:
+        if any(key_of(s.material) in BAKE_KEYS or s.material.name.startswith(ob.name.split(".")[0] + "_")
+               for s in ob.material_slots if s.material):
+            continue
+        src = by.get(ob.name.split(".")[0])
+        if src is None or len(src.data.polygons) >= 0.7 * len(ob.data.polygons):
+            continue
+        ob.data = src.data
+        ob["lod_wire"] = True
+        weld_and_shade(ob)
+        for sl in ob.material_slots:
+            if sl.material is not None:
+                sl.material = factor_material(key_of(sl.material), finish)
+        mod = ob.modifiers.get("LOD")
+        if mod is not None:
+            ob.modifiers.remove(mod)
+    for o in new:
+        bpy.data.objects.remove(o)
+
+
+def args():
+    a = sys.argv[sys.argv.index("--") + 1:]
+    o = {"samples": "4", "levels": "hero,lod1,lod2,lod3", "spec": None}
+    pos = []
+    i = 0
+    while i < len(a):
+        if a[i].startswith("--"):
+            o[a[i][2:]] = a[i + 1]
+            i += 2
+        else:
+            pos.append(a[i])
+            i += 1
+    o["build"], o["id"], o["out"] = pos
+    return o
+
+
+def key_of(mat):
+    return mat.name.split(".")[0]
+
+
+def principled(mat):
+    return next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+
+
+def output(mat):
+    return next(n for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output)
+
+
+def bake_object(ob, finish, size, tex_dir, samples):
+    """Bakes the object's procedural materials into its own atlas: albedo, roughness, metallic (emission passes) and
+    the tangent normal. Returns the final (baked) materials per slot key."""
+    me = ob.data
+    src_uv = me.uv_layers[0].name if me.uv_layers else None
+    # fresh non-overlapping layout for the bake (merged parts such as body + paddle share the master's UV range)
+    bake_uv = me.uv_layers.new(name="bake")
+    me.uv_layers.active = bake_uv
+    bake_uv.active_render = True
+    bpy.ops.object.select_all(action='DESELECT')
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0,
+                             correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    part = ob.name.split(".")[0]
+    imgs = {}
+    for ch, cs in (("albedo", 'sRGB'), ("rough", 'Non-Color'), ("metal", 'Non-Color'), ("normal", 'Non-Color')):
+        im = bpy.data.images.new("%s_%s" % (part, ch), size, size, alpha=False, float_buffer=False)
+        im.colorspace_settings.name = cs
+        imgs[ch] = im
+    # per-object copies of the procedural materials, reading the master UVs, with the bake target node active
+    mats = []
+    for slot in ob.material_slots:
+        k = key_of(slot.material)
+        pm = lure_mat.make(k, finish) if k in BAKE_KEYS else slot.material.copy()
+        pm = pm.copy()
+        pm.name = "%s__%s" % (k, part)
+        for n in pm.node_tree.nodes:
+            if n.type == 'UVMAP' and src_uv:
+                n.uv_map = src_uv
+        tn = pm.node_tree.nodes.new('ShaderNodeTexImage')
+        pm.node_tree.nodes.active = tn
+        mats.append((slot, k, pm, tn))
+        slot.material = pm
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = samples
+    sc.render.bake.margin = 6
+    sc.render.bake.use_clear = True
+
+    def emit_pass(channel, image):
+        saved = []
+        for slot, k, pm, tn in mats:
+            tn.image = image
+            nt = pm.node_tree
+            b = principled(pm)
+            out = output(pm)
+            em = nt.nodes.new('ShaderNodeEmission')
+            sock = b.inputs[channel]
+            if sock.is_linked:
+                nt.links.new(sock.links[0].from_socket, em.inputs['Color'])
+            else:
+                v = sock.default_value
+                em.inputs['Color'].default_value = (tuple(v)[:3] + (1.0,)) if hasattr(v, "__len__") else (v, v, v, 1)
+            old = out.inputs['Surface'].links[0].from_socket if out.inputs['Surface'].is_linked else None
+            nt.links.new(em.outputs[0], out.inputs['Surface'])
+            saved.append((nt, out, old, em))
+        bpy.ops.object.bake(type='EMIT')
+        for nt, out, old, em in saved:
+            if old is not None:
+                nt.links.new(old, out.inputs['Surface'])
+            nt.nodes.remove(em)
+
+    emit_pass('Base Color', imgs["albedo"])
+    emit_pass('Roughness', imgs["rough"])
+    emit_pass('Metallic', imgs["metal"])
+    for slot, k, pm, tn in mats:
+        tn.image = imgs["normal"]
+    sc.render.bake.normal_space = 'TANGENT'
+    bpy.ops.object.bake(type='NORMAL')
+    # ORM: R = 1 (no AO), G = roughness, B = metallic
+    px = size * size
+    rgh = np.empty(px * 4, np.float32)
+    met = np.empty(px * 4, np.float32)
+    imgs["rough"].pixels.foreach_get(rgh)
+    imgs["metal"].pixels.foreach_get(met)
+    orm = np.ones(px * 4, np.float32)
+    orm[1::4] = rgh[0::4]
+    orm[2::4] = met[0::4]
+    im_orm = bpy.data.images.new("%s_orm" % part, size, size, alpha=False)
+    im_orm.colorspace_settings.name = 'Non-Color'
+    im_orm.pixels.foreach_set(orm)
+    saved = {}
+    for ch, im in (("albedo", imgs["albedo"]), ("orm", im_orm), ("normal", imgs["normal"])):
+        path = os.path.join(tex_dir, "%s_%s.png" % (part, ch))
+        im.filepath_raw = path
+        im.file_format = 'PNG'
+        im.save()
+        saved[ch] = im
+    # the game materials: textures through the bake UV; clear coat kept as a factor
+    for slot, k, pm, tn in mats:
+        if k not in BAKE_KEYS:
+            # factor material of the master (wire inside a segment, ...)
+            continue
+        gm = bpy.data.materials.new("%s_%s" % (part, k))
+        gm.use_nodes = True
+        nt = gm.node_tree
+        b = principled(gm)
+        uvn = nt.nodes.new('ShaderNodeUVMap')
+        uvn.uv_map = "bake"
+        ta = nt.nodes.new('ShaderNodeTexImage')
+        ta.image = saved["albedo"]
+        to = nt.nodes.new('ShaderNodeTexImage')
+        to.image = saved["orm"]
+        tnm = nt.nodes.new('ShaderNodeTexImage')
+        tnm.image = saved["normal"]
+        for t in (ta, to, tnm):
+            nt.links.new(uvn.outputs[0], t.inputs['Vector'])
+        nt.links.new(ta.outputs['Color'], b.inputs['Base Color'])
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(to.outputs['Color'], sep.inputs[0])
+        nt.links.new(sep.outputs['Green'], b.inputs['Roughness'])
+        nt.links.new(sep.outputs['Blue'], b.inputs['Metallic'])
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nm.uv_map = "bake"
+        nt.links.new(tnm.outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+        src_b = principled(pm)
+        for nm_in in ("Coat Weight", "Coat Roughness"):
+            if nm_in in src_b.inputs and nm_in in b.inputs and not src_b.inputs[nm_in].is_linked:
+                b.inputs[nm_in].default_value = src_b.inputs[nm_in].default_value
+        slot.material = gm
+    # untextured slots of this object (a wire inside a segment, ...) get the factor materials
+    for slot, k, pm, tn in mats:
+        if k not in BAKE_KEYS:
+            slot.material = factor_material(k, finish)
+    # drop the master UV: the game material reads only the bake layout
+    if src_uv:
+        me.uv_layers.remove(me.uv_layers[src_uv])
+    return {c: os.path.basename(saved[c].filepath_raw) for c in saved}
+
+
+def decimate_all(meshes, target):
+    """One collapse ratio for every part (the hooks, rings and wires are as over-tessellated as the bodies),
+    each part keeping at least a floor of triangles; modifier first in the stack (before the tail's armature)."""
+    total = sum(len(ob.data.polygons) for ob in meshes)
+    ratio = min(1.0, target / max(total, 1))
+    for ob in meshes:
+        mod = ob.modifiers.get("LOD") or ob.modifiers.new("LOD", 'DECIMATE')
+        n = len(ob.data.polygons)
+        floor = min(n, 48)
+        mod.ratio = max(ratio, floor / max(n, 1))
+        mod.use_collapse_triangulate = True
+        mod.delimit = {'UV', 'SEAM'}
+        i = ob.modifiers.find("LOD")
+        if i > 0:
+            ob.modifiers.move(i, 0)
+    return ratio, tris_of(meshes)
+
+
+def check(path):
+    """Reads the exported GLB's JSON: triangles, textures, skins, points and joints kept."""
+    import struct
+    b = open(path, 'rb').read()
+    n = struct.unpack('<I', b[12:16])[0]
+    j = json.loads(b[20:20 + n])
+    tris = 0
+    for m in j.get('meshes', []):
+        for pr in m['primitives']:
+            a = j['accessors'][pr['indices']] if 'indices' in pr else j['accessors'][pr['attributes']['POSITION']]
+            tris += a['count'] // 3
+    names = [nd.get('name') for nd in j['nodes']]
+    return {"file": os.path.basename(path), "bytes": len(b), "triangles": tris, "meshes": len(j.get('meshes', [])),
+            "materials": len(j.get('materials', [])), "images": len(j.get('images', [])),
+            "skins": [(s.get('name'), len(s['joints'])) for s in j.get('skins', [])],
+            "points": sorted(x for x in names if x and x.startswith('pt_')),
+            "joints": sorted(nd.get('name') for nd in j['nodes'] if nd.get('extras', {}).get('joint'))}
+
+
+def main():
+    o = args()
+    spec = json.load(open(o["spec"], encoding="utf-8"))
+    finish = spec.get("finish", {})
+    manifest = json.load(open(os.path.join(o["build"], o["id"] + ".json"), encoding="utf-8"))
+    os.makedirs(o["out"], exist_ok=True)
+    tex_dir = os.path.join(o["out"], o["id"] + "_textures")
+    os.makedirs(tex_dir, exist_ok=True)
+    meshes = import_lure(os.path.join(o["build"], o["id"] + ".glb"))
+    size = int(spec.get("textures", {}).get("game", 1024))
+    master_tris = sum(len(ob.data.polygons) for ob in meshes)
+    baked = {}
+    for ob in meshes:
+        keys = {key_of(s.material) for s in ob.material_slots if s.material}
+        if keys & BAKE_KEYS:
+            baked[ob.name] = bake_object(ob, finish, size, tex_dir, int(o["samples"]))
+            print("[game] baked", ob.name, sorted(keys & BAKE_KEYS))
+        else:
+            for sl in ob.material_slots:
+                if sl.material is not None:
+                    sl.material = factor_material(key_of(sl.material), finish)
+    skin_soft(manifest)
+    budgets = spec.get("budgets", {})
+    report = {"id": o["id"], "master_triangles": master_tris, "texture_size": size, "baked_parts": sorted(baked),
+              "levels": []}
+    for lvl in o["levels"].split(","):
+        target = budgets.get(lvl)
+        if not isinstance(target, (int, float)):
+            continue
+        if lvl in TESS:
+            glb = os.path.join(o["build"], "tess", "t%03d" % round(TESS[lvl] * 100), o["id"] + ".glb")
+            if os.path.exists(glb):
+                swap_wires(meshes, glb, finish)
+        wires = [ob for ob in meshes if ob.get("lod_wire")]
+        pool = [ob for ob in meshes if not ob.get("lod_wire")]
+        wire_tris = tris_of(wires)
+        # the bodies share what the wires leave of the budget (at least 35 % of it: an over-budget level is reported)
+        ratio, tris = decimate_all(pool, max(target - wire_tris, 0.35 * target))
+        name = o["id"] + ("" if lvl == "hero" else "_" + lvl) + ".glb"
+        path = os.path.join(o["out"], name)
+        bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_extras=True, export_skins=True,
+                                  export_apply=True, export_yup=True, export_image_format='AUTO',
+                                  export_texcoords=True, export_normals=True, export_tangents=False)
+        c = check(path)
+        c.update({"level": lvl, "budget": target, "ratio": round(ratio, 4), "wire_triangles": wire_tris,
+                  "tessellation": TESS.get(lvl, 1.0)})
+        report["levels"].append(c)
+        print("[game] %s: %d tris (budget %d, wires %d), %d images, skins %s, %d points" % (
+            name, c["triangles"], target, wire_tris, c["images"], c["skins"], len(c["points"])))
+    json.dump(report, open(os.path.join(o["out"], o["id"] + "_game.json"), "w", encoding="utf-8"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

@@ -31,6 +31,6 @@
              "head_colour": [0.62, 0.04, 0.03], "head_eye": [0.97, 0.82, 0.12]},
   "wear": "new", "lod": "master",
   "budgets": {"master": "unlimited", "hero": 40000, "lod1": 8000, "lod2": 2000, "lod3": 500},
-  "textures": {"bake": 1024, "game": 512},
+  "textures": {"bake": 1024, "game": 1024},
   "references": "type study only (paddle-tail ripper on a round jig head); no product copied"
 }

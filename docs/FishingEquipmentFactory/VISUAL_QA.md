@@ -119,3 +119,62 @@ Tekstur jeszcze nie ma (0): materiały proceduralne nie są wypalone. To pierwsz
 5. Agrafka z krętlikiem (krętlik baryłkowy z pierścieniami, zatrzask agrafki), krętlik łożyskowy, przypon stalowy.
 6. Brakujące rodziny: crank, jerk, vib, pencil, shad, tail-spinner, spinnerbait, cykada, twister, worm, craw, stick, frog, główka offsetowa.
 7. Warianty serii (rozmiary, kolory z `generate_tackle.py`) i podpięcie do Unity: dopiero po akceptacji benchmarku.
+
+## Przynęty spinningowe: v0.2 (generator lure_factory 0.2.0, 2026-12-09)
+
+Poprawki według listy powyżej (użytkownik: „Poprawiaj wg listy v0.2”). Arkusze:
+- [renders/lure_v0.2_mat_1.jpg](renders/lure_v0.2_mat_1.jpg): minnow (bok, 3/4, oko, ster, uszko kotwicy, pokrywa skrzelowa w clay), swimbait (3/4, przegub, ogon);
+- [renders/lure_v0.2_mat_2.jpg](renders/lure_v0.2_mat_2.jpg): swimbait z boku i z góry, wahadłówka (3/4, góra, spód, brzeg), popper;
+- [renders/lure_v0.2_snap.jpg](renders/lure_v0.2_snap.jpg): agrafka z krętlikiem;
+- [renders/lure_v0.2_game.jpg](renders/lure_v0.2_game.jpg): GLB z gry z jego własnymi materiałami (tryb `game`). Kolumny: hero, LOD2, LOD3.
+
+| Punkt listy | Zrobione | Stan na renderze |
+|---|---|---|
+| 1. Swimbait | przegub kula–gniazdo (walce wokół osi zawiasu, szczelina 1,2 mm stała przy skręcie), zaokrąglona krawędź czoła, ogniwa na osi, ogon z ciemniejszym grzbietem | ciągły obrys z wąską, równą szczeliną; segmenty nie czytają się już jak beczułki. Ogniwa schowane w szczelinie, ale nos tylnego segmentu nie ma wyciętej kieszeni |
+| 2. Korpusy twarde | wypukła pokrywa skrzelowa w geometrii i malowana linia na tej samej krawędzi; kołnierze oczek drutowych i uszka holu; linia podziału formy w bumpie; folia z łusek | łuski czytają się jak łuski (jasny przód, cień pod poprzednią). Pokrywa skrzelowa widoczna w clay i w świetle bocznym. Kieszeni steru nie ma |
+| 3. Wahadłówka | goła fazka brzegu (farba kończy się przed nią), lakier gładszy | brzeg widać jako cienką jasną linię. Odblask lakieru nadal jest dużą plamą, ale to odbicie softboxa w gładkim lakierze, nie chropowatość. Wariantu „naklejka holo” nie ma |
+| 4. Gra | wypalanie, decymacja, LOD1–3, skóra, kontrola po odczycie (`efactory/lure_game.py`) | hero i LOD1 wyglądają jak master. Przezroczysty ster jako transmisja |
+| 5. Osprzęt | agrafka z krętlikiem baryłkowym i zatrzaskiem | czytelna z bliska: oczka w dwóch płaszczyznach, baryłka, zatrzask zakręcony na nodze. Pętla agrafki trochę długa. Krętlika łożyskowego i przyponu nie ma |
+
+Błędy znalezione po drodze i poprawione:
+- Importer glTF Blendera 5.x dokłada do kości kształt „Icosphere” 1 m. Psuł kadr GLB ze skórą (przynęta wychodziła malutka); teraz jest usuwany.
+- Ster i kopułka oka szły do GLB jako białe, nieprzezroczyste. Teraz idą jako materiały czynnikowe z transmisją i IOR.
+- Kotwice na LOD2 po decymacji zapadały się w czarne płetwy. Teraz druty LOD-ów pochodzą z buildów generatora o mniejszej gęstości (`LURE_TESS`), a decymowane są tylko korpusy.
+
+Eksport do gry (raport `X:\Gra\equipment-factory-builds\lures\game\<id>_game.json`, z odczytu GLB):
+
+| Przynęta | Master | Hero | LOD1 | LOD2 | LOD3 | Tekstury | Skóra | Punkty / przeguby |
+|---|---|---|---|---|---|---|---|---|
+| minnow 90 | 268 162 | 59 986 | 11 995 | 4 798 (4 500) | 3 182 (2 400) | 1024 | — | 6 / 8 |
+| wahadłówka 18 g | 204 272 | 29 994 | 6 000 | 1 894 (1 800) | 1 370 (900) | 1024 | — | 2 / 3 |
+| obrotówka nr 3 | 205 328 | 39 994 | 7 995 | 2 711 (2 500) | 1 529 (1 200) | 1024 | — | 3 / 3 |
+| ripper 10 cm | 105 964 | 39 993 | 7 996 | 1 996 | 754 (500) | 1024 | 5 kości | 3 / 0 |
+| swimbait 160 | 383 366 | 79 981 | 16 058 | 6 310 (6 000) | 3 516 (3 000) | 2048 | 4 kości | 8 / 10 |
+| popper 60 | 214 230 | 39 993 | 8 080 | 4 243 (4 000) | 3 082 (2 200) | 1024 | — | 6 / 8 |
+
+W nawiasach budżet, gdy został przekroczony.
+
+Budżety LOD2–3 podniosłem w specach:
+- Dawne 500–1000 trójkątów nie mieszczą osprzętu: 2 kotwice i 3 kółka w najprostszej formie (4 boki, zadziory pominięte) to ok. 2 tys.
+- LOD3 nadal przekracza budżet o 25–50 %, bo każda część zachowuje min. 48 trójkątów, a korpusy min. 35 % budżetu.
+- Do decyzji: LOD3 bez kółek (kotwica wprost na uszku) albo budżety jak w tabeli.
+
+### Ocena (moja, nie użytkownika)
+
+- Swimbait wyraźnie lepszy niż w 0.1. Wciąż jednak najsłabszy z masterów: wzór pstrąga jest prosty, a ogon jednolity.
+- Minnow i popper zyskały rzeźbę i łuski.
+- Wersja do gry: hero i LOD1 w pełni czytelne.
+- Ograniczenia na LOD2–3:
+  - paletka obrotówki ma smugi normal mapy (wypalona z gęstej blachy, nałożona na zdecymowaną);
+  - ripper na LOD3 jest kanciasty (754 trójkąty na skórowaną gumę);
+  - oczy na LOD3 to trójkąty;
+  - z daleka wszystko to ma rozmiar kilku pikseli, ale tego nie sprawdziłem w grze.
+
+### Do następnej wersji (v0.3)
+1. Brakujące z v0.2: kieszeń steru, wariant „naklejka holo”, krętlik łożyskowy, przypon stalowy, kieszeń ogniwa w nosie segmentu swimbaita.
+2. LOD2–3:
+   - normal map wypalana high→low zamiast reliefu shaderów;
+   - paletka obrotówki decymowana z zachowaniem obrysu;
+   - decyzja o kółkach na LOD3.
+3. Brakujące rodziny (punkt 6 listy v0.2).
+4. Warianty serii i Unity: po akceptacji benchmarku.

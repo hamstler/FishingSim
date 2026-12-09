@@ -1,6 +1,6 @@
-# Generator przynęt spinningowych (Project Precision, etap 1)
+# Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.1.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**.
+Wersja generatora **0.2.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) była oceniona i użytkownik kazał poprawiać według listy v0.2 (VISUAL_QA.md).
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -19,12 +19,14 @@ W etapie 1 zbudowano 6 benchmarków i arkusz kontrolny osprzętu (tabela niżej)
 |---|---|
 | `tools/equipment_factory/cad/lure_mesh.py` | siatki numpy: `Mesh`, siatka parametryczna `grid`, przeciąganie profilu po krzywej z ramkami minimalnej rotacji (`sweep`, `tube`), łuki, helisy, zaokrąglanie załamań ścieżki (`smooth_joins`), import B-rep (`from_shape`), zapis GLB (`write_glb`: mm → m, drzewo pivotów, materiały nazwane kluczami, extras) |
 | `cad/lure_hardware.py` | osprzęt z tabel rozmiarów: `treble`, `split_ring`, `wire_eye`, `wrapped_loop`, `spinner_shaft`, `clevis`, `jig_hook`, `snap_swivel` |
-| `cad/lure_bodies.py` | korpusy: `HardBody` (wobler z tabeli przekrojów, miseczka poppera, wgłębienia na oczy), `SoftBody` (guma z pierścieniami), `paddle`; blacha: `outline_spoon`, `blank` (B-rep build123d), `press` (tłoczenie), `revolve_mesh` |
+| `cad/lure_bodies.py` | korpusy: `HardBody` (wobler z tabeli przekrojów, miseczka poppera, wgłębienia na oczy, wypukła pokrywa skrzelowa `relief`, segmenty swimbaita z czołami przegubów `segment_mesh`), `SoftBody` (guma z pierścieniami), `paddle`; blacha: `outline_spoon`, `blank` (B-rep build123d), `press` (tłoczenie), `revolve_mesh` |
 | `cad/lure_families.py` | składanie rodzin: `wobbler` (też popper), `swimbait`, `spoon`, `spinner`, `softbait_jig`, `hardware_sheet`; klasa `Assembly` (węzły, punkty, przeguby, kości, kontrola masy) |
 | `cad/lure_build.py` | CLI: spec → `<id>.glb` + `<id>.json` (manifest) |
 | `efactory/lure_blender.py` | Blender headless: materiały Cycles, armatura gumowych ogonów, rendery clay i materiałowe, makra, ujęcie skali, eksport GLB do gry |
 | `efactory/lure_mat.py` | materiały proceduralne Cycles: lakier woblera (gradient grzbiet/bok/brzuch, wzory, folia holograficzna, skrzela, lakier bezbarwny), blacha młotkowana i malowana, guma z brokatem i SSS, ołów malowany, przezroczysty ster, tęczówka oka |
-| `cad/lure_render.sh` | `bash cad/lure_render.sh ID clay\|mat WIDOKI [RES] [SPP] [arg...]`, przez kolejkę `heavy-queue` |
+| `efactory/lure_game.py` | eksport do gry: wypalanie materiałów do tekstur (albedo, ORM, normal) na nowym układzie Smart UV, decymacja do budżetów hero/LOD1–3, skóra ogonów, GLB na poziom, odczyt kontrolny i raport `<id>_game.json` |
+| `cad/lure_game.sh` | `bash cad/lure_game.sh ID`: to samo przez kolejkę `heavy-queue`, wynik w `X:\Gra\equipment-factory-builds\lures\game\` |
+| `cad/lure_render.sh` | `bash cad/lure_render.sh ID clay\|mat\|game WIDOKI [RES] [SPP] [arg...]` (`game` + `--glb PLIK`: render GLB z gry z jego własnymi, wypalonymi materiałami), przez kolejkę `heavy-queue` |
 | `specs/lure_*.json` | specy benchmarków i arkusza osprzętu |
 
 Wyjścia (poza repozytorium): `X:\Gra\equipment-factory-builds\lures\` (`<id>.glb`, `<id>.json`, `renders\<id>\`).
@@ -59,11 +61,19 @@ Wyjścia (poza repozytorium): `X:\Gra\equipment-factory-builds\lures\` (`<id>.gl
 Pola rodzin:
 - **wobbler/popper**:
   - `body.stations` = [t, góra, dół, półszerokość, wykładnik superelipsy] w ułamkach długości (PCHIP między stacjami), `nose_round`, `tail_round`, `cup.depth`;
+  - `body.gill` {u, bulge, height mm, edge}: wypukła pokrywa skrzelowa, krawędź to łuk wypukły ku ogonowi, u = u0 + bulge·sin²φ; malowana linia skrzeli w `finish` (`gill_u`, `gill_bulge`) leży na tej samej krawędzi;
   - `eye` {t, h, diameter, dimple, sink};
   - `lip` {angle_deg, length, root_width, width, insert, thickness};
   - `line_tie` {at nose|cup, ring};
   - `hooks` [{at belly|tail, t, ring, treble, phase}].
-- **swimbait**: jak wobbler oraz `segments` [[t0, t1]...], `joint_gap`, `joint_round_front/rear`, `link`, `soft_tail` {stations, bones, paddle}.
+- **swimbait**: jak wobbler oraz:
+  - `segments` [[t0, t1]...];
+  - przegub kula–gniazdo:
+    - czoło tylnego segmentu to pionowy walec o promieniu R = `joint_radius` × lokalna półszerokość wokół osi zawiasu;
+    - gniazdo przedniego segmentu to walec R + `joint_gap` wokół tej samej osi, więc szczelina jest stała przy każdym skręcie;
+    - `joint_edge_r` zaokrągla krawędź czoła;
+  - `link`: ogniwa drutu na osi zawiasu, widać tylko drut w szczelinie;
+  - `soft_tail` {stations, bones, paddle}.
 - **spoon**:
   - `blank` {outline classic|narrow|wide, length, width, thickness (z masy), dish, holes};
   - `rings`, `treble`, `trail_deg`.
@@ -132,14 +142,52 @@ X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/l
 bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90_perch clay side,top,q34 1600x1000 64
 bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90_perch mat side,q34,macro:eye:EyeL:0/-8/3:6 1600x1000 128
 bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90_perch mat q34 1600x1000 64 --scale
-bash tools/equipment_factory/cad/lure_render.sh lure_ripper_100_pearl mat q34 800x500 16 --export X:/Gra/equipment-factory-builds/lures/game/lure_ripper_100_pearl.glb
+bash tools/equipment_factory/cad/lure_game.sh lure_ripper_100_pearl
+bash tools/equipment_factory/cad/lure_render.sh lure_ripper_100_pearl game q34 1200x750 64 --glb X:/Gra/equipment-factory-builds/lures/game/lure_ripper_100_pearl.glb
 ```
 
-Widoki: side, side_r, top, bottom, front, back, q34, q34_back, q34_low, q34_top oraz `macro:<nazwa>:<obiekt>:<dx/dy/dz mm>:<promień mm>`. Kamera ma obiektyw 100 mm i kadr dobrany automatycznie do bryły.
+Widoki: side, side_r, top, bottom, front, back, q34, q34_back, q34_low, q34_top oraz `macro:<nazwa>:<obiekt>:<dx/dy/dz kierunek kamery>:<promień kadru mm>`. Kamera ma obiektyw 100 mm i kadr dobrany automatycznie do bryły.
 
-## Ograniczenia v0.1.0 (uczciwie)
+## Eksport do gry (0.2.0)
 
-- **GLB do gry nie ma jeszcze wypalonych tekstur.** Wygląd jest w proceduralnych materiałach Cycles. GLB generatora niesie tylko kolory bazowe kluczy materiałów. Wypalanie (albedo, normal, ORM 1024–2048) i LOD1–3 to następna wersja.
-- Siatki master mają 106–343 tys. trójkątów. Budżety hero (40–80 tys.) nie są spełnione: decymacja należy do następnej wersji.
-- Agrafka z krętlikiem jest w jakości prototypu.
+`efactory/lure_game.py` działa w Blenderze headless, przez `cad/lure_game.sh`.
+
+Wypalanie:
+- Części o wyglądzie proceduralnym dostają własny atlas: korpus, segmenty, guma, ogon, główka jigowa, wahadłówka, paletka. Klucze materiałów są w `BAKE_KEYS`.
+- Atlas leży na nowym układzie Smart UV z upakowaniem wysp. UV mastera sterują materiałem proceduralnym, a potem są usuwane.
+- Przebiegi emisji: kolor bazowy, szorstkość, metaliczność. Do tego normal w przestrzeni stycznej z reliefu shaderów: łuski folii, pory gumy, młotkowanie.
+- ORM pakuje kanały tak: R = 1 (bez AO), G = szorstkość, B = metaliczność.
+- Rozmiar tekstur to spec `textures.game`: 1024 do 10 cm, 2048 dla swimbaita 160.
+- Lakier bezbarwny zostaje jako stała (KHR_materials_clearcoat).
+
+Bez tekstur:
+- haki, kółka, drut, przezroczysty plastik i oczy mają materiały czynnikowe mastera.
+
+LOD:
+- Hero: jeden współczynnik kolapsu dla wszystkich części (`DECIMATE`, zachowuje szwy UV, stoi przed armaturą). Każda część zachowuje min. 48 trójkątów.
+- LOD1–3: części drutowe (kotwice, kółka, oczka, trzonek) nie są decymowane. Biorą siatkę tego samego węzła z buildu generatora o mniejszej gęstości: `LURE_TESS` 0,15 / 0,08 / 0,05 w `cad/lure_mesh.py`, buildy w `lures	ess	NNN\`, robi je `cad/lure_game.sh`.
+  - `LURE_TESS` działa tak:
+    - ścieżka drutu: udział punktów według indeksu, więc gięcia zostają gęstsze;
+    - boki przekroju: √TESS (min. 5, poniżej 0,15 min. 4);
+    - pierścienie czapek;
+    - kółka łącznikowe;
+    - zadziory są pomijane poniżej 0,3.
+  - Decymacja zwijała drut 0,3 mm w czarne płetwy.
+- Korpusy dzielą to, co druty zostawią z budżetu (min. 35 % budżetu).
+- Budżety ze spec `budgets` (hero, lod1, lod2, lod3). LOD2–3 w 0.2.0 są podniesione do tego, co mieści osprzęt (VISUAL_QA.md).
+
+Wynik:
+- `<id>.glb` (hero), `<id>_lod1..3.glb`, `<id>_textures\`;
+- raport `<id>_game.json`: trójkąty na poziom, obrazy, skóry, punkty `pt_*`, węzły z przegubami. Raport powstaje z odczytu JSON-a gotowego GLB.
+
+## Ograniczenia 0.2.0 (uczciwie)
+
+- LOD3 przekracza budżet o 25–50 % (minimum trójkątów na część i na korpusy).
+
+- Mapy normal pochodzą z reliefu shaderów na masterze, nie z wypalania high→low. Detal geometrii, który decymacja zgubi (pierścienie gumy na LOD2–3), nie przechodzi do normal mapy.
+- Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
+- Swimbait:
+  - ogniwa przegubu siedzą w nosie tylnego segmentu bez wyciętej szczeliny na skręt;
+  - balast wewnętrzny nie jest modelowany.
+- Kieszeń steru (szczelina wokół nasady) nie jest modelowana.
 - Reszta rodzin (crank, jerk, vib, pencil, shad, twister, worm, craw, stick, frog, spinnerbait, cykada, tail-spinner, offset) nie ma jeszcze ani specu, ani buildera.

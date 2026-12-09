@@ -31,7 +31,7 @@
              "belly": [0.97, 0.97, 0.96], "accent": [0.8, 0.05, 0.04], "head_end": 0.24, "foil": "none",
              "gill": false, "clear_coat": 1.0, "length_mm": 60, "girth_mm": 52},
   "wear": "new", "lod": "master",
-  "budgets": {"master": "unlimited", "hero": 40000, "lod1": 8000, "lod2": 2000, "lod3": 500},
-  "textures": {"bake": 1024, "game": 512},
+  "budgets": {"master": "unlimited", "hero": 40000, "lod1": 8000, "lod2": 4000, "lod3": 2200},
+  "textures": {"bake": 1024, "game": 1024},
   "references": "type study only (cupped-face popper); no product copied"
 }

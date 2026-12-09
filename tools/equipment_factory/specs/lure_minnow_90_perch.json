@@ -25,6 +25,7 @@
     "length": 90.0,
     "nose_round": 0.07,
     "tail_round": 0.03,
+    "gill": {"u": 0.185, "bulge": 0.045, "height": 0.13, "edge": 0.005},
     "stations": [
       [0.0, 0.03, -0.045, 0.034, 2.2],
       [0.05, 0.055, -0.06, 0.047, 2.3],
@@ -104,6 +105,8 @@
     "foil": "holo_scale",
     "throat": [0.85, 0.12, 0.08],
     "gill": true,
+    "gill_u": 0.185,
+    "gill_bulge": 0.045,
     "clear_coat": 1.0,
     "length_mm": 90,
     "girth_mm": 42
@@ -114,12 +117,9 @@
     "master": "unlimited",
     "hero": 60000,
     "lod1": 12000,
-    "lod2": 3000,
-    "lod3": 800
+    "lod2": 4500,
+    "lod3": 2400
   },
-  "textures": {
-    "bake": 2048,
-    "game": 1024
-  },
+  "textures": {"bake": 1024, "game": 1024},
   "references": "type study only (floating minnow class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
 }
