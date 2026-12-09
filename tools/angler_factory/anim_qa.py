@@ -78,6 +78,17 @@ def main():
     rig = ac.Rig(skel)
     base_rig = ac.Rig(resolve(spec["skeleton"]))
     assert rig.jnames == base_rig.jnames, "the skeleton differs from the clips' skeleton"
+    # the clips' poses are per node of the V0.2 file; another mesh (V0.3) may add nodes (teeth, tongue): matched by name
+    pairs = [(i, base_rig.index[n]) for n, i in rig.index.items() if n in base_rig.index]
+    rest = rig.pose()
+
+    def remap(loc):
+        if len(rig.index) == len(base_rig.index) and all(i == j for i, j in pairs):
+            return list(loc)
+        out = [m.copy() for m in rest]
+        for i, j in pairs:
+            out[i] = loc[j]
+        return out
     rod = ac.Rod(resolve(spec["rod"]["glb"]), resolve(spec["rod"].get("json", "")))
     reel = ac.Reel(resolve(spec["reel"]["glb"]), spec["reel"].get("level", "L1"))
     reel_in_rod = reel.place_on(rod.points["ReelMount"])
@@ -161,7 +172,7 @@ def main():
                  frames=len(idx))
         feet0 = None
         for f in idx:
-            local = list(fr["local"][f].astype(np.float64))
+            local = remap(fr["local"][f].astype(np.float64))
             W = rig.world(local)
             P, N = rig.skin(W, mesh)
             e = np.stack([np.linalg.norm(P[I[:, p]] - P[I[:, q]], axis=1) for p, q in ((0, 1), (1, 2), (2, 0))], 1)

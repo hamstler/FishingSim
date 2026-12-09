@@ -1,6 +1,6 @@
 # Project Precision: wędkarz V0.5, animacje wędkarskie
 
-Stan na 2026-12-09. **Nie przeszło automatycznego QA: żaden z 15 klipów nie mieści się we wszystkich progach.** Sześć klipów (spoczynek, zwijanie, zacięcie, hol, pompowanie, zamknięcie kabłąka korbką) przekracza tylko dwa progi chwytu, każdy o ok. 1 mm. Rzuty, przygotowanie rzutu, zamknięcie kabłąka ręką, hamulec i lądowanie mają poważne błędy, opisane niżej. Klipy powstały na szkielecie i siatce V0.2, bo V0.3 (detal fotorealistyczny) robi równolegle inna sesja. Szkielet się nie zmienia, więc klipy pasują bez zmian. QA na siatce V0.3 trzeba jeszcze uruchomić, gdy V0.3 zostanie wydane (polecenie niżej).
+Stan na 2026-12-09. **Nie przeszło automatycznego QA: żaden z 15 klipów nie mieści się we wszystkich progach.** Sześć klipów (spoczynek, zwijanie, zacięcie, hol, pompowanie, zamknięcie kabłąka korbką) przekracza tylko dwa progi chwytu, każdy o ok. 1 mm. Rzuty, przygotowanie rzutu, zamknięcie kabłąka ręką, hamulec i lądowanie mają poważne błędy, opisane niżej. Klipy powstały na szkielecie i siatce V0.2, bo V0.3 (detal fotorealistyczny) robi równolegle inna sesja. Szkielet się nie zmienia. Na roboczej siatce V0.3 klipy grają bez zmian i QA daje te same wyniki (niżej). Po wydaniu V0.3 trzeba je powtórzyć.
 
 ## Jak powstaje
 
@@ -126,9 +126,14 @@ V0.2 wycięło skórę pod ubraniem. Dlatego miara „ręka w tułowiu” na sam
 
 - **Tylny hamulec:** niemożliwy, bo reel_spin_3000 ma tylko przedni. Nowa rodzina kołowrotków to etap 3 fabryki, tylko na polecenie użytkownika.
 - **Odkładanie na podpórkę i podejmowanie:** nie zrobione.
-- **Siatka V0.3:** klipy nie były jeszcze sprawdzane na V0.3, które nie jest wydane (gałąź `claude/model-catalog-6b78ee`, ostatni commit 4778219 to dopiero start V0.3). Gdy będzie gotowe:
-  `python -I tools/angler_factory/anim_qa.py tools/angler_factory/specs/angler_anim_v05.json OUT --skeleton <angler_v03.glb>`.
-  Skrypt sam przerywa, jeśli szkielet się różni.
+- **Siatka V0.3:** sprawdzona na roboczym pliku `X:/Gra/angler-factory-builds/v03/angler_v03.glb` (stan gałęzi `claude/model-catalog-6b78ee` z 98a3745, V0.3 jeszcze nie wydane), co ósma klatka.
+  - Szkielet jest ten sam: 65 kości, te same nazwy.
+  - Klipy grają bez zmian. QA dopasowuje pozy po nazwach węzłów, bo V0.3 dodaje węzły Teeth i Tongue; w GLB animacje adresują kości po nazwach.
+  - Nie pojawiły się nowe błędy (rozciągnięcia w normie).
+  - Porażki są takie same jak na V0.2, a na rękawach V0.3 w rzutach trochę mniejsze (przedramię w tułowiu 15–19 mm zamiast 18–20).
+  - Raport: `anim_qa_v03_robocze.md` obok GLB.
+  - Po wydaniu V0.3 powtórzyć:
+    `python -I tools/angler_factory/anim_qa.py tools/angler_factory/specs/angler_anim_v05.json X:/Gra/angler-factory-builds/v05 --skeleton <angler_v03.glb>`.
 - **Ugięcie wędki w klipach:** to ilustracja. Gra wygina wędkę własnym `RodBendModel`.
 
 ## Zmiany proponowane we wspólnych plikach (nie wprowadzone)
@@ -140,5 +145,5 @@ V0.2 wycięło skórę pod ubraniem. Dlatego miara „ręka w tułowiu” na sam
 
 `X:/Gra/angler-factory-builds/v05/`:
 - `angler_anim_v05.glb`, `clips.json`, `frames.npz`, `grips.npz`,
-- `anim_qa.md` i `anim_qa.json`,
+- `anim_qa.md` i `anim_qa.json` (V0.2), `anim_qa_v03_robocze.*` (robocza V0.3),
 - `sheets/`: arkusze klatek (8 klatek, z przodu i z boku), podglądy MP4 (10 fps: co trzecia klatka, przód i bok obok siebie), zbliżenia dłoni.
