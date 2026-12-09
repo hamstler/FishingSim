@@ -97,7 +97,7 @@ def spinning_motions(meta, spec, pts):
                                    **({"SpoolPivot": ('shift', (0, e, 0))} if e else {})}
                                   for e in ends for d in range(20, 360, 20)])]
     if "BailPivot" in pts:
-        ob = base.get("bail", {}).get("open_angle_deg", 130.0)
+        ob = pts.get("BailOpenDeg") or base.get("bail", {}).get("open_angle_deg", 130.0)   # the generator's stop
         sg = pts.get("BailOpenSign", 1.0)
         ax = pts.get("BailAxis", (1, 0, 0))
         m.append(("bail open 0..%d deg x stroke" % ob,

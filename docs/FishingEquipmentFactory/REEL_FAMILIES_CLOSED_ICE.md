@@ -107,8 +107,13 @@ Pojemność wychodzi 100 %, bo rdzeń szpuli jest liczony z katalogu. G5 sprawdz
 ### R097 Borealis Szron S5 / S8 / S15 (mini-spinning, generator pierwszej sesji): FAIL G3 na zacommitowanym generatorze
 
 - Na `reel_spin_family.py` z commitu ae69efc ramię korbki przechodzi przez wirnik przy obrocie korbki (Crank–Rotor 160 / 239 / 318 mm³). Ten generator ustawia szpulę z katalogu, a resztę skaluje, więc wirnik jest szerszy względem korpusu niż w 3000.
-- Pierwsza sesja ma w kopii roboczej (jeszcze bez commitu) poprawkę „crank stepped out”: ramię odsunięte na zewnątrz zakresu wirnika. Przebieg próbny tymi samymi specyfikacjami na jej kopii roboczej (`family_b_check/`) usuwa kolizję: obrót korbki 0 kolizji, najmniejszy luz 0,44–0,55 mm.
-- Plików pierwszej sesji nie zmieniam. Po jej commicie wystarczy przebudować R097: `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`. Rendery R097 pokazują pozycję spoczynkową, tę samą przed poprawką i po niej, poza odsunięciem ramienia.
+- Pierwsza sesja ma w kopii roboczej (jeszcze bez commitu) poprawkę „crank stepped out”: ramię jest odsunięte poza zasięg wirnika. Pełne QA próbne tych samych specyfikacji na jej kopii roboczej (`family_b_check/`, ~50 min na model) daje:
+  - obrót korbki czysty: 0 kolizji, luz 0,44–0,55 mm;
+  - w spoczynku drut kabłąka nachodzi na wirnik: BailWire–Rotor 0,15 / 0,22 / 0,29 mm³ (G2); w pełnowymiarowym r001_4000 pierwszej sesji tej pary nie ma;
+  - przy obrocie wirnika luz Body–Rotor wynosi 0,005–0,01 mm (G4, próg 0,10).
+- Oba problemy siedzą w geometrii `reel_spin_family.py`. Wysłałem je pierwszej sesji, plików nie zmieniam. Po jej poprawce wystarczy przebudować R097: `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`.
+- Poprawka w moim `closed_qa.py`: otwarcie kabłąka sprawdzam teraz do ogranicznika generatora (`BailOpenDeg`, 116°), jak `family_qa.py`, a nie do 130° ze specu bazowego. Przy 130° wychodziła dodatkowo kolizja BailWire–Rotor, której przy 116° być nie powinno; po przebudowie trzeba to potwierdzić.
+- Rendery R097 pokazują pozycję spoczynkową z zacommitowanego generatora.
 
 ### Czego nie ma, uczciwie
 
