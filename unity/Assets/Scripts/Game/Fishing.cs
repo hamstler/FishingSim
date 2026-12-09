@@ -1643,6 +1643,11 @@ namespace FishingSim.Game
         public string WantedRodModel => Rod != null && Rod.Model.Length > 0 ? Rod.Model : "rods/float_ostoja";
         public string WantedReelModel => Reel != null && Reel.Model.Length > 0 ? Reel.Model : "reels/small_hokuto";
 
+        /// <summary>Seconds both mouse buttons must be up after the cursor is captured before a click counts.</summary>
+        private const float MouseArmSeconds = 0.15f;
+        private bool _mouseArmed;
+        private float _mouseQuietSince = -1f;
+
         private void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -1654,9 +1659,27 @@ namespace FishingSim.Game
                 ApplyTackle();
             }
             bool canAct = !Blocked && Cursor.lockState == CursorLockMode.Locked;
-            bool lmbDown = canAct && Input.GetMouseButtonDown(0) || SmokeCharge && State == RodState.Idle, lmb = canAct && Input.GetMouseButton(0) || SmokeReel || SmokeCharge,
-                lmbUp = canAct && Input.GetMouseButtonUp(0);
-            bool rmbDown = canAct && Input.GetMouseButtonDown(1), rmb = canAct && Input.GetMouseButton(1);
+            // the click that closes a menu (F1's card, the shop, the pause menu) never reaches the rod: once the cursor
+            // is captured again the mouse buttons count only after both have been up for a moment (Fable's review:
+            // closing the F1 card with its button cast the rig onto the bank)
+            if (!canAct)
+            {
+                _mouseArmed = false;
+                _mouseQuietSince = -1f;
+            }
+            else if (!_mouseArmed)
+            {
+                if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+                    _mouseQuietSince = -1f;
+                else if (_mouseQuietSince < 0f)
+                    _mouseQuietSince = Time.unscaledTime;
+                else if (Time.unscaledTime - _mouseQuietSince > MouseArmSeconds)
+                    _mouseArmed = true;
+            }
+            bool mouse = canAct && _mouseArmed;
+            bool lmbDown = mouse && Input.GetMouseButtonDown(0) || SmokeCharge && State == RodState.Idle, lmb = mouse && Input.GetMouseButton(0) || SmokeReel || SmokeCharge,
+                lmbUp = mouse && Input.GetMouseButtonUp(0);
+            bool rmbDown = mouse && Input.GetMouseButtonDown(1), rmb = mouse && Input.GetMouseButton(1);
             if (canAct)
             {
                 // wheel: the drag; with Ctrl the float's depth (FloatDepth 0.2-6 m, only between casts)
@@ -2882,7 +2905,7 @@ namespace FishingSim.Game
                 _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
-            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) || SmokeReel) && !Blocked;
+            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) && _mouseArmed || SmokeReel) && !Blocked;
             Reeling = reeling;
             if (reeling)
                 SetCrank(_crankAngle + dt * CrankTurns * 2f * Mathf.PI);     // the crank at the turns the line comes in by

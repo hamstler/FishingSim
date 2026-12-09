@@ -110,6 +110,7 @@ namespace FishingSim.Game
                         case "boatsfar": yield return BoatsAndFar(); break;
                         case "water": yield return WaterShots(); break;
                         case "light": yield return LightShots(); break;
+                        case "night": yield return NightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
@@ -119,7 +120,7 @@ namespace FishingSim.Game
                         case "sound": yield return SoundCheck(); break;
                         case "rig": yield return RigShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain, sound, rig)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig)");
                             ok = false;
                             break;
                     }
@@ -2574,6 +2575,99 @@ namespace FishingSim.Game
         /// with the automatic exposure and with a fixed one (light_<hour>_auto / _fixed), to tell a missing light from
         /// a wrong exposure.
         /// </summary>
+        private float _readEv = float.NaN;
+
+        /// <summary>The exposure HDRP used last (EV100), read back from its 1x1 exposure texture (r = multiplier, g = EV).</summary>
+        private IEnumerator ReadExposure()
+        {
+            _readEv = float.NaN;
+            var tex = Shader.GetGlobalTexture("_ExposureTexture");
+            if (tex == null)
+                yield break;
+            var req = UnityEngine.Rendering.AsyncGPUReadback.Request(tex, 0, 0, 1, 0, 1, 0, 1);
+            while (!req.done)
+                yield return null;
+            if (req.hasError)
+                yield break;
+            var data = req.GetData<float>();
+            // the multiplier is 1 / (1.2 x 2^EV): the EV from it whatever the second channel holds
+            _readEv = data.Length > 0 && data[0] > 0f ? Mathf.Log(1f / (1.2f * data[0]), 2f) : float.NaN;
+        }
+
+        /// <summary>
+        /// The night's exposure (FISHSIM_SMOKE_ONLY=night): at dusk and night hours the view towards the moon, away from
+        /// it and down at the ground, each with the old band (-4..16) and the new night band (HdLook.NightEvMin/Max),
+        /// the EV HDRP chose and the frame's mean; then the means of 40 frames looking away, for flicker.
+        /// </summary>
+        private IEnumerator NightShots()
+        {
+            var at = Player.World.Lake.StartPoint;
+            at.y = Player.World.Lake.HeightAt(at.x, at.z);
+            Player.Place(at, 180f);
+            GameRoot.HideHud = true;
+            Light? moon = null;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.name == "Moon")
+                    moon = l;
+            foreach (float hour in new[] { 19.5f, 20.3f, 21f, 23f, 0.1f })
+            {
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 10; i++)
+                    yield return null;
+                float moonYaw = 0f;
+                if (moon != null)
+                {
+                    var toMoon = -moon.transform.forward;
+                    moonYaw = Mathf.Atan2(toMoon.x, toMoon.z) * Mathf.Rad2Deg;
+                }
+                float newMin = HdLook.Exposure.limitMin.value, newMax = HdLook.Exposure.limitMax.value;
+                foreach (bool oldBand in new[] { true, false })
+                {
+                    HdLook.Exposure.limitMin.Override(oldBand ? -4f : newMin);
+                    HdLook.Exposure.limitMax.Override(oldBand ? 16f : newMax);
+                    foreach (var (name, yaw, pitch) in new[] { ("moon", moonYaw, -5f), ("away", moonYaw + 180f, 0f), ("ground", moonYaw + 180f, 45f) })
+                    {
+                        Player.Look(yaw, pitch);
+                        float until = Time.realtimeSinceStartup + 4f;
+                        while (Time.realtimeSinceStartup < until)
+                            yield return null;
+                        yield return ReadExposure();
+                        yield return new WaitForEndOfFrame();
+                        var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                        string tag = $"night_{hour:00.0}_{(oldBand ? "old" : "new")}_{name}";
+                        SaveFull(shot, tag);
+                        Debug.Log($"SMOKE night {tag}: EV {_readEv:0.00}, band {HdLook.Exposure.limitMin.value:0.0}..{HdLook.Exposure.limitMax.value:0.0}, mean {MeanOf(shot):0.0}");
+                        Destroy(shot);
+                    }
+                }
+                // flicker: the means of 40 frames looking away with the new band
+                Player.Look(moonYaw + 180f, 10f);
+                float lo = 999f, hi = -1f;
+                for (int i = 0; i < 40; i++)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    float m = MeanOf(shot);
+                    Destroy(shot);
+                    lo = Mathf.Min(lo, m);
+                    hi = Mathf.Max(hi, m);
+                }
+                Debug.Log($"SMOKE night {hour:00.0} flicker: means {lo:0.0}..{hi:0.0} over 40 frames");
+            }
+            GameRoot.HideHud = false;
+        }
+
+        private static float MeanOf(Texture2D shot)
+        {
+            var px = shot.GetPixels32();
+            long sum = 0;
+            foreach (var c in px)
+                sum += c.r + c.g + c.b;
+            return sum / (3f * px.Length);
+        }
+
         private IEnumerator LightShots()
         {
             Player.Place(new Vector3(-2f, Player.World.Lake.HeightAt(-2f, 9f), 9f), 0f);

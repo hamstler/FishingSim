@@ -267,6 +267,12 @@ namespace FishingSim.Game
             HdLook.Sky.aerosolDensity.Override(Mathf.Lerp(0.15f, 0.3f, _cloud) + 0.2f * _rain);
             // the night a little lighter (the user: one should see something), like the Built-in _SceneExposure
             HdLook.Exposure.compensation.Override(Mathf.Lerp(2.3f, 1.7f, day));   // the Built-in game's brightness (smoke frames' means)
+            // the night's exposure held in a narrow band (HdLook.NightEvMin/Max), opening to the day's as the sun rises:
+            // the eye stays adapted to the moonlight whichever way the angler looks; fully open until the sun is 1 degree
+            // down (the sunset keeps its own exposure), the night's from 11.5 degrees down (nautical dusk)
+            float bandDay = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, -0.02f, el));
+            HdLook.Exposure.limitMin.Override(Mathf.Lerp(HdLook.NightEvMin, -4f, bandDay));
+            HdLook.Exposure.limitMax.Override(Mathf.Lerp(HdLook.NightEvMax, 16f, bandDay));
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
             float golden = Mathf.Clamp01(1f - Mathf.Abs(el - 0.12f) / 0.16f) * (1f - _cloud * 0.8f);
