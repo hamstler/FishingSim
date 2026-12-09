@@ -1,0 +1,260 @@
+{
+ "id": "reel_r054_borealis_rozlewisko_5000c",
+ "catalogue": {
+  "id": "R054",
+  "row": "5000C",
+  "source": "https://en.daiwa.de/24_crosscast_45_scw_qd--9149m1.html",
+  "source_dimensions": "https://en.daiwa.de/24_crosscast_45_scw_qd--9149m1.html",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_spin_family",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "bigpit",
+ "display": {
+  "brand": "BOREALIS",
+  "model": "ROZLEWISKO",
+  "size_label": "5000C",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 3021,
+ "base_spec": "specs/reel_spin_3000_v041.json",
+ "real": {
+  "spool_diameter_mm": 67.6,
+  "spool_diameter_status": "S: winding diameter estimated from line per turn (104 cm) and ratio 4.9",
+  "stroke_mm": 45,
+  "gear_ratio": 4.9,
+  "retrieve_cm": 104,
+  "mass_g": 600,
+  "drag_kg": 15,
+  "bearings": "4",
+  "line": "0.35-300 (LD: 0.35-530)"
+ },
+ "derive": {
+  "stroke_mm": 45
+ },
+ "overrides": {
+  "gear": {
+   "ratio": 4.9
+  },
+  "spool": {
+   "core_radius": 20.58,
+   "winding_taper": 1.0,
+   "rear_lip_radius": 25.3
+  },
+  "drag_knob": {
+   "radius": 15.6,
+   "height": 12.5
+  },
+  "crank": {
+   "arm_length": 50.0,
+   "knob_length": 32.0
+  }
+ },
+ "line_check_mm": [
+  0.35,
+  0.3
+ ],
+ "finish": {
+  "Body": {
+   "kind": "anodized",
+   "colour": [
+    0.09,
+    0.095,
+    0.1
+   ],
+   "rough": 0.34,
+   "axis": "X",
+   "turned": false
+  },
+  "SidePlate": {
+   "kind": "anodized",
+   "colour": [
+    0.09,
+    0.095,
+    0.1
+   ],
+   "rough": 0.28,
+   "axis": "X",
+   "turned": true
+  },
+  "RearProtector": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.03,
+    0.031,
+    0.034
+   ],
+   "rough": 0.55,
+   "axis": "Y",
+   "turned": true
+  },
+  "Screws": {
+   "kind": "polished",
+   "colour": [
+    0.8,
+    0.8,
+    0.82
+   ],
+   "rough": 0.12,
+   "axis": "Y",
+   "turned": true
+  },
+  "Rotor": {
+   "kind": "graphite",
+   "colour": [
+    0.032,
+    0.034,
+    0.038
+   ],
+   "rough": 0.3,
+   "axis": "Y",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "anodized",
+   "colour": [
+    0.42,
+    0.3,
+    0.18
+   ],
+   "rough": 0.26,
+   "axis": "Y",
+   "turned": true
+  },
+  "DragKnob": {
+   "kind": "anodized",
+   "colour": [
+    0.07,
+    0.075,
+    0.08
+   ],
+   "rough": 0.3,
+   "axis": "Y",
+   "turned": true
+  },
+  "BailArm": {
+   "kind": "anodized",
+   "colour": [
+    0.09,
+    0.095,
+    0.1
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": false
+  },
+  "BailHolder": {
+   "kind": "anodized",
+   "colour": [
+    0.09,
+    0.095,
+    0.1
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": false
+  },
+  "BailWire": {
+   "kind": "polished",
+   "colour": [
+    0.82,
+    0.82,
+    0.84
+   ],
+   "rough": 0.08,
+   "axis": "Y",
+   "turned": true
+  },
+  "BailScrews": {
+   "kind": "polished",
+   "colour": [
+    0.8,
+    0.8,
+    0.82
+   ],
+   "rough": 0.12,
+   "axis": "Y",
+   "turned": true
+  },
+  "Roller": {
+   "kind": "polished",
+   "colour": [
+    0.86,
+    0.86,
+    0.88
+   ],
+   "rough": 0.06,
+   "axis": "Y",
+   "turned": true
+  },
+  "Crank": {
+   "kind": "brushed",
+   "colour": [
+    0.55,
+    0.56,
+    0.58
+   ],
+   "rough": 0.22,
+   "axis": "X",
+   "turned": true
+  },
+  "Knob": {
+   "kind": "eva",
+   "colour": [
+    0.04,
+    0.04,
+    0.043
+   ],
+   "rough": 0.3,
+   "axis": "Y",
+   "turned": true
+  },
+  "LineClip": {
+   "kind": "rubber",
+   "colour": [
+    0.05,
+    0.05,
+    0.055
+   ],
+   "rough": 0.3,
+   "axis": "Y",
+   "turned": true
+  },
+  "RearKnob": {
+   "kind": "anodized",
+   "colour": [
+    0.07,
+    0.075,
+    0.08
+   ],
+   "rough": 0.3,
+   "axis": "Y",
+   "turned": true
+  },
+  "FreeSpoolLever": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.035,
+    0.036,
+    0.04
+   ],
+   "rough": 0.45,
+   "axis": "Y",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 180000,
+  "lod1": 70000,
+  "lod2": 20000
+ },
+ "animation": {
+  "crank": "forward (top of the knob towards the rod tip)",
+  "rotor_per_crank": 4.9,
+  "oscillation": "crank synchronous"
+ },
+ "dimension_status": "P: stroke 45 mm (the '45' of the series, Daiwa DE), ratio, retrieve, mass, drag, capacity 0.35-300; S: spool diameter estimated from the retrieve (no published size), long-cast taper 1.0 mm and rear lip 25.3 (base units) assumed; the body is the V0.4.1 benchmark scaled by 67.6/48 (a real big-pit body is relatively smaller than its spool: see VISUAL_QA)",
+ "references": "docs/katalog_modeli/kolowrotki_100.md (free-licence photos in build/reel_refs/<id>); proportions only, original design"
+}

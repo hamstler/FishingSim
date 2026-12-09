@@ -1,5 +1,40 @@
 # Changelog fabryki
 
+## Rodziny kołowrotków z katalogu, etap 1 (2026-12-09, gałąź `claude/reel-references-834a13`)
+- Sześć wzorców z [katalogu 100 kołowrotków](../katalog_modeli/kolowrotki_100.md), każdy w 1–2 rozmiarach katalogowych (10 modeli). Specyfikacje: `specs/reel_r0*.json` (P/D/S/W przy każdym wymiarze, źródło i data). Opis w [REEL_FAMILIES_SPEC.md](REEL_FAMILIES_SPEC.md).
+  - przedni hamulec: R001 C2500S i 4000;
+  - wolny bieg: R018 2500 i 4000;
+  - big pit: R054 5000C;
+  - multiplikator niskoprofilowy: R034 200;
+  - okrągły: R031 200 i 100;
+  - centerpin: R083 1002 i 463.
+- Moduły V0.4.1 i wspólne (`reel_front.py`, `shapes.py`, `build_cad.py`, `clay.py`, `game_reel.py`, `efactory/*`) **bez zmian**. Nowe pliki obok nich:
+  - `cad/reel_spin_family.py`: spinning, wolny bieg i big pit na generatorze V0.4.1 (nadpisania w jednostkach bazy, potem skala z rzeczywistej średnicy szpuli; tylne pokrętło i dźwignia wolnego biegu na uchu korpusu);
+  - `cad/reel_bc_lowprofile.py`, `cad/reel_bc_round.py`, `cad/reel_centerpin.py`: nowe architektury (oś szpuli X, rama/płyty, pokrywy, prowadnik poziomujący, belka kciuka, gwiazda hamulca, podwójna korbka; centerpin: płyta tylna, bęben z portami, rączki, zapadka);
+  - `cad/reel_common.py`: pomocnicze funkcje nowych rodzin;
+  - `cad/build_family.py`: budowa ze specu do `.brep` + `.glb` + `parts.json` (wykończenie każdej części, nawój, pojemność dla grubości z `line_check_mm`);
+  - `cad/family_game.py`: GLB do gry, grupy ruchome z punktów obrotu, L0/L1/L2 z B-rep, budżety ze specu (gdy L0 przekracza budżet, tolerancja rośnie i jest to zapisane w json);
+  - `cad/family_qa.py`: kolizje na dokładnym B-rep, w spoczynku i w ruchu;
+  - `cad/family_render.py`, `family_run.sh`, `render_family_stage1.sh`: rendery przez kolejkę;
+  - `cad/quick_preview.py`: roboczy podgląd bez Blendera.
+- Pojemność z geometrii zgadza się z danymi producenta tam, gdzie były podstawą rdzenia:
+  - 150 m × 0,16 (C2500S);
+  - 180 m × 0,30 (4000);
+  - 160 m × 0,25 i 180 m × 0,30 (wolny bieg);
+  - 300 m × 0,35 (big pit);
+  - 243,8 m × 0,25 przy 251 m podanych (centerpin 1002);
+  - 366,9 m × 0,55 (463).
+- Poprawki w trakcie:
+  - kanał bębna centerpina dotykał nadlewu osi na płycie (101 mm³; nadlew jest teraz 0,35 mm, nie 2,6 mm);
+  - obrys multiplikatora niskoprofilowego był za wysoki (rama jak u okrągłego);
+  - rączki multiplikatorów w spoczynku ustawione na 25–30° (były 70°: gałka nad pokrywą).
+- Do zmiany w generatorze V0.4 (opis, nie zmiana; decyzja należy do sesji katalogu):
+  1. Komora hamulca i czoło szpuli mają stałe promienie (14,6 i 18,4 mm), więc rdzeń szpuli nie zejdzie poniżej ok. 16,4 mm w jednostkach bazy. Szpula do cienkiej żyłki o dużej pojemności (głęboka) się nie zbuduje. Lepiej dać te promienie jako ułamek `lip_radius`.
+  2. Korpus skaluje się razem ze szpulą. Big pit i szpule shallow potrzebują osobnej skali korpusu (`housing.scale`) i osobnej skali rotora.
+  3. `clay.py` ma bibliotekę PBR wpisaną na sztywno po nazwach części (kolory Kaminari) i uruchamia `main()` przy imporcie, więc nie da się go użyć dla palety ze specu. Stąd osobny `family_render.py`.
+  4. `game_reel.py` ma grupy wpisane na sztywno dla spinningu. `family_game.py` wyprowadza je z punktów obrotu; to samo przydałoby się w `game_reel.py`.
+  5. Brak wariantu z tylnym hamulcem (SPIN_RD, FREESPOOL_RD w katalogu).
+
 ## 0.5.0 (2026-12-09), kołowrotek w grze: LOD, skala 1:1, ruch
 - `cad/build_cad.py` zapisuje obok każdego GLB bryłę `.brep` (OCC BRepTools).
 - `cad/game_reel.py PARTS OUT.glb --spec SPEC`: grupy ruchome Body / Spool / Rotor / Bail / Crank (węzły w punktach obrotu, siatki względem nich), wykończenia złączone w obrębie grupy (gunmetal, rubber, graphite, copper, satin, steel), trzy LOD teselowane z B-rep (0,05/0,3; 0,2/0,6; 0,5/1,0; L2 bez części < 4,5 mm). Ramka GLB = ramka generatora w metrach (x y z), więc po imporcie glTFast Unity ma (−x, y, z). Wynik `assets/models/factory/reel_spin_3000.glb` (9,3 MB) + `.json`.
