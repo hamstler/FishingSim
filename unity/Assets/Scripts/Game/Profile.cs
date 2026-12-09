@@ -142,7 +142,7 @@ public sealed class Profile
     /// <summary>Hook dullness per hook id (0 .. 0.6; Core/Methods/HookWear).</summary>
     public Dictionary<string, float> HookDull { get; set; } = new();
 
-    /// <summary>How far each hook has been opened by fights (0 .. 1 straight; Core/Methods/HookQuality).</summary>
+    /// <summary>How far fights have bent each hook (0 new .. 1 worn out; Core/Methods/HookQuality).</summary>
     public Dictionary<string, float> HookBent { get; set; } = new();
 
     /// <summary>Twist per line id (turns put in by spinning lures; Core/Methods/LineTwist).</summary>
@@ -156,7 +156,7 @@ public sealed class Profile
     public float DullOf(string hook) => HookDull.TryGetValue(hook, out var d) ? d : 0f;
     public float BentOf(string hook) => HookBent.TryGetValue(hook, out var b) ? b : 0f;
 
-    /// <summary>A new hook of the same kind replaces a blunt or opened one.</summary>
+    /// <summary>A new hook of the same kind replaces a blunt or bent one.</summary>
     public void RenewHook(string id)
     {
         HookDull.Remove(id);

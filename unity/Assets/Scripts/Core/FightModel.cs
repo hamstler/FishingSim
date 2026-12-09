@@ -131,7 +131,7 @@ public sealed class FightModel
     /// How well the hook is set (0..1): a hook that fits the mouth, a strike at the right moment, a braid and a
     /// sharpened point hold better. A fish given slack shakes a poorly set hook out sooner.
     /// </summary>
-    public float HookHold { get; set; } = 0.8f;
+    public float HookHold { get; init; } = 0.8f;
 
     /// <summary>Seconds the line has been slack (the fish is not held): shaking its head it may throw the hook.</summary>
     public float SlackSeconds { get; private set; }

@@ -2476,7 +2476,7 @@ namespace FishingSim.Game
                             ("Na szpulę", $"{Fishing.CapacityFor(mounted, line.Diameter):0} m ({mounted.DisplayName.Split('·')[0].Trim()})") }
                         : new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg") },
                     HookData hook => new[] { ("Jakość", $"{hook.Stars}/5"), ("Wytrzymałość", $"{Core.Methods.HookQuality.Strength(hook.Strength, _profile.BentOf(hook.ItemId)):0.0} kg"),
-                        ("Rozgina się od", $"{Core.Methods.HookQuality.Yield(hook.Strength, hook.Stars, _profile.BentOf(hook.ItemId)):0.0} kg"),
+                        ("Trwałość", Core.Methods.HookQuality.Durability(hook.Stars)),
                         ("Drut", $"{hook.WireMm:0.00} mm"), ("Masa", $"{hook.WeightG:0.00#} g"),
                         ("Stan", HookState(hook.ItemId) is { Length: > 0 } st ? st : "nowy") },
                     BaitData bait when bait.Reusable => new[] { ("Długość", $"{bait.SizeCm:0.#} cm"), ("Masa", $"{bait.WeightG:0.#} g") },
@@ -3144,7 +3144,7 @@ namespace FishingSim.Game
             return tex;
         }
 
-        /// <summary>"lekko rozgięty, stępiony" for an owned hook ("" when like new).</summary>
+        /// <summary>"lekko wygięty, stępiony" for an owned hook ("" when like new).</summary>
         private string HookState(string id)
         {
             string bent = Core.Methods.HookQuality.Word(_profile.BentOf(id)), dull = Core.Methods.HookWear.Word(_profile.DullOf(id));
@@ -3225,8 +3225,8 @@ namespace FishingSim.Game
             RodData r => $"{KindName(r.Kind)} · {(r.Length > 0 ? r.Length : 3.58f):0.00} m · udźwig {r.MaxLoad:0.0} kg · rzut ×{r.CastMult:0.00}",
             ReelData r => $"hamulec do {r.DragMax:0.0} kg · {r.ReelSpeed * 0.24f * 100f:0} cm żyłki na obrót korby · {Fishing.CapacityFor(r, 0.2f):0} m żyłki 0,20 / {Fishing.CapacityFor(r, 0.3f):0} m 0,30",
             LineData l => $"{l.Diameter:0.00} mm · wytrzymałość {l.Strength:0.0} kg · widoczność {l.Visibility:0.00}",
-            HookData k => $"{k.DisplayName} · jakość {k.Stars}/5 · wytrzymałość {k.Strength:0.0} kg · rozgina się od "
-                + $"{k.Strength * Core.Methods.HookQuality.YieldShare(k.Stars):0.0} kg · drut {k.WireMm:0.00} mm · {k.WeightG:0.00#} g",
+            HookData k => $"{k.DisplayName} · jakość {k.Stars}/5 · wytrzymałość {k.Strength:0.0} kg · trwałość "
+                + $"{Core.Methods.HookQuality.Durability(k.Stars)} · drut {k.WireMm:0.00} mm · {k.WeightG:0.00#} g",
             AccessoryData a => a.Description.Length > 90 ? a.Description.Substring(0, 90) + "…" : a.Description,
             BaitData b => b.Reusable ? $"przynęta sztuczna · {b.SizeCm:0.#} cm · {b.WeightG:0.#} g" : $"{BaitKindName(b.Kind)} · paczka {b.PackSize} szt.",
             _ => "",

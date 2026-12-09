@@ -8,7 +8,8 @@ Every size has a base strength (kg the hook takes before it opens, for a 3-star 
 base price that grow smoothly with the size. A series picks its shape (Pattern: the equipment factory's hook pattern),
 eye, colour (Finish), wire (fine 0.85 / medium 1 / heavy 1.2 of the base wire), quality (Stars) and sizes:
 - strength = base x wire^2.5 (between pulling, d^2, and bending, d^3) x HookQuality.StrengthFactor(stars)
-  (Core/Methods/HookQuality.cs: 0.6 .. 1.25; the yield, where it starts to open, is YieldShare(stars) of that);
+  (Core/Methods/HookQuality.cs: 0.6 .. 1.25); the stars also set how fast fights bend the hook (HookQuality.Rate:
+  a 0-star hook wears 6x, a 5-star one 0.3x as fast as a 3-star one);
 - weight = the steel of the wire itself: wire, the length FloatRig.Dress draws the hook at, and per pattern the wire's
   run (eye, shank, bend, point) as a multiple of the hook's length, measured on the B-rep hooks of
   tools/equipment_factory/cad/bait_hook.py (sode 1.54, chinu and iseama 1.75, livebait 1.77; the other patterns
@@ -28,7 +29,7 @@ OLD_IDS = {24: "hak_24", 22: "hak_22", 20: "hak1", 18: "hak_18", 16: "hak2", 14:
            8: "hak6", 6: "hak_6", 4: "hak8", 2: "hak_2", 1: "hak_1", -1: "hak_1_0", -2: "hak_2_0", -3: "hak_3_0", -4: "hak10"}
 
 STAR_STRENGTH = [0.6, 0.72, 0.85, 1.0, 1.12, 1.25]       # = HookQuality.StrengthFactor
-STAR_YIELD = [0.55, 0.62, 0.7, 0.78, 0.85, 0.9]          # = HookQuality.YieldShare
+STAR_DURABILITY = ["bardzo niska", "niska", "przeciętna", "dobra", "wysoka", "bardzo wysoka"]  # = HookQuality.Durability
 STAR_PRICE = [0.35, 0.55, 0.8, 1.0, 1.6, 2.4]
 STAR_LEVEL = [0, 0, 0, 0, 2, 4]
 WIRE = {"fine": 0.85, "medium": 1.0, "heavy": 1.2}
@@ -145,7 +146,7 @@ def items():
             level = min(l0 + STAR_LEVEL[stars], 8)
             hid = OLD_IDS[real] if old else f"h_{sid}_{token(real)}"
             out.append(dict(id=hid, series=sid, name=f"{brand} {model} {label(real)} · haczyk",
-                            size=dict(SIZES)[real], real=real, strength=strength, yield_kg=strength * STAR_YIELD[stars],
+                            size=dict(SIZES)[real], real=real, strength=strength,
                             weight=weight, price=price, level=level, stars=stars, pattern=pattern, eye=eye,
                             finish=finish, wire=wire, wire_kind=wire_kind, use=use))
     return out
@@ -157,7 +158,7 @@ def main():
     for it in made:
         desc = (f"Rozmiar {label(it['real'])}, {PATTERN_WORD[it['pattern']]}, {FINISH_WORD[it['finish']]}, "
                 f"{WIRE_WORD[it['wire_kind']]} {it['wire']:.2f} mm, jakość {it['stars']}/5. Wytrzymałość "
-                f"{it['strength']:.1f} kg, zaczyna się rozginać od {it['yield_kg']:.1f} kg, {grams(it['weight'])} g. "
+                f"{it['strength']:.1f} kg, trwałość {STAR_DURABILITY[it['stars']]}, {grams(it['weight'])} g. "
                 f"{it['use'][0].upper() + it['use'][1:]}.")
         body = f"""[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
 
