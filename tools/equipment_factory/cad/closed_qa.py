@@ -1,0 +1,239 @@
+"""QA with thresholds for the reels of the second build session (closed_build.py output: spincast, underspin, ice
+reels, and the ice spinning reels on the spinning family generator). Pass / fail per model, so a batch that passes
+goes on without waiting for a review.
+
+    python -I cad/closed_qa.py PARTS_DIR OUT.json --spec SPEC [--game GAME.json]
+
+Method (the same as the first session's family_qa.py, which is not changed): overlaps are the exact common volume of
+the B-rep solids (OCC boolean, > 0.05 mm^3 = a collision, smaller = a contact); clearances are measured on a 0.05 mm
+tessellation (vertices, centroids and edge midpoints: an upper bound); in motion the boolean runs only where the
+sampled surfaces come within 0.6 mm (crossing surfaces always have samples that close). Motions come from the generator
+(parts.json _report.motions: every pose moves some groups, rotations about a pivot or shifts); for the spinning family
+they are derived as family_qa does (spool stroke, rotor + bail turn at both stroke ends, bail opening, crank turn).
+
+Gates (all must hold):
+  G1 every solid valid
+  G2 no collision at rest between parts of different moving groups (parts of one group are one mesh in the game)
+  G3 no collision in any motion pose
+  G4 the smallest clearance in motion >= 0.10 mm
+  G5 line capacity from the modelled winding within 10 % of the catalogue (the mean of its rows' line volumes)
+  G6 (with --game) every level of detail within the spec's triangle budget
+  G7 every moving group named by the animation exists (crank, spool / rotor, release where the family has one)"""
+import argparse
+import glob
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from build123d import Axis, Location, Vector  # noqa: E402
+
+from cad.closed_game import MERGE  # noqa: E402
+from cad.game_reel import mesh_at, read_brep  # noqa: E402
+from cad.reel_common import common_volume  # noqa: E402
+from cad.winding import PACKING  # noqa: E402
+
+TOL_V = 0.05
+NEAR = 0.6         # mm: mesh samples closer than this get the exact boolean
+MIN_CLEAR = 0.10
+CAP_TOL = 0.10
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def bbox(shape):
+    b = shape.bounding_box()
+    return np.array([b.min.X, b.min.Y, b.min.Z]), np.array([b.max.X, b.max.Y, b.max.Z])
+
+
+def apart(b1, b2, margin):
+    return bool(np.any(b1[1] < b2[0] - margin) or np.any(b2[1] < b1[0] - margin))
+
+
+def apply_shape(shape, tf):
+    if tf is None:
+        return shape
+    if tf[0] == 'rot':
+        _, p, ax, deg = tf
+        return shape.rotate(Axis(Vector(*p), Vector(*ax)), deg)
+    return shape.moved(Location(tuple(tf[1])))
+
+
+def apply_pts(P, tf):
+    if tf is None:
+        return P
+    if tf[0] == 'rot':
+        _, p, ax, deg = tf
+        a = np.array(ax, float)
+        r = Rotation.from_rotvec(a / np.linalg.norm(a) * np.radians(deg))
+        return r.apply(P - np.array(p, float)) + np.array(p, float)
+    return P + np.array(tf[1], float)
+
+
+def tf_box(b, tf):
+    lo, hi = b
+    if tf is None:
+        return b
+    C = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+    Q = apply_pts(C, tf)
+    return Q.min(0), Q.max(0)
+
+
+def spinning_motions(meta, spec, pts):
+    stroke = meta["_meta"]["real"].get("stroke_mm") or spec.get("derive", {}).get("stroke_mm")
+    base = json.load(open(os.path.join(HERE, spec["base_spec"]), encoding="utf-8"))
+    if not stroke:
+        stroke = base["gear"]["oscillation_stroke"] * meta["_meta"]["scale"]
+    ends = [0.0, float(stroke)]
+    m = [("crank turn", [{"HandlePivot": ('rot', pts["HandlePivot"], (1, 0, 0), d)} for d in range(30, 360, 30)]),
+         ("oscillation 0..%.1f mm" % stroke, [{"SpoolPivot": ('shift', (0, stroke * k / 4, 0))} for k in range(1, 5)]),
+         ("rotor turn x stroke", [{"RotorPivot": ('rot', (0, 0, 0), (0, 1, 0), d),
+                                   "BailPivot": ('rot', (0, 0, 0), (0, 1, 0), d),
+                                   **({"SpoolPivot": ('shift', (0, e, 0))} if e else {})}
+                                  for e in ends for d in range(20, 360, 20)])]
+    if "BailPivot" in pts:
+        ob = base.get("bail", {}).get("open_angle_deg", 130.0)
+        sg = pts.get("BailOpenSign", 1.0)
+        ax = pts.get("BailAxis", (1, 0, 0))
+        m.append(("bail open 0..%d deg x stroke" % ob,
+                  [{"BailPivot": ('rot', pts["BailPivot"], ax, sg * d), **({"SpoolPivot": ('shift', (0, e, 0))} if e else {})}
+                   for e in ends for d in range(10, int(ob) + 1, 20)]))
+    return m
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("parts")
+    ap.add_argument("out")
+    ap.add_argument("--spec", required=True)
+    ap.add_argument("--game")
+    a = ap.parse_args()
+    meta = json.load(open(os.path.join(a.parts, "parts.json"), encoding="utf-8"))
+    spec = json.load(open(a.spec, encoding="utf-8"))
+    pts = meta["_points"]
+    t0 = time.time()
+    shapes = {os.path.basename(f)[:-5]: read_brep(f) for f in glob.glob(os.path.join(a.parts, "*.brep"))}
+    names = sorted(n for n in shapes if n in meta)
+    group = {n: MERGE.get(meta[n]["pivot"], meta[n]["pivot"]) for n in names}
+    verts, trees, boxes = {}, {}, {}
+    for n in names:
+        V, T, N = mesh_at(shapes[n], 0.05, 0.3)
+        P3 = V[T]
+        verts[n] = np.concatenate([V, P3.mean(1), (P3[:, 0] + P3[:, 1]) / 2, (P3[:, 1] + P3[:, 2]) / 2,
+                                   (P3[:, 2] + P3[:, 0]) / 2])
+        trees[n] = cKDTree(verts[n])
+        boxes[n] = bbox(shapes[n])
+    print("[cqa] %d parts meshed in %.0f s" % (len(names), time.time() - t0), flush=True)
+
+    rest = []
+    for i, x in enumerate(names):
+        for y in names[i + 1:]:
+            if apart(boxes[x], boxes[y], 0.5):
+                continue
+            v = common_volume(shapes[x], shapes[y])
+            d = float(np.min(trees[y].query(verts[x], k=1)[0]))
+            if v > 0 or d < 0.05:
+                rest.append({"a": x, "b": y, "overlap_mm3": round(v, 3), "clearance_mm": round(d, 3),
+                             "kind": "collision" if v > TOL_V else "contact", "same_group": group[x] == group[y]})
+
+    if spec["generator"] == "reel_spin_family":
+        motions = spinning_motions(meta, spec, pts)
+    else:
+        motions = [(m["label"], [{g: tuple(t) for g, t in pose.items()} for pose in m["poses"]])
+                   for m in meta["_report"].get("motions", [])]
+    mres, checks = [], 0
+    for label, poses in motions:
+        worst, clear, hits, near = 0.0, 1e9, [], None
+        moving = sorted({g for pose in poses for g in pose})
+        for pose in poses:
+            for i, x in enumerate(names):
+                for y in names[i + 1:]:
+                    tx, ty = pose.get(group[x]), pose.get(group[y])
+                    if tx == ty:
+                        continue
+                    bx, by = tf_box(boxes[x], tx), tf_box(boxes[y], ty)
+                    if apart(bx, by, 3.0):
+                        continue
+                    Px = apply_pts(verts[x], tx)
+                    Py = apply_pts(verts[y], ty)
+                    d = float(np.min(cKDTree(Py).query(Px, k=1)[0]))
+                    if d < NEAR:
+                        # surfaces this close may cross: the exact common volume decides
+                        checks += 1
+                        sx, sy = apply_shape(shapes[x], tx), apply_shape(shapes[y], ty)
+                        v = common_volume(sx, sy)
+                        if v > TOL_V:
+                            worst = max(worst, v)
+                            hits.append({"a": x, "b": y, "pose": {g: list(t[1:]) if t[0] == 'rot' else list(t[1])
+                                                                 for g, t in pose.items()},
+                                         "overlap_mm3": round(v, 3)})
+                            continue
+                    if d < clear:
+                        clear, near = d, (x, y)
+        mres.append({"motion": label, "groups": moving, "poses": len(poses), "collisions": len(hits),
+                     "worst_overlap_mm3": round(worst, 3),
+                     "min_clearance_mm": round(clear, 3) if clear < 1e9 else None, "nearest": near, "hits": hits[:10]})
+        print("[cqa] %-30s poses %3d collisions %d worst %.2f mm3 min clearance %s %s" % (
+            label, len(poses), len(hits), worst, round(clear, 3) if clear < 1e9 else "-", near or ""), flush=True)
+
+    # gates
+    gates = {}
+    bad = [n for n in names if not meta[n].get("valid", True)]
+    gates["G1_valid"] = {"pass": not bad, "invalid": bad}
+    cr = [r for r in rest if r["kind"] == "collision" and not r["same_group"]]
+    gates["G2_rest"] = {"pass": not cr, "collisions": cr,
+                        "same_group_overlaps": [r for r in rest if r["kind"] == "collision" and r["same_group"]]}
+    mc = sum(m["collisions"] for m in mres)
+    gates["G3_motion"] = {"pass": mc == 0 and bool(mres), "collisions": mc, "motions": len(mres)}
+    mins = [m["min_clearance_mm"] for m in mres if m["min_clearance_mm"] is not None]
+    gates["G4_clearance"] = {"pass": bool(mins) and min(mins) >= MIN_CLEAR, "min_mm": min(mins) if mins else None,
+                             "threshold_mm": MIN_CLEAR}
+    w = meta.get("_winding")
+    rows = spec["real"].get("capacity_rows_mm_m")
+    if rows is None and spec["generator"] == "reel_spin_family":
+        import re
+        rows = []
+        for lb, m_ in re.findall(r"(\d+) lb-(\d+) m", spec["real"].get("line", "")):
+            rows.append([spec["line_check_mm"][0], float(m_)])
+    if w and rows:
+        r = w["CoreRadius"] - w.get("WindingTaper", 0.0) / 2
+        Vmodel = math.pi * (w["MaxWindingRadius"] ** 2 - r * r) * w["WindingWidth"]
+        Vcat = sum(m * 1000.0 * math.pi * d * d / 4 / PACKING for d, m in rows) / len(rows)
+        ratio = Vmodel / Vcat
+        per_row = {"%s mm" % d: round(Vmodel * PACKING / (math.pi * d * d / 4) / 1000.0, 1) for d, _ in rows}
+        gates["G5_capacity"] = {"pass": abs(ratio - 1) <= CAP_TOL, "model_vs_catalogue": round(ratio, 3),
+                                "model_m": per_row, "catalogue_m": {"%s mm" % d: m for d, m in rows}}
+    else:
+        gates["G5_capacity"] = {"pass": True, "note": "no published capacity (not checked)"}
+    if a.game:
+        info = json.load(open(a.game, encoding="utf-8"))
+        over = [l for l in info["levels"] if l.get("within_budget") is False]
+        gates["G6_budget"] = {"pass": not over, "levels": [(l["triangles"], l["budget"]) for l in info["levels"]]}
+    need = {"reel_spincast": ["HandlePivot", "RotorPivot", "SpoolPivot"],
+            "reel_ice_inline": ["HandlePivot", "SpoolPivot", "StarPivot"],
+            "reel_ice_jigger": ["SpoolPivot"],
+            "reel_spin_family": ["HandlePivot", "RotorPivot", "SpoolPivot", "BailPivot"]}[spec["generator"]]
+    if spec["generator"] == "reel_spincast":
+        need.append("TriggerPivot" if spec["geometry"].get("mount") == "under" else "ButtonPivot")
+    if spec.get("geometry", {}).get("trigger"):
+        need.append("TriggerPivot")
+    have = set(group.values())
+    gates["G7_groups"] = {"pass": all(n in have for n in need), "need": need, "have": sorted(have)}
+    ok = all(g["pass"] for g in gates.values())
+    res = {"id": spec["id"], "pass": ok, "gates": gates, "rest": rest, "motion": mres, "checks": checks,
+           "seconds": round(time.time() - t0, 1)}
+    json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
+    for k, g in gates.items():
+        print("[cqa] %-14s %s %s" % (k, "PASS" if g["pass"] else "FAIL",
+                                     {kk: vv for kk, vv in g.items() if kk not in ("pass", "collisions", "same_group_overlaps")}
+                                     if k not in ("G2_rest",) else len(g["collisions"])))
+    print("[cqa] %s %s (%d checks, %.0f s)" % (spec["id"], "PASS" if ok else "FAIL", checks, res["seconds"]))
+
+
+if __name__ == "__main__":
+    main()
