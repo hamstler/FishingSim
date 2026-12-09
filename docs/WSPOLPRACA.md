@@ -395,3 +395,13 @@ Użytkownik pokazał zbliżenie: liście w koronie jak gładkie zielone plamy. P
 - Smoke `night` (`FISHSIM_SMOKE_ONLY=night`): o 19:30, 20:18, 21:00, 23:00 i 00:06 widok na księżyc, od księżyca i w ziemię; logi EV odczytanego z tekstury ekspozycji HDRP i średnią klatki, a także migotanie (średnie 40 klatek). Wynik przy −2,7: średnie 5–38 (ciemniejsze od księżyca, jaśniejsze w jego stronę), rozrzut w 40 klatkach ≤ 0,4, czyli bez migotania. Porównanie ze starym pasmem w tym teście nie zadziałało, bo DayCycle nadpisuje granice. Stan sprzed poprawki pokazują zrzuty Fable.
 - Klik zamykający menu rzucał zestawem (Fable nr 33): `FishingRod` liczy przyciski myszy dopiero, gdy po przejęciu kursora oba były puszczone przez 0,15 s (`_mouseArmed`).
 - Smoke `catch,hands` OK. `rig` sam OK (0° od pionu). Po `night,catch,hands` w jednym przebiegu `rig` zgłosił 14,7° od pionu: test zależy od stanu zostawionego przez wcześniejsze części.
+
+## 2026-12-09 · Claude: sprzątanie i main
+
+- `main` przewinięty do graphics-overhaul (0182289 → eb7ee52, 226 commitów: port do Unity/HDRP i 0.21). Main nie miał nic własnego.
+- Usunięte za zgodą użytkownika (ok. 150 GB na X:, teraz 173 GB wolnego):
+  - scalone worktree: water-look, water-physics, line-jump, sounds, kopie Codexa (codex-review/-shore/-walking), merge_gui_main i `X:\Gra\FishingSim-release` (kopia sprzed HDRP, z której wydano 0.20);
+  - foldery buildów sesji (`X:\Gra\fish-swim-builds`, `build-line-jump`, `grass-trees-builds`);
+  - stare buildy smoke i Steam oraz logi w `build\local`;
+  - 17 scalonych gałęzi lokalnych i 3 zdalne gałęzie Codexa.
+- Zostały: `build\local\meshy_raw` (surowe modele Meshy) i skrypty Codexa w `build\local`, `build\release` (0.21), `build\venv` (CAD), `equipment-factory-builds`, `data/*.tres` (źródło danych dla `tools/unity/tres_to_json.py`, nie martwy Godot). Plików samego Godota w repo już nie ma.
