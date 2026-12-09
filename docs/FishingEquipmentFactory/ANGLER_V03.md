@@ -67,6 +67,8 @@ Odrzucone po próbach (liczby w historii sesji):
 - zagęszczanie podziałem siatki na tym etapie: znacznie gorzej;
 - przywracanie skóry wszędzie, gdzie ją widać: wychodziła przez koszulę w 101 z 276 klatek;
 - przywracanie ścian koszuli pod luźną kamizelką: w klęku poła kamizelki przechodziła przez nie, do 16 mm. Dlatego `fit_closer`.
+- przywracanie skóry bez pasa przy pachach (tylko kołnierz i mankiety): przebicia bez zmian (21 klatek), a z góry widać 10 px dziury przy szyi.
+- wygładzanie wag koszuli w pasie kołnierza: przesuwa problem zamiast go usuwać (pas 5 cm: sąsiednie wierzchołki szyi do 12,6 mm; pas 8 cm: bok szyi 6 mm, 27 klatek).
 
 ### Wyniki (build 2048, `angler_v03.glb`, 29,5 MB)
 
@@ -80,7 +82,10 @@ Odrzucone po próbach (liczby w historii sesji):
 
 \* `see_qa` powstało w tym kroku; dziury bazy widać było na renderach V0.2 jako czarne szczeliny przy przednich brzegach kamizelki.
 
-- Najgorsze miejsce w parze skóra>koszula to przedni brzeg kołnierza w skrajnych pozach (Fixing_Kneeling, Farm_Harvest). To ta sama klasa co wierzchołek kołnierza otwarty w V0.2. Dochodzą do 3,4 mm przywrócone fragmenty skóry na barku przy pasze kamizelki, w pojedynczych klatkach. Następny krok (gęstsze ubranie) celuje w kołnierz; próg (W) 1 mm jeszcze nie jest spełniony.
+- Najgorsze miejsce w parze skóra>koszula to przedni brzeg kołnierza w skrajnych pozach (Fixing_Kneeling, Farm_Harvest). To ta sama klasa co wierzchołek kołnierza otwarty w V0.2.
+  - Diagnoza: wierzchołek skóry (5112) ma dokładnie wagi punktu koszuli nad sobą i trzyma się 10–11 mm od niego we wszystkich klatkach. To nie skóra przechodzi przez koszulę. To trójkąt zagięcia kołnierza obraca się wokół swojej krawędzi, bo jego narożniki idą za szyją w różnym stopniu (waga szyi 0,16 i 0,33). Przy głowie pochylonej w dół skóra jest wtedy po zewnętrznej stronie jego płaszczyzny.
+  - Dochodzą do 3,4 mm przywrócone fragmenty skóry na barku przy pasze kamizelki, w pojedynczych klatkach.
+  - Próg (W) 1 mm nie jest jeszcze spełniony. Kołnierz potrzebuje własnej sztywności (krok fałd z symulacji tkaniny) albo korekt w V0.5.
 - `qa.py`: rozciągnięcia minimalnie lepsze niż V0.2 (Fixing_Kneeling 2,88 % zamiast 3,01 %, Farm_Harvest 1,94 % zamiast 2,10 %, Idle 0,41 % zamiast 0,43 %). Podeszwy jak w V0.2: te same FAIL-e progów własnych (klęczenie poniżej ziemi, dopasowanie miednicy w V0.4).
 - `rig_qa.py`: mesh, rig, animation, collision i grip ok. Wagi: spodnie 8,3 % w przysiadzie (V0.2: 8,0 %), kamizelka 6,9 % (7,1 %), koszula 2,3 % (2,5 %), ciało 0,18 % (bez zmian); limit 3 %, FAIL jak w V0.2. Alignment −63 mm w Interact: ten sam znany błąd osi w narzędziu.
 - Szkielet (kości, rest pose) bez zmian; zmieniło się tylko ubranie i wagi warstw.
@@ -96,8 +101,8 @@ Widoczne na zbliżeniach i jeszcze otwarte: jaśniejsza plama skóry na boku szy
 
 ## Dalej (kolejność robocza)
 
-1. Gęstsze ubranie: przedni brzeg kołnierza (skóra szyi przez koszulę w skrajnych pozach) i mniejsze cięciwy grubej siatki; QA przenikania jak wyżej.
-2. Fałdy z symulacji tkaniny w Blenderze (w tle, przez kolejkę), wypalone do normal map i AO.
+1. Fałdy z symulacji tkaniny w Blenderze (w tle, przez kolejkę), wypalone do normal map i AO; kołnierz jako sztywny pas (przebicie skóry na zagięciu kołnierza, wyżej); QA przenikania jak wyżej.
+2. Gęstsze ubranie, gdzie gruba siatka tnie cięciwy (zagęszczanie podziałem siatki odrzucone, wyżej).
 3. Tkaniny ze zdjęć: splot jako mapa detalu, krata koszuli na splocie lnu, skóra butów.
 4. Skóra: pory, zmarszczki, zarost w mapie detalu; szorstkość strefowa.
 5. Włosy, brwi, rzęsy: karty pasm z krzywych włosów Blendera.
