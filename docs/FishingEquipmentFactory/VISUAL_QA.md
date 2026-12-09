@@ -143,3 +143,22 @@ Co z listy V0.2 jest zrobione:
    LOD3 ma zagniecenia na rękojeściach: OCC przy grubej tolerancji tnie długie stożkowe płaty skośnie. W V0.3 LOD3 rękojeści trzeba budować z profilu (prosta bryła obrotowa siatką), a nie teselacją B-rep.
 
 Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, napisów i złożenia z kołowrotkiem.
+
+## Wędki: rod_spin_270_bench V0.3 (2026-12-09), otwarte punkty V0.2, clay
+
+Arkusze: [full](renders/rod_spin_270_v0.3_full.jpg), [views](renders/rod_spin_270_v0.3_views.jpg), [details](renders/rod_spin_270_v0.3_details.jpg), [wire](renders/rod_spin_270_v0.3_wire.jpg), [lods](renders/rod_spin_270_v0.3_lods.jpg). Ocena moja, nie użytkownika. Iteracje v03–v11 w `X:\Gra\equipment-factory-builds\rod_v02\clay\`.
+
+1. **Szew rozwidlenia ramy zbierającej**: poprawiony, ale nie zniknął całkiem. Koniec środnika zwęża się i cienieje, a nogi zaczynają się wewnątrz niego. Z przodu zamiast szwu przez całą szerokość została wąska szczelina między nogami tuż pod środnikiem, długa na ok. 1 mm. Uskok na oprawie zniknął: nogi kończą się w połowie oprawy.
+2. **Grudkowata omotka**: przyczyna była inna, niż sądziłem w V0.2. Pomiar promieniami po siatce pokazał, że kształt omotki jest gładki w skali > 0,1 mm (odchyłki < 5 µm), a ramka nigdzie nie przebija nici. Grudki dawały dwie rzeczy:
+   - normalne uśrednione z długich, cienkich trójkątów OCC (do 21° od powierzchni): teraz są liczone z płata B-rep;
+   - fale z interpolacji przekroju: plateau z barkami cos² próbkowane w stałych punktach, a granica barku przesuwała się między przekrojami. Przekrój to teraz jedna analityczna funkcja, w 144 punktach. Miara „wahania normalnej” na Guide6 spadła z mediany 2,7° / p95 12,9° do 2,2° / 9,6° (miara obejmuje też prawdziwe krzywizny barków, więc nie spada do zera).
+
+   Na renderach boki omotek są teraz gładkie. **Zostały** małe dołki przy palcu stopki, na początku omotki (Guide4 i Guide6). Widać je tylko w makro (omotka 6 mm na 1600 px, ok. 50×). W grze to poniżej piksela, ale punkt nie jest w pełni zamknięty.
+3. **Klin żywicy na Guide3**: zrobione. Wszystkie przelotki mają `_Resin`. Omotka jest dzielona płaszczyznami przed przycięciem ramą, a każdy kawałek jest cięty osobno i sprawdzany objętością. Guide7: cięcia ramą wychodzą nieważne w każdym wariancie, więc omotka zostaje nieprzycięta. Wizualnie to samo, bo nić przykrywa pas (zapis w logu buildu).
+4. **Pięta zaczepu**: zaokrąglona w rzucie (półkole) i cieńsza na końcu. Z bliska nadal to płaska blaszka wystająca spod omotki, tyle że z okrągłym końcem, a nie prostokątny języczek. Moim zdaniem lepiej, ale nie wygląda jeszcze jak tłoczona pięta prawdziwego zaczepu.
+5. **LOD**: zrobione, wszystkie mieszczą się w budżecie:
+   - hero 77 293 (cel 80 tys.);
+   - LOD1 17 996 (cel 20 tys.);
+   - LOD2 5 821 (cel 6 tys.);
+   - LOD3 1 332 (cel 1,5 tys.).
+   Rękojeści i zaślepka LOD2–3 są z profilu toczenia, bez zagnieceń. Teselowane bryły LOD mają normalne uśrednione: z normalnymi z powierzchni LOD1 miał smugi na dolnej rękojeści i uchwycie.

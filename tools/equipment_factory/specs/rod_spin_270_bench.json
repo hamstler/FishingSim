@@ -343,7 +343,7 @@
   "hero": 80000,
   "lod1": 20000,
   "lod2": 6000,
-  "lod3": 2500
+  "lod3": 1500
  },
  "tessellation": {
   "master": [
@@ -422,8 +422,8 @@
     1.2
    ],
    "game_small": [
-    2.0,
-    1.5
+    2.6,
+    1.9
    ],
    "proxies": true,
    "drop": [
@@ -443,23 +443,9 @@
     "Guide6_Frame",
     "Guide7_Frame"
    ],
-   "overrides": {
-    "ForeGrip": [
-     0.5,
-     0.6
-    ],
-    "RearGrip": [
-     0.5,
-     0.6
-    ],
-    "LowerGrip": [
-     0.5,
-     0.6
-    ],
-    "ButtCap": [
-     0.5,
-     0.6
-    ]
+   "lathe": {
+    "segments": 12,
+    "tol": 0.2
    }
   },
   {
@@ -491,23 +477,9 @@
     "SlidingHood",
     "FixedHood"
    ],
-   "overrides": {
-    "ForeGrip": [
-     4.0,
-     0.75
-    ],
-    "RearGrip": [
-     4.0,
-     0.75
-    ],
-    "LowerGrip": [
-     4.0,
-     0.75
-    ],
-    "ButtCap": [
-     4.0,
-     0.75
-    ]
+   "lathe": {
+    "segments": 10,
+    "tol": 0.4
    }
   }
  ]

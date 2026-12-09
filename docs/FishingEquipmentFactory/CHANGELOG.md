@@ -1,5 +1,19 @@
 # Changelog fabryki
 
+## Wędki 0.3.0 (2026-12-09), otwarte punkty V0.2
+- Normalne z powierzchni B-rep: `rod_build.tessellate` liczy normalną wierzchołka z płata OCC w jego węźle UV (`BRepGProp_Face.Normal`), zamiast uśredniać ją z długich, cienkich trójkątów. Normalne trafiają do części, GLB gry i LOD-ów (`rod_glb`), a `rod_clay` renderuje części z normalnymi z pliku.
+- Omotka:
+  - wysokość i szerokość wzdłuż blanku jako gładka obwiednia (maksimum ±0,3 mm, potem Gauss 0,25 mm), przekroje rozłożone równo;
+  - przekrój to jedna analityczna funkcja 1/(1 + (φ/q)^8) w 144 punktach, a nie plateau z barkami cos²;
+  - nić owija pas ramy w miejscu, gdzie unosi się on przed końcem omotki (`strip().last_cover`);
+  - żywica to osobny loft od końca nici.
+- Przycinanie omotki: najpierw blankiem, potem podział płaszczyznami na nić, pasek i żywicę. Każdy kawałek jest cięty ramą osobno i przyjmowany tylko wtedy, gdy stracił nie więcej niż zakładkę ramy. Każda przelotka ma klin żywicy (wcześniej Guide3 go gubił).
+- Rama zbierająca: koniec środnika zwęża się i cienieje. Nogi zaczynają się wewnątrz środnika, a kończą w połowie oprawy, więc nie ma szwu ani uskoku.
+- Zaczep: pięta stopki zaokrąglona w rzucie (przecięcie z walcem), cieńsza na końcu.
+- LOD2–3: rękojeści i zaślepka budowane z profilu toczenia (`lathe_mesh`: Douglas-Peucker, podział na narożach > 35°, 12/10 segmentów), bez teselacji B-rep. Nadpisania tolerancji usunięte.
+- `add()` pomija bryły puste po operacjach logicznych.
+- Teselowane bryły LOD1–3 mają normalne uśrednione (`smooth_normals`). Normalne z powierzchni na grubej siatce dawały smugi.
+
 ## Wędki 0.2.0 (2026-12-09), lista V0.2
 - Przelotki: stopka i noga z jednego tłoczonego pasa (`band_section`: przekrój wygięty po blanku, prostujący się z wysokością, z przetłoczeniem). Ścieżka pasa to jedna krzywa Béziera próbkowana równo po długości (loft przez nierówno rozłożone przekroje zapętlał się). Rama zbierająca: środnik rozchodzący się na dwie nogi.
 - Omotka z klinem żywicy na nogę (część `_Resin`, materiał `epoxy`), przycinana płaszczyznami. Gdy OCC gubi objętość, cięcie powtarzane jest inną metodą.

@@ -103,7 +103,13 @@ def import_parts(src):
         ob.name = name
         ob.data.materials.clear()
         ob.data.materials.append(clay)
-        weld_and_shade(ob)
+        if ob.data.has_custom_normals:
+            # the part GLBs carry normals taken from the B-rep surfaces (rod_build.tessellate): show those, as the
+            # game will; recomputing them from OCC's long thin triangles is what drew lumps on the whippings
+            for f in ob.data.polygons:
+                f.use_smooth = True
+        else:
+            weld_and_shade(ob)
         obs.append(ob)
     for o in list(bpy.data.objects):
         if o.type == 'EMPTY':

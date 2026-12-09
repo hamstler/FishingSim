@@ -22,6 +22,38 @@ Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez
 - LOD1–3 (70k / 20k / 4k) jeszcze nie powstają.
 - W grze nie było jeszcze pomiaru (model niepodpięty). Dla porównania: dzisiejsze kołowrotki Meshy mają 0,54–0,8 mln trójkątów, więc hero 180 tys. to 3–4× mniej.
 
+## rod_spin_270_bench V0.3 (wędka)
+
+Build ok. 205 s (przelotki z omotką i żywicą ok. 160 s). Pełny zestaw renderów clay ok. 5 min.
+
+| Węzeł GLB hero | Trójkąty |
+|---|---|
+| Handle | 34 064 |
+| Seg0 | 1 951 |
+| Seg1 | 168 |
+| Seg2 | 5 654 |
+| Seg3 | 1 054 |
+| Seg4 | 5 923 |
+| Seg5 | 4 457 |
+| Seg6 | 4 674 |
+| Seg7 | 4 164 |
+| Seg8 | 8 275 |
+| Seg9 | 6 909 |
+| **Razem hero** | **77 293** (budżet 80 000) |
+
+| Poziom | Trójkąty | Budżet | Plik |
+|---|---|---|---|
+| hero | 77 293 | 80 000 | 2,3 MB |
+| LOD1 | 17 996 | 20 000 | 0,67 MB |
+| LOD2 | 5 821 | 6 000 | 0,23 MB |
+| LOD3 | 1 332 | 1 500 | 0,06 MB |
+
+- Master: 4 684 770 trójkątów. Pliki są bez tekstur, ale teraz z normalnymi.
+- Normalne: hero i części mają normalne z powierzchni B-rep. Teselowane bryły LOD1–3 dostają normalne uśrednione po zespawaniu (kąt załamania 40°). Długie, cienkie trójkąty grubej siatki OCC cieniowały się z normalnymi powierzchni w smugi (dolna rękojeść i uchwyt na LOD1).
+- LOD2–3 mieszczą się w budżecie dzięki rękojeściom z profilu toczenia (12 i 10 segmentów).
+- Pułapka: `BRepMesh_IncrementalMesh` trzeba wołać z ugięciem względnym (`True`), jak robi build123d. Z bezwzględnym hero miał 173 tys. trójkątów.
+- W grze nadal nie było pomiaru.
+
 ## rod_spin_270_bench V0.2 (wędka)
 
 Build ~110–170 s (przelotki z pasa ~40–50 s). Rendery clay: pełny zestaw z arkuszem LOD ok. 4 min.

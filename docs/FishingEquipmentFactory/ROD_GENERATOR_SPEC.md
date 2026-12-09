@@ -120,6 +120,14 @@ Blank jest pocięty płaszczyznami stawów, a przelotki, omotki i nasuwka należ
   - **Budżet hero (80 tys.) przekroczony o 20 %.** Największa oszczędność: gwint ukryty pod nakrętką.
 - OCC zachowuje pierwszą triangulację bryły. `rod_build.tessellate` czyści ją przed każdą teselacją, inaczej grubsza tolerancja nie działa (pomiar: torus 31,7 tys. → 1,4 tys. dopiero po wyczyszczeniu).
 
+## V0.3: normalne, omotka, LOD z profilu
+- **Normalne**: `tessellate(solid, tol, ang)` zwraca (V, T, N). N to normalna powierzchni płata w węźle UV, odwrócona dla odwróconych ścian, a zerowa zastępowana średnią ważoną polem. Długie, cienkie trójkąty OCC dawały uśrednionym normalnym odchyłki do 21°.
+- **Omotka** (`whipping`):
+  - wysokość i szerokość wzdłuż y to gładka górna obwiednia surowych wartości (stopka, owijany pas `cover`, klin);
+  - przekrój r(φ) = blank + powłoka + h · 1/(1 + (|φ|/q)^8), gdzie q = a + bark/2 i a = (hw + 0,6 h)/r, w 144 punktach;
+  - dwa lofty: nić y0..y1 i żywica y1..y_end.
+- **LOD z profilu**: `lathe_part` zapisuje profil (r, y) części toczonych do `rod.profiles`. Poziom ze `lathe: {segments, tol}` buduje z niego siatkę obrotową zamiast teselować B-rep.
+
 ## V0.2: rama z pasa, uchwyt, LOD
 
 - **Rama przelotki (P/W)**:
@@ -138,7 +146,7 @@ Blank jest pocięty płaszczyznami stawów, a przelotki, omotki i nasuwka należ
   - `overrides` per część,
   - `drop` (wzorce fnmatch),
   - `proxies` (uproszczone bryły z generatora).
-  Pliki `<id>_lod1..3.glb` mają tę samą hierarchię i punkty co hero. Pomiar: 75 926 / 18 149 / 7 855 / 3 058 trójkątów.
+  Pliki `<id>_lod1..3.glb` mają tę samą hierarchię i punkty co hero. Pomiar V0.2: 75 926 / 18 149 / 7 855 / 3 058 trójkątów (V0.3: 77 293 / 17 996 / 5 821 / 1 332).
 
 ## Warianty z jednego specu (zaplanowane, niesprawdzone)
 

@@ -22,8 +22,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from cad.glb import tessellate as _tess  # noqa: E402
-from cad.rod_glb import write_assembly, write_part  # noqa: E402
+from cad.rod_glb import smooth_normals, write_assembly, write_part  # noqa: E402
 from cad.rod_spin import SpinningRod  # noqa: E402
 
 # Placeholder factors until the material stage (named so the game and the bake can find them).
@@ -43,10 +42,127 @@ MATERIALS = {
 
 
 def tessellate(solid, tol, ang):
-    """OCC keeps a shape's first triangulation and ignores coarser requests: drop it, then mesh."""
+    """Meshes the solid (OCC keeps a shape's first triangulation and ignores coarser requests: dropped first) and
+    gives every vertex the B-rep surface's own normal at its UV point. Normals averaged from OCC's long thin
+    triangles strayed up to 20 degrees on the lofted whippings and shaded smooth surfaces as lumps.
+    Returns (V mm, T, N)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepGProp import BRepGProp_Face
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRepTools import BRepTools
+    from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopLoc import TopLoc_Location
     BRepTools.Clean_s(solid.wrapped)
-    return _tess(solid, tol, ang)
+    BRepMesh_IncrementalMesh(solid.wrapped, tol, True, ang, True)     # relative, as build123d meshes
+    Vs, Ts, Ns, off = [], [], [], 0
+    pnt, vec = gp_Pnt(), gp_Vec()
+    for f in solid.faces():
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(f.wrapped, loc)
+        if tri is None:
+            continue
+        trsf = loc.Transformation()
+        nn = tri.NbNodes()
+        V = np.empty((nn, 3))
+        N = np.zeros((nn, 3))
+        prop = BRepGProp_Face(f.wrapped)
+        has_uv = tri.HasUVNodes()
+        for i in range(1, nn + 1):
+            q = tri.Node(i).Transformed(trsf)
+            V[i - 1] = (q.X(), q.Y(), q.Z())
+            if has_uv:
+                uv = tri.UVNode(i)
+                prop.Normal(uv.X(), uv.Y(), pnt, vec)
+                v = vec.Transformed(trsf)
+                N[i - 1] = (v.X(), v.Y(), v.Z())
+        rev = f.wrapped.Orientation() == TopAbs_REVERSED
+        T = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], np.int64) - 1
+        if rev:
+            T = T[:, ::-1]
+        # where the surface gives no normal (a pole, no UV) take the area-weighted one
+        fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        aw = np.zeros_like(V)
+        for k in range(3):
+            np.add.at(aw, T[:, k], fn)
+        ln = np.linalg.norm(N, axis=1)
+        bad = ln < 1e-12
+        N[bad] = aw[bad]
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-20)[:, None]
+        # BRepGProp_Face follows the face's orientation; make sure it points the way the triangles do
+        if np.einsum("ij,ij->", aw, N) < 0:
+            N = -N
+        Vs.append(V)
+        Ts.append(T + off)
+        Ns.append(N)
+        off += nn
+    return np.vstack(Vs), np.vstack(Ts).astype(np.uint32), np.vstack(Ns)
+
+def simplify(P, tol):
+    """Douglas-Peucker on an open polyline of (r, y)."""
+    P = np.asarray(P, float)
+    if len(P) < 3:
+        return P
+    a, b = P[0], P[-1]
+    d = b - a
+    ln = np.linalg.norm(d)
+    dist = np.abs(d[0] * (P[:, 1] - a[1]) - d[1] * (P[:, 0] - a[0])) / ln if ln > 1e-12 else np.linalg.norm(P - a, axis=1)
+    i = int(np.argmax(dist))
+    if dist[i] <= tol:
+        return np.array([a, b])
+    return np.vstack([simplify(P[:i + 1], tol)[:-1], simplify(P[i:], tol)])
+
+
+def lathe_mesh(profile, n, tol, corner_deg=35.0):
+    """A closed (r, y) profile turned about +Y into a mesh with n segments round: the profile is split at corners
+    (> corner_deg) into smooth runs, each simplified to tol and given its own vertices (sharp edges stay sharp,
+    normals inside a run are a clean lathe's). Faces point outwards."""
+    P = [tuple(map(float, p)) for p in profile]
+    if np.hypot(P[0][0] - P[-1][0], P[0][1] - P[-1][1]) > 1e-9:
+        P.append(P[0])
+    P = np.array(P)
+    seg = np.diff(P, axis=0)
+    keep = np.linalg.norm(seg, axis=1) > 1e-9
+    P = np.vstack([P[:1], P[1:][keep]])
+    m = len(P) - 1                                   # closed: P[m] == P[0]
+    corners = [0]
+    for i in range(1, m):
+        u, v = P[i] - P[i - 1], P[i + 1] - P[i]
+        c = np.dot(u, v) / (np.linalg.norm(u) * np.linalg.norm(v))
+        if math.degrees(math.acos(max(-1.0, min(1.0, c)))) > corner_deg:
+            corners.append(i)
+    corners.append(m)
+    ph = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    Vs, Ts, off = [], [], 0
+    for a, b in zip(corners[:-1], corners[1:]):
+        run = simplify(P[a:b + 1], tol)
+        k = len(run)
+        r, y = run[:, 0][:, None], run[:, 1][:, None]
+        V = np.stack([r * np.sin(ph), np.repeat(y, n, 1), -r * np.cos(ph)], axis=2).reshape(-1, 3)
+        T = []
+        for i in range(k - 1):
+            for j in range(n):
+                j2 = (j + 1) % n
+                p0, p1, p2, p3 = i * n + j, i * n + j2, (i + 1) * n + j, (i + 1) * n + j2
+                if run[i, 0] > 1e-9:
+                    T.append((p0, p2, p1))
+                if run[i + 1, 0] > 1e-9:
+                    T.append((p1, p2, p3))
+        if not T:
+            continue                                  # a run along the axis
+        Vs.append(V)
+        Ts.append(np.array(T, np.int64) + off)
+        off += len(V)
+    V, T = np.vstack(Vs), np.vstack(Ts)
+    vol = np.einsum("ij,ij->i", V[T[:, 0]], np.cross(V[T[:, 1]], V[T[:, 2]])).sum()
+    if vol < 0:
+        T = T[:, ::-1]
+    fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    N = np.zeros_like(V)
+    for c in range(3):
+        np.add.at(N, T[:, c], fn)
+    N /= np.maximum(np.linalg.norm(N, axis=1), 1e-20)[:, None]
+    return V, T.astype(np.uint32), N
 
 
 def line_path(exit_yz, rings):
@@ -76,8 +192,9 @@ def write_game(path, spec, rod, game_mesh):
     """Rod > Handle (meshes by material), Seg0..Seg9 at their joints (meshes in the section's frame, the guide
     points), the mount empties."""
     def merged(lst):
-        offs = np.cumsum([0] + [len(P) for P, _ in lst[:-1]])
-        return np.vstack([P for P, _ in lst]), np.vstack([T + o for (_, T), o in zip(lst, offs)])
+        offs = np.cumsum([0] + [len(P) for P, _, _ in lst[:-1]])
+        return (np.vstack([P for P, _, _ in lst]), np.vstack([T + o for (_, T, _), o in zip(lst, offs)]),
+                np.vstack([N for _, _, N in lst]))
     kids = []
     items = sorted(game_mesh.items(), key=lambda x: (x[0][0], x[0][1]))
     handle_children = [{"name": "Handle_%s" % m, "mesh": merged(lst) + (m,)} for (seg, m), lst in items if seg < 0]
@@ -116,8 +233,8 @@ def main():
                "overrides": tess.get("overrides", {})}] + spec.get("lods", [])
     meshes = [{} for _ in levels]     # per level: (section, material) -> [(P_m local, T)]
     for name, p in parts.items():
-        V, T = tessellate(p.solid, mt, ma)
-        n = write_part(os.path.join(pdir, name + ".glb"), name, V, T)
+        V, T, Nm = tessellate(p.solid, mt, ma)
+        n = write_part(os.path.join(pdir, name + ".glb"), name, V, T, Nm)
         bb = p.solid.bounding_box()
         seg = rod.segment_of(p.y)
         manifest[name] = {"material": p.material, "section": seg, "y": round(p.y, 2), "valid": bool(p.solid.is_valid),
@@ -130,12 +247,20 @@ def main():
                     continue
                 gt, ga = lv["game_small"] if p.material in tess["small_materials"] else lv["game"]
                 gt, ga = lv.get("overrides", {}).get(name, (gt, ga))
-                solid = rod.proxies.get(name, p.solid) if lv.get("proxies") else p.solid
-                Vg, Tg = tessellate(solid, gt, ga)
+                if lv.get("lathe") and name in rod.profiles:
+                    Vg, Tg, Ng = lathe_mesh(rod.profiles[name], lv["lathe"]["segments"], lv["lathe"]["tol"])
+                else:
+                    solid = rod.proxies.get(name, p.solid) if lv.get("proxies") else p.solid
+                    Vg, Tg, Ng = tessellate(solid, gt, ga)
                 base = 0.0 if seg < 0 else rod.blank0 + seg * rod.section
                 P = (Vg - np.array([0.0, base, 0.0])) * 0.001
+                if li > 0 and not (lv.get("lathe") and name in rod.profiles):
+                    # coarse OCC meshes of the LODs: long slivers across a curved patch shade in streaks with the
+                    # surface's own normals (the lower grip and seat on LOD1); the welded, area-averaged ones look
+                    # calmer there. Hero (li 0) keeps the surface normals.
+                    P, Ng, Tg = smooth_normals(P, Tg, 40.0)
                 manifest[name]["triangles_game" + lv["suffix"]] = int(len(Tg))
-                meshes[li].setdefault((seg, p.material), []).append((P, Tg))
+                meshes[li].setdefault((seg, p.material), []).append((P, Tg, Ng))
         print("[rod] %-22s %-11s sec %2d valid=%s tri %7d" % (name, p.material, seg, p.solid.is_valid, n), flush=True)
     manifest["_points_rig_mm"] = rod.points
     manifest["_log"] = rod.log
@@ -152,7 +277,7 @@ def main():
     game_mesh = meshes[0]
     sec_tris = {}
     for (seg, m), lst in game_mesh.items():
-        sec_tris[seg] = sec_tris.get(seg, 0) + sum(len(T) for _, T in lst)
+        sec_tris[seg] = sec_tris.get(seg, 0) + sum(len(T) for _, T, _ in lst)
     info = {"id": spec["id"], "generator": spec["generator"], "generator_version": spec["generator_version"],
             "frame": spec["frame"], "length_mm": rod.L, "section_length_mm": round(rod.section, 3),
             "section_length_m_for_game": round(rod.section / 1000, 6),

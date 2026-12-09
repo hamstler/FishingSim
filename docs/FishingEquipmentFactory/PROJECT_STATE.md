@@ -1,6 +1,21 @@
 # Project Precision: stan projektu
 
-## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.2, **niezaakceptowane**
+## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.3, **niezaakceptowane**
+
+V0.3 (otwarte punkty V0.2):
+- normalne z powierzchni B-rep;
+- gładka omotka (obwiednia, analityczny przekrój);
+- klin żywicy na każdej przelotce;
+- zwężony koniec środnika;
+- zaokrąglona pięta zaczepu;
+- LOD2–3 z profilu toczenia.
+
+Hero 77,3 tys., LOD1–3 18,0 / 5,8 / 1,3 tys. (wszystko w budżecie). Arkusze `renders/rod_spin_270_v0.3_*.jpg`. Co zostało (VISUAL_QA.md, sekcja V0.3):
+- dołki przy palcu stopki w omotce (tylko makro);
+- wąska szczelina rozwidlenia;
+- pięta zaczepu nadal jak blaszka.
+
+## Wędki: rod_spin_270_bench V0.2
 
 V0.2 (lista użytkownika po V0.1):
 - rama przelotek z tłoczonego pasa, rama zbierająca KL-podobna;

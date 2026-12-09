@@ -3,7 +3,7 @@ already glTF's (+Y up, right-handed), so points go out as (x, y, z) * 0.001 with
 turns a Z-up frame instead).
 
 write_part(path, name, V_mm, T)                   one mesh, for the clay renders
-write_assembly(path, nodes, meshes, materials)    a node tree with meshes, named materials and empties
+write_assembly(path, nodes, meshes, materials)    a node tree (mesh = (P, T, material) or (P, T, N, material)) with meshes, named materials and empties
 """
 import json
 import struct
@@ -76,8 +76,13 @@ def _finish(path, gltf, buf):
         f.write(struct.pack("<II", len(blob), 0x004E4942) + blob)
 
 
-def _mesh(buf, name, P_m, T, material=None, crease=40.0):
-    P2, N2, T2 = smooth_normals(P_m.astype(np.float64), T.astype(np.int64), crease)
+def _mesh(buf, name, P_m, T, material=None, crease=40.0, N=None):
+    """N: the surface's own normals per vertex (rod_build.tessellate); without them they are averaged from the
+    triangles (smooth_normals)."""
+    if N is not None:
+        P2, N2, T2 = P_m.astype(np.float64), N.astype(np.float64), T.astype(np.int64)
+    else:
+        P2, N2, T2 = smooth_normals(P_m.astype(np.float64), T.astype(np.int64), crease)
     a = buf.add(P2.astype(np.float32), 34962, 5126, "VEC3", True)
     b = buf.add(N2.astype(np.float32), 34962, 5126, "VEC3")
     c = buf.add(T2.astype(np.uint32).ravel(), 34963, 5125, "SCALAR")
@@ -87,9 +92,9 @@ def _mesh(buf, name, P_m, T, material=None, crease=40.0):
     return {"name": name, "primitives": [prim]}, len(T2)
 
 
-def write_part(path, name, V_mm, T):
+def write_part(path, name, V_mm, T, N=None):
     buf = _Buf()
-    mesh, n = _mesh(buf, name, V_mm * 0.001, T)
+    mesh, n = _mesh(buf, name, V_mm * 0.001, T, N=N)
     gltf = {"asset": {"version": "2.0", "generator": "equipment_factory cad/rod_glb.py"}, "scene": 0,
             "scenes": [{"nodes": [0]}], "nodes": [{"name": name, "mesh": 0}], "meshes": [mesh]}
     _finish(path, gltf, buf)
@@ -114,8 +119,11 @@ def write_assembly(path, tree, materials):
         if nd.get("extras"):
             node["extras"] = nd["extras"]
         if nd.get("mesh") is not None:
-            P, T, m = nd["mesh"]
-            mesh, n = _mesh(buf, nd["name"], P, T, mat_names.index(m) if m in mat_names else None)
+            if len(nd["mesh"]) == 4:
+                P, T, N, m = nd["mesh"]
+            else:
+                (P, T, m), N = nd["mesh"], None
+            mesh, n = _mesh(buf, nd["name"], P, T, mat_names.index(m) if m in mat_names else None, N=N)
             meshes.append(mesh)
             node["mesh"] = len(meshes) - 1
             total[0] += n
