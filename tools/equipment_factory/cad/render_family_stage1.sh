@@ -10,12 +10,12 @@ mkdir -p "$OUT"
 one() {
   m=$1
   case $m in
-    r083*) V=side_l,q34_l,front,side_r,q34_back,top;;        # centrepin: the handle face is -X
-    r034*|r031*) V=q34_l,side_l,front,q34,top,back;;          # baitcasters: crank side first
-    *) V=side_r,q34,q34_back,side_l,front,back;;
+    r083*) V=side_l,q34_l,front,side_r,q34_back,top; Z=1.2;;   # centrepin: the handle face is -X; a flat disc: wider frame
+    r034*|r031*) V=q34_l,side_l,front,q34,top,back; Z=1.6;;   # baitcasters: crank side first
+    *) V=side_r,q34,q34_back,side_l,front,back; Z=1.6;;
   esac
-  COLS=3 bash "$HERE/family_run.sh" "${m}_pbr" "$F/$m" "$OUT" "$V" "$RES" "$SPP" --look pbr --zoom 1.6 >/dev/null
-  COLS=2 bash "$HERE/family_run.sh" "${m}_clay" "$F/$m" "$OUT" "${V%%,front*}" "$RES" "$SPP" --look clay --zoom 1.6 >/dev/null
+  COLS=3 bash "$HERE/family_run.sh" "${m}_pbr" "$F/$m" "$OUT" "$V" "$RES" "$SPP" --look pbr --zoom $Z >/dev/null
+  COLS=2 bash "$HERE/family_run.sh" "${m}_clay" "$F/$m" "$OUT" "${V%%,front*}" "$RES" "$SPP" --look clay --zoom $Z >/dev/null
   echo "$m done"
 }
 for m in $MODELS; do one "$m" & done

@@ -8,14 +8,14 @@ Budowa B-rep: `cad/build_family.py`, python 3.12 + build123d 0.14, CPU dzielone 
 
 | Model | Części | Wymiary (mm) | Skala bazy | Budowa (s) | Teselacja master (tr.) | L0 | L1 | L2 | Cięciwa L0 (mm) | GLB (MB) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| R001 C2500S | 15 | 92,9 × 90,1 × 98,4 | 0,917 | 333 | 1 182 634 | 158 851 | 68 910 | 18 262 | 0,08 | 6,8 |
-| R001 4000 | 15 | 103,7 × 109,2 × 116,2 | 1,083 | 329 | 1 258 227 | 178 358 | 49 840 | 18 932 | 0,08 | 6,8 |
-| R018 2500 | 17 | 94,3 × 104,1 × 100,8 | 0,940 | 460 | 1 288 584 | 117 788 | 51 912 | 18 382 | 0,128 | 5,4 |
-| R018 4000 | 17 | 100,5 × 116,8 × 111,1 | 1,035 | 257 | 1 199 971 | 125 954 | 54 060 | 18 986 | 0,128 | 5,7 |
-| R054 5000C | 15 | 127,7 × 163,2 × 151,1 | 1,408 | 329 | 1 031 693 | 138 600 | 59 978 | 17 962 | 0,128 | 6,0 |
-| R034 200 | 12 | 96,2 × 102,4 × 58,0 | 1 | 71 | 636 043 | 145 939 | 40 061 | 17 009 | 0,05 | 5,5 |
-| R031 200 | 12 | 77,9 × 89,6 × 61,2 | 1 | 99 | 643 449 | 133 781 | 42 725 | 16 419 | 0,05 | 5,2 |
-| R031 100 | 12 | 74,5 × 81,5 × 56,2 | 1 | 76 | 659 027 | 131 724 | 41 815 | 15 999 | 0,05 | 5,2 |
+| R001 C2500S | 15 | 99,3 × 93,8 × 98,4 | 0,917 | 327 | 1 190 262 | 162 191 | 69 834 | 18 224 | 0,08 | 6,9 |
+| R001 4000 | 15 | 116,6 × 116,8 × 116,2 | 1,083 | 335 | 1 278 939 | 116 340 | 49 634 | 18 946 | 0,128 | 5,2 |
+| R018 2500 | 17 | 103,4 × 107,9 × 100,8 | 0,940 | 438 | 1 308 564 | 118 906 | 52 432 | 18 426 | 0,128 | 5,5 |
+| R018 4000 | 17 | 115,0 × 122,0 × 111,1 | 1,035 | 439 | 1 224 009 | 126 858 | 54 242 | 19 048 | 0,128 | 5,7 |
+| R054 5000C | 15 | 162,8 × 185,6 × 151,1 | 1,408 | 330 | 1 094 564 | 141 801 | 60 365 | 17 945 | 0,128 | 6,1 |
+| R034 200 | 12 | 96,5 × 102,4 × 58,0 | 1 | 18 | 629 487 | 141 507 | 39 475 | 17 427 | 0,05 | 5,4 |
+| R031 200 | 12 | 78,2 × 89,6 × 61,2 | 1 | 28 | 636 531 | 128 949 | 42 357 | 16 871 | 0,05 | 5,2 |
+| R031 100 | 12 | 74,8 × 81,5 × 56,2 | 1 | 20 | 649 069 | 127 516 | 42 585 | 16 519 | 0,05 | 5,1 |
 | R083 1002 | 7 | 48,3 × 122,0 × 126,8 | 1 | 52 | 790 688 | 142 812 | 36 126 | 13 124 | 0,05 | 4,9 |
 | R083 463 | 7 | 55,2 × 124,0 × 128,8 | 1 | 49 | 774 442 | 149 316 | 33 318 | 11 572 | 0,05 | 4,9 |
 
@@ -24,7 +24,9 @@ Budowa B-rep: `cad/build_family.py`, python 3.12 + build123d 0.14, CPU dzielone 
   - Lepszy podział: wagi według widoczności, czyli gałka, rolka i krawędź szpuli dokładniej niż spód korpusu (jak w uwagach do benchmarku).
 - Wymiary (X × Y × Z) są w ramce generatora. Spinning: X w poprzek z korbką, Y wzdłuż osi szpuli, Z w pionie od kabłąka do stopki. Multiplikatory i centerpin: X wzdłuż osi szpuli, Y do przodu, Z ku stopce.
 - GLB bez tekstur (kolory z palety specu jako materiały, kind/colour/roughness w json). Nie ma bake'a AO ani UV.
-- W grze nic nie było mierzone, bo modele nie są podpięte (czekają na akceptację).
+- W grze nic nie było mierzone, bo modele nie są podpięte.
+- Spinningi są szersze niż w pierwszym przebiegu (X o 6–35 mm), bo ramię korbki jest odgięte na zewnątrz, a pałąk kabłąka szerszy (CHANGELOG, etap 1).
+- Kontrola kolizji (`family_qa.py`, pełna, CPU dzielone z budową wędek innej sesji): spinning 8–12 min, multiplikator do 19 min. Partie po etapie 1 biegną z `--batch` (bez par z tej samej grupy ruchomej), ok. połowy tego czasu.
 
 ## reel_spin_3000_bench
 

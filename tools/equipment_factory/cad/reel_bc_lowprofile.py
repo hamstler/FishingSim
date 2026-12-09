@@ -169,13 +169,19 @@ class LowProfileReel:
         # screws round the gear housing (three, on the dome, normal to it)
         screws = None
         for ang in g.get('screw_angles', [140.0, 215.0, 290.0]):
-            a = math.radians(ang)
-            yy, zz = cy + (gh[0][0] + 3.6) * math.cos(a), cz + (gh[0][0] + 3.6) * math.sin(a)
+            rs_ = gh[0][0] + 3.6
+            for step in (0, 8, -8, 16, -16, 24, -24, 32, -32):      # off the cast-control knob (2 mm clear)
+                a = math.radians(ang + step)
+                yy, zz = cy + rs_ * math.cos(a), cz + rs_ * math.sin(a)
+                if math.hypot(yy, zz) > rc + 1.6 + 2.0:
+                    break
             h = C.ray_hit(cov, (-200.0, yy, zz), (1, 0, 0))
             if not h:
                 continue
             cov = S.one_solid(cov - Solid.make_cylinder(2.05, 3.0, Plane(origin=(h[0] + 0.55, yy, zz),
                                                                          z_dir=(-1, 0, 0))))
+            cov = S.one_solid(cov - Solid.make_cylinder(1.75, 1.2, Plane(origin=(h[0] + 0.5, yy, zz),
+                                                                         z_dir=(1, 0, 0))))   # the head's stub
             sc = C.screw((h[0] + 0.55, yy, zz), (-1, 0, 0), 1.6, 0.95)
             screws = sc if screws is None else screws.fuse(sc)
         return cov, cast, screws
@@ -222,7 +228,7 @@ class LowProfileReel:
         sleeve = C.lathe_poly([(tr + 0.25, -L / 2, 0), (tr + 1.5, -L / 2, 0.5), (tr + 1.5, L / 2, 0.5),
                                (tr + 0.25, L / 2, 0)], Axis.X).moved(Location((0, ly, lz)))
         ez = lz - tr - g.get('eye_height', 4.4)
-        post = S.prism(S.rounded_segs([(-2.6, ez + 1.6), (2.6, ez + 1.6), (3.2, lz - tr), (-3.2, lz - tr)],
+        post = S.prism(S.rounded_segs([(-2.6, ez + 1.6), (2.6, ez + 1.6), (3.2, lz - tr - 0.6), (-3.2, lz - tr - 0.6)],
                                       [0.6, 0.6, 0.4, 0.4]), 'y', ly - 1.4, ly + 1.4)
         eye = C.lathe_poly([(1.5, -1.3, 0), (2.9, -1.3, 0.5), (2.9, 1.3, 0.5), (1.5, 1.3, 0)], Axis.Y)
         eye = eye.moved(Location((0, ly, ez)))
@@ -242,6 +248,8 @@ class LowProfileReel:
                                    (w * 0.5, ty + 0.6, tz - 0.2), (w, ty - 1.5, tz + 1.0)], 13)
         secs = [S.superellipse(g.get('thumb_width', 9.0) / 2, 1.7, 2.6, 48) for _ in pts]
         bar = S.loft_along(pts, tans, secs, up=(0, 1, 0))
+        # the end sections lean with the path: trim the ends square, 0.4 mm inside the side plates
+        bar = bar & Solid.make_box(2 * (self.x_in - 0.4), 200, 200, Plane(origin=(-(self.x_in - 0.4), -100, -100)))
         self.points['ThumbBarPivot'] = (0.0, ty - 4.0, tz + 3.0)
         self.points['ThumbBarAxis'] = (1.0, 0.0, 0.0)
         return S.one_solid(bar)
@@ -274,7 +282,7 @@ class LowProfileReel:
             u = abs(i / (len(pts) - 1) * 2 - 1)
             wd = 10.5 - 4.0 * u
             th = 4.2 - 1.2 * u
-            secs.append(S.superellipse(wd / 2, th / 2, 2.4, 48))
+            secs.append(S.superellipse(th / 2, wd / 2, 2.4, 48))     # local x = up = the crank axis: thickness
         arm = S.loft_along(pts, tans, secs, up=(1, 0, 0))
         crank = S.one_solid(hub.fuse(arm).clean())
         knobs = None
@@ -287,7 +295,7 @@ class LowProfileReel:
             wires = []
             for k in range(9):
                 u = k / 8
-                xg_ = e[0] - 3.8 - (kl - 1.0) * u
+                xg_ = e[0] - 4.1 - (kl - 1.0) * u
                 bl = math.sin(math.pi * min(1.0, 0.15 + 0.85 * u)) ** 0.6
                 a_ = 3.0 + 5.6 * bl if u > 0.05 else 3.0
                 b_ = 3.0 + 3.0 * bl if u > 0.05 else 3.0
@@ -295,8 +303,8 @@ class LowProfileReel:
                 wires.append(S.section_on_plane(S.superellipse(a_, b_, 2.2, 64), (xg_, e[1], e[2]),
                                                 tuple(d), (-1, 0, 0)))
             kn = S.one_solid(S.loft_wires(wires))
-            collar = C.lathe_poly([(0, e[0] - 1.6, 0), (2.8, e[0] - 1.6, 0.3), (2.8, e[0] - 3.9, 0.3),
-                                   (0, e[0] - 3.9, 0)], Axis.X).moved(Location((0, e[1], e[2])))
+            collar = C.lathe_poly([(0, e[0] - 4.1, 0), (2.8, e[0] - 4.1, 0.3), (2.8, e[0] - 6.2, 0.3),
+                                   (0, e[0] - 6.2, 0)], Axis.X).moved(Location((0, e[1], e[2])))
             kn = S.one_solid(kn.fuse(collar).clean())
             knobs = kn if knobs is None else knobs.fuse(kn)
         self.points['HandlePivot'] = (0.0, cy, cz)

@@ -1,4 +1,4 @@
-# Rodziny kołowrotków z katalogu (etap 1)
+# Rodziny kołowrotków z katalogu (etap 1 i partie)
 
 Stan: 2026-12-09. Podstawa: [katalog 100 kołowrotków](../katalog_modeli/kolowrotki_100.md) (`kolowrotki_100.csv`, jeden wiersz na rozmiar). Brief: `X:\Gra\FishingSim\build\PROJECT_PRECISION_brief.md`.
 
@@ -21,6 +21,8 @@ Stan: 2026-12-09. Podstawa: [katalog 100 kołowrotków](../katalog_modeli/kolowr
 | `cad/family_qa.py` | Kolizje na dokładnym B-rep, w spoczynku i w ruchu. |
 | `cad/family_render.py`, `cad/family_run.sh`, `cad/render_family_stage1.sh` | Rendery Cycles przez kolejkę ciężkich zadań: PBR z palety części i clay. |
 | `cad/quick_preview.py` | Roboczy podgląd siatek bez Blendera (numpy). Nie jest renderem do oceny. |
+| `cad/family_specs.py` | Partie po etapie 1: z wierszy katalogu (spinningi, feedery i match, wolny bieg, big pity) robi specyfikacje w `specs/reels/`. Każda wartość ma status P/D/S/W (szczegóły w docstringu): średnica szpuli z danych producenta, z nawoju na obrót albo z klasy rozmiaru; skok z danych albo z proporcji; rdzeń szpuli z pierwszej podanej pojemności (żyłka w lb przeliczona); paleta serii. Tylny hamulec pomija. Specyfikacje etapu 1 zostawia. |
+| `cad/family_batch.sh`, `cad/family_batch_report.py` | Partia: budowa, GLB, kontrola (`family_qa.py --batch`) i render q34 + bok każdego modelu przez kolejkę. Potem progi: zbudowany, GLB, 0 kolizji w ruchu, 0 kolizji w spoczynku między grupami ruchomymi, L0/L1/L2 w budżecie, render. Wynik w `report.md` i arkusze serii. |
 
 Uruchamianie:
 - python: `X:/Gra/FishingSim/build/venv/Scripts/python.exe -I`;
@@ -87,6 +89,7 @@ Wolne zdjęcia z katalogu użyte do proporcji:
   - Kształt korpusu nie zmienia się między seriami, różni je tylko paleta i rozmiar.
   - Big pit dostaje długą szpulę i dłuższe ramiona rotora, ale korpus ma proporcje spinningu 3000. Prawdziwy big pit ma korpus mniejszy względem szpuli.
   - Tylny hamulec (SPIN_RD, FREESPOOL_RD) jeszcze nie istnieje.
+  - Komora hamulca ma stałe promienie, więc rdzeń szpuli nie schodzi poniżej 16,6 mm w jednostkach bazy. Głębokie szpule z katalogu (duża pojemność cienkiej żyłki) mają przez to mniej żyłki niż u producenta. `family_batch_report.py` zaznacza modele poniżej 85 % podanej pojemności.
 - **Multiplikatory**:
   - brak rzeczywistego mechanizmu w środku: przekładni, ślimaka poziomownicy, hamulca odśrodkowego czy magnetycznego (z zewnątrz ich nie widać);
   - pokrywy są kopułami z loftu przez wsunięte obrysy, bez linii charakteru i bez osobnej płyty bocznej;

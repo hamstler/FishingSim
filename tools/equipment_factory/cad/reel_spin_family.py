@@ -14,15 +14,27 @@ Derived base-unit fields (`derive`): the winding width follows the spool's real 
 the rotor's pivot moves forward with the winding so the roller stays 1.5 mm behind the front lip at rest (rest =
 spool fully back, as in V0.4.1); the stroke is the winding width less 2 mm. Everything else is the base's.
 
+Two V0.4.1 faults are mended here, in the family's own overrides (CHANGELOG, stage 1, items 6 and 8):
+  * crank(): the arm steps out so it clears the rotor's and closed bail's swept envelope (the benchmark's arm
+    passes through the rotor arms when the crank points forwards);
+  * c_bail(): the bail opens to a stop where its arm meets the rotor (less 2 deg), and the wire's hoop is widened
+    and leaned forwards (fit_bail) until the opening swing clears the spool, line clip and drag knob over the
+    whole stroke and the rotor itself; the wire runs into its holder over the holder (wire_control), not over
+    the rotor arm's hinge boss.
+The free-spool lever's pin sits below the tail's lowest point over the hub's width (lever_lug).
+
 Frame and units as reel_front.py: mm, spool axis +Y forward, +Z towards the foot, crank on -X."""
 import copy
 import json
 import math
 import os
 
-from build123d import Axis, Location, Plane, Solid, Vector
+import numpy as np
+from build123d import Axis, Box, Location, Plane, Solid, Vector
 
 from . import shapes as S
+from .glb import tessellate
+from .reel_common import common_volume
 from .reel_front import FrontDragReel
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,6 +67,8 @@ def base_spec(spec):
 
 
 class SpinFamilyReel(FrontDragReel):
+    ROTOR_CLEAR = 0.2      # base mm: the bail wire from the rotor, rest and opening (V0.4.1's own end: 0.35)
+    HUB_CLEAR = 0.45       # base mm: the free-spool lever's hub from the housing
     def __init__(self, spec):
         self.family = spec
         b, self.scale = base_spec(spec)
@@ -106,7 +120,10 @@ class SpinFamilyReel(FrontDragReel):
         fs = self.family['freespool']
         yp = fs['lever_pivot_y']
         a, zt, zb, zc, nt, nb = self.housing_profile(yp)
-        zp = zb + fs.get('lever_pivot_drop', 2.4)
+        # the hub (radius 3) clear of the housing's underside over its whole width along Y (the tail tapers, so
+        # the housing at yp +- 3.4 reaches lower than at yp: a 2.4 mm drop put the hub 1-2 mm into the body)
+        zlow = max(self.housing_profile(yp + d)[2] for d in np.linspace(-3.4, 3.4, 9))
+        zp = max(zb + fs.get('lever_pivot_drop', 2.4), zlow + 3.0 + self.HUB_CLEAR)
         w, slot = fs.get('lug_width', 11.0), fs.get('lever_width', 5.2) + 0.6
         lug = S.prism(S.rounded_segs([(yp - 4.2, zb - 3.0), (yp + 4.2, zb - 3.0), (yp + 3.4, zp + 1.2),
                                       (yp, zp + 3.4), (yp - 3.4, zp + 1.2)], [0.0, 0.0, 2.0, 3.0, 2.0]),
@@ -136,7 +153,8 @@ class SpinFamilyReel(FrontDragReel):
         secs = []
         for i in range(len(pts)):
             u = i / (len(pts) - 1)
-            w = lw + (fs.get('paddle_width', 9.0) - lw) * min(1.0, u * 1.6)
+            out_of_lug = max(0.0, (yp - 4.8) - pts[i][1])       # the lug's ears end 4.2 behind the pin
+            w = lw + (fs.get('paddle_width', 9.0) - lw) * min(1.0, out_of_lug / 6.0)
             t = 2.6 - 0.6 * u
             secs.append(S.superellipse(w / 2, t / 2, 3.2, 48))
         paddle = S.loft_along(pts, tans, secs, up=(1, 0, 0))
@@ -146,7 +164,309 @@ class SpinFamilyReel(FrontDragReel):
                                     "lever end")
         return lever
 
+    # ------------------------------------------------------------------ crank clear of the rotor
+    def sweep_envelope(self):
+        """The rotor's and the closed bail's swept radius about the spool axis (Y) in 0.5 mm steps of y: (y0, r)
+        with r[i] the largest radius in [y0 + 0.5 i - 0.5, y0 + 0.5 i + 1.0]."""
+        P = np.concatenate([tessellate(sh, 0.1, 0.5)[0] for sh in self.swept_solids])
+        rho = np.hypot(P[:, 0], P[:, 2])
+        y0 = P[:, 1].min()
+        k = np.floor((P[:, 1] - y0) / 0.5).astype(int)
+        r = np.zeros(k.max() + 1)
+        np.maximum.at(r, k, rho)
+        env = r.copy()
+        for sh in (1, 2):
+            env[sh:] = np.maximum(env[sh:], r[:-sh])
+        env[:-1] = np.maximum(env[:-1], r[1:])
+        return y0, env
+
+    def crank(self):
+        """V0.4.1's crank (nut-capped hub, folding knuckle, S-curved lens-section arm, end boss, T-paddle knob) with
+        the arm stepped out so that, turned forward, it passes beside the turning rotor and bail instead of through
+        them: the arm's centre keeps `rotor_clear` + its half thickness outside their swept radius wherever its
+        point comes level with them (and the end boss keeps it too). The path is the least one that does so with
+        an outward bend of at most 35 deg; the hub's nut cap grows longer by what that bend cannot step out on its
+        own. The spline through the path's samples is checked against the need and lifted if it cuts a corner."""
+        b, ck = self.s['body'], self.s['crank']
+        cy, cz = b['crank_axis']
+        x0 = -(self.boss_seat_x() + 3.6)
+        L = ck['arm_length']
+        cl = ck.get('rotor_clear', 1.8)
+        ey0, env = self.sweep_envelope()
+
+        def env_at(y0, y1):
+            i0 = int(math.floor((y0 - ey0) / 0.5))
+            i1 = int(math.floor((y1 - ey0) / 0.5))
+            i0, i1 = max(i0, 0), min(i1, len(env) - 1)
+            return float(env[i0:i1 + 1].max()) if i1 >= i0 else 0.0
+
+        # |x| the arm's centre needs at r from the drive axis (turned forward, +Y, its point level with y = cy + r):
+        # the swept radius + the clearance + the arm's half thickness; the arm's edges (width w across it) reach
+        # w^2 / 8r further forward when it is turned a little past forward; the end boss (radius 4, 2.4 mm inwards
+        # of the arm's centre) over the last 4.5 mm
+        rs = np.linspace(10.4, L, 161)
+        u = (rs - 10.4) / (L - 10.4)
+        half = (4.4 - 1.4 * u) / 2
+        w = 8.6 - 3.0 * u + 1.6 * np.exp(-u / 0.08)
+        nd = np.array([env_at(cy + r - 0.3, cy + r + 0.3 + ww * ww / (8 * r)) for r, ww in zip(rs, w)]) + cl + half
+        boss = rs >= L - 4.5
+        nd[boss] = np.maximum(nd[boss], env_at(cy + L - 4.5, cy + L + 4.5) + cl + 2.4)
+        k = math.tan(math.radians(35))
+        xk0 = x0 - 4.4
+        xs0 = abs(xk0) + 0.6
+        for margin in (0.4, 0.9, 1.4, 2.0):
+            M = np.maximum.accumulate(nd + margin)
+            # the least path that meets M with an outward slope of at most 35 deg: X(r) = max over r' >= r of
+            # M(r') - k (r' - r)
+            X = np.array([np.max(M[i:] - k * (rs[i:] - rs[i])) for i in range(len(rs))])
+            dx = max(0.0, float(X[0]) - xs0)
+            xs = xs0 + dx
+            P = np.maximum.accumulate(np.maximum(X, xs))
+            idx = np.unique(np.round(np.linspace(0, len(rs) - 1, 10)).astype(int))
+            ctrl = [(float(P[i]), float(rs[i])) for i in idx]
+            pts, tans = S.path_frames([(-xx, cy, cz + rr) for xx, rr in ctrl], 25)
+            got = np.interp(rs, pts[:, 2] - cz, -pts[:, 0])
+            if np.all(got >= nd - 0.02):
+                break
+        N = float(P[-1])
+        xk = xk0 - dx
+        zk = cz + 8.2
+        self.crank_step = dict(swept_radius=round(float(env.max()), 2), arm_out=round(N, 2),
+                               hub_longer=round(dx, 2), margin=margin,
+                               arm_clear_min=round(float((got - nd).min() + cl), 2))
+        hub = S.lathe_closed(S.fillet_closed([(0, 0.0), (6.2, 0.0), (6.2, 2.4), (5.4, 3.2), (5.4, 6.6 + dx),
+                                              (4.2, 7.6 + dx), (0, 7.6 + dx)], [0, 0.3, 0.4, 0.3, 0.6, 0.6, 0], 6),
+                             Axis.X)
+        hub = hub.mirror(Plane.YZ).moved(Location((x0 - 0.3, cy, cz)))
+        knuckle = Solid.make_cylinder(3.3, 9.6, Plane(origin=(xk, cy - 4.8, zk), z_dir=(0, 1, 0)))
+        kn, _ = S.fillet_classes(knuckle, [(0.6, None, 20.0)], "knuckle")
+        pin = S.lathe_closed(S.fillet_closed([(0, -5.4), (1.7, -5.4), (1.7, 5.4), (0, 5.4)], [0, 0.4, 0.4, 0], 6),
+                             Axis.Y).moved(Location((xk, cy, zk)))
+        fork_gap = Box(4.0, 3.0, 8.0).moved(Location((xk - 1.2, cy, zk + 1.5)))
+        kn = S.one_solid(kn - fork_gap)
+        link = S.prism(S.rounded_segs([(-4.2, cz - 2.0), (4.2, cz - 2.0), (3.6, zk), (-3.6, zk)],
+                                      [1.0, 1.0, 0.8, 0.8]), 'x', x0 - 6.0 - dx, x0 - 2.2 - dx)
+        link = link.moved(Location((0, cy, 0)))
+        # the arm: the path found above, sampled for 13 sections
+        pts, tans = S.path_frames([(-xx, cy, cz + rr) for xx, rr in ctrl], 13)
+        secs = []
+        for i in range(len(pts)):
+            u = i / (len(pts) - 1)
+            w = 8.6 - 3.0 * u + 1.6 * math.exp(-u / 0.08)
+            t = 4.4 - 1.4 * u
+            sec = []
+            for k in range(48):
+                a = 2 * math.pi * k / 48
+                c, s_ = math.cos(a), math.sin(a)
+                yy = (w / 2) * math.copysign(abs(c) ** 0.7, c)
+                xx = (t / 2) * math.copysign(abs(s_) ** (0.55 if s_ > 0 else 0.35), s_)
+                sec.append((yy, xx))
+            secs.append(np.array(sec))
+        arm = S.loft_along(pts, tans, secs, up=(0, 1, 0))
+        end = Vector(*pts[-1])
+        ebs = S.lathe_closed(S.fillet_closed([(0, -2.6), (4.0, -2.6), (4.0, 2.4), (0, 2.4)], [0, 1.0, 1.0, 0], 6),
+                             Axis.X).moved(Location(end))
+        crank = S.one_solid(hub.fuse(link).fuse(kn).fuse(pin).fuse(arm).fuse(ebs).clean())
+        kl = ck['knob_length']
+        collar = S.lathe_closed(S.fillet_closed([(0, 0.0), (3.0, 0.0), (3.0, 1.6), (2.2, 2.6), (0, 2.6)],
+                                                [0, 0.3, 0.4, 0.3, 0], 6), Axis.X).mirror(Plane.YZ)
+        wires = []
+        sm = lambda e0, e1, x: min(1.0, max(0.0, (x - e0) / (e1 - e0))) ** 2 * (3 - 2 * min(1.0, max(0.0, (x - e0) / (e1 - e0))))
+        for i in range(9):
+            u = i / 8
+            xg = -(2.2 + (kl - 2.6) * u)
+            blade = sm(0.05, 0.55, u) * (1.0 - 0.45 * sm(0.82, 1.0, u))
+            a = max(2.4 + 8.6 * blade, 1.2)
+            bb = max(2.4 + 2.5 * blade, 1.2)
+            wires.append(S.section_on_plane(S.superellipse(a, bb, 2.4, 64), (xg, 0, 0), (0, 0, 1), (-1, 0, 0)))
+        grip = S.loft_wires(wires)
+        capn = S.lathe_closed(S.fillet_closed([(0, kl - 0.8), (2.2, kl - 0.8), (2.2, kl + 0.4), (0, kl + 0.4)],
+                                              [0, 0.3, 0.5, 0], 6), Axis.X).mirror(Plane.YZ)
+        knob = S.one_solid(collar.fuse(grip).fuse(capn).clean()).moved(Location(end + Vector(-2.4, 0, 0)))
+        self.points['HandlePivot'] = (0.0, cy, cz)
+        self.points['KnobPivot'] = (float(end.X), float(end.Y), float(end.Z))
+        self.points['CrankFoldPivot'] = (xk, cy, zk)
+        print("[family] crank stepped out: %s" % json.dumps(self.crank_step), flush=True)
+        return crank, knob
+
+    # ------------------------------------------------------------------ bail opening and wire
+    def bail_open_limit(self, parts, rotor, top):
+        """The largest opening (deg, <= top) at which the bail arm and holder still clear the rotor (B-rep common
+        volume 0): coarse 5-deg steps down from the top, then 1-deg steps."""
+        py = self.s['rotor']['pivot_y']
+        ax = Axis(Vector(0, py, 0), Vector(1, 0, 0))
+
+        def hits(a):
+            return any(common_volume(parts[n].rotate(ax, -a), rotor) > 0.0 for n in ('BailArm', 'BailHolder'))
+        a = top
+        while a > 60 and hits(a):
+            a -= 5
+        if a == top:
+            return top
+        b = a + 5
+        while b - a > 1:
+            m = (a + b) // 2
+            a, b = (a, m) if hits(m) else (m, b)
+        return a
+
+    def wire_control(self, A, lean):
+        """The wire's control points: reel_front.bail_parts' own (roller cap, the hoop of radius A leaning forwards),
+        except the run into the holder. There V0.4.1 passes (-(x0 - 0.2), py + 5, 6), right over the rotor arm's
+        hinge boss (outer face at x0 - 0.15): with its 29 mm hoop the tube grazes the boss 0.03 mm clear, and any
+        wider hoop pulls the spline's last bend into it (0.2-2.5 mm3). The family runs in over the holder instead,
+        x0 + the wire's radius + 0.4 out, so the tube stays off the boss whatever the hoop."""
+        ro, bl, rl, sp = self.s['rotor'], self.s['bail'], self.s['roller'], self.s['spool']
+        py = ro['pivot_y']
+        rx = sp['lip_radius'] + rl.get('offset', 3.9)
+        ry = py + rl.get('ahead', 9.6)
+        zt = 0.6 + rl['length'] + 0.15
+        x0 = ro['arm_radius'] + 1.9 + 0.15
+        th = bl.get('arm_thickness', 2.6)
+        wp = [(rx, ry, zt + 1.2), (rx - 0.5, ry + 1.0, zt + 4.0)]
+        for t in np.linspace(0.42, math.pi - 0.42, 9):
+            wp.append((A * math.cos(t), ry + 0.6 + lean * math.sin(t) ** 1.5, A * math.sin(t)))
+        wp += [(-(x0 + bl['wire_diameter'] / 2 + 0.4), py + 5.0, 6.0), (-(x0 + th / 2), py + 3.4, 2.6)]
+        return wp
+
+    def wire_points(self, A, lean):
+        """The wire's path (wire_control's spline) every 0.4 mm."""
+        wp = np.array(self.wire_control(A, lean))
+        c = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(wp, axis=0), axis=1))])
+        u = np.linspace(0.0, c[-1], int(c[-1] / 0.4) + 2)
+        from scipy.interpolate import CubicSpline
+        return CubicSpline(c, wp)(u)
+
+    def bail_parts(self):
+        """V0.4.1's bail with the wire rebuilt along wire_control (its cap over the roller as reel_front makes it)."""
+        out = super().bail_parts()
+        bl, rl = self.s['bail'], self.s['roller']
+        rx = self.s['spool']['lip_radius'] + rl.get('offset', 3.9)
+        ry = self.s['rotor']['pivot_y'] + rl.get('ahead', 9.6)
+        rr, zt = rl['radius'], 0.6 + rl['length'] + 0.15
+        cap = S.lathe_closed(S.fillet_closed([(0, zt), (rr + 0.5, zt), (rr + 0.5, zt + 1.4), (rr - 0.4, zt + 2.6),
+                                              (0, zt + 2.6)], [0, 0.3, 0.6, 0.6, 0], 6), Axis.Z).moved(
+            Location((rx, ry, 0)))
+        wp = self.wire_control(bl['apex_radius'], bl.get('lean', 14.0))
+        out['BailWire'] = S.one_solid(S.tube_loft(wp, bl['wire_diameter'] / 2, n=30, up=(0, 1, 0)).fuse(cap).clean())
+        return out
+
+    def fit_bail(self, open_deg, rotor=None):
+        """Hoop radius A and forward lean (base mm) whose swing to `open_deg` keeps `bail.swing_clear` (+ the wire's
+        radius) from the spool, its line clip and the drag knob with the spool at 0, 1/4 .. 1 of its stroke, and
+        ROTOR_CLEAR from the rotor (a wide hoop's end curls back into the rotor's arm beside the bail holder): the
+        least change dA^2 + dlean^2 that does (A + 0..20 in 0.5, lean + 0..32 in 1: a long-stroke big pit needs a
+        far-reaching hoop, as the real ones have)."""
+        bl = self.s['bail']
+        py = self.s['rotor']['pivot_y']
+        stroke = self.s['gear']['oscillation_stroke']
+        wr = bl['wire_diameter'] / 2
+        cl = bl.get('swing_clear', 0.8) + 0.3          # + the spline's distance from the lofted tube's path
+        ob = math.radians(open_deg)
+        O = np.concatenate([tessellate(sh, 0.08, 0.4)[0] for sh in self.stroke_solids])
+        poses = []
+        shifts = [(O, stroke * k / 4, 0.0) for k in range(5)]
+        rtree = None
+        if rotor is not None:          # the rotor by true distance: its arm's hinge boss lies beside the wire's end
+            from scipy.spatial import cKDTree
+            rtree = cKDTree(tessellate(rotor, 0.05, 0.3)[0])
+            turns = [(math.cos(-a), math.sin(-a)) for a in np.radians(np.arange(0.0, open_deg + 0.1, 4.0))]
+        for O_, sh, extra in shifts:
+            Ob = O_ + np.array([0.0, sh, 0.0])
+            r = np.hypot(Ob[:, 1] - py, Ob[:, 2])
+            a = np.arctan2(Ob[:, 2], Ob[:, 1] - py)
+            bins = {}
+            key = np.floor(Ob[:, 0] / 0.5).astype(int)
+            order = np.argsort(key)
+            ks, starts = np.unique(key[order], return_index=True)
+            ends = list(starts[1:]) + [len(order)]
+            for kk, s0, s1 in zip(ks, starts, ends):
+                idx = order[s0:s1]
+                bins[int(kk)] = (r[idx], a[idx])
+            poses.append((bins, extra))
+
+        def clear(A, lean):
+            W = self.wire_points(A, lean)
+            rw = np.hypot(W[:, 1] - py, W[:, 2])
+            aw = np.arctan2(W[:, 2], W[:, 1] - py)
+            best = 1e9
+            for bins, extra in poses:
+                for i in range(len(W)):
+                    k0 = int(math.floor((W[i, 0] - wr - 0.3) / 0.5))
+                    k1 = int(math.floor((W[i, 0] + wr + 0.3) / 0.5))
+                    for kk in range(k0, k1 + 1):
+                        if kk not in bins:
+                            continue
+                        r, a = bins[kk]
+                        da = (-(a - aw[i])) % (2 * math.pi)          # the bail opens with sign -1 about +X
+                        on = da <= ob
+                        if on.any():
+                            best = min(best, float(np.min(np.abs(r[on] - rw[i]))) - wr + extra)
+            if rtree is not None:      # counted against the spool's bar: + (cl - ROTOR_CLEAR)
+                y, z = W[:, 1] - py, W[:, 2]
+                for c, s_ in turns:
+                    d = rtree.query(np.c_[W[:, 0], py + c * y - s_ * z, s_ * y + c * z])[0]
+                    best = min(best, float(d.min()) - wr + cl - self.ROTOR_CLEAR)
+            return best
+        A0, L0 = bl['apex_radius'], bl.get('lean', 14.0)
+        # for each hoop radius (ascending) the least lean that clears; the least lean only falls as the hoop widens,
+        # so each search starts from the last one's and steps down. Of these, the one with the least
+        # dA^2 + dlean^2 (the change spread over both, neither a far-forward loop nor a very wide hoop)
+        best, lean = None, L0 + 32
+        for dA in np.arange(0.0, 20.01, 0.5):
+            A = A0 + dA
+            if clear(A, lean) < cl:
+                continue                                  # not even the last lean: a wider hoop
+            while lean - 1 >= L0 and clear(A, lean - 1) >= cl:
+                lean -= 1
+            c = clear(A, lean)
+            cost = dA * dA + (lean - L0) ** 2
+            if best is None or cost < best[0]:
+                best = (cost, A, lean, c)
+            if lean == L0:
+                break
+        if best is None:
+            raise RuntimeError("no bail wire within A + 20, lean + 32 clears the spool's stroke")
+        return best[1], best[2], best[3] - 0.3
+
     # ------------------------------------------------------------------ components
+    def c_spool(self):
+        out = super().c_spool()
+        self.stroke_solids = [out['Spool'][0], out['LineClip'][0]]
+        return out
+
+    def c_drag(self):
+        out = super().c_drag()
+        self.stroke_solids = getattr(self, 'stroke_solids', []) + [out['DragKnob'][0]]
+        return out
+
+    def c_bail(self):
+        bl = self.s['bail']
+        top = bl.get('open_angle_deg', 130.0)
+        out = super().c_bail()
+        rotor = self.swept_solids[0]
+        open_deg = self.bail_open_limit({k: v[0] for k, v in out.items()}, rotor, top)
+        if open_deg < top:
+            open_deg -= 2
+        A, lean, c = self.fit_bail(open_deg, rotor)
+        self.bail_fit = dict(open_deg=open_deg, apex_radius=round(float(A), 2), lean=round(float(lean), 2),
+                             swing_clear=round(float(c), 2), base=dict(open_deg=top, apex_radius=bl['apex_radius'],
+                                                                      lean=bl.get('lean', 14.0)))
+        print("[family] bail fitted: %s" % json.dumps(self.bail_fit), flush=True)
+        if (A, lean) != (bl['apex_radius'], bl.get('lean', 14.0)):
+            bl['apex_radius'], bl['lean'] = float(A), float(lean)
+            out = super().c_bail()
+            v = common_volume(out['BailWire'][0], rotor)
+            if v > 0:
+                print("[family] WARNING: the fitted bail wire meets the rotor at rest: %.3f mm3" % v, flush=True)
+        self.points['BailOpenDeg'] = float(open_deg)
+        self.swept_solids = self.swept_solids + [v[0] for v in out.values()]
+        return out
+
+    def c_rotor(self):
+        out = super().c_rotor()
+        self.swept_solids = [out['Rotor'][0]]
+        return out
+
     def components(self):
         comps = super().components()
         if self.kind.startswith('freespool'):

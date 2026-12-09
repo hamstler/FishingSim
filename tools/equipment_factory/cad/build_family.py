@@ -16,6 +16,8 @@ import os
 import sys
 import time
 
+from build123d import Location
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cad.glb import tessellate, write_glb  # noqa: E402
@@ -30,6 +32,13 @@ def scaled(v, s):
     if isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(t, (int, float)) for t in v):
         return [round(t * s, 4) for t in v]
     return v
+
+
+def scale_about_origin(solid, s):
+    """Uniform scale about the reel's origin. build123d's Shape.scale scales the shape's geometry but keeps its
+    Location: a part whose last step was .moved() (the roller, the line clip, the knob) kept its unscaled place."""
+    t = solid.location.position
+    return solid.scale(s).moved(Location((t.X * (s - 1), t.Y * (s - 1), t.Z * (s - 1))))
 
 
 def main():
@@ -47,7 +56,7 @@ def main():
         t0 = time.time()
         for pname, (solid, pivot) in fn().items():
             if abs(s - 1.0) > 1e-9:
-                solid = solid.scale(s)
+                solid = scale_about_origin(solid, s)
             BRepTools.Write_s(solid.wrapped, os.path.join(out, pname + ".brep"))
             V, T, N = tessellate(solid, 0.012 * max(1.0, s), 0.12)
             ntri = write_glb(os.path.join(out, pname + ".glb"), pname, V, T, N)
