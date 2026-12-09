@@ -67,3 +67,41 @@ Wciąż amatorskie, do zrobienia w V0.3:
 4. Kabłąk: bryła drutu nieważna w OCC (przeciąganie z przejściem ROUND); do przebudowy jako rura po krzywej z naprawą ścian.
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
+
+## V0.3: QA (2026-12-09)
+
+Tryby renderu (`cad/clay.py --look`): A **clay** (jednolita szarość), B **glossy** (lakier i 3 pasy świateł: ciągłość odbić), **zebra** (pasy z widoku, test G1/G2), C **pbr** (materiały z `efactory/mat.py`). Normalne są z B-rep (OCC), wspólne kadrowanie `--frame -14/5/29/90`.
+
+**Kolizje** (`cad/interference.py`, objętość części wspólnej na B-rep; poniżej 0,05 mm³ liczy się jako styk):
+
+| Przebieg | Wynik |
+|---|---|
+| 1. (przed poprawkami) | 101 kolizji: rotor w korpusie 470 mm³; szpula w misce rotora 508 mm³ przy skrajnym tylnym położeniu; rolka w rotorze; drut kabłąka w szpuli i rotorze przy otwieraniu |
+| 2. | 5 kolizji: mostek i gniazdo rolki w szpuli przy kabłąku 90–130° i szpuli w skrajnym przednim położeniu (0,3–9,4 mm³) |
+| 3. (końcowy, 1810 sprawdzeń, 20 min) | **0 kolizji, 0 styków** |
+
+Poprawki:
+- płyta rotora y 1,6 (luz 0,4 od korpusu);
+- miska 13 mm, fartuch 8,5 mm;
+- ścieżka ramienia z dodatkowymi stacjami (spline wyginał się do środka);
+- rolka 9,6 mm przed zawiasem i 5,0 mm na zewnątrz od wargi, gniazdo r 3,6;
+- drut pochylony do przodu, otwieranie o −130°.
+
+Luzy minimalne w spoczynku (przebieg 3):
+- szpula–rotor 1,18 mm;
+- drut–szpula 2,96 mm;
+- rolka–szpula 2,42 mm;
+- rotor–korpus 0,39 mm;
+- korbka–korpus 0,60 mm.
+
+Co widać na renderach:
+- **Zebra**:
+  - płaskie ściany skrzyni dają jednolite pola z ostrym skokiem na fazach, czyli przejścia G0/G1, a nie G2;
+  - na częściach toczonych (szpula, miska, pokrętło) pasy są ciągłe;
+  - brzeg stopki ma schodki: za rzadka teselacja na krawędzi (do poprawy w `glb.py`, kąt i ugięcie).
+- **Glossy/PBR**: odbicia na miedzianej szpuli (anodowane aluminium) i czarnej skrzyni czytają się dobrze. Drut kabłąka to polerowana stal, radełko pokrętła ostre.
+- **Nawój PBR**: osobna siatka. Promień rośnie 19,25 / 20,58 / 21,82 / 23,00 mm przy 25 / 50 / 75 / 100 %. Przy 0 % siatki nie ma, widać goły rdzeń. Nigdy nie przekracza R_max = warga − 1,0 mm.
+- Pierwszy zestaw renderów wypełnienia pokazał gołą szpulę we wszystkich pięciu stopniach: build kasował nawój z parts.json. Naprawione w `build_cad.py`, rendery zrobione ponownie.
+- **Rozstrzał**: odsuwa pokrętło, szpulę, osłonę tylną i wkręty. Kabłąk i rotor zostają jednak w jednej grupie, więc czyta się słabo.
+- **Unity** (ujęcia [renders/reel_spin_3000_v0.3_unity_hands.jpg](renders/reel_spin_3000_v0.3_unity_hands.jpg)): po lewej zwykły widok gracza, kołowrotek w dłoni. Po prawej ujęcie z oka w dół; żeby kołowrotek był widoczny, ukryto rękojeść i ręce, które zasłaniała bryła `Angler`. Te ujęcia powstały przed ostatnim przesunięciem rolki o 1,1 mm na zewnątrz.
+- Ten test w OCC dwa razy padł (access violation w `BRepBndLib.AddOptimal` po ok. 20 min). Wstępne odrzucanie par robi teraz szybki bbox, a `gc.collect` rusza co 50 sprawdzeń.

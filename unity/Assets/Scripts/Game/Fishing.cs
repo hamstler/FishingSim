@@ -329,6 +329,9 @@ namespace FishingSim.Game
         public RodData? RodItem => Rod;
         public ReelData? ReelItem => Reel;
         public LineData? LineInUse => LineItem;
+
+        /// <summary>The reel model's root under the seat (FactoryReelPreview hangs the factory reel here).</summary>
+        internal Transform ReelModelRoot => _reelModel;
         public HookData? HookItem => Hook;
         public BaitData? BaitItem => Bait;
 
@@ -955,9 +958,10 @@ namespace FishingSim.Game
         }
 
         /// <summary>Wound line uses the equipped line's colour, diameter (mm to metres) and material.</summary>
-        private static Material SpoolMaterial(LineData? line) =>
+        internal static Material SpoolMaterial(LineData? line) =>
             TackleLook.Proc(10, LineColour(line?.LineColor ?? DefaultLineColour), 0.43f, 0f, 0f,
-                pitch: Mathf.Max(line?.Diameter ?? 0.25f, 0.06f) * 0.001f, braid: line?.Kind == LineKind.Braid);
+                pitch: Mathf.Max(line?.Diameter ?? 0.25f, 0.06f) * 0.001f, braid: line?.Kind == LineKind.Braid,
+                fluoro: line?.Kind == LineKind.Fluoro);
 
         private static readonly Dictionary<string, Mesh> TrimmedRotors = new();
 

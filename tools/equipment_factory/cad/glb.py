@@ -10,10 +10,48 @@ import numpy as np
 
 
 def tessellate(shape, tol=0.012, ang=0.12):
-    verts, tris = shape.tessellate(tol, ang)
-    V = np.array([[v.X, v.Y, v.Z] for v in verts], np.float64)
-    T = np.array(tris, np.uint32).reshape(-1, 3)
-    return V, T
+    """Triangles of every B-rep face in global coordinates with the surface's exact normals (OCC evaluates the
+    surface at each node: across a tangent seam, e.g. a fillet meeting a flat, both faces give the same normal,
+    so no averaging or weighting is needed and glossy reflections show the true curvature).
+    Returns V (n,3) mm, T (m,3), N (n,3)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepLib import BRepLib_ToolTriangulatedShape
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopLoc import TopLoc_Location
+    BRepMesh_IncrementalMesh(shape.wrapped, tol, False, ang, True)
+    Vs, Ts, Ns = [], [], []
+    base = 0
+    for f in shape.faces():
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(f.wrapped, loc)
+        if tri is None:
+            continue
+        BRepLib_ToolTriangulatedShape.ComputeNormals_s(f.wrapped, tri)
+        trsf = loc.Transformation()
+        rev = f.wrapped.Orientation() == TopAbs_REVERSED
+        n = tri.NbNodes()
+        for i in range(1, n + 1):
+            p = tri.Node(i).Transformed(trsf)
+            Vs.append((p.X(), p.Y(), p.Z()))
+            d = tri.Normal(i)
+            v = d.Transformed(trsf) if hasattr(d, "Transformed") else d
+            nx, ny, nz = v.X(), v.Y(), v.Z()
+            if rev:
+                nx, ny, nz = -nx, -ny, -nz
+            Ns.append((nx, ny, nz))
+        for i in range(1, tri.NbTriangles() + 1):
+            a, b, c = tri.Triangle(i).Get()
+            if rev:
+                b, c = c, b
+            Ts.append((base + a - 1, base + b - 1, base + c - 1))
+        base += n
+    V = np.array(Vs, np.float64)
+    T = np.array(Ts, np.uint32).reshape(-1, 3)
+    N = np.array(Ns, np.float64)
+    ln = np.linalg.norm(N, axis=1)
+    ln[ln == 0] = 1
+    return V, T, N / ln[:, None]
 
 
 def vertex_normals(V, T):
@@ -26,9 +64,12 @@ def vertex_normals(V, T):
     return N / ln[:, None]
 
 
-def write_glb(path, name, V_mm, T):
+def write_glb(path, name, V_mm, T, N_in=None):
     P = np.stack([V_mm[:, 0], V_mm[:, 2], -V_mm[:, 1]], axis=1).astype(np.float32) * 0.001
-    N = vertex_normals(P.astype(np.float64), T).astype(np.float32)
+    if N_in is None:
+        N = vertex_normals(P.astype(np.float64), T).astype(np.float32)
+    else:
+        N = np.stack([N_in[:, 0], N_in[:, 2], -N_in[:, 1]], axis=1).astype(np.float32)
     I = T.astype(np.uint32).ravel()
     pb, nb, ib = P.tobytes(), N.tobytes(), I.tobytes()
 

@@ -367,6 +367,9 @@ void FSTackleFrag_float(float3 posOS, float3 posRWS, float3 normalWS, float4 col
     }
     else if (mode == 10)
     {
+        // _Braid carries the line kind: 0 mono, 1 braid, 2 fluorocarbon
+        float isBraid = step(0.5, braid) * step(braid, 1.5);
+        float fluoro = step(1.5, braid);
         float pitch = max(pitchIn, 0.00006);
         float layPitch = max(5.0 * pitch, 0.00076);
         float2 along = float2(v + u * 0.076, v - u * 0.076);
@@ -380,17 +383,19 @@ void FSTackleFrag_float(float3 posOS, float3 posRWS, float3 normalWS, float4 col
         float layRelief = lerp((lay.x - 0.5) * layersVisible.x, (lay.y - 0.5) * layersVisible.y, layer);
         float fibre = tk_noise(float3(u * 2150.0, v * 2850.0, 4.0)) - 0.5;
         float grainVisible = 1.0 - smoothstep(0.00016, 0.00044, max(fwidth(u), fwidth(v)));
-        col *= 0.96 + 0.44 * layRelief + 0.31 * threadRelief + 0.12 * braid * fibre * grainVisible;
+        col *= 0.96 + 0.44 * layRelief + 0.31 * threadRelief + 0.12 * isBraid * fibre * grainVisible;
+        // fluorocarbon: a denser, glassier polymer; the turns read darker with sharper crossing glints
+        col *= lerp(1.0, 0.8 + 0.5 * threadRelief, fluoro);
         h += pitch * threadRelief * 0.33 + layPitch * layRelief * 0.082;
-        smooth = saturate(lerp(0.5, 0.3, braid) + 0.14 * layRelief + 0.10 * threadRelief);
+        smooth = saturate(lerp(0.5, 0.3, isBraid) + 0.16 * fluoro + 0.14 * layRelief + 0.10 * threadRelief);
         // the wound line: a mono's glassy round surface catches a long highlight across the turns (a thin coat for
         // the nylon's gloss), a braid's fibres a softer one
-        coat = lerp(0.15, 0.0, braid);
+        coat = lerp(0.15, 0.0, isBraid) + 0.2 * fluoro;
         // HDRP's sky reflection cools a light line (the studio session: cooler than in Built-in); nylon and
         // braid fibres scatter a little warmer light through themselves
         col *= float3(1.035, 1.0, 0.93);
         along = roundWS;
-        aniso = lerp(-0.75, -0.5, braid) * smoothstep(0.1, 0.35, roundLen);
+        aniso = (lerp(-0.75, -0.5, isBraid) - 0.1 * fluoro) * smoothstep(0.1, 0.35, roundLen);
     }
     float3 n = normalize(normalWS);
     float3 wn = tk_bump(n, posRWS, h);

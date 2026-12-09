@@ -1,5 +1,48 @@
 # Changelog fabryki
 
+## 0.3.0 (2026-12-09), precyzyjna powierzchnia, kontrola kolizji, dopasowanie do zdjęcia, podgląd w grze
+- V0.1 i V0.2 zostają bez zmian: tagi `factory-reel-v0.1` i `factory-reel-v0.2`, zamrożone części V0.2 w `X:\Gra\equipment-factory-builds\v02\parts_frozen`.
+- Spec `specs/reel_spin_3000_v03.json` (KAMINARI RAIDEN 3000). Generator jest ten sam, `cad/reel_front.py`, rozbudowany:
+  - **Korpus**: linie podziału, osobna płyta boczna (SidePlate) z 4 wkrętami w gniazdach, osłona tylna (RearProtector), kołnierz rotora toczony ze stopniem, szyjka z rozszerzeniem wbudowanym w loft.
+  - **Rotor**: miska toczona z rowkami i płytą tylną z luzem 0,4 mm od korpusu. Ramiona o zmiennym przekroju wychodzą promieniowo z krawędzi miski i biegną osiowo do piasty zawiasu. Wgłębienie strukturalne na zewnętrznej ścianie ma rant 1,7 mm. Zaokrąglenia 3D u nasady ramion nie ma, bo OCC go nie liczy; zastępuje je rozszerzenie w samym lofcie.
+  - **Szpula** z dokładnego przekroju 2D (lathe):
+    - fartuch z dwoma toczonymi rowkami i 12 otworami;
+    - wargi tylna i przednia (pełne zaokrąglenie);
+    - goły metalowy rdzeń ze stożkiem 0,35;
+    - komora hamulca, piasta i otwór;
+    - klips żyłki w kieszeni.
+    - Pojemność bez zmian: 404 m × 0,16 mm.
+  - **Pokrętło hamulca**: radełko z dokładnego zarysu 2D (20 rowków; promienie 0,22 i 0,45 mm), wycięcie indeksu, fazy. Wybiegi rowków są ostre, „jak po frezie”: zaokrąglenie 402 krawędzi w OCC się nie udało.
+  - **Kabłąk z osobnych części**: dźwignia, mostek z gniazdem łożyska, rolka z rowkiem V przechodzącym w płaski, drut z rury loftowanej po ścieżce (bryła ważna, w V0.2 była nieważna), uchwyt i wkręty.
+    - Drut pochyla się do przodu (lean 14 mm), więc przy otwieraniu omija pokrętło.
+    - Otwiera się o −130° wokół osi X. Kierunek obrotu zapisuje `_points.BailOpenSign`.
+  - **Korbka**: ramię profilowane z przegubem składania, gałka-łopatka (T) lofowana z superelips.
+- Poprawki po kontroli kolizji:
+  - płyta rotora odsunięta od korpusu;
+  - miska skrócona do 13 mm, żeby szpula w skrajnym tylnym położeniu nie wchodziła w miskę;
+  - fartuch skrócony do 8,5 mm;
+  - ścieżka ramienia dostała dodatkowe stacje, bo spline wyginał się do środka i ocierał o szpulę;
+  - rolka przesunięta 9,6 mm przed zawias (gniazdo wchodziło w piastę ramienia) i 5,0 mm na zewnątrz od wargi, gniazdo r 3,6 (przy kabłąku otwartym na 90–130° i szpuli z przodu mostek wchodził w szpulę);
+  - wynik końcowy: 1810 sprawdzeń, 0 kolizji (na starcie 101).
+- Nowe narzędzia w `cad/`:
+  - `interference.py`: kolizje na dokładnym B-rep w ruchu (oscylacja szpuli, obrót rotora, otwieranie kabłąka, obrót korbki);
+  - `section_drawing.py`: zwymiarowany przekrój szpuli z przestrzenią nawoju i pojemnością;
+  - `silhouette_fit.py`: dopasowanie kamery i pozy do zdjęcia, IoU, Chamfer, Hausdorff 95 %;
+  - `render_set_v03.sh`: pełny zestaw renderów przez kolejkę.
+- `shapes.py`: `path_frames` i `tube_loft` (rura bez obrotów ramki). `one_solid` ostrzega przy rozłącznym wyniku booleana. Dzięki temu wykryto zgubiony mostek rolki.
+- `build_cad.py` przy pełnym buildzie tworzy też nawój (Line_025..100), więc parts.json zawsze go zawiera. Wcześniej rendery wypełnienia pokazywały gołą szpulę.
+- Rendery (`clay.py`):
+  - tryby `--look glossy` (pasy świateł), `--look zebra` i `--look pbr`;
+  - `--frame`, czyli wspólne kadrowanie V0.2/V0.3;
+  - materiał nawiniętej żyłki `efactory/mat.wound_line` (mono, plecionka, fluoro; zwoje krzyżowe o skoku równym średnicy żyłki, anizotropia wzdłuż zwoju).
+  - Naprawiony błąd: trzeci argument MULTIPLY_ADD trafiał w `location` węzła i każdy render PBR z żyłką kończył się wyjątkiem.
+- Unity:
+  - `FactoryReelPreview.cs` (zmienna `FISHSIM_FACTORY_REEL`);
+  - `LineWindingMesh.SetLine/SetMetres` i poprawiona oś;
+  - tryb 10 shadera rozróżnia fluorocarbon;
+  - `Fishing.SpoolMaterial` przekazuje rodzaj żyłki;
+  - smoke robi ujęcia `factory_eye_*` z oka wędkarza.
+
 ## 0.2.0 (2026-12-09), przebudowa geometrii: B-rep zamiast siatek z primitive'ów
 - V0.1 zabezpieczone: tag `factory-reel-v0.1`, generator v0.1 bez zmian w `efactory/`.
 - Nowy generator `tools/equipment_factory/cad/` (build123d / OpenCASCADE), spec `specs/reel_spin_3000_v02.json`:

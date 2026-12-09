@@ -23,8 +23,8 @@ Technology per component (CAD_STANDARDS.md):
 import math
 
 import numpy as np
-from build123d import (Axis, Box, Cylinder, Edge, Face, GeomType, Location, Plane, Pos, Rot, Solid, Vector, Wire,
-                       fillet, loft, revolve, scale, sweep)
+from build123d import (Axis, Box, Cylinder, Edge, Face, GeomType, Kind, Location, Plane, Pos, Rot, Solid, Vector,
+                       Wire, fillet, loft, revolve, scale, sweep)
 
 from . import shapes as S
 
@@ -34,196 +34,265 @@ class FrontDragReel:
         self.s = spec
         self.parts = {}      # name -> (Solid/Part, pivot name)
         self.points = {}     # mount points (mm)
+        self.report = {}     # what the generator did (fillets rounded/skipped, clearances)
 
-    # ------------------------------------------------------------------ gearbox housing
-    def side_outline(self):
-        """The housing's side profile (y, z), +z towards the foot: straight runs joined by arcs of chosen radii (an
-        industrial outline: flat top, a crisp tail, a long concave sweep into the stem), lightly smoothed so the
-        curvature has no steps where a line meets an arc (close to G2)."""
+    # ------------------------------------------------------------------ gearbox housing (V0.3: hard surface)
+    # The housing is the intersection of three exact prisms (side, front and plan outlines of lines and arcs): its
+    # faces are planes and cylinders meeting in crisp edges, which are then rounded class by class with chosen
+    # radii (a die-cast body: generous blends on the top, tighter ones on the flats' borders), never one global
+    # smoothing. Parting lines (the side plate's pocket, the rear protector) are real gaps between solids.
+    def outlines(self):
+        """Side (y, z), front (x, z) and plan (x, y) outlines as polygons with an exact arc at every corner. The
+        corner radii are the housing's blends along each view's direction: the front outline's corners are the
+        top's blend into the chamfers (r_top) and the character line between chamfer and flat (r_char); the plan's
+        the tail's taper; only the edges where two views' faces cross are left to 3D fillets."""
         b = self.s['body']
-        R = self.s['spool']['lip_radius']
-        top = -R * b.get('top_reach', 1.04)          # the housing reaches the spool lip's height (away from the foot)
-        # (y, z, corner radius)
-        corners = [
-            (0.8, top, 5.0),            # top front, behind the rotor's back plate
-            (-27.0, top - 0.8, 16.0),   # the top edge rises a little towards the tail
-            (-44.5, top + 3.0, 2.6),    # the tail: a crisp point at the top rear
-            (-37.5, 1.0, 9.0),          # the rear edge falls forward
-            (-30.0, 11.0, 9.0),         # sweep down to the stem
-            (-21.0, 19.5, 6.0),         # the stem's root, rear (the stem's loft carries on from here)
-            (-6.0, 20.5, 6.0),          # the stem's root, front
-            (1.2, 13.0, 8.0),           # lower front corner
-        ]
-        poly = [(y, z) for y, z, _ in corners]
-        radii = [r for _, _, r in corners]
-        # closed fillet: repeat the ends so every corner gets its arc
-        ext = [poly[-1]] + poly + [poly[0]]
-        pts = S.fillet_profile(ext, [0] + radii + [0], 10)[1:-1] if False else None
-        pts = S.fillet_profile(ext, [0] + radii + [0], 10)
-        P = S.resample_closed(np.array(pts[1:-1] if np.allclose(pts[0], ext[0]) else pts), 400)
-        P = S.smooth_closed(P, 3, 2)
-        return S.resample_closed(P, 120)
-
-    def housing_section(self, d, side):
-        """The housing's outline offset in by d at a side station (side 0 = the middle plane, 1 = at the flats).
-        Towards the side flats the top (away from the foot) rolls in further than the bottom, so the housing seen
-        from the front is a tapered shield, not a box."""
-        b = self.s['body']
-        P = self.side_outline()
-        taper = b.get('top_taper', 3.2)
-
-        def dfun(y, z):
-            top = np.clip((-z - 2.0) / 20.0, 0.0, 1.0)      # 0 at the axis, 1 at the top edge
-            stem = np.clip((z - 14.0) / 10.0, 0.0, 1.0)      # into the stem's base the sides roll in too
-            return d + side * (taper * top ** 1.5 + 1.2 * stem)
-        if d == 0 and side == 0:
-            return P
-        return S.erode_outline(P, dfun)
+        half = b['width'] / 2.0
+        h = b.get('housing', {})
+        fr = b.get('fillets', {})
+        top = h.get('top_z', -25.0)
+        cz = h.get('chamfer_z', -19.5)
+        tw, bh, tail = h.get('top_half', 9.0), h.get('bottom_half', 7.5), h.get('tail_half', 11.0)
+        pad = h.get('pad', [-25.0, -1.5, 24.0])         # the stem's mounting pad under the housing: y0, y1, z
+        side = S.rounded_segs([(1.0, top - 4.0), (-31.0, top - 4.0), (-44.0, top + 1.8), (-36.5, -4.0),
+                               (pad[0] - 1.5, pad[2] - 5.0), (pad[0], pad[2]), (pad[1], pad[2]), (1.2, 12.0)],
+                              [2.0, 4.0, fr.get('tail_tip', 1.6), 10.0, 4.0, 1.2, 1.2, 8.0])
+        front = S.rounded_segs([(-tw, top), (tw, top), (half, cz), (half, 8.0), (bh, pad[2] + 1.0),
+                                (-bh, pad[2] + 1.0), (-half, 8.0), (-half, cz)],
+                               [fr.get('top', 2.6), fr.get('top', 2.6), fr.get('character', 1.2), 3.0, 1.2, 1.2,
+                                3.0, fr.get('character', 1.2)])
+        plan = S.rounded_segs([(-half, 3.0), (half, 3.0), (half, -29.0), (tail, -46.0), (-tail, -46.0),
+                               (-half, -29.0)], [0, 0, 6.0, 2.0, 2.0, 6.0])
+        return side, front, plan
 
     def housing(self):
         b = self.s['body']
-        half = b['width'] / 2.0
-        # sections across X: full outline in the middle, rolled in towards the flats where the covers sit
-        prof = [(-half, b['flat_inset'], 1.0), (-half + 1.2, 1.6, 0.8), (-half + 3.5, 0.45, 0.45), (0.0, 0.0, 0.0),
-                (half - 3.5, 0.45, 0.45), (half - 1.2, 1.6, 0.8), (half, b['flat_inset'], 1.0)]
-        wires = [S.section_yz(self.housing_section(d, sd), x) for x, d, sd in prof]
-        return S.loft_wires(wires)
+        fr = b.get('fillets', {})
+        side, front, plan = self.outlines()
+        h = S.one_solid(S.prism(side, 'x', -40, 40) & S.prism(front, 'y', 12, -60) & S.prism(plan, 'z', -40, 40))
+        # 3D fillets only where two views' faces cross (the outline's border on the flats and chamfers)
+        rb = fr.get('border', 0.7)
+        h, ok = S.try_fillet(h, S.sharp_edges(h, 12.0), rb, "housing border")
+        rep = {'border': [rb, ok]}
+        # the stem stands on the mounting pad; its root blend is part of its own loft (stem_spine)
+        h2 = S.one_solid(self.stem().fuse(h).clean())
+        self.report['housing_fillets'] = rep
+        self.report['housing_sharp_left'] = len(S.sharp_edges(h2, 12.0))
+        return h2
+
+    def rear_protector_region(self, grow):
+        """The rear protector's outline (y, z): the housing's tail behind a line parallel to the back edge."""
+        poly = [('P', (-30.6, -40.0)), ('L', (-32.4, -6.2)), ('L', (-50.0, 0.5)), ('L', (-60.0, -40.0))]
+        w = S.outline_wire(poly, lambda p: Vector(-40.0, p[0], p[1]))
+        if grow:
+            w = w.offset_2d(grow, kind=Kind.INTERSECTION)
+        return S.outward(Solid.extrude(Face(w), Vector(80, 0, 0)))
+
+    def cover_outline(self, inset=0.0):
+        """The right side plate's outline (y, z) on the flat: under the character line, in front of the rear
+        protector, round the drive gear's bearing, above the stem's root; corners rounded in 2D."""
+        cz = self.s['body'].get('housing', {}).get('chamfer_z', -19.5)
+        zt = cz + 1.8
+        poly = [('P', (-6.6, zt)), ('L', (-29.4, zt)), ('L', (-27.6, -4.0)), ('A', (-21.0, 9.4), (-9.4, 10.6))]
+        w = S.outline_wire(poly, lambda p: Vector(0.0, p[0], p[1]))
+        f = Face(w)
+        f = fillet(f.vertices(), 3.2)
+        w = f.faces()[0].outer_wire()
+        if inset:
+            w = w.offset_2d(-inset, kind=Kind.ARC)
+        return w
 
     def collar(self):
-        """The round shoulder the rotor turns on and the nose that carries it (lathe about Y)."""
+        """The rotor's shoulder: a turned ring on the housing's front (lathe about Y), a crisp step where the rotor's
+        back plate runs over it."""
         cr = self.s['body']['collar_radius']
-        prof = [(0.0, -6.0), (cr + 1.2, -6.0), (cr + 1.0, -3.0), (cr, -1.4), (cr - 1.6, -0.6), (9.8, -0.4),
-                (9.6, 3.2), (8.4, 4.0), (0.0, 4.0)]
-        prof = S.fillet_profile(prof, [0, 0, 2.0, 0.8, 0.6, 0.4, 0.6, 0.4, 0], 6)
-        return S.lathe(prof, Axis.Y)
+        poly = [(0.0, -7.0, 0), (cr - 3.0, -7.0, 0), (cr - 0.4, -3.2, 1.6), (cr, -1.2, 0.5), (cr - 1.4, -0.5, 0.3),
+                (9.8, -0.4, 0.4), (9.6, 3.2, 0.5), (8.4, 4.0, 0.4), (0.0, 4.0, 0)]
+        prof = S.fillet_closed([(r, y) for r, y, _ in poly], [c for _, _, c in poly], 6)
+        return S.lathe_closed(prof, Axis.Y)
 
-    def stem_spine(self, n=8):
-        """Sections of the stem from smooth functions of u (0 in the housing, 1 in the foot), so the loft has no
-        waves: the spine is a quadratic Bezier leaning forward to the foot; the section is a slim airfoil (rounded
-        front, finer back) that flares at both roots with exponential blends."""
+    def stem_spine(self, n=10):
+        """Stem sections (z, y, half width, half length, squareness). The stem stands on the housing's mounting pad
+        (a plane): its root flares out along a quarter circle of the root blend's radius, built into the loft (OCC's
+        rolling-ball fillet would not walk round this junction), and meets the pad at ~20 degrees, so the blend reads
+        as cast; the leg then follows a quadratic Bezier spine, a hexagonal forged section, and flares into the foot."""
         st = self.s['stem']
+        b = self.s['body']
         H, fy = st['foot_z'], st['foot_y']
-        z0, z1 = 8.0, H + 1.2
-        y0, y1 = -15.5, fy
-        yc = -9.5                     # the Bezier's middle control pulls the spine back: a gentle S into the foot
+        pad = b.get('housing', {}).get('pad', [-25.0, -1.5, 24.0])
+        rb = b.get('fillets', {}).get('stem_root', 2.6)
+        zp = pad[2]
+        z1 = H + 1.2
+        y0, y1 = (pad[0] + pad[1]) / 2.0, fy
+        yc = y0 + 2.5
+        hw, hl = st.get('half_width', 3.4), st.get('half_length', 6.9)
+        axt, ayt = hw + 1.4, hl + 2.8          # the leg's top, just under the blend: broad in side view
+
+        def flare(z):
+            t = (z - zp) / rb
+            if t >= 1.0:
+                return 0.0
+            if t < 0.06:                       # above the pad (inside the housing): continue the tangent
+                o6 = rb * (1 - math.sqrt(1 - 0.94 ** 2))
+                return o6 + (0.06 - t) * rb * (0.94 / math.sqrt(1 - 0.94 ** 2)) / rb * rb / rb
+            u = 1.0 - t
+            return rb * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
+
+        zs = [zp - 0.3, zp + 0.06 * rb, zp + 0.2 * rb, zp + 0.42 * rb, zp + 0.7 * rb, zp + rb]
+        rest = n
+        for i in range(1, rest + 1):
+            t = i / rest
+            zs.append(zp + rb + (z1 - zp - rb) * (0.5 - 0.5 * math.cos(math.pi * t)))
         out = []
-        for i in range(n):
-            u = i / (n - 1)
-            u = u ** 0.85             # more sections near the housing, where it flares most
-            z = z0 + (z1 - z0) * u
+        for z in zs:
+            u = (z - zp) / (z1 - zp)
+            u = min(max(u, 0.0), 1.0)
             y = (1 - u) ** 2 * y0 + 2 * u * (1 - u) * yc + u ** 2 * y1
-            top = math.exp(-u / 0.16)
-            bot = math.exp(-(1 - u) / 0.09)
-            ax = 3.7 + 7.0 * top + 1.6 * bot
-            ay = 6.9 + 7.0 * top + 13.0 * bot
-            out.append((z, y, ax, ay, 1.1 - 0.1 * top - 0.1 * bot))
+            top = math.exp(-max(0.0, z - zp - rb) / 13.0)
+            bot = math.exp(-(z1 - z) / 5.5)
+            o = flare(z)
+            ax = hw + (axt - hw) * top + 1.8 * bot + o
+            ay = hl + (ayt - hl) * top + 13.0 * bot + o
+            sq = 0.55 * math.exp(-max(0.0, z - zp) / 6.0)
+            out.append((z, y, ax, ay, sq))
         return out
 
+    @staticmethod
+    def stem_section(ax, ay, sq=0.0, N=72):
+        """A forged leg's section: a long hexagon (sharp-ish leading edge towards the rotor, flat flanks, a finer
+        trailing edge), morphing towards a rounded rectangle by sq (1 at the housing's root); starts at the leading
+        edge, points matched by arc length so the loft's sections correspond."""
+        poly = [(0.0, ay), (ax, 0.3 * ay), (0.72 * ax, -0.55 * ay), (0.0, -ay), (-0.72 * ax, -0.55 * ay),
+                (-ax, 0.3 * ay)]
+        radii = [0.35 * ax, 0.55 * ax, 0.5 * ax, 0.3 * ax, 0.5 * ax, 0.55 * ax]
+        P = np.array(S.fillet_closed(poly, radii, 10))
+        P = S.resample_closed(P, N)
+        P = np.roll(P, -int(np.argmax(P[:, 1] - 1e-3 * np.abs(P[:, 0]))), axis=0)
+        if sq > 1e-3:
+            R = np.array(S.rounded_rect(2 * ax, 2 * ay, 0.25 * min(ax, ay), 4 * N))
+            R = S.resample_closed(R, N)
+            R = np.roll(R, -int(np.argmax(R[:, 1] - 1e-3 * np.abs(R[:, 0]))), axis=0)
+            # same winding as the hexagon
+            if np.sign(S.area(R)) != np.sign(S.area(P)):
+                R = np.roll(R[::-1], 1, axis=0)
+            P = (1 - sq) * P + sq * R
+        return P
+
     def stem(self):
-        wires = []
-        for z, cy, ax, ay, fr in self.stem_spine():
-            sec = S.superellipse(ax, ay, 2.3, 48, front=fr)
-            wires.append(S.section_xy(sec, z, (0.0, cy)))
+        wires = [S.section_xy(self.stem_section(ax, ay, sq), z, (0.0, cy)) for z, cy, ax, ay, sq in self.stem_spine()]
         return S.loft_wires(wires)
 
     def foot(self):
-        """The reel foot: a lens-shaped plan (one B-spline edge) cut by the seat (a cylinder concave to the rod),
-        the parallel underside and a long-radius cylinder that thins it towards both tips; then the seat and
-        underside edges are rounded. Few, clean faces, so OCC's fillets hold."""
+        """The reel foot: a lens-shaped plan cut by the seat (a cylinder concave to the rod), the parallel
+        underside and a long-radius cylinder that thins it towards both tips; seat edges get a small round (a
+        machined face), the underside a larger one (cast)."""
         st = self.s['stem']
         L, W, T = st['foot_length'], st['foot_width'], st['foot_thickness']
         H, fy = st['foot_z'], st['foot_y']
         r = st['seat_radius']
-        zc = H + T + r                       # the rod's axis
+        zc = H + T + r
         plan = []
         for i in range(64):
             a = 2 * math.pi * i / 64
             c, s_ = math.cos(a), math.sin(a)
-            # a superellipse lens: long along Y, pointed-round tips
             plan.append((W / 2 * math.copysign(abs(c) ** 0.8, c), fy + L / 2 * math.copysign(abs(s_) ** 1.15, s_)))
         prism = Solid.extrude(Face(S.section_xy(np.array(plan), H - 8.0)), Vector(0, 0, 16.0))
         axis_pl = Plane(origin=(0, fy - L, zc), z_dir=(0, 1, 0))
         seat = Solid.make_cylinder(r, 2 * L, axis_pl)
         under = Solid.make_cylinder(r + T, 2 * L, axis_pl)
-        rb = (L / 2) ** 2 / (2 * T * 0.5)    # the underside rises by half the thickness at the tips
+        rb = (L / 2) ** 2 / (2 * T * 0.5)
         thin = Solid.make_cylinder(rb, 4 * W, Plane(origin=(-2 * W, fy, H + rb), z_dir=(1, 0, 0)))
-        foot = ((prism & under) - seat) & thin
-        foot, _, _ = S.fillet_each(foot, list(foot.edges().filter_by(GeomType.LINE, reverse=True)), 0.9, "foot")
+        foot = S.one_solid(((prism & under) - seat) & thin)
+        # the seat's edges: a small round (machined); the underside's: larger (cast)
+        T_ = st['foot_thickness']
+        foot, rep = S.fillet_classes(foot, [(0.75, lambda c: c.Z < H + T_ * 0.6, 20.0),
+                                            (0.5, lambda c: c.Z >= H + T_ * 0.6, 20.0)], "foot")
+        self.report['foot_fillets'] = rep
         return foot
 
-    @staticmethod
-    def _crescent(w, t, r, zc, N=40):
-        """A band's cross-section: the seat arc (radius r about the rod at z = zc) on top, the parallel arc below,
-        half-round ends. Points in a fixed order and count, so loft sections stay in phase."""
-        pts = []
-        q = N // 4
-        a_max = math.asin(min(0.95, w / r))
-        for k in range(q + 1):              # seat, from -x to +x
-            a = -a_max + 2 * a_max * k / q
-            pts.append((r * math.sin(a), zc - r * math.cos(a)))
-        ex, ez = (r + t / 2) * math.sin(a_max), zc - (r + t / 2) * math.cos(a_max)
-        for k in range(1, q):               # +x end, half round
-            ang = math.pi * k / q
-            nx, nz = math.sin(a_max), -math.cos(a_max)
-            # rotate from the seat side (towards the rod) to the underside about the end's centre
-            tx, tz = math.cos(a_max), math.sin(a_max)
-            pts.append((ex + (t / 2) * (-nx * math.cos(ang) + tx * math.sin(ang)),
-                        ez + (t / 2) * (-nz * math.cos(ang) + tz * math.sin(ang))))
-        for k in range(q + 1):              # underside, from +x to -x
-            a = a_max - 2 * a_max * k / q
-            pts.append(((r + t) * math.sin(a), zc - (r + t) * math.cos(a)))
-        ex = -ex
-        for k in range(1, q):               # -x end
-            ang = math.pi * k / q
-            nx, nz = -math.sin(a_max), -math.cos(a_max)
-            tx, tz = -math.cos(a_max), math.sin(a_max)
-            pts.append((ex + (t / 2) * (nx * math.cos(ang) + tx * math.sin(ang)),
-                        ez + (t / 2) * (nz * math.cos(ang) + tz * math.sin(ang))))
-        # even spacing from the seat's middle: loft sections then correspond point for point
-        P = S.resample_closed(np.roll(np.array(pts), -(q // 2), axis=0), 48)
-        return [tuple(p) for p in P]
-
-    def side_covers(self):
-        """Domed covers on both flats, each a separate solid (the parting line is real geometry)."""
-        b = self.s['body']
-        half = b['width'] / 2.0
-        base = b['flat_inset'] + b['cover_gap']
-        out = {}
-        # the cover's rim follows the housing's outline (offset in by the flat's inset and the gap); the dome is made
-        # by shrinking that rim towards its centroid (an offset of ~10 mm would fold over in the narrow tail)
-        rim = self.housing_section(base, 1.0)
-        c = rim.mean(axis=0)
-        for side in (-1.0, 1.0):
-            prof = [(half - 0.4, 1.0), (half + 0.6, 0.985), (half + 1.35, 0.93), (half + 1.9, 0.78)]
-            wires = [S.section_yz(c + (rim - c) * k, side * x) for x, k in prof]
-            out['cover_' + ('L' if side < 0 else 'R')] = S.loft_wires(wires)
-        return out
-
-    def crank_boss(self):
-        """Crank-side bearing boss (left) and the screw-in cap boss (right), lathes about X."""
+    def bearing_boss_left(self):
+        """Crank side: the drive gear's bearing housing machined out of the body's flat: a faced ring, a conical
+        step, the bearing seat and the shaft's bore (lathe about X)."""
         b = self.s['body']
         cy, cz = b['crank_axis']
         half = b['width'] / 2.0
-        top = half + 1.9
-        # crank side: the bearing housing, a flange blending out of the cover, a conical step, a bore for the shaft
-        L = S.fillet_profile([(0.0, top - 1.6), (13.8, top - 1.6), (13.8, top - 0.2), (12.6, top + 0.7),
-                              (9.6, top + 1.3), (9.0, top + 3.1), (8.2, top + 3.4), (4.3, top + 3.4),
-                              (4.3, top + 2.5), (0.0, top + 2.5)], [0, 0, 0.8, 1.6, 1.2, 0.5, 0.4, 0.3, 0.3, 0], 6)
-        left = S.lathe([(r, -a) for r, a in L], Axis.X).moved(Location((0, cy, cz)))
-        # right: the screw-in cap over the drive gear's other bearing, a recessed centre
-        Rr = S.fillet_profile([(0.0, top - 1.6), (11.6, top - 1.6), (11.6, top - 0.1), (10.6, top + 0.6),
-                               (8.8, top + 1.0), (8.4, top + 2.4), (7.6, top + 2.8), (3.2, top + 2.8),
-                               (2.6, top + 2.2), (0.0, top + 2.2)], [0, 0, 0.8, 1.4, 1.0, 0.5, 0.5, 0.3, 0.3, 0], 6)
-        right = S.lathe(Rr, Axis.X).moved(Location((0, cy, cz)))
-        return left, right
+        t = half
+        L = S.fillet_profile([(0.0, t - 1.0), (13.2, t - 1.0), (13.2, t + 0.6), (12.6, t + 0.9), (9.8, t + 1.2),
+                              (9.2, t + 3.0), (8.4, t + 3.3), (4.3, t + 3.3), (4.3, t + 2.4), (0.0, t + 2.4)],
+                             [0, 0, 0.3, 0.35, 1.2, 0.5, 0.3, 0.2, 0.2, 0], 6)
+        return S.lathe([(r, -a) for r, a in L], Axis.X).moved(Location((0, cy, cz)))
 
-    def body(self):
-        h = self.housing()
-        c = self.collar()
-        st = self.stem()
-        ft = self.foot()
-        body = h.fuse(c).fuse(st).fuse(ft).clean()
-        return body, dict(housing=h, collar=c, stem=st, foot=ft)
+    def cap_boss_right(self, x0):
+        """Right side plate: the screw-in cap over the drive gear's other bearing (lathe about X)."""
+        cy, cz = self.s['body']['crank_axis']
+        t = x0
+        R = S.fillet_profile([(0.0, t - 0.6), (10.0, t - 0.6), (10.0, t + 0.2), (9.3, t + 0.8), (8.2, t + 1.1),
+                              (7.9, t + 2.3), (7.2, t + 2.6), (3.2, t + 2.6), (2.6, t + 2.1), (0.0, t + 2.1)],
+                             [0, 0, 0.3, 0.6, 0.6, 0.35, 0.35, 0.25, 0.25, 0], 6)
+        return S.lathe(R, Axis.X).moved(Location((0, cy, cz)))
+
+    def screw(self, at, normal, head_r=1.75, head_h=1.05):
+        """A stainless pan-head screw with a hex socket, its underside on `at`, axis along `normal`."""
+        prof = S.fillet_profile([(0.0, -0.4), (head_r, -0.4), (head_r, head_h * 0.45), (head_r * 0.75, head_h),
+                                 (0.0, head_h)], [0, 0, 0.35, 0.3, 0], 6)
+        head = S.lathe(prof, Axis.Z)
+        hexw = Solid.extrude(Face(Wire.make_polygon(
+            [Vector(0.78 * math.cos(math.radians(60 * k + 30)), 0.78 * math.sin(math.radians(60 * k + 30)),
+                    head_h - 0.75) for k in range(6)], close=True)), Vector(0, 0, 2.0))
+        head = head - hexw
+        n = Vector(*normal).normalized()
+        pl = Plane(origin=Vector(*at), z_dir=n)
+        return head.moved(pl.location)
+
+    def body_parts(self):
+        """Body casting (housing + collar + bearing boss + stem + foot, blended), the right side plate with its cap
+        boss, the rear protector and the screws: separate solids with real gaps between them."""
+        b = self.s['body']
+        half = b['width'] / 2.0
+        gap = b.get('cover_gap', 0.25)
+        depth = b.get('pocket_depth', 0.9)
+        proud = b.get('cover_proud', 0.7)
+        self.report = getattr(self, 'report', {})
+        hous = self.housing()
+        # rear protector: the housing's tail, cut off with a gap
+        rp_out = self.rear_protector_region(gap / 2)
+        rp_in = self.rear_protector_region(-gap / 2)
+        protector = S.one_solid(hous & rp_in)
+        hous = S.one_solid(hous - rp_out)
+        # the side plate's pocket in the right flat
+        pw = self.cover_outline(0.0)
+        pocket = Solid.extrude(Face(pw.moved(Location((half - depth, 0, 0)))), Vector(6, 0, 0))
+        hous = S.one_solid(hous - pocket)
+        # blend the parting lines a hair (no real edge is knife sharp)
+        hous, _ = S.fillet_classes(hous, [(0.25, lambda c: c.Y < -29.0 or c.X > half - depth - 0.1, 30.0)],
+                                   "parting")
+        body = hous.fuse(self.collar()).fuse(self.bearing_boss_left().moved(Location((0, 0, 0)))).clean()
+        foot = self.foot()
+        body = S.one_solid(body.fuse(foot).clean())
+        st = self.s['stem']
+        H = st['foot_z']
+        # the side plate: the pocket's outline less the gap, standing proud, its outer edge rounded
+        cw = self.cover_outline(gap)
+        plate = Solid.extrude(Face(cw.moved(Location((half - depth, 0, 0)))), Vector(depth + proud, 0, 0))
+        plate, _ = S.fillet_classes(plate, [(0.55, lambda c: c.X > half + proud - 0.05, 20.0)], "plate")
+        plate = plate.fuse(self.cap_boss_right(half + proud)).clean()
+        # counterbores and screws on the plate (front-top, rear-top, front-low) and one on the protector
+        cy, cz = b['crank_axis']
+        zt = b.get('housing', {}).get('chamfer_z', -19.5) + 1.8
+        holes = [(-9.6, zt + 3.2), (-26.4, zt + 3.2), (-11.6, 7.0)]
+        screws = []
+        for y, z in holes:
+            cb = Solid.make_cylinder(2.15, 3.0, Plane(origin=(half + proud - 0.55, y, z), z_dir=(1, 0, 0)))
+            plate = plate - cb
+            screws.append(self.screw((half + proud - 0.55, y, z), (1, 0, 0)))
+        # the protector's screw: on its top face, into the body
+        protector = S.one_solid(protector)
+        screw_set = screws[0]
+        for sc in screws[1:]:
+            screw_set = screw_set.fuse(sc)
+        self.points['ReelRoot'] = (0.0, 0.0, 0.0)
+        self.points['ReelFoot'] = (0.0, st['foot_y'], H + st['foot_thickness'])
+        return dict(Body=body, SidePlate=S.one_solid(plate), RearProtector=protector, Screws=screw_set)
 
     # ------------------------------------------------------------------ spool (empty: no line in the model)
     def spool_stations(self):
@@ -235,49 +304,87 @@ class FrontDragReel:
         y_fr = y_w1 + 2.8                                # front face (the front lip is a thick rounded ring)
         return dict(y_sk0=y_rl - sp['skirt_length'], y_rl=y_rl, y_w0=y_w0, y_w1=y_w1, y_fr=y_fr)
 
-    def spool(self):
+    def spool_profile(self):
+        """The empty spool's exact half-section (r, y) with corner radii: skirt, two turned grooves, rear lip, the
+        bare metal core of the winding space, the front lip's thick rounded crown (the line slides off it), the
+        front face's step and the dish the drag knob sits in, the hub and its bore. Used for the solid (lathe) and
+        for the dimensioned section drawing."""
         sp = self.s['spool']
         st = self.spool_stations()
         y_sk0, y_rl, y_w0, y_w1, y_fr = (st[k] for k in ('y_sk0', 'y_rl', 'y_w0', 'y_w1', 'y_fr'))
         R, Rr, core, tap = sp['lip_radius'], sp['rear_lip_radius'], sp['core_radius'], sp['winding_taper']
         sk, wall = sp['skirt_radius'], sp['skirt_wall']
-        # (r, y, corner radius): outside from the skirt's rear edge to the front face, then the inside back
+        g = 0.3                                   # turned grooves' depth
         poly = [
-            (sk - wall, y_sk0, 0.3), (sk, y_sk0, 0.3),
+            (sk - wall, y_sk0, 0.2), (sk - 0.45, y_sk0, 0.2), (sk, y_sk0 + 0.45, 0.15),   # chamfered skirt edge
+            (sk, y_sk0 + 1.6, 0.05), (sk - g, y_sk0 + 1.75, 0.05), (sk - g, y_sk0 + 2.25, 0.05), (sk, y_sk0 + 2.4, 0.05),
+            (sk, y_sk0 + 3.0, 0.05), (sk - g, y_sk0 + 3.15, 0.05), (sk - g, y_sk0 + 3.65, 0.05), (sk, y_sk0 + 3.8, 0.05),
             (sk, y_rl - 2.2, 1.6),                # skirt shoulder
-            (Rr + 0.25, y_rl, 0.6),               # into the rear lip
+            (Rr + 0.25, y_rl, 0.6),
             (Rr, y_rl + 0.8, 0.7),                # rear lip crown
-            (Rr - 0.55, y_w0, 0.35),              # rear lip, front edge
-            (core + 2.4, y_w0 + 0.35, 1.2),       # lip flank down to the core
+            (Rr - 0.55, y_w0, 0.35),
+            (core + 2.4, y_w0 + 0.35, 1.2),       # rear flank down to the core
             (core, y_w0 + 1.3, 1.6),
-            (core - tap, y_w1 - 1.3, 1.6),        # the metal core: bare, the winding space over it
-            (core + 2.2, y_w1 - 0.35, 1.2),       # front lip flank
+            (core - tap, y_w1 - 1.3, 1.6),        # the metal core (winding space over it)
+            (core + 2.2, y_w1 - 0.35, 1.2),       # front flank
             (R - 0.6, y_w1, 0.4),
-            (R, y_w1 + 1.3, 1.25),                # front lip crown (line slides off here: a full round)
-            (R - 0.9, y_fr, 0.9),
-            (R - 3.0, y_fr + 0.35, 1.0),          # front face
-            (14.6, y_fr + 0.9, 1.4),              # a shallow dish towards the drag knob
-            (13.2, y_fr + 0.1, 0.4),              # recess the knob's skirt sits in
-            (6.2, y_fr + 0.1, 0.4),
-            (4.3, y_fr + 1.0, 0.3),               # hub boss round the spool shaft
-            (4.3, y_fr - 4.2, 0.3),               # bore
-            (core - 1.3, y_fr - 4.2, 1.0),        # front bulkhead's back face
+            (R, y_w1 + 1.3, 1.25),                # front lip crown: a full round
+            (R - 0.7, y_fr - 0.2, 0.6),
+            (R - 1.6, y_fr, 0.2),                 # a crisp step onto the front face (machined)
+            (18.4, y_fr, 0.05), (18.2, y_fr - 0.3, 0.05), (17.6, y_fr - 0.3, 0.05), (17.4, y_fr, 0.05),  # turned groove
+            (14.6, y_fr, 0.3),                    # the drag chamber's mouth (the knob's skirt enters it)
+            (14.6, y_fr - 5.0, 0.5),              # chamber wall: the drag washers sit in here
+            (5.6, y_fr - 5.0, 0.3),               # chamber floor
+            (5.6, y_fr - 3.4, 0.25),              # hub boss round the spool shaft
+            (4.3, y_fr - 3.0, 0.2),
+            (4.3, y_fr - 7.2, 0.3),               # bore
+            (core - 1.3, y_fr - 7.2, 1.0),        # front bulkhead's back face (2.2 mm wall)
             (core - 1.3, y_rl + 1.0, 1.0),        # inside of the core, open to the rear
             (sk - wall, y_rl - 1.0, 1.0),         # under the rear lip, into the skirt
         ]
+        return poly
+
+    def spool(self):
+        sp = self.s['spool']
+        st = self.spool_stations()
+        y_sk0, y_rl, y_w0, y_w1, y_fr = (st[k] for k in ('y_sk0', 'y_rl', 'y_w0', 'y_w1', 'y_fr'))
+        R, Rr, core, tap = sp['lip_radius'], sp['rear_lip_radius'], sp['core_radius'], sp['winding_taper']
+        sk = sp['skirt_radius']
+        poly = self.spool_profile()
         prof = S.fillet_closed([(r, y) for r, y, _ in poly], [c for _, _, c in poly], 8)
         body = S.lathe_closed(prof, Axis.Y)
-        # lightening holes through the skirt (a ring of round holes, like a machined spool; 12 x r1.7)
+        # lightening holes through the skirt (milled, 12 x r1.7), their edges broken
         n, hr = sp.get('skirt_holes', 12), sp.get('skirt_hole_radius', 1.7)
-        yh = (y_sk0 + y_rl) / 2 - 0.8
+        yh = y_sk0 + 6.6
+        tools = None
         for i in range(n):
             a = 2 * math.pi * (i + 0.5) / n
             d = Vector(math.cos(a), 0, math.sin(a))
             cyl = Solid.make_cylinder(hr, 4.0, Plane(origin=(d * (sk - 2.5)) + Vector(0, yh, 0), z_dir=d))
-            body = body - cyl
+            tools = cyl if tools is None else tools.fuse(cyl)
+        body = S.one_solid(body - tools)
+        holes = [e for e in body.edges() if e.geom_type != GeomType.CIRCLE or True]
+        H = S.sharp_edges(body, 30.0, lambda c: abs(c.Y - yh) < hr + 0.3 and math.hypot(c.X, c.Z) > sk - 0.2)
+        body, ok = S.try_fillet(body, H, 0.2, "skirt holes")
+        self.report['spool_hole_edges'] = [len(H), ok]
+        # the line clip: an elastomer block in a pocket of the skirt (flush within 0.4 mm: the rotor's arms pass
+        # over it at 27.4 mm)
+        ca = math.radians(sp.get('clip_angle', 90.0))
+        d = Vector(math.cos(ca), 0, math.sin(ca))
+        t = Vector(-math.sin(ca), 0, math.cos(ca))
+        pl = Plane(origin=d * (sk - 0.5) + Vector(0, y_sk0 + 5.2, 0), x_dir=Vector(0, 1, 0), z_dir=d)
+        pocket = Box(7.0, 4.2, 1.2).moved(pl.location)
+        body = S.one_solid(body - pocket)
+        clip = S.prism(S.rounded_segs([(-3.3, -1.9), (3.3, -1.9), (3.3, 1.9), (-3.3, 1.9)], [1.2, 1.2, 1.2, 1.2]),
+                       'z', -0.55, 0.9)
+        clip, _ = S.fillet_classes(clip, [(0.35, lambda c: c.Z > 0.85, 20.0)], "clip")
+        slot = Box(5.2, 0.45, 2.0).moved(Location((-0.8, 0, 0.9)))
+        clip = S.one_solid(clip - slot).moved(pl.location)
+        self.line_clip = clip
         self.points['SpoolPivot'] = (0.0, 0.0, 0.0)
         self.points['DragPivot'] = (0.0, y_fr, 0.0)
-        # WindingWidth = the run the turns can lie on (between the lips' flanks), not the gap between the lips
+        _lc = d * (sk + 0.4) + Vector(0, y_sk0 + 5.2, 0)
+        self.points['LineClip'] = (round(_lc.X, 3), round(_lc.Y, 3), round(_lc.Z, 3))
         self.winding = dict(CoreRadius=core, MaxWindingRadius=round(R - sp['front_lip_clearance'], 3),
                             WindingWidth=round((y_w1 - 1.3) - (y_w0 + 1.3), 3), WindingStartY=round(y_w0 + 1.3, 3),
                             WindingEndY=round(y_w1 - 1.3, 3), WindingTaper=tap,
@@ -286,131 +393,243 @@ class FrontDragReel:
         return body
 
     def drag_knob(self):
+        """Front drag knob: a turned aluminium body (skirt into the spool's dish, a chamfered top edge, a dished top
+        with a raised centre cap and a fine turned ring), knurled by an arrayed rounded cutter (scallops whose
+        edges are broken by a 0.25 mm round) and one engraved index notch."""
         dk = self.s['drag_knob']
         st = self.spool_stations()
         y0 = st['y_fr'] + 0.15
         R, h = dk['radius'], dk['height']
-        poly = [(0.0, y0 - 1.0, 0), (12.9, y0 - 1.0, 0.2), (12.9, y0 + 1.2, 0.4), (R + 0.2, y0 + 2.4, 0.8),
-                (R, y0 + h - 3.0, 2.2), (R - 2.2, y0 + h - 0.6, 1.6), (6.5, y0 + h, 1.0), (3.0, y0 + h - 0.6, 0.6),
-                (0.0, y0 + h - 0.6, 0)]
+        poly = [(0.0, y0 - 1.0, 0), (14.0, y0 - 1.0, 0.2), (14.0, y0 + 1.0, 0.3), (R - 0.4, y0 + 1.6, 0.3),
+                (R, y0 + 2.2, 0.3), (R, y0 + h - 2.1, 0.4), (R - 1.3, y0 + h - 0.6, 0.3),   # 45 deg top chamfer
+                (R - 2.4, y0 + h - 0.6, 0.3), (R - 2.6, y0 + h - 0.85, 0.1), (8.2, y0 + h - 1.3, 1.6),
+                (6.4, y0 + h - 1.3, 0.2), (6.4, y0 + h - 0.35, 0.3), (5.1, y0 + h - 0.1, 0.5),
+                (0.0, y0 + h - 0.1, 0)]
         prof = S.fillet_closed([(r, y) for r, y, _ in poly], [c for _, _, c in poly], 8)
         prof = [(max(0.0, r), y) for r, y in prof]
         knob = S.lathe_closed(prof, Axis.Y)
-        # finger grip: rounded flutes round the side (a ring of cylinders along the axis)
+        # knurling: an exact 2D gear outline (flat lands, round-bottomed flutes, every corner an exact arc) extruded
+        # along the axis over the grip band; the knob keeps its turned body outside the band
         n = dk['ribs']
+        Ri, Ro = R - 0.95, R + 0.05
+        pts, rad = [], []
         for i in range(n):
-            a = 2 * math.pi * i / n
-            c = Vector(math.cos(a), 0, math.sin(a)) * (R + 0.75)
-            fl = Solid.make_cylinder(1.25, h - 4.5, Plane(origin=c + Vector(0, y0 + 2.6, 0), z_dir=(0, 1, 0)))
-            knob = knob - fl
+            a0 = 2 * math.pi * i / n
+            hw_land, hw_fl = 0.30 * 2 * math.pi / n, 0.20 * 2 * math.pi / n
+            for ang, rr_, cr_ in ((a0 - hw_land, Ro, 0.22), (a0 + hw_land, Ro, 0.22),
+                                  (a0 + hw_land + hw_fl * 0.5, Ri, 0.45), (a0 + hw_land + hw_fl * 1.5, Ri, 0.45)):
+                pts.append((rr_ * math.cos(ang), rr_ * math.sin(ang)))
+                rad.append(cr_)
+        ya, yb = y0 + 2.6, y0 + h - 2.3
+        gear = S.prism(S.rounded_segs(pts, rad), 'y', ya - 0.6, yb + 0.6)
+        band = Solid.make_cylinder(R + 2.0, yb - ya, Plane(origin=(0, ya, 0), z_dir=(0, 1, 0)))
+        ring = band - Solid.make_cylinder(Ri - 0.5, yb - ya, Plane(origin=(0, ya, 0), z_dir=(0, 1, 0)))
+        cutter = S.one_solid(ring - gear)
+        knob = S.one_solid(knob - cutter)
+        self.report['drag_knurl'] = dict(flute_root_r=0.45, land_r=0.22, flute_runout='sharp, as cut')
+        # the index notch on the chamfer
+        notch = Box(0.6, 2.0, 1.6).moved(Location((0, y0 + h - 1.0, -(R - 0.9))))
+        knob = S.one_solid(knob - notch)
         return knob
 
-    # ------------------------------------------------------------------ rotor
+    # ------------------------------------------------------------------ rotor (V0.3)
     def rotor(self):
+        """Moulded composite rotor: a turned cup (crisp steps, a machined band, chamfered rim) and two arms lofted on
+        path-normal sections, flat-faced with a structural recess on the outer face (lightening a moulded arm, not a
+        decoration), flaring into the cup's back; the arms run outside the skirt's sweep at full stroke; each ends in
+        a hinge boss with a faced seat for the bail arm (+X) or the bail holder (-X)."""
         ro = self.s['rotor']
         cr, wall, L = ro['cup_radius'], ro['wall'], ro['cup_length']
-        poly = [(10.3, 0.4, 0.3), (21.0, 0.4, 0.6), (cr, 4.2, 3.6), (cr, L, 0.4), (cr - wall, L, 0.4),
-                (cr - wall, 5.0, 1.6), (12.5, 5.0, 1.2), (7.0, 7.6, 0.8), (4.7, 7.6, 0.3), (4.7, 4.4, 0.3),
-                (10.3, 4.4, 0.3)]
-        prof = S.fillet_closed([(r, y) for r, y, _ in poly], [c for _, _, c in poly], 8)
-        cup = S.lathe_closed(prof, Axis.Y)
         py, ar = ro['pivot_y'], ro['arm_radius']
-        arms = []
+        b0 = ro.get('back_y', 1.6)                 # the back plate: clear of the housing's front (y 1.2) by 0.4
+        poly = [(10.3, b0, 0.2), (19.6, b0, 0.5), (20.4, b0 + 0.8, 0.3), (cr - 0.9, b0 + 1.2, 2.0), (cr, 4.6, 1.0),
+                (cr, 7.2, 0.15), (cr - 0.35, 7.55, 0.1), (cr - 0.35, 8.45, 0.1), (cr, 8.8, 0.15),
+                (cr, L - 0.7, 0.2), (cr - 0.6, L, 0.15), (cr - wall, L, 0.2), (cr - wall, 5.0, 1.2),
+                (12.5, 5.0, 1.0), (7.0, 7.6, 0.6), (4.7, 7.6, 0.25), (4.7, 4.4, 0.25), (10.3, 4.4, 0.2)]
+        prof = S.fillet_closed([(r, y) for r, y, _ in poly], [c for _, _, c in poly], 6)
+        cup = S.lathe_closed(prof, Axis.Y)
+        rotor = cup
+        depth = ro.get('recess_depth', 1.0)
         for sgn in (1.0, -1.0):
-            pts, tans = S.bezier((sgn * (cr - 2.2), 0.0, 2.6), (sgn * (ar + 2.8), 0.0, 11.0),
-                                 (sgn * (ar + 0.4), 0.0, py), 9)
-            # Bezier above is (x, z, y): reorder to (x, y, z)
-            pts = pts[:, [0, 2, 1]]
-            tans = tans[:, [0, 2, 1]]
+            # path in the X-Y plane (radial, axial); sections across: width along Z (tangential), thickness radial
+            # the arm leaves the cup's back rim radially (a flange behind the skirt's rearmost reach), turns
+            # forwards on a ~4 mm radius and runs out to the hinge boss outside the skirt and the lips
+            ya = b0 + 1.9
+            pts, tans = S.path_frames([(sgn * (cr - 1.6), ya, 0.0), (sgn * (cr + 1.6), ya, 0.0),
+                                       (sgn * (ar - 0.9), ya + 1.4, 0.0), (sgn * ar, ya + 4.2, 0.0),
+                                       (sgn * ar, ya + 9.0, 0.0), (sgn * ar, ya + 15.0, 0.0),
+                                       (sgn * ar, py - 3.0, 0.0)], 17)   # extra stations: the spline must not bow in
+            W = lambda u: 11.5 - 3.4 * u + 8.0 * math.exp(-u / 0.13)
+            Tk = lambda u: 3.1 + 0.7 * math.exp(-u / 0.1)
             secs = []
             for i in range(len(pts)):
                 u = i / (len(pts) - 1)
-                w = 14.5 - 6.0 * u ** 0.8 + 7.0 * math.exp(-u / 0.14)          # across (z), flares at the cup
-                t = 4.6 - 1.4 * u + 2.0 * math.exp(-u / 0.12)                   # radial thickness
-                secs.append(S.rounded_rect(w, t, min(t / 2 - 0.05, 1.4), 48))
+                secs.append(S.rounded_rect(W(u), Tk(u), 0.75, 48))
             arm = S.loft_along(pts, tans, secs, up=(0, 0, 1))
-            # the pivot boss the bail arm turns on (axis radial)
-            boss = S.lathe_closed(S.fillet_closed([(0, -3.2), (5.2, -3.2), (5.2, 2.2), (0, 2.2)],
-                                                  [0, 0.9, 0.9, 0], 6), Axis.X)
+            # the structural recess on the outer face of the axial run (moulded lightening, 1.7 mm rim)
+            rp, rt, rs = [], [], []
+            for i in range(len(pts)):
+                u = i / (len(pts) - 1)
+                t = tans[i]
+                if abs(t[1]) > 0.97 and u < 0.9:
+                    nrm = np.array([sgn, 0.0, 0.0])
+                    rp.append(pts[i] + nrm * (Tk(u) / 2 - depth + 2.0))
+                    rt.append(t)
+                    rs.append(S.rounded_rect(W(u) - 3.4, 4.0, 1.0, 48))
+            pocket = S.loft_along(np.array(rp), np.array(rt), rs, up=(0, 0, 1))
+            arm = S.one_solid(arm - pocket)
+            # hinge boss: faced seat outside, radial axis; clear of the spool's rear lip at full forward stroke
+            x_in, x_out = ro.get('boss_inner', 26.2), ar + 1.9
+            boss = S.lathe_closed(S.fillet_closed([(0, x_in), (5.2, x_in), (5.2, x_out), (0, x_out)],
+                                                  [0, 0.6, 0.5, 0], 6), Axis.X)
+            hole = Solid.make_cylinder(1.25, 4.0, Plane(origin=(x_out - 3.5, 0, 0), z_dir=(1, 0, 0)))
+            boss = S.one_solid(boss - hole)
             if sgn < 0:
                 boss = boss.mirror(Plane.YZ)
-            boss = boss.moved(Location((sgn * ar, py, 0)))
-            arms.append(arm.fuse(boss))
-        rotor = cup
-        for a in arms:
-            rotor = rotor.fuse(a)
-        rotor = rotor.clean()
+            boss = boss.moved(Location((0, py, 0)))
+            rotor = S.one_solid(rotor.fuse(arm).fuse(boss).clean())
+        # no 3D blend at the arm roots: OCC's rolling-ball fillet between the arms' B-spline lofts and the turned cup
+        # failed (21 edges) and took 17 min; the arm's own loft flares into the cup instead (W(u), Tk(u) at u -> 0)
+        self.report['rotor_arm_root'] = 'flare in the loft, no 3D fillet (OCC fails on B-spline/turned junctions)'
         self.points['RotorPivot'] = (0.0, 0.0, 0.0)
-        self.points['BailPivot'] = (ar, py, 0.0)
+        self.points['BailPivot'] = (0.0, py, 0.0)
+        # opening swings the wire forwards over the spool's face: a turn of -open_angle about +X
+        self.points['BailAxis'] = (1.0, 0.0, 0.0)
+        self.points['BailOpenSign'] = -1.0
         return rotor
 
-    # ------------------------------------------------------------------ bail, roller
-    def bail(self):
+    # ------------------------------------------------------------------ bail, roller (V0.3)
+    def bail_parts(self):
+        """The bail as separate parts on one hinge axis (X through both arm bosses): the bail arm (a plate lever with
+        exact-arc outline and the roller's bridge), the roller (grooved, turning about its own axis), the wire (a
+        lofted round wire from the roller's cap round the spool's foot side to the holder), the holder and the two
+        pivot screws."""
         ro, bl, rl = self.s['rotor'], self.s['bail'], self.s['roller']
         py, ar = ro['pivot_y'], ro['arm_radius']
         R = self.s['spool']['lip_radius']
-        rx = R + 3.9                         # roller axis' distance from the spool axis
-        ry = py + 3.2
+        rx = R + rl.get('offset', 3.9)
+        ry = py + rl.get('ahead', 9.6)            # the seat (r 4.0) clears the arm's hinge boss (r 5.2) by 0.4
         rr, rlen = rl['radius'], rl['length']
-        # the roller turns about an axis along Z (the wire's tangent at the roller)
+        z0 = 0.6
+        x0 = ar + 1.9 + 0.15                       # the boss' seat + a running gap
+        th = bl.get('arm_thickness', 2.6)
+        # bail arm: the lever plate
+        lever = S.rounded_segs([(py - 4.6, -3.4), (py + 2.0, -5.0), (ry + 3.0, -3.8), (ry + 3.3, -0.6),
+                                (ry - 1.0, 0.8), (py + 1.2, 4.8), (py - 3.9, 3.4)],
+                               [3.2, 4.0, 1.6, 1.4, 3.0, 4.0, 3.2])
+        plate = S.prism(lever, 'x', x0, x0 + th)
+        plate, _ = S.fillet_classes(plate, [(0.6, lambda c: c.X > x0 + th - 0.05, 20.0),
+                                            (0.35, lambda c: c.X < x0 + 0.05, 20.0)], "bail plate")
+        # the roller's bridge from the plate in under the roller, and its lower bearing seat
+        bridge = S.prism(S.rounded_segs([(ry - 3.4, -2.2), (ry + 3.4, -2.2), (ry + 3.4, 0.2), (ry - 3.4, 0.2)],
+                                        [0.8, 0.8, 0.8, 0.8]), 'x', rx - 1.0, x0 + 0.6)
+        seat = S.lathe_closed(S.fillet_closed([(0, -2.65), (rr + rl.get('seat_over', 0.7), -2.65), (rr + rl.get('seat_over', 0.7), z0 - 0.15), (0, z0 - 0.15)],
+                                              [0, 0.5, 0.3, 0], 6), Axis.Z).moved(Location((rx, ry, 0)))
+        arm = S.one_solid(plate.fuse(bridge).fuse(seat).clean())
+        # the roller (turns about Z at rx, ry): flanges, a shallow V running into a flat for the line
+        g = rl['groove_depth']
         roller = S.lathe_closed(S.fillet_closed(
-            [(2.0, 0.0), (rr, 0.0), (rr, rlen * 0.3), (rr - rl['groove_depth'], rlen / 2), (rr, rlen * 0.7),
-             (rr, rlen), (2.0, rlen)], [0, 0.4, 0.8, 1.2, 0.8, 0.4, 0], 6), Axis.Z).moved(Location((rx, ry, 0.6)))
-        # roller housing: an arm from the pivot boss forward to the roller's lower end, and a cap at the top end
-        pts, tans = S.bezier((ar + 2.2, py, -1.2), (ar + 2.6, py + 2.0, -1.0), (rx + 0.6, ry, -0.7), 5)
-        secs = [S.rounded_rect(9.0 - 2.0 * i / 4, 2.6, 1.0, 40) for i in range(5)]
-        housing = S.loft_along(pts, tans, secs, up=(0, 1, 0))
-        under = Solid.make_cylinder(rr + 0.6, 1.4, Plane(origin=(rx, ry, -1.0), z_dir=(0, 0, 1)))
-        cap = S.lathe_closed(S.fillet_closed([(0, 0), (rr + 0.4, 0), (rr + 0.4, 1.6), (rr - 0.6, 2.6), (0, 2.6)],
-                                             [0, 0.3, 0.6, 0.5, 0], 6), Axis.Z).moved(Location((rx, ry, rlen + 0.6)))
-        # the wire: from the cap round the spool's foot side to the other arm's bail arm
+            [(1.5, 0.0), (rr, 0.0), (rr, 0.9), (rr - g, rlen * 0.42), (rr - g, rlen * 0.58), (rr, rlen - 0.9),
+             (rr, rlen), (1.5, rlen)], [0, 0.25, 0.5, 0.6, 0.6, 0.5, 0.25, 0], 6), Axis.Z).moved(
+            Location((rx, ry, z0)))
+        # the cap over the roller's top end (where the wire is fixed)
+        zt = z0 + rlen + 0.15
+        cap = S.lathe_closed(S.fillet_closed([(0, zt), (rr + 0.5, zt), (rr + 0.5, zt + 1.4), (rr - 0.4, zt + 2.6),
+                                              (0, zt + 2.6)], [0, 0.3, 0.6, 0.6, 0], 6), Axis.Z).moved(
+            Location((rx, ry, 0)))
+        # holder on the far arm
+        holder_o = S.rounded_segs([(py - 4.2, -3.0), (py + 2.0, -4.4), (py + 5.6, 1.2), (py + 4.0, 5.0),
+                                   (py - 3.8, 3.2)], [3.0, 3.0, 1.6, 2.0, 3.0])
+        holder = S.prism(holder_o, 'x', -(x0 + th), -x0)
+        holder, _ = S.fillet_classes(holder, [(0.6, lambda c: c.X < -(x0 + th) + 0.05, 20.0),
+                                              (0.35, lambda c: c.X > -x0 - 0.05, 20.0)], "bail holder")
+        # the wire: from inside the cap, round the spool on the foot side (+Z), into the holder's tab
         A = bl['apex_radius']
-        wp = [(rx - 0.4, ry, rlen + 2.4), (rx - 1.5, ry + 1.6, rlen + 6.0)]
-        for th in np.linspace(0.45, math.pi - 0.18, 9):
-            wp.append((A * math.cos(th), py + 3.0 + 3.6 * math.sin(th), A * math.sin(th)))
-        wp.append((-(ar + 2.2), py + 1.2, 1.8))
-        wire = S.tube(wp, bl['wire_diameter'] / 2)
-        # the other bail arm: a short lever on the far pivot boss holding the wire's end
-        pts2, tans2 = S.bezier((-(ar + 2.2), py, 0.0), (-(ar + 2.6), py + 0.8, 1.2), (-(ar + 2.2), py + 1.2, 2.4), 4)
-        secs2 = [S.rounded_rect(8.0 - 1.5 * i / 3, 2.6, 1.0, 40) for i in range(4)]
-        lever = S.loft_along(pts2, tans2, secs2, up=(0, 1, 0))
-        bail = housing.fuse(under).fuse(cap).fuse(wire).fuse(lever).clean()
-        self.points['LineExitPoint'] = (rx - rr, ry, 0.6 + rlen / 2)
+        wp = [(rx, ry, zt + 1.2), (rx - 0.5, ry + 1.0, zt + 4.0)]
+        lean = bl.get('lean', 14.0)              # the wire leans forwards: it clears the drag knob when swung open
+        for t in np.linspace(0.42, math.pi - 0.42, 9):
+            wp.append((A * math.cos(t), ry + 0.6 + lean * math.sin(t) ** 1.5, A * math.sin(t)))
+        wp += [(-(x0 - 0.2), py + 5.0, 6.0), (-(x0 + th / 2), py + 3.4, 2.6)]
+        wire = S.one_solid(S.tube_loft(wp, bl['wire_diameter'] / 2, n=30, up=(0, 1, 0)).fuse(cap).clean())
+        screws = self.screw((x0 + th, py, 0), (1, 0, 0), 2.1, 1.2).fuse(self.screw((-(x0 + th), py, 0), (-1, 0, 0),
+                                                                                       2.1, 1.2))
+        self.points['LineExitPoint'] = (rx - rr + g, ry, z0 + rlen / 2)
         self.points['RollerAxis'] = (0.0, 0.0, 1.0)
-        return bail, roller
+        self.points['RollerPivot'] = (rx, ry, z0)
+        return dict(BailArm=arm, Roller=roller, BailWire=wire, BailHolder=holder, BailScrews=screws)
 
     # ------------------------------------------------------------------ crank and knob
     def crank(self):
+        """Machined crank: a nut-capped hub on the drive shaft, a folding knuckle (a cross pin in a forked joint), an
+        S-curved arm lofted through lens sections (a ridge along its outer face, thinning to the end), the knob's
+        axle boss; the knob an ergonomic flattened grip (lofted superellipse sections, a T-shape seen edge on) on a
+        turned axle with an end cap."""
         b, ck = self.s['body'], self.s['crank']
         cy, cz = b['crank_axis']
         half = b['width'] / 2.0
-        x0 = -(half + 1.9 + 3.4)              # the bearing boss' face
+        x0 = -(half + 3.6)                     # the bearing boss' face (body width + boss)
         L = ck['arm_length']
-        hub = S.lathe_closed(S.fillet_closed([(0, 0.0), (6.4, 0.0), (6.4, 3.0), (5.0, 6.8), (0, 6.8)],
-                                             [0, 0.6, 1.5, 1.2, 0], 6), Axis.X)
+        # hub: a turned nut cap on the shaft (lathe about X, outwards = -X)
+        hub = S.lathe_closed(S.fillet_closed([(0, 0.0), (6.2, 0.0), (6.2, 2.4), (5.4, 3.2), (5.4, 6.6), (4.2, 7.6),
+                                              (0, 7.6)], [0, 0.3, 0.4, 0.3, 0.6, 0.6, 0], 6), Axis.X)
         hub = hub.mirror(Plane.YZ).moved(Location((x0 - 0.3, cy, cz)))
-        # the arm, in the crank's own plane (x outward, r along the arm): drawn with the arm pointing along +Z
-        # (towards the foot) and turned to the pose angle by the pivot
-        pts, tans = S.bezier((x0 - 4.0, 0.0, 0.0), (x0 - 4.0, 0.0, L * 0.55), (x0 - 10.0, 0.0, L), 9)
-        pts[:, 1] += cy
-        pts[:, 2] += cz
+        # knuckle: a cross pin (axis along Y) just outside the hub, in a forked joint
+        xk = x0 - 4.4
+        zk = cz + 8.2
+        knuckle = Solid.make_cylinder(3.3, 9.6, Plane(origin=(xk, cy - 4.8, zk), z_dir=(0, 1, 0)))
+        kn, _ = S.fillet_classes(knuckle, [(0.6, None, 20.0)], "knuckle")
+        pin = S.lathe_closed(S.fillet_closed([(0, -5.4), (1.7, -5.4), (1.7, 5.4), (0, 5.4)], [0, 0.4, 0.4, 0], 6),
+                             Axis.Y).moved(Location((xk, cy, zk)))
+        fork_gap = Box(4.0, 3.0, 8.0).moved(Location((xk - 1.2, cy, zk + 1.5)))
+        kn = S.one_solid(kn - fork_gap)
+        link = S.prism(S.rounded_segs([(-4.2, cz - 2.0), (4.2, cz - 2.0), (3.6, zk), (-3.6, zk)],
+                                      [1.0, 1.0, 0.8, 0.8]), 'x', x0 - 6.0, x0 - 2.2)
+        link = link.moved(Location((0, cy, 0)))
+        # the arm: S-curve in the crank's plane (x outwards, z along the arm), lens sections
+        pts, tans = S.path_frames([(xk - 0.6, cy, zk + 2.2), (xk - 1.2, cy, zk + 0.3 * L), (xk - 4.4, cy, cz + 0.62 * L),
+                                   (xk - 6.6, cy, cz + 0.9 * L), (xk - 6.8, cy, cz + L)], 11)
         secs = []
         for i in range(len(pts)):
             u = i / (len(pts) - 1)
-            secs.append(S.rounded_rect(9.0 - 3.2 * u + 3.0 * math.exp(-u / 0.1), 4.4 - 1.2 * u, 1.6, 48))
+            w = 8.6 - 3.0 * u + 1.6 * math.exp(-u / 0.08)      # across (Y)
+            t = 4.4 - 1.4 * u                                   # thickness (X)
+            # a lens: flat inner face, ridged outer face
+            sec = []
+            for k in range(48):
+                a = 2 * math.pi * k / 48
+                c, s_ = math.cos(a), math.sin(a)
+                yy = (w / 2) * math.copysign(abs(c) ** 0.7, c)
+                xx = (t / 2) * math.copysign(abs(s_) ** (0.55 if s_ > 0 else 0.35), s_)
+                sec.append((yy, xx))
+            secs.append(np.array(sec))
         arm = S.loft_along(pts, tans, secs, up=(0, 1, 0))
         end = Vector(*pts[-1])
-        ebs = S.lathe_closed(S.fillet_closed([(0, -2.6), (4.2, -2.6), (4.2, 2.6), (0, 2.6)], [0, 1.2, 1.2, 0], 6),
+        ebs = S.lathe_closed(S.fillet_closed([(0, -2.6), (4.0, -2.6), (4.0, 2.4), (0, 2.4)], [0, 1.0, 1.0, 0], 6),
                              Axis.X).moved(Location(end))
-        crank = hub.fuse(arm).fuse(ebs).clean()
-        # the knob: a barrel along the axle (outward, -X), slim neck at the arm, full in the middle, domed end
+        crank = S.one_solid(hub.fuse(link).fuse(kn).fuse(pin).fuse(arm).fuse(ebs).clean())
+        # knob: axle collar + flattened grip, outwards along -X from the arm's end
         kl = ck['knob_length']
-        kp = [(0, 0.0), (2.2, 0.0), (3.0, 2.0), (6.4, 6.0), (8.6, 13.0), (8.9, 19.0), (8.2, 25.5), (6.0, kl - 1.0),
-              (3.0, kl), (0, kl)]
-        knob = S.lathe_closed(S.fillet_closed(kp, [0, 0.4, 1.6, 4.0, 6.0, 6.0, 4.0, 2.6, 1.2, 0], 8), Axis.X)
-        knob = knob.mirror(Plane.YZ).moved(Location(end + Vector(-2.8, 0, 0)))
+        collar = S.lathe_closed(S.fillet_closed([(0, 0.0), (3.0, 0.0), (3.0, 1.6), (2.2, 2.6), (0, 2.6)],
+                                                [0, 0.3, 0.4, 0.3, 0], 6), Axis.X).mirror(Plane.YZ)
+        wires = []
+        for i in range(9):
+            u = i / 8
+            xg = -(2.2 + (kl - 2.6) * u)
+            # a T-paddle: a waisted neck off the collar, flaring to a broad flat blade, the outer end rounded off
+            sm = lambda e0, e1, x: min(1.0, max(0.0, (x - e0) / (e1 - e0))) ** 2 * (3 - 2 * min(1.0, max(0.0, (x - e0) / (e1 - e0))))
+            blade = sm(0.05, 0.55, u) * (1.0 - 0.45 * sm(0.82, 1.0, u))
+            a = 2.4 + 8.6 * blade                                  # across: along the arm, the grip's width
+            bb = 2.4 + 2.5 * blade                                 # thickness: a flat paddle
+            a, bb = max(a, 1.2), max(bb, 1.2)
+            sec = S.superellipse(a, bb, 2.4, 64)
+            wires.append(S.section_on_plane(sec, (xg, 0, 0), (0, 0, 1), (-1, 0, 0)))
+        grip = S.loft_wires(wires)
+        capn = S.lathe_closed(S.fillet_closed([(0, kl - 0.8), (2.2, kl - 0.8), (2.2, kl + 0.4), (0, kl + 0.4)],
+                                              [0, 0.3, 0.5, 0], 6), Axis.X).mirror(Plane.YZ)
+        knob = S.one_solid(collar.fuse(grip).fuse(capn).clean()).moved(Location(end + Vector(-2.4, 0, 0)))
         self.points['HandlePivot'] = (0.0, cy, cz)
         self.points['KnobPivot'] = (float(end.X), float(end.Y), float(end.Z))
+        self.points['CrankFoldPivot'] = (xk, cy, zk)
         return crank, knob
 
     # ------------------------------------------------------------------ component registry
@@ -419,7 +638,8 @@ class FrontDragReel:
                 ("bail", self.c_bail), ("crank", self.c_crank)]
 
     def c_spool(self):
-        return {"Spool": (self.spool(), "SpoolPivot")}
+        sp = self.spool()
+        return {"Spool": (sp, "SpoolPivot"), "LineClip": (self.line_clip, "SpoolPivot")}
 
     def c_drag(self):
         return {"DragKnob": (self.drag_knob(), "DragPivot")}
@@ -428,18 +648,12 @@ class FrontDragReel:
         return {"Rotor": (self.rotor(), "RotorPivot")}
 
     def c_bail(self):
-        bail, roller = self.bail()
-        return {"Bail": (bail, "BailPivot"), "Roller": (roller, "BailPivot")}
+        return {k: (v, "BailPivot") for k, v in self.bail_parts().items()}
 
     def c_crank(self):
         crank, knob = self.crank()
         return {"Crank": (crank, "HandlePivot"), "Knob": (knob, "KnobPivot")}
 
     def c_body(self):
-        body, _ = self.body()
-        covers = self.side_covers()
-        bl, br = self.crank_boss()
-        out = {"Body": (body, "ReelRoot")}
-        out["CoverL"] = (covers['cover_L'].fuse(bl).clean(), "ReelRoot")
-        out["CoverR"] = (covers['cover_R'].fuse(br).clean(), "ReelRoot")
-        return out
+        parts = self.body_parts()
+        return {k: (v, "ReelRoot") for k, v in parts.items()}

@@ -88,3 +88,23 @@ Układ: mm, oś szpuli +Y (do przodu), +Z w stronę stopki, korbka po stronie �
 | LineCapacity | 404 m × 0,16 mm (k 0,85) | wyliczone |
 
 Części i pivoty: Body, CoverL i CoverR (ReelRoot); Spool (SpoolPivot); DragKnob (DragPivot); Rotor (RotorPivot); Bail i Roller (BailPivot); Crank (HandlePivot); Knob (KnobPivot). Punkty: `_points` w parts.json.
+
+## V0.3 (`cad/reel_front.py`, spec `reel_spin_3000_v03.json`)
+
+Ten sam układ co V0.2. Zmiany w specu:
+- rotor: `cup_length` 13, `back_y` 1,6, `boss_inner` 26,8, `recess_depth` 1,0;
+- spool: `skirt_length` 8,5;
+- bail: `lean` 14, `open_angle_deg` 130, kierunek otwierania −1 (`_points.BailOpenSign`);
+- roller: `ahead` 9,6, `offset` 5,0, `seat_over` 0,3;
+- drag_knob: `radius` 14,2.
+
+Nawój bez zmian: CoreRadius 18, MaxWindingRadius 23, WindingWidth 14,4, LineCapacity 404 m × 0,16 mm. Przekrój: `cad/section_drawing.py` → renders/reel_spin_3000_v0.3_spool_section.png.
+
+Części i pivoty:
+- ReelRoot: Body, SidePlate, RearProtector, Screws;
+- SpoolPivot: Spool, LineClip, Line_025..100;
+- DragPivot: DragKnob;
+- RotorPivot: Rotor;
+- BailPivot: BailArm, Roller, BailWire, BailHolder, BailScrews;
+- HandlePivot: Crank;
+- KnobPivot: Knob.

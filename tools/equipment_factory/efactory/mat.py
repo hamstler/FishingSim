@@ -210,6 +210,92 @@ def braid(colour, name='Braid'):
     return m
 
 
+def wound_line(colour, kind='mono', diameter_mm=0.16, name=None):
+    """Line wound on a spool, procedurally (the same model as the game's FS/Tackle mode 10): two families of turns
+    crossing at the oscillation's lay angle (pitch = the line's real diameter), layers that alternate in patches,
+    lay bands 5 pitches wide, a highlight running round the spool (anisotropic, radial tangent about Y). Kinds:
+    mono (glassy, a thin coat), braid (matt fibres with a sheen and fibre grain), fluoro (denser, darker, sharper
+    glints). Hundreds of metres are never geometry: the mesh is the wound body, the turns are this shader."""
+    m, nt, b = _bsdf(name or ('Line_' + kind))
+    L = nt.links
+    pitch = max(diameter_mm, 0.06) * 0.001
+    tc = _tex_coord(nt)
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    sep.location = (-1100, -200)
+    L.new(tc.outputs['Object'], sep.inputs[0])
+
+    def math(op, a, b_=None, loc=(0, 0), c_=None):
+        if not isinstance(loc, tuple):          # math('MULTIPLY_ADD', a, b, c[, loc]): the third operand
+            loc, c_ = (0, 0), loc
+        n = nt.nodes.new('ShaderNodeMath')
+        n.operation = op
+        n.location = loc
+        for i, v in enumerate((a, b_, c_)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                L.new(v, n.inputs[i])
+        return n.outputs[0]
+
+    ang = math('ARCTAN2', sep.outputs['Z'], sep.outputs['X'], (-900, -100))
+    r = math('SQRT', math('ADD', math('MULTIPLY', sep.outputs['X'], sep.outputs['X']),
+                          math('MULTIPLY', sep.outputs['Z'], sep.outputs['Z'])), None, (-800, -100))
+    u = math('MULTIPLY', ang, r, (-700, -100))
+    lay = 0.076
+    ua = math('MULTIPLY', u, lay, (-600, -100))
+    A = math('ADD', sep.outputs['Y'], ua, (-500, -50))
+    B = math('SUBTRACT', sep.outputs['Y'], ua, (-500, -150))
+    two_pi = 6.2831853
+
+    def wave(x, period, phase=0.0, loc=(0, 0)):
+        c = math('COSINE', math('ADD', math('MULTIPLY', x, two_pi / period), phase), None, loc)
+        return math('MULTIPLY_ADD', c, 0.5, 0.5)
+
+    tA, tB = wave(A, pitch, 0.0, (-350, 0)), wave(B, pitch, 0.0, (-350, -100))
+    lp = max(5 * pitch, 0.00076)
+    lA, lB = wave(A, lp, 0.0, (-350, -200)), wave(B, lp, 1.3, (-350, -300))
+    patch = _noise(nt, 140.0, 2.0, 0.5, tc.outputs['Object'], (-600, -450))
+    ramp = nt.nodes.new('ShaderNodeMapRange')
+    ramp.location = (-350, -450)
+    ramp.inputs['From Min'].default_value = 0.42
+    ramp.inputs['From Max'].default_value = 0.58
+    ramp.interpolation_type = 'SMOOTHSTEP'
+    L.new(patch.outputs['Fac'], ramp.inputs['Value'])
+    mixT = nt.nodes.new('ShaderNodeMix')
+    mixT.location = (-150, 0)
+    L.new(ramp.outputs['Result'], mixT.inputs['Factor'])
+    L.new(tA, mixT.inputs['A'])
+    L.new(tB, mixT.inputs['B'])
+    mixL = nt.nodes.new('ShaderNodeMix')
+    mixL.location = (-150, -250)
+    L.new(ramp.outputs['Result'], mixL.inputs['Factor'])
+    L.new(lA, mixL.inputs['A'])
+    L.new(lB, mixL.inputs['B'])
+    height = math('MULTIPLY_ADD', mixL.outputs['Result'], 0.35, (0, -150), mixT.outputs['Result'])
+    kd = {'mono': 1.0, 'braid': 0.6, 'fluoro': 1.25}[kind]
+    _bump(nt, b, height, 0.55 * kd, pitch * 0.35, (150, -300))
+    # colour: the turns' shading in the albedo is small (the relief does it), a little darker in the grooves
+    tone = math('MULTIPLY_ADD', mixT.outputs['Result'], 0.14, (0, 100), 0.86)
+    cmix = nt.nodes.new('ShaderNodeMix')
+    cmix.data_type = 'RGBA'
+    cmix.blend_type = 'MULTIPLY'
+    cmix.location = (150, 150)
+    cmix.inputs['Factor'].default_value = 1.0
+    cmix.inputs[6].default_value = (colour[0], colour[1], colour[2], 1.0)
+    L.new(tone, cmix.inputs[7])
+    L.new(cmix.outputs[2], b.inputs['Base Color'])
+    if kind == 'braid':
+        _set(b, metallic=0.0, rough=0.5, sheen=0.55, sheen_rough=0.4, spec=0.4, aniso=0.45)
+    elif kind == 'fluoro':
+        _set(b, metallic=0.0, rough=0.13, coat=0.35, coat_rough=0.06, spec=0.6, aniso=0.7, ior=1.42)
+    else:
+        _set(b, metallic=0.0, rough=0.2, coat=0.2, coat_rough=0.1, spec=0.55, aniso=0.65, ior=1.53)
+    _radial_tangent(nt, b, 'Y')
+    return m
+
+
 def print_paint(colour=(0.82, 0.82, 0.8), name='PrintPaint'):
     m, nt, b = _bsdf(name)
     _set(b, base=colour, metallic=0.0, rough=0.38, spec=0.5)

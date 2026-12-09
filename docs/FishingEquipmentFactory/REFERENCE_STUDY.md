@@ -42,3 +42,31 @@ Skalą jest średnica przedniej wargi szpuli D (u nas 48 mm). Zdjęcie ma perspe
 ## Czego jeszcze nie zrobiono
 
 Automatyczne dopasowanie nie istnieje. Nie ma sylwetek z OpenCV, IoU ani odległości Chamfera, kamera nie jest dopasowana do zdjęć, a parametry nie są optymalizowane w SciPy. Pomiar powyżej to odczyt punktów ze zdjęcia, nie dowód dokładności. To następny krok (VISUAL_QA.md, V0.2 → V0.3).
+
+## V0.3: automatyczne dopasowanie sylwetki (`cad/silhouette_fit.py`)
+
+Zdjęcie: Fishing reel 2025 G1 (Commons, licencja jak w tabeli wyżej; plik tylko w `X:\Gra\equipment-factory-builds\_refs\commons\`, nie w repozytorium).
+
+Metoda:
+- Maska zdjęcia z OpenCV: tło odjęte progiem koloru, największy kontur, wypełnienie.
+- Model to punkty z teselacji części V0.3. Korbka i rotor mają własne kąty, a kamerę opisuje 7 parametrów: obrót, przesunięcie i ogniskowa.
+- Rzut odbywa się na siatkę maski. SciPy `least_squares` startuje z 8 ustawień i minimalizuje 1 − IoU razem z odległością Chamfera konturów.
+- **Parametry kształtu nie są optymalizowane**, wynik mierzy więc, jak blisko jest geometria taka, jaka jest.
+
+Wynik (`X:\Gra\equipment-factory-builds\v03\fit\fit.json`, nakładka `fit_overlay.png`; czerwony to zdjęcie, zielony to model):
+
+| Miara | Wartość |
+|---|---|
+| IoU sylwetek | **0,704** |
+| Chamfer (średnio) | 3,18 mm (45 px przy 14,2 px/mm) |
+| Hausdorff 95 % | 11,9 mm |
+| Kamera | odchylenie 16,7°, pochylenie 20,5°, przechył 5,3° |
+
+Odchyłki widoczne na nakładce:
+- **Stopka**: w modelu długa i owalna (z tej perspektywy wychodzi elipsa), na zdjęciu wąska listwa w kształcie litery T. Największy wkład w Hausdorffa.
+- **Szyjka**: w modelu cieńsza i postawiona bardziej pionowo niż wygięta szyjka na zdjęciu.
+- **Kabłąk i dolne ramię rotora**: na zdjęciu kabłąk zwisa nisko, bo jest otwarty. Model ma kabłąk zamknięty.
+- **Zielone kropki w lewym górnym rogu** to artefakt rzutu: rzadka chmura punktów korpusu (co trzeci punkt w zgrubnym przebiegu). To nie jest geometria.
+- **Skala**: zdjęcie przedstawia kołowrotek o rozmiarze 2000 (napis na szpuli), a nasz benchmark to 3000. Część różnicy wynika więc z wielkości, nie z błędu kształtu.
+
+Wniosek: 0,70 IoU potwierdza ogólne proporcje (skrzynia, szpula, korbka, położenie osi), ale nie dowodzi dokładności detali. Następny krok to optymalizacja parametrów kształtu stopki i szyjki na kilku zdjęciach naraz. W V0.3 tego nie zrobiono.

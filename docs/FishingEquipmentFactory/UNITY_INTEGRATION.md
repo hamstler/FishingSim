@@ -56,3 +56,13 @@ Przykład benchmarku (Blender, mm): HandlePivot (0, −24, −15), KnobPivot wzg
 - Wartości dla RAIDEN 3000 są w `parts.json` → `_winding` (mm).
 
 Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez błędów. **Nie podpięty** do `Fishing.cs` (`DressSpool` wycina dziś nawój z modeli Meshy i skaluje go `SpoolShells`) i nie sprawdzony w grze. Podpięcie nastąpi po akceptacji geometrii.
+
+## V0.3: podgląd kołowrotka z fabryki w grze
+
+- `FactoryReelPreview.cs`: zmienna `FISHSIM_FACTORY_REEL=<folder parts>` wczytuje GLB części V0.3 przez glTFast. Każda część trafia na swój pivot z `parts.json`, a całość jest kładziona pod siedzisko wędki (`ReelMount.FootDatum`). Podgląd ukrywa model Meshy i dodaje `LineWindingMesh` z parametrami `_winding`.
+  - Ścieżka tylko do testów (smoke). Gra bez tej zmiennej działa jak dotąd.
+- `LineWindingMesh.SetLine(LineData, metres)` i `SetMetres`: promień nawoju z objętości żyłki o danej średnicy, ograniczony do `MaxWindingRadius` (nigdy ponad wargi). Przy 0 m renderer jest wyłączony.
+  - Zmiana długości przepisuje tylko pozycje wierzchołków, topologia zostaje.
+  - Obrót osi (`FromToRotation(up, Axis)`) liczony jest w `Rebuild`, bo `Awake` biegł przed ustawieniem osi.
+- Shader FS/Tackle, tryb 10 (nawinięta żyłka): `_Braid` 0 = mono, 1 = plecionka, 2 = fluorocarbon (twardszy połysk, mocniejszy lakier, inne pasmo anizotropii). `Fishing.SpoolMaterial` przekazuje rodzaj żyłki z `LineData.Kind`.
+- Smoke: `FISHSIM_SMOKE=1 FISHSIM_SMOKE_HANDS=1 FISHSIM_FACTORY_REEL=...`. Log potwierdza 15 części i żyłkę g_zylka_016 303 m z 404 m (wypełnienie 0,75). Ujęcia z oka wędkarza: `factory_eye_*`, `factory_eye_wide_*`, w południe i o złotej godzinie.

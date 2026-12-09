@@ -3,6 +3,7 @@
 Outlines are dense 2D point lists that are turned into periodic B-spline wires, so every loft section is one smooth
 curve (G2 inside a section) and lofts through them are smooth B-spline surfaces (ruled=False)."""
 import math
+import os
 
 import numpy as np
 from build123d import (Axis, Edge, Face, Plane, Solid, Transition, Vector, Wire, loft, revolve, Location)
@@ -110,12 +111,24 @@ def loft_wires(wires, ruled=False):
 
 
 def outward(part):
-    """A solid whose faces point inwards has a negative volume and breaks booleans: flip it."""
+    """A solid whose faces point inwards has a negative volume and breaks booleans and fillets: re-orient its shell
+    (BRepLib::OrientClosedSolid fixes the faces themselves; reversing the whole solid, as V0.2 did, left a reversed
+    TopoDS_Solid on which OCC's fillets fail)."""
     if part.volume < 0:
+        from OCP.BRepLib import BRepLib
         from OCP.TopoDS import TopoDS
         sol = part.solids()[0] if hasattr(part, "solids") and part.solids() else part
-        flipped = Solid(TopoDS.Solid_s(sol.wrapped.Reversed()))
-        return flipped
+        s2 = TopoDS.Solid_s(sol.wrapped.Reversed())
+        s2.Orientation(sol.wrapped.Orientation())     # undo the solid-level flag ...
+        fixed = TopoDS.Solid_s(sol.wrapped)
+        try:
+            from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+            cp = TopoDS.Solid_s(BRepBuilderAPI_Copy(sol.wrapped).Shape())
+            if BRepLib.OrientClosedSolid_s(cp) and Solid(cp).volume > 0:
+                return Solid(cp)
+        except Exception:  # noqa: BLE001
+            pass
+        return Solid(TopoDS.Solid_s(sol.wrapped.Reversed()))
     return part
 
 
@@ -179,17 +192,40 @@ def fillet_profile(poly, radii, steps=6):
     return out
 
 
+def occ_fillet(part, edges, radius):
+    """Rolling-ball fillet straight through OCC (BRepFilletAPI_MakeFillet on this very solid). build123d's fillet()
+    picks the edges' 'topo_parent' as the target, which after booleans and one_solid() is not always this solid,
+    and then failed on blends OCC itself builds without trouble. Returns the new solid or None."""
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopoDS import TopoDS
+    if not edges:
+        return None
+    mk = BRepFilletAPI_MakeFillet(part.wrapped)
+    radii = radius if isinstance(radius, (list, tuple)) else [radius] * len(edges)
+    for e, r in zip(edges, radii):
+        mk.Add(float(r), e.wrapped)
+    try:
+        mk.Build()
+        if not mk.IsDone():
+            return None
+        sh = mk.Shape()
+    except Exception:  # noqa: BLE001
+        return None
+    if sh.ShapeType() == TopAbs_SOLID:
+        out = Solid(TopoDS.Solid(sh))
+    else:
+        from build123d import Compound
+        out = one_solid(Compound(sh))
+    return out if out.is_valid else None
+
+
 def try_fillet(part, edges, radius, label=""):
     """OCC fillets can fail on some edge sets: keep the unfilleted part then (and say so)."""
-    from build123d import fillet
-    try:
-        out = fillet(edges, radius)
-        if out.is_valid:
-            return out, True
-    except Exception as e:  # noqa: BLE001
-        print("[cad] fillet %s r=%.2f failed: %s" % (label, radius, str(e)[:80]))
-        return part, False
-    print("[cad] fillet %s r=%.2f gave an invalid solid" % (label, radius))
+    out = occ_fillet(part, edges, radius)
+    if out is not None:
+        return out, True
+    print("[cad] fillet %s r=%s failed (%d edges)" % (label, radius, len(edges)))
     return part, False
 
 
@@ -237,26 +273,19 @@ def smooth_closed(P, k=3, passes=1):
 
 def fillet_each(part, edges, radius, label=""):
     """Fillets the edges together, else one at a time (keeping each that works); reports what was skipped."""
-    out, ok = try_fillet(part, edges, radius, label)
-    if ok:
+    out = occ_fillet(part, edges, radius)
+    if out is not None:
         return out, len(edges), 0
-    from build123d import fillet
     done = skipped = 0
     for e in edges:
         c = e.center()
-        try:
-            cand = [x for x in part.edges() if (x.center() - c).length < 1e-3]
-            if not cand:
-                skipped += 1
-                continue
-            nxt = fillet(cand[0], radius)
-            if nxt.is_valid:
-                part = nxt
-                done += 1
-                continue
-        except Exception:  # noqa: BLE001
-            pass
-        skipped += 1
+        cand = [x for x in part.edges() if (x.center() - c).length < 1e-3]
+        nxt = occ_fillet(part, cand[:1], radius) if cand else None
+        if nxt is not None:
+            part = nxt
+            done += 1
+        else:
+            skipped += 1
     print("[cad] fillet %s: %d edges rounded one by one, %d skipped" % (label, done, skipped))
     return part, done, skipped
 
@@ -372,3 +401,238 @@ def tube(path_pts, radius, n=24):
     p0 = path.position_at(0)
     circ = Wire([Edge.make_circle(radius, Plane(origin=p0, z_dir=t0))])
     return sweep(Face(circ), path=path, is_frenet=False, transition=Transition.ROUND)
+
+
+# ---------------------------------------------------------------- V0.3 hard-surface helpers
+def outline_wire(segs, to3d):
+    """A closed wire of exact lines and circular arcs: segs[0] = ('P', start), then ('L', end) or ('A', mid, end);
+    closed back to the start by a line. to3d maps a 2D point to a Vector. Planar and cylindrical faces from such
+    outlines keep crisp, exact edges, so OCC fillets of chosen radii hold on them (the hard-surface method)."""
+    start = segs[0][1]
+    cur = start
+    edges = []
+    for s in list(segs[1:]) + [('L', start)]:
+        if s[0] == 'L':
+            if math.dist(cur, s[1]) > 1e-6:
+                edges.append(Edge.make_line(to3d(cur), to3d(s[1])))
+            cur = s[1]
+        else:
+            edges.append(Edge.make_three_point_arc(to3d(cur), to3d(s[1]), to3d(s[2])))
+            cur = s[2]
+    return Wire(edges)
+
+
+def prism(segs, axis, a0, a1):
+    """Extrudes an outline across an axis: 'x' -> outline in (y, z), 'y' -> (x, z), 'z' -> (x, y), from a0 to a1."""
+    if axis == 'x':
+        w = outline_wire(segs, lambda p: Vector(a0, p[0], p[1]))
+        d = Vector(a1 - a0, 0, 0)
+    elif axis == 'y':
+        w = outline_wire(segs, lambda p: Vector(p[0], a0, p[1]))
+        d = Vector(0, a1 - a0, 0)
+    else:
+        w = outline_wire(segs, lambda p: Vector(p[0], p[1], a0))
+        d = Vector(0, 0, a1 - a0)
+    return outward(Solid.extrude(Face(w), d))
+
+
+def one_solid(shape):
+    """The largest solid of a boolean's result."""
+    sols = shape.solids() if hasattr(shape, "solids") else [shape]
+    big = [s for s in sols if abs(s.volume) > 0.5]
+    if len(big) > 1:
+        import traceback
+        where = traceback.extract_stack()[-2]
+        print("[cad] WARNING: boolean left %d separate solids (%s) at %s:%d; keeping the largest" % (
+            len(big), [round(abs(s.volume)) for s in big], os.path.basename(where.filename), where.lineno))
+    return max(sols, key=lambda s: abs(s.volume)) if sols else shape
+
+
+def _edge_faces(solid):
+    """Edge -> the faces it bounds (build123d shapes hash and compare as the same OCC sub-shape)."""
+    m = {}
+    for f in solid.faces():
+        for e in f.edges():
+            m.setdefault(e, []).append(f)
+    return m
+
+
+def edge_angle(solid, e, m=None):
+    """Angle (deg) between the normals of the two faces meeting at an edge, at its middle (0 = tangent)."""
+    m = m if m is not None else _edge_faces(solid)
+    faces = m.get(e, [])
+    if len(faces) < 2:
+        return 0.0
+    c = e.center()
+    try:
+        n1 = faces[0].normal_at(c)
+        n2 = faces[1].normal_at(c)
+    except Exception:  # noqa: BLE001
+        return 0.0
+    d = max(-1.0, min(1.0, n1.dot(n2)))
+    return math.degrees(math.acos(d))
+
+
+def sharp_edges(solid, min_deg=12.0, where=None):
+    """Edges where faces meet at more than min_deg (real creases), optionally filtered by where(edge centre)."""
+    m = _edge_faces(solid)
+    out = []
+    for e in solid.edges():
+        c = e.center()
+        if where is not None and not where(c):
+            continue
+        if edge_angle(solid, e, m) > min_deg:
+            out.append(e)
+    return out
+
+
+def fillet_classes(solid, classes, label=""):
+    """Fillets edge classes in order: [(radius, where(centre) -> bool, min_deg), ...]. Each class is chosen anew on
+    the current solid (earlier fillets replace edges); a class that fails as a set is rounded edge by edge."""
+    # first all classes in one OCC operation (corners between radii solved together)
+    joint_e, joint_r, counts = [], [], []
+    for r, where, min_deg in classes:
+        es = [e for e in sharp_edges(solid, min_deg, where) if e not in joint_e]
+        joint_e += es
+        joint_r += [r] * len(es)
+        counts.append((r, len(es), 0))
+    out = occ_fillet(solid, joint_e, joint_r) if joint_e else None
+    if out is not None:
+        return out, counts
+    report = []
+    for r, where, min_deg in classes:
+        edges = sharp_edges(solid, min_deg, where)
+        if not edges:
+            report.append((r, 0, 0))
+            continue
+        solid, done, skipped = fillet_each(solid, edges, r, "%s r%.2f" % (label, r))
+        report.append((r, done, skipped))
+    return solid, report
+
+
+def chamfer_each(part, edges, d, label=""):
+    from build123d import chamfer
+    try:
+        out = chamfer(edges, d)
+        if out.is_valid:
+            return out, True
+    except Exception as e:  # noqa: BLE001
+        print("[cad] chamfer %s failed: %s" % (label, str(e)[:80]))
+    return part, False
+
+
+def fillet_multi(solid, classes, min_deg=12.0, label=""):
+    """One OCC fillet operation with a radius per edge: classes = [(radius, test(edge, faces) -> bool), ...]; each
+    sharp edge takes the first class whose test passes (unmatched sharp edges are left). Corners where blends of
+    different radii meet are solved together, which sequential fillets could not do. Falls back to fillet_classes
+    style (largest radius first, edge by edge) when the joint operation fails. Returns (solid, {radius: count})."""
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    m = _edge_faces(solid)
+    chosen = []
+    for e in solid.edges():
+        if edge_angle(solid, e, m) <= min_deg:
+            continue
+        for r, test in classes:
+            if test(e, m.get(e, [])):
+                chosen.append((e, r))
+                break
+    counts = {}
+    for _, r in chosen:
+        counts[r] = counts.get(r, 0) + 1
+    mk = BRepFilletAPI_MakeFillet(solid.wrapped)
+    for e, r in chosen:
+        mk.Add(float(r), e.wrapped)
+    try:
+        mk.Build()
+        if mk.IsDone():
+            out = one_solid(Solid(mk.Shape()) if mk.Shape().ShapeType() == 2 else
+                            __import__('build123d').Shape.cast(mk.Shape()))
+            out = outward(out)
+            if out.is_valid:
+                return out, counts
+    except Exception as ex:  # noqa: BLE001
+        print("[cad] fillet_multi %s: joint fillet failed (%s)" % (label, str(ex)[:60]))
+    print("[cad] fillet_multi %s: joint fillet failed, rounding by class" % label)
+    done = {}
+    for r in sorted(counts, reverse=True):
+        cur = [e for e, rr in chosen if rr == r]
+        cur_now = []
+        for e in cur:
+            c = e.center()
+            cand = [x for x in solid.edges() if (x.center() - c).length < 1e-3]
+            cur_now += cand[:1]
+        solid, d, _ = fillet_each(solid, cur_now, r, "%s r%.2f" % (label, r))
+        done[r] = d
+    return solid, done
+
+
+def face_kind(f):
+    return f.geom_type if not callable(getattr(f, "geom_type", None)) else f.geom_type()
+
+
+def rounded_segs(points, radii):
+    """A closed polygon with an exact circular arc of the given radius at each corner (0 = sharp), as outline_wire
+    segments: lines tangent to arcs, so the extruded faces join tangentially (G1) and the fillets are exact."""
+    n = len(points)
+    P = [np.array(p, float) for p in points]
+    corners = []
+    for i in range(n):
+        p, a, b = P[i], P[i - 1], P[(i + 1) % n]
+        r = radii[i]
+        if r <= 0:
+            corners.append((p, None, None))
+            continue
+        d1 = (a - p) / np.linalg.norm(a - p)
+        d2 = (b - p) / np.linalg.norm(b - p)
+        th = math.acos(max(-1.0, min(1.0, float(d1 @ d2)))) / 2.0
+        t = r / math.tan(th)
+        t = min(t, 0.49 * np.linalg.norm(a - p), 0.49 * np.linalg.norm(b - p))
+        rr = t * math.tan(th)
+        bis = (d1 + d2) / np.linalg.norm(d1 + d2)
+        c = p + bis * rr / math.sin(th)
+        corners.append((p + d1 * t, c - bis * rr, p + d2 * t))
+    segs = []
+    for i, (t1, mid, t2) in enumerate(corners):
+        if mid is None:
+            segs.append(('L' if segs else 'P', tuple(t1)))
+        else:
+            segs.append(('L' if segs else 'P', tuple(t1)))
+            segs.append(('A', tuple(mid), tuple(t2)))
+    return segs
+
+
+def path_frames(points, n):
+    """Positions and unit tangents at n even parameters along a spline through the points."""
+    path = Edge.make_spline([Vector(*map(float, p)) for p in points])
+    pts, tans = [], []
+    for i in range(n):
+        t = i / (n - 1)
+        p = path.position_at(t)
+        d = path.tangent_at(t)
+        pts.append((p.X, p.Y, p.Z))
+        tans.append((d.X, d.Y, d.Z))
+    T = np.array(tans, float)
+    T /= np.linalg.norm(T, axis=1)[:, None]
+    return np.array(pts, float), T
+
+
+def tube_loft(points, radius, n=26, up=(0, 0, 1), seg=32):
+    """A round wire as a loft of circles normal to a spline path (valid B-rep, unlike a sweep with round
+    transitions, which OCC returned as an invalid solid for the bail wire); the ends are flat."""
+    P, T = path_frames(points, n)
+    circ = [(radius * math.cos(2 * math.pi * k / seg), radius * math.sin(2 * math.pi * k / seg)) for k in range(seg)]
+    # a slowly turning reference so the sections never flip
+    secs = [np.array(circ)] * n
+    upv = np.array(up, float)
+    wires = []
+    prev = None
+    for p, t, sec in zip(P, T, secs):
+        x = upv - t * (upv @ t)
+        if np.linalg.norm(x) < 1e-6:
+            x = np.cross(t, [1.0, 0, 0])
+        x /= np.linalg.norm(x)
+        if prev is not None and x @ prev < 0:
+            x = -x
+        prev = x
+        wires.append(section_on_plane(sec, tuple(p), tuple(x), tuple(t)))
+    return loft_wires(wires)

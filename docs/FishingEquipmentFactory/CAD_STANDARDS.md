@@ -53,3 +53,41 @@ Rdzeń: build123d 0.14 na OpenCASCADE (B-rep, NURBS/B-spline). Teselacja: `shape
 | drut kabłąka | przeciągnięcie koła po spline | bryła nieważna w OCC (V0.3) |
 
 Zasady: transformacji nie zostawiamy w `Location` przy eksporcie (zapis globalny), a w clay normalne liczy Blender po spawaniu. Booleany prymitywów to tylko otwory i rowki (otwory fartucha, rowki pokrętła), nigdy główne kształty.
+
+## V0.3: precyzyjna powierzchnia (hard surface)
+
+Generator: `cad/reel_front.py` + `specs/reel_spin_3000_v03.json`. Pomocnicze funkcje: `cad/shapes.py`. V0.2 zostaje w tagu `factory-reel-v0.2`.
+
+**Zasada:** każde zaokrąglenie ma własny promień, przypisany do roli krawędzi. Nie ma globalnego wygładzania ani „jednego promienia wszędzie”.
+
+| Rola krawędzi | Jak powstaje | Promień (mm) |
+|---|---|---|
+| przejście góry skrzyni w fazę | dokładny łuk 2D w obrysie (`rounded_segs`), wyciągnięty w pryzmat | 2,6 |
+| linia charakteru (faza → płaski bok) | łuk 2D | 1,2 |
+| ostrze ogona | łuk 2D | 1,6 |
+| krawędzie przecięcia trzech rzutów skrzyni | filet 3D przez surowe `BRepFilletAPI_MakeFillet` (`occ_fillet`) | 0,7 |
+| podział korpus / osłona tylna / płyta boczna | prawdziwa szczelina 0,25 + kieszeń 0,9 w boku | filet 0,25 na krawędzi kieszeni |
+| płyta boczna (wystaje 0,7) | obrys z łukami 3,2, odsunięty o szczelinę | 0,55 na krawędzi zewnętrznej |
+| szyjka przy skrzyni i przy stopce | rozszerzenie wbudowane w loft (ćwierćokrąg, ok. 20° do podkładki) | 2,2 / 2,6 |
+| stopka: spód / siedzisko | jeden wspólny filet OCC na samej stopce, przed złączeniem | 0,75 / 0,5 |
+| rotor: stopnie miski, wręby | łuki w profilu tokarki | 0,1–2,6 |
+| szpula: koronka przedniej wargi (linia zsuwa się z pełnego łuku) | łuk w profilu | 1,25 |
+| szpula: stopień czoła (toczony, ostry) | łuk w profilu | 0,2 |
+| szpula: rowki toczone fartucha i czoła | łuki w profilu | 0,05 |
+| otwory fartucha (frezowane) | filet OCC na krawędziach otworów | 0,2 |
+| radełko pokrętła hamulca | obrys 2D zębatki: podstawa rowka i krawędź grzbietu to dokładne łuki, wyciągnięte wzdłuż osi | rowek 0,45, grzbiet 0,22, wybieg rowka ostry (jak po skrawaniu) |
+| kabłąk: płyta dźwigni / uchwyt | filety OCC po klasach krawędzi | 0,6 (zewn.) / 0,35 (wewn.) |
+
+**Ciągłość:** łuki styczne do prostych i filety OCC dają ciągłość G1. G2 (ciągłość krzywizny) mają tylko lofty B-spline: szyjka, ramiona rotora, ramię korbki, gałka, drut kabłąka. Nie twierdzimy, że promienie łukowe są G2. Pasy zebry pokazują załamanie odbicia na każdym przejściu G1 i tak ma być przy obróbce skrawaniem.
+
+**Normalne:** GLB niesie normalne policzone z powierzchni B-rep (`BRepLib_ToolTriangulatedShape.ComputeNormals_s`), a nie uśrednione z trójkątów. To dokładniejsze niż „weighted normals” z modelowania siatkowego: płaskie ściany mają normalną ściany, filety normalną filetu, a na krawędziach ścian nie ma rozmycia. Clay V0.3 (`--normals occ`) ich nie przelicza. Zamrożone GLB V0.2 renderujemy z `--normals weld`.
+
+**Ograniczenia OCC, których się trzymamy:**
+- `fillet()` z build123d zawodzi na wynikach booleanów (topo_parent). Ten sam filet przez surowe `BRepFilletAPI_MakeFillet` działa, więc wszędzie jest `occ_fillet`.
+- Zachłanny filet wieloma `Build()` kończył się segfaultem, więc go nie używamy.
+- Filety między loftem B-spline a ścianami płaskimi zawodzą również w surowym OCC. Rozszerzenie szyjki jest więc częścią loftu, a na styku zostaje ok. 20° bez filetu (raport `housing_sharp_left`).
+- Nie wolno obracać ani wyciągać okresowych B-spline'ów.
+- Drut kabłąka to loft okręgów prostopadłych do spline'a (`tube_loft`), a nie sweep. Sweep dawał bryłę nieważną.
+- `one_solid` ostrzega, gdy boolean zostawia rozłączne bryły. Dzięki temu w V0.3 wykryto zgubiony mostek rolki.
+
+**Kontrola:** `cad/interference.py` sprawdza na B-rep wspólną objętość par części w ruchu: oscylacja szpuli × obrót rotora, obrót rotora × korpus, otwieranie kabłąka 0…open_angle × szpula na obu końcach skoku, obrót korbki × korpus. Podaje też luzy spoczynkowe. `cad/section_drawing.py` rysuje wymiarowany przekrój szpuli z tego samego profilu, z którego tokarka robi bryłę. `cad/silhouette_fit.py` dopasowuje sylwetkę do zdjęcia (IoU, Chamfer).

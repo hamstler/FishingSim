@@ -1,5 +1,38 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-09, V0.3 (precyzyjna inżynieria), **niezaakceptowane**
+
+Użytkownik ocenił V0.2 jako wyraźny krok naprzód, ale wciąż „wygładzony, jak z drukarki 3D”. Zamówił V0.3: precyzyjną powierzchnię, dopasowanie do referencji, kontrolę mechaniki, nawój, materiały i pełny zestaw renderów.
+
+Zrobione (szczegóły w CHANGELOG 0.3.0):
+- **Generator i części.** Generator `cad/reel_front.py`, spec `specs/reel_spin_3000_v03.json`. 15 brył B-rep, wszystkie `is_valid`, build ok. 1 min.
+  - Części: Body, SidePlate, RearProtector, Screws, Spool, LineClip, DragKnob, Rotor, BailArm, Roller, BailWire, BailHolder, BailScrews, Crank, Knob.
+  - Każda część ma swój pivot. Nawój Line_025..100 powstaje razem z nimi.
+- **Kolizje w ruchu** (`cad/interference.py`, dokładny B-rep): 1810 sprawdzeń, **0 kolizji**. Na starcie było 101. Zakres:
+  - oscylacja szpuli ±7,5 mm;
+  - obrót rotora;
+  - otwieranie kabłąka 0–130°;
+  - obrót korbki.
+  - Luzy minimalne: szpula–rotor 1,18 mm, rotor–korpus 0,39 mm, korbka–korpus 0,60 mm. Szczegóły w VISUAL_QA.md (V0.3).
+- **Przekrój szpuli** z wymiarami, przestrzenią nawoju i pojemnością: [renders/reel_spin_3000_v0.3_spool_section.png](renders/reel_spin_3000_v0.3_spool_section.png). Wynik: 404 m × 0,16 mm, 165 m × 0,25 mm, 527 m plecionki 0,14 mm (k 0,85 to założenie).
+- **Dopasowanie do zdjęcia**: IoU 0,704, Chamfer 3,2 mm, H95 11,9 mm. Dopasowana jest tylko kamera, kształt nie. Opis w REFERENCE_STUDY.md.
+- **Rendery** (`cad/render_set_v03.sh`, Cycles):
+  - V0.2 i V0.3 z identycznych kamer;
+  - clay, glossy (pasy świateł), zebra, PBR;
+  - makra: korpus, rotor, kabłąk, korbka, pusta szpula, nawój;
+  - rozstrzał, siatka, wypełnienie 0/25/50/75/100 %.
+  - Arkusze w [renders/](renders/), pełne PNG w `X:\Gra\equipment-factory-builds\v03\final\`.
+- **Unity**: podgląd kołowrotka z fabryki w grze (`FISHSIM_FACTORY_REEL`). `LineWindingMesh` jest podpięty do `LineData`: 303 m z 404 m, wypełnienie 0,75. Shader rozróżnia mono, plecionkę i fluoro. Build Windows i smoke przeszły. Ujęcia z perspektywy gracza: [renders/reel_spin_3000_v0.3_unity_hands.jpg](renders/reel_spin_3000_v0.3_unity_hands.jpg).
+
+Uczciwa ocena:
+- Detal mechaniczny jest wyraźnie lepszy niż w V0.2: śruby w gniazdach, podziały, zawias, rolka, radełko, przegub korbki, prawdziwe szczeliny między częściami.
+- **Skrzynia jest teraz graniastym blokiem.** Płaskie ściany z ostrymi fazami; zebra pokazuje płaskie pola z ostrymi przejściami. Prawdziwe skrzynie premium mają ciągłe krzywizny (G2) z wyraźnymi liniami charakteru, a nasza czyta się jak obudowa przemysłowa, nie kołowrotek premium.
+- Stopka w sylwetce za długa i owalna (wobec zdjęcia), szyjka za prosta i cienka.
+- Nasada ramion rotora nie ma zaokrąglenia 3D, bo OCC go nie liczy. Wybiegi radełka są ostre.
+- W grze kołowrotek wychodzi mniejszy od modelu Meshy: bounds 8–9 cm, bo rodzic montażu ma swoją skalę. Do sprawdzenia przy podpinaniu na stałe.
+- Nie ma LOD, bake'a ani budżetu trójkątów do gry: teselacja renderu to ~1,07 mln trójkątów.
+- Gra przy spojrzeniu w dół pokazuje płaską szarą bryłę `Angler` (SkinnedMeshRenderer pod `Wedkarz-szkielet`). To nie należy do fabryki, ale widać to w ujęciach z oka.
+
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 
 Użytkownik ocenił V0.1 na ok. 5/10 („zaokrąglone pudełko”, prosta szyjka, uproszczone ramiona rotora, generyczna szpula) i kazał zmienić metodę.

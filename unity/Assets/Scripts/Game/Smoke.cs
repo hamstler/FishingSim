@@ -1,6 +1,7 @@
 using System.Linq;
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -3621,6 +3622,67 @@ namespace FishingSim.Game
         /// The hands on the rod and the reel's crank, looking a little down (FirstPersonBody's grips), close-ups of the
         /// grips, and with <paramref name="reeling"/> a cast and a few frames of the left hand turning the crank.
         /// </summary>
+        /// <summary>
+        /// Project Precision (FISHSIM_FACTORY_REEL): the factory reel from the angler's eye, the gaze turned down onto
+        /// the reel in the hand (a narrow view as when looking closely, and a wide one), at noon and at golden hour.
+        /// </summary>
+        private IEnumerator FactoryReelShots()
+        {
+            var root = Rod.ReelModelRoot.Find("FactoryReel");
+            if (root == null)
+                yield break;
+            var b = new Bounds(root.position, Vector3.zero);
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+                if (r.enabled)
+                    b.Encapsulate(r.bounds);
+            var eye = Player.Camera.transform;
+            var cam = new GameObject("FactoryEye").AddComponent<Camera>();
+            cam.depth = Player.Camera.depth + 1f;
+            cam.cullingMask = Player.Camera.cullingMask;
+            cam.nearClipPlane = 0.01f;
+            cam.allowHDR = true;
+            cam.depthTextureMode |= DepthTextureMode.Depth;
+            cam.gameObject.AddComponent<PostFx>();
+            Debug.Log($"SMOKE FACTORY reel bounds {b.center} size {b.size}, eye {eye.position}, distance {Vector3.Distance(eye.position, b.center):0.000} m");
+            // anything else across the line of sight (the angler's own torso proxy) is hidden for these shots and named
+            var hidden = new List<Renderer>();
+            var sight = new Ray(eye.position, (b.center - eye.position).normalized);
+            float reach = Vector3.Distance(eye.position, b.center) - 0.03f;
+            var arms = Player.Camera.GetComponentInChildren<AnglerArms>();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || r.transform.IsChildOf(Rod.ReelModelRoot) || (arms != null && r.transform.IsChildOf(arms.transform)))
+                    continue;
+                if (r.bounds.IntersectRay(sight, out float d) && d < reach && r.bounds.size.magnitude < 4f)
+                {
+                    r.enabled = false;
+                    hidden.Add(r);
+                    Debug.Log($"SMOKE FACTORY hid {r.name} ({r.GetType().Name}, parent {r.transform.parent?.name}) at {d:0.00} m");
+                }
+            }
+            foreach (var (hour, tag) in new[] { (12f, "noon"), (18.6f, "golden") })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                foreach (var (fov, name) in new[] { (34f, "eye"), (62f, "eye_wide") })
+                {
+                    cam.fieldOfView = fov;
+                    cam.transform.SetPositionAndRotation(eye.position, Quaternion.LookRotation(b.center - eye.position, eye.up));
+                    for (int i = 0; i < 12; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var c = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(c, $"factory_{name}_{tag}");
+                    Destroy(c);
+                }
+            }
+            Day.Hour = 12f;
+            Day.Apply();
+            foreach (var r in hidden)
+                r.enabled = true;
+            Destroy(cam.gameObject);
+        }
+
         private IEnumerator HandShots(bool reeling)
         {
             // the rod's, the reel's and the angler's models first (the hands-only run skips the village, so the map is
@@ -3635,12 +3697,17 @@ namespace FishingSim.Game
             Player.Look(180f, 22f);
             Day.Hour = 12f;
             Day.Apply();
+            // Project Precision: the factory reel in place of the Meshy one (FISHSIM_FACTORY_REEL=<parts folder>)
+            if (FactoryReelPreview.Folder != null)
+                yield return FactoryReelPreview.Show(Rod.ReelModelRoot, Rod.LineInUse, 0.75f, m => Debug.Log("SMOKE " + m));
             for (int i = 0; i < 20; i++)
                 yield return null;
             yield return new WaitForEndOfFrame();
             var shot = ScreenCapture.CaptureScreenshotAsTexture();
             SaveFull(shot, "hands");
             Destroy(shot);
+            if (FactoryReelPreview.Folder != null)
+                yield return FactoryReelShots();
             if (GameObject.Find("AnglerArms")?.GetComponent<GripArms>() is { } gripArms)
                 Debug.Log($"SMOKE arms: {gripArms.Report()}");
             if (GameObject.Find("AnglerArms")?.GetComponent<AnglerArms>() is { } anglerArms)
