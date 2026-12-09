@@ -38,6 +38,14 @@ namespace FishingSim.Game
             public float hook_length_mm;
         }
 
+        /// <summary>The smoke test's view of what is drawn: the hook model, the bait model, the bait model's own hook.</summary>
+        public string Describe() =>
+            $"hook model {(_hookModel != null ? _hookModel.name : _hookModelPending != null ? "loading" : "none")} ({_hookId}), "
+            + $"bait model {(_model != null ? _model.name : _modelPending != null ? "loading" : "none")} ({_bait}), "
+            + $"its own hook {(_modelOwnHook.Length == 0 ? "-" : _modelOwnHook[0].enabled ? "shown" : "hidden")}, built hook {(_hookRenderer.enabled ? "shown" : "hidden")}";
+
+        public bool Settled => _hookModelPending == null && _modelPending == null;
+
         /// <summary>Where the hook is (world).</summary>
         public Vector3 HookAt => _hookAt;
 

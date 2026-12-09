@@ -1152,6 +1152,9 @@ namespace FishingSim.Game
         /// <summary>The smoke test's picture of a shop tab (-1 = none), and of the fisheries' panel.</summary>
         public static int ShopShotTab { get; set; } = -1;
         public static bool ShopAtCounterForShot { get; set; }
+
+        /// <summary>The smoke test's item to show in the shop (an item id), else the first of the tab.</summary>
+        public static string? ShopShotItem { get; set; }
         public static bool ShowTravelForShot { get; set; }
         public static bool ShowJournalForShot { get; set; }
         public static bool ShowCareerForShot { get; set; }
@@ -1188,7 +1191,9 @@ namespace FishingSim.Game
             {
                 _shopTab = ShopShotTab;
                 _atShop = ShopAtCounterForShot;
-                if (_shopSelection == null || HasInventoryItem(_shopSelection))
+                if (ShopShotItem != null && Tackle.Hook(ShopShotItem) is { } shotHook)
+                    _shopSelection = shotHook;
+                else if (_shopSelection == null || HasInventoryItem(_shopSelection))
                     _shopSelection = Tackle.Rods.FirstOrDefault(r => !HasInventoryItem(r) && r.RequiredLevel <= _profile.Level && r.Price <= _profile.Money)
                         ?? Tackle.Rods.FirstOrDefault(r => !HasInventoryItem(r));
                 GUI.BeginGroup(new Rect(0, S(64), w, h - S(64)));

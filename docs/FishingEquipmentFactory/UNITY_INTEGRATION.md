@@ -67,7 +67,7 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
 - **Nie zrobione**: LOD1 (`<id>_lod1.glb` jest w wyjściu fabryki, nie instaluję go: przynęta w wodzie jest widoczna tylko z bliska), shader ruchu z TEXCOORD_1 („Motion”), punkty `BaitHeld`/`HairExit` w logice gry, przynęta `insect` (konik polny) bez modelu.
 - **Sprawdzone**: kompilacja FloatRig.cs i ModelLibrary.cs kompilatorem Roslyn z referencjami do bibliotek Unity 6000.6.4f1 i glTFast (bez błędów w tych plikach). **Nie** sprawdzone: build Unity i gra uruchomiona z modelami (do zrobienia przez kolejkę ciężkich zadań).
 
-## Haczyki gry (v0.3: podpięte w FloatRig i sklepie, nieuruchomione w grze)
+## Haczyki gry (v0.3: podpięte w FloatRig i sklepie)
 
 - **Pliki**: `assets/models/hooks/<id haczyka>.glb` + `.json` (`cad/hook_series.py --install`). Ten sam krok CI co przy przynętach przenosi je do `StreamingAssets/Models/hooks`. JSON jest w ASCII, bo konwerter czyta go kodowaniem systemu.
 - **FloatRig**: `Dress(HookData, baitId)` ładuje `hooks/<id>` (`TakeHookModel`).
@@ -77,4 +77,11 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
 - **Sklep**:
   - `GameRoot.InventoryIcon` bierze miniaturę `hooks/<seria>` z atlasu, a gdy jej brak, zwykłą ikonę „hook”.
   - `TacklePreview` pokazuje obracany model `hooks/<id>`. Najmniejszy kadr kamery zmalał z 25 do 3 mm, bo haczyk ma wymiary w milimetrach.
-- **Nie sprawdzone**: build Unity, wygląd metalicznych materiałów glTF w HDRP, kadr podglądu dla haczyka #24 (4,8 mm).
+- **Sprawdzone** (2026-12-09, build Unity 6000.6.4f1 i smoke `FISHSIM_SMOKE_ONLY=hooks`):
+  - wszystkie 6 haczyków z testu wczytuje się z modeli, a haczyk z modelu przynęty jest ukryty;
+  - w wodzie widać kształty i kolory (kamuflaż, niebieski offset, brąz);
+  - sklep pokazuje miniatury serii i obracany model haczyka.
+- **Nie sprawdzone**: kadr podglądu dla haczyka #24 (4,8 mm).
+- **Do poprawy**:
+  - z bliska pod wodą czerwie i kukurydza są prześwietlone (jasne albedo przy automatycznej ekspozycji ciemnego kadru);
+  - rosówka na haczyku innym niż ten, na którym ją zrobiono, zbiera się przy łuku, a trzonek zostaje goły.

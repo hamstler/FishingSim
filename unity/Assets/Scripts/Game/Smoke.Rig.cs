@@ -210,5 +210,126 @@ namespace FishingSim.Game
             Debug.Log(ok ? "SMOKE OK (rig)" : "SMOKE FAIL (rig)");
             _partFailed |= !ok;
         }
+
+        /// <summary>
+        /// FISHSIM_SMOKE_ONLY=hooks: the hook items' factory models (assets/models/hooks). The shop's hook tab (the first
+        /// hook, then a camouflage curved shank with its 3D preview), then a float cast out and close-ups under the water
+        /// of several hooks with their baits: hook_<id>_<bait>. A failure when a hook model does not load or the bait
+        /// model's own hook still shows beside it.
+        /// </summary>
+        private IEnumerator HookShots()
+        {
+            bool ok = true;
+            Settings.Quality = 3;
+            Settings.Apply(Player.Camera);
+            GameRoot.ShopAtCounterForShot = true;
+            foreach (var (item, shot) in new[] { ((string?)null, "gui_shop_hooks"), ("h_hokuto_curve_6", "gui_shop_hook_curve"),
+                         ("h_ironwood_worm_2_0", "gui_shop_hook_worm") })
+            {
+                GameRoot.ShopShotItem = item;
+                GameRoot.ShopShotTab = 3;
+                yield return new WaitForSecondsRealtime(1.5f);
+                for (int i = 0; i < 8; i++)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
+                var g = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(g, shot);
+                Destroy(g);
+            }
+            GameRoot.ShopShotTab = -1;
+            GameRoot.ShopShotItem = null;
+            GameRoot.ShopAtCounterForShot = false;
+
+            var lake = Player.World.Lake;
+            GameRoot.HideHud = true;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 12f;
+            Day.Apply();
+            var start = lake.StartPoint;
+            Player.Place(start, 180f);
+            Player.Look(180f, 8f);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            Rod.ApplyTackle();
+            var ahead = Player.transform.forward;
+            var spot = start + ahead * 12f;
+            for (float d = 8f; d < 20f; d += 0.5f)
+            {
+                var p = start + ahead * d;
+                if (-lake.HeightAt(p.x, p.z) >= 1.8f)
+                {
+                    spot = p;
+                    break;
+                }
+            }
+            float keepDepth = Rod.FloatDepth;
+            string keepHook = Rod.Profile.Hook, keepBait = Rod.Profile.Bait;
+            Rod.FloatDepth = Mathf.Clamp(-lake.HeightAt(spot.x, spot.z) - 0.35f, 0.4f, 1.2f);
+            Rod.SmokeNoBites = true;
+            Rod.SmokeCast(spot);
+            var cam = new GameObject("HookCamera").AddComponent<Camera>();
+            cam.depth = Player.Camera.depth + 1f;
+            cam.cullingMask = Player.Camera.cullingMask;
+            cam.nearClipPlane = 0.005f;
+            cam.fieldOfView = 40f;
+            cam.allowHDR = true;
+            cam.depthTextureMode |= DepthTextureMode.Depth;
+            cam.gameObject.AddComponent<PostFx>();
+            string playerTag = Player.Camera.tag;
+            Player.Camera.tag = "Untagged";
+            cam.tag = "MainCamera";
+            yield return new WaitForSecondsRealtime(6f);
+            var side = Vector3.Cross(Vector3.up, ahead).normalized;
+            foreach (var (hook, bait) in new[] { ("hak5", "worm"), ("h_hokuto_curve_6", "boilie"), ("h_ironwood_worm_2_0", "worm"),
+                         ("h_ostoja_krysztal_14", "maggot"), ("h_fjordline_chinu_10", "corn"), ("h_kaminari_feeder_12", "boilie") })
+            {
+                Rod.Profile.Owned.Add(hook);
+                Rod.Profile.Hook = hook;
+                if (bait.Length > 0)
+                {
+                    Rod.Profile.Baits[bait] = 20;
+                    Rod.Profile.Bait = bait;
+                }
+                Rod.ApplyTackle();
+                float waited = 0f;
+                while (!Rod.SmokeRigSettled && waited < 10f)
+                {
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                for (int i = 0; i < 6; i++)
+                    yield return null;
+                string models = Rod.SmokeRigModels;
+                Debug.Log($"SMOKE hooks {hook} + {bait}: {models}");
+                if (!models.StartsWith($"hook model hooks/{hook} ") || models.Contains("its own hook shown"))
+                {
+                    Debug.Log($"SMOKE hooks: {hook} not drawn from its model, or the bait's own hook shows too");
+                    ok = false;
+                }
+                float size = Mathf.Max(0.02f, (Tackle.Hook(hook)?.RealSize ?? 10) > 0 ? 0.045f : 0.09f);
+                for (int i = 0; i < 12; i++)
+                {
+                    var at = Rod.SmokeRigHook + Vector3.down * size * 0.25f;
+                    var from = at + side * size * 1.3f + ahead * size * 0.25f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from, Vector3.up));
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, $"hook_{hook}_{Rod.Profile.Bait}");
+                Destroy(shot);
+            }
+            Rod.SmokeNoBites = false;
+            Rod.Reset();
+            Rod.FloatDepth = keepDepth;
+            Rod.Profile.Hook = keepHook;
+            Rod.Profile.Bait = keepBait;
+            Rod.ApplyTackle();
+            cam.tag = "Untagged";
+            Player.Camera.tag = playerTag;
+            Destroy(cam.gameObject);
+            Debug.Log(ok ? "SMOKE OK (hooks)" : "SMOKE FAIL (hooks)");
+            _partFailed |= !ok;
+        }
     }
 }

@@ -2621,6 +2621,8 @@ namespace FishingSim.Game
         /// fish's mouth in the fight), whether the hook lies on the bottom, the hooked fish's heading.</summary>
         internal Vector3 SmokeFloatEye => _bobber.TransformPoint(Vector3.down * .07f);
         internal Vector3 SmokeRigHook => _floatRig.HookAt;
+        internal string SmokeRigModels => _floatRig.Describe();
+        internal bool SmokeRigSettled => _floatRig.Settled;
         internal bool SmokeRigOnBottom => _floatRig.OnBottom;
         internal Vector3 SmokeFishHeading => Fight is { } f ? new Vector3(Mathf.Sin(f.Heading), 0f, Mathf.Cos(f.Heading)) : Vector3.forward;
 
