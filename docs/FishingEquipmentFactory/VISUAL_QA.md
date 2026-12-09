@@ -68,6 +68,13 @@ Wciąż amatorskie, do zrobienia w V0.3:
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
 
+## V0.4.1: ogon i boki (2026-12-09)
+
+- **Side clay i zebra V0.4 vs V0.4.1** ([renders/reel_spin_3000_v0.4.1_compare_side_r.jpg](renders/reel_spin_3000_v0.4.1_compare_side_r.jpg), `_compare_q34_back`, `_zebra_q34`, `_zebra_side_r`): grzbiet schodzi łukiem w zaokrąglony ogon, „dziób” zniknął; boki są wypukłe (pasy zebry wyginają się na boku zamiast biec równolegle). PBR: `_pbr`.
+- **Kolizje**: przebieg 1 — 13 kolizji, piasta korbki w łożysku 10,04 mm³ przy każdym kącie (łożysko poszło za wybrzuszonym bokiem, korbka nie). Poprawka: korbka liczy położenie od tej samej skóry. Przebieg 2: 1810 sprawdzeń, **0 kolizji, 0 styków**; korbka–korpus 0,60 mm, rotor–korpus 0,39 mm.
+- **Unity**: smoke z częściami V0.4.1 (po poprawce korbki): `crank knob LEFT of the reel`. Z oka gracza ogon jest pod kątem, więc różnica jest tam subtelna ([renders/reel_spin_3000_v0.4.1_unity.jpg](renders/reel_spin_3000_v0.4.1_unity.jpg)).
+- Rendery clay/zebra/PBR V0.4.1 są sprzed przesunięcia korbki o 0,78 mm (sam korpus się nie zmienił).
+
 ## V0.4: QA (2026-12-09)
 
 - **Zebra V0.3 vs V0.4** (te same kamery, [renders/reel_spin_3000_v0.4_zebra_q34.jpg](renders/reel_spin_3000_v0.4_zebra_q34.jpg), `_zebra_side_r`, `_zebra_q34_back`): w V0.3 płaskie ściany dawały jednolite pola i skoki na fazach; w V0.4 pasy biegną ciągle przez grzbiet, barki i tył.

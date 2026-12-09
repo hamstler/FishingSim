@@ -102,16 +102,31 @@ class FrontDragReel:
             return t * t * t * (t * (6 * t - 15) + 10)          # smootherstep: C2 at both ends
 
         a = a0 - (a0 - at) * ss((yb + 2.0 - y) / (yb + 2.0 - ytail))
-        zt = ztop + h.get('tail_drop', 1.5) * ss((yb - y) / (yb - ytail))
+        # V0.4.1: the sides barrel out in plan (side_bulge at the middle, zero at both ends)
+        ul = min(max((yf - y) / (yf - ytail), 0.0), 1.0)
+        a += h.get('side_bulge', 0.0) * 4.0 * ul * (1.0 - ul)
+        rt = h.get('rear_top')
+        if rt:
+            # V0.4.1: the top rolls down into the tail along a superellipse quarter (no beak: the tail's end sits
+            # well below the top line, and the back's lower sweep meets it there)
+            ut = min(max((rt['from_y'] - y) / (rt['from_y'] - ytail), 0.0), 1.0)
+            pt = rt.get('p', 2.0)
+            zt = ztop + rt['drop'] * (1.0 - max(0.0, 1.0 - ut ** pt) ** (1.0 / pt))
+        else:
+            zt = ztop + h.get('tail_drop', 1.5) * ss((yb - y) / (yb - ytail))
         if y > h['pad'][1] - 1.0:                              # the front's lower edge: an easy round up
             u = (y - (h['pad'][1] - 1.0)) / (yf - (h['pad'][1] - 1.0))
             zb = zpad - h.get('front_lift', 5.0) * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
         elif y < yb:                                           # the back: a superellipse quarter up to the tail
             u = min((yb - y) / (yb - ytail), 1.0)              # (back_p 2 = a quarter ellipse, a boxy back; ~1.3
             p = h.get('back_p', 1.3)                           # a sloping back, still convex and smooth)
-            d = (zpad - zt) * max(0.0, 1.0 - u ** p) ** (1.0 / p)
-            hm = h.get('tail_height', 9.0)                     # the tail's end stays this tall (a smooth max: the
-            zb = zt + (d ** 4 + hm ** 4) ** 0.25               # tail's round must fit, or the loft folds over)
+            hm = h.get('tail_height', 9.0)                     # the tail's end stays this tall (the tail's round
+            if rt:                                             # must fit, or the loft folds over)
+                zend = ztop + rt['drop'] + hm                  # the back sweeps up to the tail end's lower edge
+                zb = zend + (zpad - zend) * max(0.0, 1.0 - u ** p) ** (1.0 / p)
+            else:                                              # V0.4: a smooth max over the top line
+                d = (zpad - zt) * max(0.0, 1.0 - u ** p) ** (1.0 / p)
+                zb = zt + (d ** 4 + hm ** 4) ** 0.25
         else:
             zb = zpad
         zc = zt + min(h.get('top_depth', 17.0), 0.5 * (zb - zt))
@@ -313,13 +328,23 @@ class FrontDragReel:
         self.report['foot_fillets'] = rep
         return foot
 
+    def boss_seat_x(self):
+        """|x| of the crank side's skin at the drive gear's axis: the bearing boss sits there and the crank's hub
+        follows it (V0.4.1: the barrelled side moved the boss out 0.8 mm and the hub, still at the flat side's
+        width, sank 10 mm^3 into it)."""
+        b = self.s['body']
+        if b.get('housing', {}).get('side_bulge'):        # (V0.4 keeps the flat width: same parts as tagged)
+            cy, cz = b['crank_axis']
+            return self.side_point(cy, cz)[0][0]
+        return b['width'] / 2.0
+
     def bearing_boss_left(self):
         """Crank side: the drive gear's bearing housing machined out of the body's flat: a faced ring, a conical
         step, the bearing seat and the shaft's bore (lathe about X)."""
         b = self.s['body']
         cy, cz = b['crank_axis']
         half = b['width'] / 2.0
-        t = half
+        t = self.boss_seat_x()
         L = S.fillet_profile([(0.0, t - 1.0), (13.2, t - 1.0), (13.2, t + 0.6), (12.6, t + 0.9), (9.8, t + 1.2),
                               (9.2, t + 3.0), (8.4, t + 3.3), (4.3, t + 3.3), (4.3, t + 2.4), (0.0, t + 2.4)],
                              [0, 0, 0.3, 0.35, 1.2, 0.5, 0.3, 0.2, 0.2, 0], 6)
@@ -690,7 +715,7 @@ class FrontDragReel:
         b, ck = self.s['body'], self.s['crank']
         cy, cz = b['crank_axis']
         half = b['width'] / 2.0
-        x0 = -(half + 3.6)                     # the bearing boss' face (body width + boss)
+        x0 = -(self.boss_seat_x() + 3.6)       # the bearing boss' face (the side's skin + boss)
         L = ck['arm_length']
         # hub: a turned nut cap on the shaft (lathe about X, outwards = -X)
         hub = S.lathe_closed(S.fillet_closed([(0, 0.0), (6.2, 0.0), (6.2, 2.4), (5.4, 3.2), (5.4, 6.6), (4.2, 7.6),

@@ -1,5 +1,13 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-09, V0.4.1 (ogon i boki), **niezaakceptowane**
+
+Użytkownik po V0.4: „Popraw ogon i bok”. Spec `specs/reel_spin_3000_v041.json`.
+- Ogon: grzbiet schodzi łukiem do czoła ogona leżącego 9–16 mm pod linią grzbietu; „dziób” zniknął.
+- Boki: pełniejsze barki (wykładniki 2,7 / 3,0) i beczka w rzucie (+0,8 mm na środku). Łożysko i korbka idą za skórą.
+- Kolizje 0/1810, smoke: korbka po lewej. Rendery: `renders/reel_spin_3000_v0.4.1_*`, PNG w `X:\Gra\equipment-factory-builds\v041\final\`.
+- Uczciwie: z oka gracza zmiana jest mało widoczna; bok pod płytą nadal czyta się jako spokojna szeroka powierzchnia; reszta wad V0.4 (LOD, skala w grze, żyłka jak taśma) bez zmian.
+
 ## Stan na 2026-12-09, V0.4 (skrzynia G2, korbka po lewej), **niezaakceptowane**
 
 Użytkownik po V0.3: „Tak, skrzynia G2 + korba kołowrotka powinna być z lewej strony”.

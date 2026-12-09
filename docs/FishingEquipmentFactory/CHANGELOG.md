@@ -1,5 +1,11 @@
 # Changelog fabryki
 
+## 0.4.1 (2026-12-09), ogon i boki skrzyni
+- Spec `specs/reel_spin_3000_v041.json` (V0.4 dalej buduje się z `reel_spin_3000_v04.json`, tag `factory-reel-v0.4`).
+- **Ogon**: grzbiet od y −27 schodzi do ogona ćwiartką elipsy (`housing.rear_top`: `from_y` −27, `drop` 9, `p` 2), a tył od podkładki dochodzi do dolnej krawędzi czoła ogona (`tail_height` 7). Czoło ogona leży 9–16 mm pod linią grzbietu, więc znika „dziób” z V0.4 (czoło 9 mm na wysokości grzbietu).
+- **Boki**: wykładniki superelipsy niższe (`n_top` 3,2 → 2,7, `n_bot` 3,4 → 3,0: pełniejsze barki) i beczka w rzucie z góry (`side_bulge` 0,8 mm na środku, 0 na obu końcach). Łożysko po stronie korbki siedzi teraz na skórze (`boss_seat_x`), a piasta korbki idzie za nim: pierwszy przebieg kolizji złapał piastę 10 mm³ w łożysku przy każdym kącie korbki (łożysko wyszło 0,78 mm na zewnątrz, korbka została).
+- Kolizje, smoke (korbka po lewej) i rendery: VISUAL_QA (V0.4.1).
+
 ## 0.4.0 (2026-12-09), skrzynia G2, korbka po lewej w grze
 - V0.1–V0.3 zostają bez zmian (tag `factory-reel-v0.3`; skrzynia V0.3 nadal buduje się z `reel_spin_3000_v03.json`).
 - Spec `specs/reel_spin_3000_v04.json`, generator `cad/reel_front.py` 0.4.0:
