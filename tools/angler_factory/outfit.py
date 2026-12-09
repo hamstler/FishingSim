@@ -686,7 +686,7 @@ def build(spec_path, out_dir, size):
         Nb = vertex_normals(body_g["P"], tvb)
         tris = [[], [], []]
         for gid2, g2 in garments.items():
-            if gid2 in ("Hair", "Brows", "Lashes", "Eyes"):
+            if gid2 in ("Hair", "Brows", "Lashes", "Eyes", "Teeth", "Tongue"):
                 continue
             tg = np.array([t for i in g2["keep"] for t in fan(g2["faces"][i])], np.int64)
             for k in range(3):

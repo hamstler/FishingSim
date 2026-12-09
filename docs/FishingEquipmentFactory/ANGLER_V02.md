@@ -1,6 +1,6 @@
 # Project Precision: wędkarz V0.2, ubranie
 
-Stan na 2026-12-09, **czeka na akceptację użytkownika**. Ciało V0.1 (zaakceptowane) ubrane w koszulę flanelową, kamizelkę z kieszeniami, spodnie, buty i kapelusz, z włosami, brwiami, rzęsami, oczami i teksturą skóry. W grze jeszcze go nie ma (to V0.4; najpierw detal fotorealistyczny V0.3).
+**Zaakceptowane przez użytkownika 2026-12-09 jako baza dla V0.3** („Tak, zaczynaj V0.3”), z otwartymi szczelinami przy kamizelce do zamknięcia w V0.3. Stan na 2026-12-09. Ciało V0.1 (zaakceptowane) ubrane w koszulę flanelową, kamizelkę z kieszeniami, spodnie, buty i kapelusz, z włosami, brwiami, rzęsami, oczami i teksturą skóry. W grze jeszcze go nie ma (to V0.4; najpierw detal fotorealistyczny V0.3).
 
 ## Jak powstaje
 
