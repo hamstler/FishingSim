@@ -166,7 +166,7 @@ Pozostałe wspólne ustalenia:
 
 | Architektura | Metoda | Rozmiary | Wymiary 3000 (S) | Specyficzne części | Prio | Stan |
 |---|---|---|---|---|---|---|
-| Przedni hamulec (spinning, feeder, match) | Spinning, spławik, feeder | 500–6000 | Szpula Ø 46–50 mm, długość nawoju 16–19 mm, stopka ok. 60 × 18 mm, wysokość od stopki do osi 85–95 mm, masa 220–280 g | Pokrętło hamulca na szpuli, szpula płytka (match) / standard / głęboka | **P0 (benchmark 3000, 5,2:1)** | 3 modele Meshy |
+| Przedni hamulec (spinning, feeder, match) | Spinning, spławik, feeder | 500–6000 | Szpula Ø 46–50 mm, długość nawoju 16–19 mm, stopka ok. 60 × 18 mm, wysokość od stopki do osi 70–95 mm (benchmark fabryki: 75), masa 220–280 g | Pokrętło hamulca na szpuli, szpula płytka (match) / standard / głęboka | **P0 (benchmark 3000, 5,2:1)** | 3 modele Meshy |
 | Tylny hamulec | Spławik, grunt | 1000–5000 | Jak wyżej, krótsza szpula | Pokrętło z tyłu korpusu, szpula bez pokrętła | P2 | brak |
 | Wolny bieg | Karpiowe, feeder, sum | 4000–8000 | Szpula Ø 55–60 mm | Dźwignia na tyle korpusu, drugie pokrętło regulacji wolnego biegu | P0 | 2 Meshy (`baitrunner_*`: nazwa danych; w grze pisać „wolny bieg”) |
 | Big pit | Karpiowe dalekie | 10000–14000 | Szpula Ø 65–72 mm, długa (stożkowa) 28–35 mm, skok 30–35 mm | Duża szpula long-cast, wolny korpus, składana korbka z dużą gałką | P1 | brak (Big Ironwood bliski) |
