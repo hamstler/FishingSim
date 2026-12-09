@@ -560,6 +560,19 @@ def cmd_build(args):
     log("build OK:", GAME_EXE)
 
 
+def take_ok(d: Path) -> bool:
+    """A take counts as recorded only when the game reported no error and wrote real footage."""
+    meta = d / "take.json"
+    if not meta.exists():
+        return False
+    try:
+        m = json.loads(meta.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    video = d / m.get("video", "video.mp4")
+    return not m.get("error") and ((video.exists() and video.stat().st_size > 100_000) or (d / "frames").is_dir())
+
+
 def cmd_record(args):
     if not GAME_EXE.exists():
         sys.exit(f"ERROR: no recording player at {GAME_EXE} (run: factory.py build)")
@@ -571,7 +584,7 @@ def cmd_record(args):
             keep = set(args.shots.split(","))
             takes = [t for t in takes if t["id"] in keep]
         elif not args.force:
-            takes = [t for t in takes if not (OUT / "RawFootage" / v["id"] / t["id"] / "take.json").exists()]
+            takes = [t for t in takes if not take_ok(OUT / "RawFootage" / v["id"] / t["id"])]
         if not takes:
             log(f"record {v['id']}: all takes present (--force to redo)")
             continue

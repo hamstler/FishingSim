@@ -35,6 +35,9 @@ namespace FishingSim.Game.Marketing
         private int _requested, _written, _inFlight;
         private volatile string? _error;
         private readonly int _channels;
+        private readonly bool _audio;
+        private bool _audioOn;
+        private readonly System.Text.StringBuilder _ffmpegLog = new();
 
         public FrameRecorder(int width, int height, int fps, string dir, string? ffmpeg, int jpegQuality, bool audio)
         {
@@ -56,22 +59,46 @@ namespace FishingSim.Game.Marketing
                                 $"-vf vflip -c:v libx264 -preset slow -crf 10 -pix_fmt yuv420p -g {fps} \"{Path.Combine(dir, "video.mp4")}\"",
                     UseShellExecute = false,
                     RedirectStandardInput = true,
+                    RedirectStandardError = true,
                     CreateNoWindow = true,
                 };
                 _ffmpeg = Process.Start(info);
+                if (_ffmpeg != null)
+                {
+                    // ffmpeg's own complaints go to the take's ffmpeg.log (a closed pipe alone says nothing)
+                    _ffmpeg.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (_ffmpegLog) _ffmpegLog.AppendLine(e.Data); };
+                    _ffmpeg.BeginErrorReadLine();
+                }
                 _pipe = _ffmpeg?.StandardInput.BaseStream;
             }
             else
                 Directory.CreateDirectory(Path.Combine(dir, "frames"));
             _writer = new Thread(Write) { IsBackground = true, Name = "MarketingWriter" };
             _writer.Start();
-            _channels = AudioSettings.speakerMode switch { AudioSpeakerMode.Mono => 1, _ => 2 };
+            _channels = AudioSettings.speakerMode switch
+            {
+                AudioSpeakerMode.Mono => 1, AudioSpeakerMode.Quad => 4, AudioSpeakerMode.Surround => 5,
+                AudioSpeakerMode.Mode5point1 => 6, AudioSpeakerMode.Mode7point1 => 8, _ => 2,
+            };
+            _audio = audio;
             if (audio)
             {
                 _wav = new BinaryWriter(File.Create(Path.Combine(dir, "audio.wav")));
                 WriteWavHeader(_wav, 0, AudioSettings.outputSampleRate, _channels);
-                AudioRenderer.Start();
             }
+        }
+
+        /// <summary>Starts the audio capture: call once Time.captureFramerate is set, right before the first captured
+        /// frame (AudioRenderer counts its samples per capture frame from here).</summary>
+        public void StartAudio()
+        {
+            if (!_audio || _audioOn)
+                return;
+            _audioOn = AudioRenderer.Start();
+            if (!_audioOn)
+                Debug.LogWarning("MARKETING AudioRenderer.Start refused: the take has no game audio");
+            else
+                Debug.Log($"MARKETING audio capture on: {AudioSettings.outputSampleRate} Hz, {_channels} ch, {AudioSettings.speakerMode}");
         }
 
         /// <summary>Called at the end of each recorded frame: the picture to the writer, the frame's audio to the WAV.</summary>
@@ -95,18 +122,16 @@ namespace FishingSim.Game.Marketing
                 var data = request.GetData<byte>().ToArray();
                 _queue.Add((index, data));
             });
-            if (_wav != null)
+            if (_wav != null && _audioOn)
             {
+                // Render must run every frame, also when the count is 0 (Unity drops the audio of a skipped frame)
                 int samples = AudioRenderer.GetSampleCountForCaptureFrame();
-                if (samples > 0)
-                {
-                    var buffer = new NativeArray<float>(samples * _channels, Allocator.Temp);
-                    AudioRenderer.Render(buffer);
-                    foreach (float s in buffer)
-                        _wav.Write((short)Mathf.Clamp(Mathf.RoundToInt(s * 32767f), -32768, 32767));
-                    _wavSamples += samples;
-                    buffer.Dispose();
-                }
+                var buffer = new NativeArray<float>(samples * _channels, Allocator.Temp);
+                AudioRenderer.Render(buffer);
+                foreach (float s in buffer)
+                    _wav.Write((short)Mathf.Clamp(Mathf.RoundToInt(s * 32767f), -32768, 32767));
+                _wavSamples += samples;
+                buffer.Dispose();
             }
         }
 
@@ -151,7 +176,8 @@ namespace FishingSim.Game.Marketing
             _writer.Join();
             if (_wav != null)
             {
-                AudioRenderer.Stop();
+                if (_audioOn)
+                    AudioRenderer.Stop();
                 _wav.Flush();
                 _wav.Seek(0, SeekOrigin.Begin);
                 WriteWavHeader(_wav, _wavSamples, AudioSettings.outputSampleRate, _channels);
@@ -159,12 +185,20 @@ namespace FishingSim.Game.Marketing
             }
             if (_pipe != null)
             {
-                _pipe.Flush();
-                _pipe.Dispose();
+                try { _pipe.Flush(); } catch (IOException) { }
+                try { _pipe.Dispose(); } catch (IOException) { }
                 _ffmpeg!.WaitForExit();
+                string text;
+                lock (_ffmpegLog) text = _ffmpegLog.ToString();
+                if (text.Length > 0)
+                    File.WriteAllText(Path.Combine(_dir, "ffmpeg.log"), text);
                 if (_ffmpeg.ExitCode != 0)
-                    _error ??= $"ffmpeg exit {_ffmpeg.ExitCode}";
+                    _error = $"ffmpeg exit {_ffmpeg.ExitCode}: {text.Trim()} ({_error})";
+                else if (_error != null && text.Length > 0)
+                    _error += " | ffmpeg: " + text.Trim();
             }
+            if (_wav != null)
+                Debug.Log($"MARKETING audio {_wavSamples} samples for {_requested} frames");
             if (_written != _requested)
                 _error ??= $"{_written} of {_requested} frames written";
             return _error;

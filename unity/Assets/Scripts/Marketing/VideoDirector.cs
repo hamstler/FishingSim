@@ -85,7 +85,17 @@ namespace FishingSim.Game.Marketing
             {
                 Debug.Log($"MARKETING shot {shot.id}: {shot.type} / {shot.action} on {shot.map} at {shot.hour:0.0} h ({shot.weather}), {shot.seconds:0.0} s");
                 string? error = null;
-                yield return Shot(shot, e => error = e);
+                // a take whose encoder died (ffmpeg crashed under the game's memory load) is simply taken again
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    error = null;
+                    yield return Shot(shot, e => error = e);
+                    if (error == null || !error.Contains("ffmpeg") && !error.Contains("232"))
+                        break;
+                    Debug.LogWarning($"MARKETING shot {shot.id} retry {attempt + 1}: {error}");
+                    System.GC.Collect();
+                    yield return Resources.UnloadUnusedAssets();
+                }
                 if (error != null)
                 {
                     Debug.LogError($"MARKETING shot {shot.id} FAIL: {error}");
@@ -199,6 +209,7 @@ namespace FishingSim.Game.Marketing
             if (s.timelapse > 0f)
                 DayCycle.StepsPerHour = 900f;
             int frames = Mathf.RoundToInt(s.seconds * _list.fps);
+            recorder.StartAudio();
             var log = new StringBuilder("frame,t,x,y,z,yaw,pitch,fov,clearance,focus,state,tension,line_out,spool,hour\n");
             float minClear = float.PositiveInfinity;
             for (int f = 0; f < frames; f++)
@@ -566,7 +577,9 @@ namespace FishingSim.Game.Marketing
                     {
                         // round the subject in the angler's view frame (the reel moves with the hands)
                         var view = _d.Player.Camera.transform;
-                        var dir = Quaternion.AngleAxis(yaw, view.up) * (-view.right * 0.85f + view.up * Mathf.Clamp(height, -1f, 1f) - view.forward * 0.35f);
+                        // on the right of the reel and ahead of it, looking back at the spool's face: the crank (and the
+                        // left hand turning it) is on the far side, so the hand never sweeps through the lens
+                        var dir = Quaternion.AngleAxis(yaw, view.up) * (view.right * 0.75f + view.up * Mathf.Clamp(height, -1f, 1f) + view.forward * 0.55f);
                         desired = _subject + dir.normalized * dist;
                         free = true;   // inside the angler's reach: the hands' and the rod's colliders are not obstacles
                         break;
