@@ -27,6 +27,9 @@ def main():
         solids = fn()
         for pname, (solid, pivot) in solids.items():
             path = os.path.join(out, pname + ".glb")
+            # the exact solid as well (cad/lod.py tessellates it again for the game's levels of detail)
+            from OCP.BRepTools import BRepTools
+            BRepTools.Write_s(solid.wrapped, os.path.join(out, pname + ".brep"))
             V, T, N = tessellate(solid, 0.012, 0.12)
             ntri = write_glb(path, pname, V, T, N)
             bb = solid.bounding_box()

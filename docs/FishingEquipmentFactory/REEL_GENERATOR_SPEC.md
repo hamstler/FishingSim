@@ -89,6 +89,13 @@ Układ: mm, oś szpuli +Y (do przodu), +Z w stronę stopki, korbka po stronie �
 
 Części i pivoty: Body, CoverL i CoverR (ReelRoot); Spool (SpoolPivot); DragKnob (DragPivot); Rotor (RotorPivot); Bail i Roller (BailPivot); Crank (HandlePivot); Knob (KnobPivot). Punkty: `_points` w parts.json.
 
+## V0.4.1 (spec `reel_spin_3000_v041.json`)
+
+Nowe klucze `body.housing` (bez nich skrzynia jest jak w V0.4):
+- `rear_top` {`from_y`, `drop`, `p`}: od `from_y` grzbiet schodzi o `drop` do ogona ćwiartką superelipsy o wykładniku `p` (zastępuje `tail_drop`);
+- `tail_height`: wysokość czoła ogona; tył (`back_p`) dochodzi do jego dolnej krawędzi (`top_z` + `drop` + `tail_height`);
+- `side_bulge`: wybrzuszenie boków w rzucie (parabola, mm na środku długości).
+
 ## V0.4 (`cad/reel_front.py`, spec `reel_spin_3000_v04.json`)
 
 Ten sam układ, te same części i pivoty co V0.3. Zmienia się skrzynia, szyjka i stopka.
