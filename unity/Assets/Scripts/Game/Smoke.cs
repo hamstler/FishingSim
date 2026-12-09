@@ -99,7 +99,9 @@ namespace FishingSim.Game
                         case "reeds": yield return ReedShots(); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
+                        case "lakefish": yield return LakeFishShots(); break;
                         case "tackle": yield return TackleShots(); break;
+                        case "reelgaps": yield return ReelGapShots(); break;
                         case "catch": yield return CatchShots(); break;
                         case "hands": yield return HandShots(true); break;
                         case "retrieve": yield return RetrieveShots(); break;
@@ -116,7 +118,7 @@ namespace FishingSim.Game
                         case "quality": yield return QualityShots(); break;
                         case "sound": yield return SoundCheck(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain, sound)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain, sound)");
                             ok = false;
                             break;
                     }

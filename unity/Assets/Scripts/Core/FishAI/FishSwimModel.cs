@@ -34,6 +34,17 @@ public sealed class FishAgent
     /// <summary>On the hook: the fight drives it, the swim model leaves it alone.</summary>
     public bool Hooked;
 
+    /// <summary>The body as drawn (m): nose-to-tail length and half its height with the fins (0 = a point). The whole
+    /// body is kept in the water: under the surface and clear of the bed at the nose, the middle and the tail.</summary>
+    public float Length { get; set; }
+    public float HalfHeight { get; set; }
+
+    /// <summary>The spot the school keeps to (weeds, the shallows, the pier); null = it roams the whole lake.</summary>
+    public Vector2? Home;
+
+    /// <summary>The shallowest water under the body after the last step (m).</summary>
+    public float Bed { get; internal set; }
+
     internal float WanderAngle;
 
     public float Heading => MathF.Atan2(Velocity.X, Velocity.Y);
@@ -53,6 +64,42 @@ public sealed class FishSwimModel
     /// <summary>Calm fish drift away from a still angler closer than this, without panicking.</summary>
     public const float CalmDistance = 2.5f;
     public const float MinWaterDepth = 0.35f;
+
+    /// <summary>How far under the rest level the waves' troughs reach (m): the fish keep their backs below it.</summary>
+    public float SurfaceMargin { get; set; } = 0.04f;
+
+    /// <summary>The room a fish keeps between its belly and the bed (m): more for a bigger fish.</summary>
+    public static float Clearance(FishAgent a) => Clearance(a.Length);
+    public static float Clearance(float length) => 0.04f + 0.08f * length;
+
+    /// <summary>The least water the fish's body fits in: the surface margin, its height and the room over the bed.</summary>
+    public float NeedDepth(FishAgent a) => NeedDepth(a.Length, a.HalfHeight);
+    public float NeedDepth(float length, float halfHeight) => MathF.Max(MinWaterDepth, SurfaceMargin + 2f * halfHeight + Clearance(length) + 0.05f);
+
+    /// <summary>The shallowest water under a body of <paramref name="length"/> lying along <paramref name="dir"/> with its
+    /// middle at <paramref name="p"/> (the nose, the middle and the tail).</summary>
+    public float BedUnder(Vector2 p, Vector2 dir, float length)
+    {
+        float d = _water.DepthAt(p.X, p.Y);
+        float half = length * 0.5f;
+        if (half > 0.01f)
+        {
+            d = MathF.Min(d, _water.DepthAt(p.X + dir.X * half, p.Y + dir.Y * half));
+            d = MathF.Min(d, _water.DepthAt(p.X - dir.X * half, p.Y - dir.Y * half));
+        }
+        return d;
+    }
+
+    /// <summary>The depths the fish's middle may take over <paramref name="bed"/> m of water: its back under the surface
+    /// margin, its belly the clearance over the bed. Water too shallow for the body keeps it off the bed (top > bottom).</summary>
+    public void DepthRange(FishAgent a, float bed, out float top, out float bottom)
+    {
+        top = MathF.Max(0.05f, SurfaceMargin + a.HalfHeight + 0.02f);
+        bottom = bed - a.HalfHeight - Clearance(a);
+    }
+
+    private static Vector2 DirOf(FishAgent a) =>
+        a.Velocity.LengthSquared() > 1e-6f ? Vector2.Normalize(a.Velocity) : new Vector2(MathF.Sin(a.WanderAngle), MathF.Cos(a.WanderAngle));
 
     private readonly IRng _rng;
     private readonly IWaterVolume _water;
@@ -116,9 +163,9 @@ public sealed class FishSwimModel
         return candidates[^1].Agent;
     }
 
-    public FishAgent Spawn(string species, float weight, Vector2 position, int school, float minDepth, float maxDepth, float cruiseSpeed)
+    public FishAgent Spawn(string species, float weight, Vector2 position, int school, float minDepth, float maxDepth, float cruiseSpeed,
+                           float length = 0f, float halfHeight = 0f)
     {
-        float bottom = _water.DepthAt(position.X, position.Y);
         var agent = new FishAgent
         {
             Id = _nextId++,
@@ -130,21 +177,40 @@ public sealed class FishSwimModel
             CruiseSpeed = cruiseSpeed,
             Position = position,
             WanderAngle = _rng.Range(0f, (2f * MathF.PI)),
+            Length = length,
+            HalfHeight = halfHeight,
         };
         agent.Cruise = minDepth + (maxDepth - minDepth) * 0.5f * _rng.NextFloat() * _rng.NextFloat();
-        agent.Depth = PreferredDepth(agent, bottom);
         agent.Velocity = new Vector2(MathF.Sin(agent.WanderAngle), MathF.Cos(agent.WanderAngle)) * cruiseSpeed;
+        Settle(agent);
         _agents.Add(agent);
         return agent;
     }
 
-    /// <summary>Depth the fish wants at a point: inside its band, but never touching the bottom.</summary>
-    public static float PreferredDepth(FishAgent a, float bottom)
+    /// <summary>Puts a fish (placed or moved) at the depth it wants where it is now.</summary>
+    public void Settle(FishAgent a)
     {
-        float floor = MathF.Max(bottom - 0.15f, 0.1f);
+        a.Bed = BedUnder(a.Position, DirOf(a), a.Length);
+        a.Depth = PreferredDepth(a, a.Bed);
+    }
+
+    /// <summary>Depth the fish wants over <paramref name="bed"/> m of water: inside its band, its body never touching
+    /// the bed nor breaking the surface.</summary>
+    public float PreferredDepth(FishAgent a, float bed)
+    {
         float want = a.Cruise > 0f ? a.Cruise : (a.MinDepth + a.MaxDepth) * 0.5f;
         want = Math.Clamp(want, a.MinDepth, a.MaxDepth);
-        return Math.Clamp(want, 0.1f, floor);
+        // (the old floor: 15 cm over the bed for a point fish)
+        return Fit(a, bed, MathF.Min(want, bed - 0.15f));
+    }
+
+    /// <summary>A depth for the fish's middle inside DepthRange (the bed wins when the water is too shallow).</summary>
+    private float Fit(FishAgent a, float bed, float depth)
+    {
+        DepthRange(a, bed, out float top, out float bottom);
+        if (bottom < top)
+            return MathF.Max(bottom, 0.05f);
+        return Math.Clamp(depth, top, bottom);
     }
 
     /// <summary>
@@ -243,11 +309,22 @@ public sealed class FishSwimModel
             else if (threatDist < CalmDistance && threatDist > 1e-4f)
                 steer += away / threatDist * a.CruiseSpeed * 0.8f * (1f - threatDist / CalmDistance);
 
-            // Keep off the shore: look ahead and turn towards deeper water.
-            var dir = a.Velocity.LengthSquared() > 1e-6f ? Vector2.Normalize(a.Velocity) : new Vector2(0f, -1f);
-            var ahead = a.Position + dir * 1.5f;
-            if (_water.DepthAt(ahead.X, ahead.Y) < MinWaterDepth + 0.2f)
-                steer += DeeperDirection(a.Position) * a.CruiseSpeed * 3f;
+            // Keep to the spot the school likes (gently: a school roams some 10 m round it).
+            if (a.Home is Vector2 home && a.Fear <= 0f)
+            {
+                var toHome = home - a.Position;
+                float far = toHome.Length();
+                if (far > 6f)
+                    steer += toHome / far * a.CruiseSpeed * 0.5f * MathF.Min((far - 6f) / 10f, 1f);
+            }
+
+            // Keep off the shore: look ahead (further for a longer body) and turn towards water the body fits in.
+            var dir = DirOf(a);
+            float need = NeedDepth(a);
+            float here = a.Bed;
+            var ahead = a.Position + dir * (1.5f + a.Length);
+            if (_water.DepthAt(ahead.X, ahead.Y) < need + 0.2f || here < need + 0.05f)
+                steer += DeeperDirection(a.Position) * a.CruiseSpeed * (here < need ? 5f : 3f);
 
             float maxSpeed = a.CruiseSpeed * (a.Fear > 0f ? 4f : 1.6f);
             var v = a.Velocity + steer * dt * 2f;
@@ -257,22 +334,47 @@ public sealed class FishSwimModel
             a.Velocity = v;
 
             var next = a.Position + v * dt;
-            float bottom = _water.DepthAt(next.X, next.Y);
-            if (bottom < MinWaterDepth)
+            var nextDir = v.LengthSquared() > 1e-8f ? Vector2.Normalize(v) : dir;
+            float bed = BedUnder(next, nextDir, a.Length);
+            if (bed < need && bed < here)
             {
-                // Never beach: bounce back instead of moving onto land.
-                a.Velocity = -a.Velocity * 0.5f;
-                a.WanderAngle += MathF.PI;
-                bottom = _water.DepthAt(a.Position.X, a.Position.Y);
+                // Never into water the body does not fit in (the nose or the tail would go into the bed): stay and turn
+                // towards deeper water over a few frames instead of moving on.
+                var deeper = DeeperDirection(a.Position);
+                a.Velocity = Vector2.Lerp(a.Velocity, deeper * a.CruiseSpeed * 0.5f, Math.Clamp(dt * 6f, 0f, 1f));
+                a.WanderAngle = MathF.Atan2(deeper.X, deeper.Y);
+                bed = BedUnder(a.Position, DirOf(a), a.Length);
             }
             else
             {
                 a.Position = next;
             }
 
-            float want = PreferredDepth(a, bottom);
+            float want = PreferredDepth(a, bed);
             a.Depth += (want - a.Depth) * Math.Clamp(dt * 0.8f, 0f, 1f);
-            a.Depth = Math.Clamp(a.Depth, 0.05f, MathF.Max(bottom - 0.05f, 0.05f));
+            // the whole body in the water: the surface over its back, the bed under its nose, middle and tail
+            a.Depth = Fit(a, bed, a.Depth);
+            a.Bed = bed;
+        }
+    }
+
+    /// <summary>Moves a whole school to a new spot (keeping the fish's places round its middle where the water lets
+    /// them): the lake round the angler is kept alive however far they walk or row.</summary>
+    public void MoveSchool(IReadOnlyList<FishAgent> school, Vector2 centre)
+    {
+        foreach (var a in school)
+        {
+            if (a.Hooked)
+                continue;
+            var p = centre + new Vector2(_rng.Range(-1.8f, 1.8f), _rng.Range(-1.8f, 1.8f));
+            if (_water.DepthAt(p.X, p.Y) < NeedDepth(a) + 0.1f)
+                p = centre;
+            a.Position = p;
+            a.Home = centre;
+            a.Fear = 0f;
+            a.WanderAngle = _rng.Range(0f, 2f * MathF.PI);
+            a.Velocity = new Vector2(MathF.Sin(a.WanderAngle), MathF.Cos(a.WanderAngle)) * a.CruiseSpeed;
+            Settle(a);
         }
     }
 
