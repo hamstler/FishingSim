@@ -82,7 +82,7 @@ namespace FishingSim.Game
                 ref var s = ref _probe.settingsRaw;
                 // the far hills and the backdrop stand kilometres away (the default 1 km cut them off)
                 s.cameraSettings.frustum.farClipPlaneRaw = Backdrop.Reach;
-                s.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer));
+                s.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer) | (1 << Forest.HorizonLayer));
                 s.cameraSettings.customRenderingSettings = true;
                 // the mirrored view is a second render of the scene (~2 ms of GPU on an RTX 3080 at 1080p): without the
                 // screen-space extras and the sun's shadow maps (the ripples blur them away), at a coarser level of detail

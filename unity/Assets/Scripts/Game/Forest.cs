@@ -475,6 +475,12 @@ namespace FishingSim.Game
         }
 
         private readonly List<Batch> _batches = new();
+        /// <summary>
+        /// The horizon crowns' layer (the stands round the map and the map trees' horizon crowns): like the backdrop's,
+        /// not cut by the camera's view distance (Settings.Apply), and left out of the water's planar mirror (WaterLook):
+        /// a second render of ~80 000 cards for a reflection the ripples blur cost ~2 ms of GPU on High.
+        /// </summary>
+        public const int HorizonLayer = 26;
         /// <summary>Smoke: batches whose <see cref="Batch.Tag"/> bit is set here are not drawn (what the far forest costs).</summary>
         public static int DebugSkip;
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
@@ -1880,7 +1886,8 @@ namespace FishingSim.Game
             {
                 // the far and horizon levels on the backdrop's layer: the camera's view distance (layerCullDistances, 350 m
                 // on the short view) cut whole far cells off; the forest keeps its own ranges
-                Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true, near ? 0 : Backdrop.Layer);
+                Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true,
+                    near ? 0 : b.Tag != 0 ? HorizonLayer : Backdrop.Layer);
                 if (proxy != null)
                     Graphics.DrawMeshInstanced(proxy, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.ShadowsOnly, false, 0);
             }

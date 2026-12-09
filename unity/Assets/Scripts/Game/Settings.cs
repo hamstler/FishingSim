@@ -259,7 +259,7 @@ namespace FishingSim.Game
                 camera.farClipPlane = Backdrop.Reach;
                 var distances = new float[32];
                 for (int i = 0; i < distances.Length; i++)
-                    distances[i] = i == Backdrop.Layer ? 0f : far;
+                    distances[i] = i == Backdrop.Layer || i == Forest.HorizonLayer ? 0f : far;
                 camera.layerCullDistances = distances;
                 camera.allowMSAA = false;
             }
