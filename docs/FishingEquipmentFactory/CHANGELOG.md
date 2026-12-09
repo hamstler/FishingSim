@@ -1,5 +1,10 @@
 # Changelog fabryki
 
+## Przynęty na haczyk 0.1.0 (2026-12-09), generator haczyków i 6 benchmarków przynęt
+- `cad/bait_hook.py`: haczyki jako bryły B-rep (jeden loft drutu zakończony szpicem, zadziory, oczko-pierścień z tego samego drutu albo łopatka). STEP, GLB master i LOD0, JSON z linią środkową drutu i punktami. Wzory sode, chinu, chinu_spade, iseama, baitholder, livebait; 8 rozmiarów od #16 do 1/0 według tabel gry.
+- `efactory/bait_*.py`: rosówka nawleczona, 3 czerwie, 2 ziarna kukurydzy, kulka 15 mm na włosie z węzłem bezwęzłowym, płatek chleba, ukleja na żywca przez wargę. Rendery clay, materiałowe, makra, w skali z linijką, siatka. Eksport GLB (początek = LineAttach, UV „Motion” na ruch, kolor „Col”) z JSON-em punktów montażowych.
+- Specyfikacja: BAIT_GENERATOR_SPEC.md.
+
 ## 0.2.0 (2026-12-09), przebudowa geometrii: B-rep zamiast siatek z primitive'ów
 - V0.1 zabezpieczone: tag `factory-reel-v0.1`, generator v0.1 bez zmian w `efactory/`.
 - Nowy generator `tools/equipment_factory/cad/` (build123d / OpenCASCADE), spec `specs/reel_spin_3000_v02.json`:

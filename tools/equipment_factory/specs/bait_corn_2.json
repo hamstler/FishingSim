@@ -1,0 +1,85 @@
+{
+ "id": "bait_corn_2",
+ "generator": "bait_build",
+ "generator_version": "0.1.0",
+ "kind": "corn",
+ "game_bait_id": "corn",
+ "hook": "hook_chinu_10_blacknickel",
+ "seed": 2,
+ "kernel": {
+  "what": "canned sweet corn kernel (Zea mays saccharata)",
+  "height_mm": 8.6,
+  "width_mm": 7.4,
+  "thickness_mm": 4.4,
+  "status": "S: sweet corn kernels 8-11 mm deep, 6-9 mm wide, 4-5 mm thick; colours P",
+  "colour": [
+   0.97,
+   0.74,
+   0.16
+  ],
+  "colour_cap": [
+   0.95,
+   0.9,
+   0.66
+  ],
+  "colour_germ": [
+   0.99,
+   0.88,
+   0.5
+  ],
+  "around": 48,
+  "rings": 40,
+  "crown_r_mm": 2.0,
+  "section_exp": 2.5
+ },
+ "places": [
+  {
+   "at": 0.36,
+   "from": "bend_start",
+   "to": "bend_end",
+   "crown": "out",
+   "swing_deg": 0,
+   "pierce_from_centre_mm": 2.2
+  },
+  {
+   "at": 0.22,
+   "from": "bend_end",
+   "to": "tip",
+   "crown": "out",
+   "swing_deg": 70,
+   "pierce_from_centre_mm": 2.2
+  }
+ ],
+ "budget_tris": 3000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "q34_back",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "point",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -1.0
+   ],
+   "radius_mm": 3.5,
+   "view": "q34"
+  },
+  {
+   "name": "kernels",
+   "at": "GapeCentre",
+   "offset": [
+    0,
+    0,
+    -1.0
+   ],
+   "radius_mm": 7.5,
+   "view": "q34_back"
+  }
+ ]
+}

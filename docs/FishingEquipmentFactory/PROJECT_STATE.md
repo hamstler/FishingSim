@@ -77,3 +77,45 @@ bash /x/Gra/heavy-queue/run.sh "kto: reel" "C:/Program Files/Blender Foundation/
 ```
 
 Sama budowa trwa ok. 9 s, wszystkie rendery (96 próbek, 1200×900, RTX 3080 OptiX) ok. 40 s, a eksport GLB ok. 12 s. Blender uruchamiamy tylko bez okna i tylko przez kolejkę ciężkich zadań.
+
+## Przynęty na haczyk: stan na 2026-12-09 (generator v0.1.0, etap 1), **czeka na ocenę użytkownika**
+
+Specyfikacja: [BAIT_GENERATOR_SPEC.md](BAIT_GENERATOR_SPEC.md). Iteracje i ocena: [VISUAL_QA.md](VISUAL_QA.md#przynęty-na-haczyk-v01-iteracje-2026-12-09).
+
+### Zrobione
+
+- **Generator haczyków B-rep** (`cad/bait_hook.py`, build123d/OCCT):
+  - 6 wzorów (sode, chinu, chinu z łopatką, iseama, baitholder, livebait), 8 egzemplarzy od #16 do 1/0;
+  - wymiary L i d z tabel gry, proporcje wzorów (S);
+  - wszystkie bryły ważne;
+  - wyjście: STEP, GLB master i LOD0 (3,3–5,7 tys. tr.; za ciężki, do v0.2), JSON z linią środkową drutu, punktami i masą.
+- **6 benchmarków przynęt** (`efactory/bait_*.py`):
+  - rosówka nawleczona na baitholder #4;
+  - 3 czerwie na sode #16;
+  - 2 ziarna kukurydzy na chinu #10;
+  - kulka 15 mm na włosie z węzłem bezwęzłowym na iseama #6;
+  - płatek chleba na chinu spade #10;
+  - ukleja 90 mm przez wargę na livebait #2 (model ukleji z gry).
+- **Rendery**: clay, materiałowe, makra, w skali z linijką, siatka. Arkusze w `renders/bait_*_v0.1.jpg`, pełne PNG w `X:\Gra\equipment-factory-builds\bait\`.
+- **Eksport GLB do gry**:
+  - początek układu = LineAttach (węzeł żyłki), +Y w górę, metry;
+  - puste obiekty montażowe: PointTip, BarbTip, EyeCentre, BendBottom, BaitHeld oraz dla kulki HairExit i BoilieCentre;
+  - UV „Motion” (TEXCOORD_1) do ruchu miękkich przynęt w shaderze, kolor wierzchołków (COLOR_0);
+  - JSON z punktami w mm i m.
+  - Sprawdzone przez odczyt nagłówka GLB.
+  - Budżety: przynęta 3–4 tys. tr. plus haczyk LOD0; żywiec 30 tys. (model z gry bez zmian).
+
+### Uczciwa ocena
+
+Haczyki, rosówka, węzeł z włosem, chleb i żywiec wyglądają realistycznie w renderach Cycles z bliska i w skali. Kukurydza i czerwie są poprawne, ale słabsze: kukurydza „cukierkowa”, czerwie lekko się przenikają (0,67 mm). Kulka ma za jasny kolor i zły kształt stopera.
+
+**Gra dostanie mniej niż widać w renderach.** GLB niesie tylko kolor wierzchołków i stałe współczynniki, bez wypalonych tekstur. Pory, cętki i mokry połysk zostają w Cycles. W Unity nic nie jest podpięte ani uruchomione.
+
+### Następne kroki (v0.2, po ocenie użytkownika)
+
+Pełna lista jest w BAIT_GENERATOR_SPEC.md. Najważniejsze:
+1. Bake tekstur do GLB.
+2. Pozostałe przynęty z gry: czerwony robak, pinkie, ochotka, konopie, groch, kasza, ciasto, pellet, pop-up, skórka, pędrak, jętka.
+3. Pozostałe sposoby zakładania robaka i żywiec przez grzbiet.
+4. LOD1.
+5. Integracja w `FloatRig.Dress` z vertex shaderem ruchu.

@@ -1,0 +1,88 @@
+{
+ "id": "bait_boilie_hair",
+ "generator": "bait_build",
+ "generator_version": "0.1.0",
+ "kind": "boilie_hair",
+ "game_bait_id": "boilie",
+ "hook": "hook_iseama_6_ptfe",
+ "seed": 4,
+ "boilie": {
+  "what": "sinking boilie 15 mm (strawberry/fishmeal mix)",
+  "diameter_mm": 15.0,
+  "status": "S: standard boilie sizes 10/12/15/18/20/24 mm; colours P",
+  "colour_lin": [
+   0.33,
+   0.065,
+   0.022
+  ],
+  "speck_dark_lin": [
+   0.03,
+   0.015,
+   0.008
+  ],
+  "speck_light_lin": [
+   0.55,
+   0.4,
+   0.17
+  ],
+  "around": 96,
+  "rings": 72
+ },
+ "hair": {
+  "braid_mm": 0.3,
+  "turns": 7,
+  "gap_mm": 3.5,
+  "drill_mm": 1.1,
+  "stop_len_mm": 6.0,
+  "hooklink_mm": 38.0,
+  "colour_lin": [
+   0.045,
+   0.06,
+   0.032
+  ],
+  "status": "S: 15-25 lb coated braid 0.25-0.35 mm; knotless knot 5-8 turns; hair gap 3-6 mm"
+ },
+ "budget_tris": 3500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "q34_back",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "knotless_knot",
+   "at": "HairExit",
+   "offset": [
+    0,
+    0,
+    1.5
+   ],
+   "radius_mm": 4.5,
+   "view": "q34"
+  },
+  {
+   "name": "boilie",
+   "at": "BoilieCentre",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 9.0,
+   "view": "q34"
+  },
+  {
+   "name": "point",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -1.0
+   ],
+   "radius_mm": 3.5,
+   "view": "q34"
+  }
+ ]
+}

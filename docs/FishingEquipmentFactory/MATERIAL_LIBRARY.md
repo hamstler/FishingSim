@@ -23,3 +23,20 @@ Spec ma pole `wear` (dziś tylko `factory_new`). Plan: poziomy `factory_new`, `u
 ## Gra
 
 Do gry materiały trafiają przez **bake** (kolor, ORM, normal 4096 → 2048 na UV LOD-u gry). Ten etap jest jeszcze niezrobiony. Do tego czasu eksport GLB odłącza proceduralne wejścia i zostawia stałe współczynniki: kolor, metaliczność, chropowatość bazowa. Rowki toczenia, pory EVA i splot plecionki są więc w GLB niewidoczne. Znany błąd: połysk włókien EVA eksportuje się jako biała warstwa sheen, przez co gałka w GLB jest za jasna. Naprawi to bake albo zerowanie sheen przed eksportem.
+
+## Przynęty na haczyk (`efactory/bait_mat.py`, tylko węzły, bez pobranych tekstur)
+
+Wykończenia haczyków (`FINISHES`): nikiel, black nickel, brąz, czerwony lakier, złoto, PTFE (matowy szary).
+
+| Materiał | Zrobione z |
+|---|---|
+| robak | kolor z atrybutu „Col” (pierścienie, siodełko, pręga) z drobną zmiennością; SSS 0,45; plamisty mokry płaszcz (coat 0,3–0,9 z szumu); cienka warstwa 320 nm (opalizacja kutykuli); bump bruzd |
+| czerwiak | kremowy z „Col” (cień jelita, czarne haczyki gębowe); SSS 1,0 o promieniu (1, 0,78, 0,5) |
+| kukurydza | „Col” (kiełek, trzonek); chropowatość 0,3, coat 0,8, SSS 0,9 |
+| kulka | baza stała ze specu; szum plam; cętki: woronoj zaburzony szumem, losowy rozmiar i odcień komórki; bump ziarna i porów; sheen |
+| chleb | „Col” (cień w porach); bez połysku |
+| plecionka | bump splotu z UV (ping-pong) |
+| stoper | przezroczysty plastik |
+| linijka | satynowa stal, czarny tusz |
+
+Do GLB idzie `game_material`: Base Color z „Col” (albo stała), metaliczność i chropowatość jako stałe. Reszta czeka na bake (v0.2).

@@ -56,3 +56,15 @@ Przykład benchmarku (Blender, mm): HandlePivot (0, −24, −15), KnobPivot wzg
 - Wartości dla RAIDEN 3000 są w `parts.json` → `_winding` (mm).
 
 Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez błędów. **Nie podpięty** do `Fishing.cs` (`DressSpool` wycina dziś nawój z modeli Meshy i skaluje go `SpoolShells`) i nie sprawdzony w grze. Podpięcie nastąpi po akceptacji geometrii.
+
+## Przynęty na haczyk (plan, nic nie podpięte)
+
+Czeka na akceptację renderów przez użytkownika.
+
+- **Wczytanie**: `FloatRig.Dress(realSize, baitId)` dziś buduje haczyk i przynętę z MeshKit. Ścieżka fabryczna wczytuje `<bait>.glb` (początek = LineAttach), wiesza go na końcu przyponu i ukrywa przynętę z MeshKit. Haczyk bez przynęty: GLB haczyka (LOD0) z `hooks/`.
+- **Punkty montażowe** z JSON-a:
+  - `PointTip`: test przebicia i debug;
+  - `BaitHeld`: skubanie i zsuwanie przynęty (BaitWear);
+  - `HairExit` i `BoilieCentre`: metoda karpiowa.
+- **Ruch**: shader HDRP z TEXCOORD_1 („Motion”: x = łuk od miejsca trzymania, y = swoboda), przesunięcie wierzchołka `A·y²·sin(2π(x/λ − f·t))`. Amplituda rośnie z `BaitWear.Appeal`, jest 0 dla twardych przynęt. Żywiec: dotychczasowa fala pływania ryby, z pyskiem przypiętym do haczyka.
+- **Skala**: GLB jest w metrach, 1:1, tak jak dzisiejszy haczyk z `FloatRig.Dress` (to samo prawo długości). Przynęta z fabryki ma prawdziwe wymiary, więc kukurydza czy czerwie mogą być w grze mniejsze niż dzisiejsze bryły MeshKit. Do sprawdzenia przy integracji.
