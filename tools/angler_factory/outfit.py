@@ -326,6 +326,145 @@ def subdivide(g, P, keep):
     return np.array(P), list(range(len(faces)))
 
 
+def hug_edges(outer, layers, gap, band, skip=None):
+    """Draw an outer garment's open edges in onto the layers under it: each vertex within band of an open edge (not
+    the skip ones, e.g. a cut armhole that stands off on purpose) moves along the line to its closest point on those
+    layers until it lies gap off them, fully at the edge and fading out over band. A vest's front panels stood 11-20
+    mm off the shirt, and one saw in under their edges far past where the shirt under them was removed."""
+    used = np.unique(np.concatenate([np.asarray(outer["faces"][i]) for i in outer["keep"]]))
+    edge = open_edge([outer["faces"][i] for i in outer["keep"]], outer["P"])
+    if skip is not None:
+        edge &= ~skip
+    if not edge.any():
+        return {"moved_vertices": 0}
+    de, _ = cKDTree(outer["P"][edge]).query(outer["P"][used])
+    x = np.clip(1 - de / band, 0, 1)
+    h = x * x * (3 - 2 * x)
+    sel, h = used[h > 0], h[h > 0]
+    P = outer["P"][sel]
+    best_d = np.full(len(P), np.inf)
+    Q = P.copy()
+    for u in layers:
+        cand = cl.candidates(u["I"], u["Pf"], P, k=8)
+        tri, bary = cl.partner(P, u["Pf"], u["I"], cand)
+        q = np.einsum("vk,vkc->vc", bary, u["Pf"][u["I"][tri]])
+        d = np.linalg.norm(P - q, axis=1)
+        better = d < best_d
+        Q[better], best_d[better] = q[better], d[better]
+    far = best_d > gap
+    new_d = np.where(far, best_d - (best_d - gap) * h, best_d)
+    outer["P"][sel] = Q + (P - Q) * (new_d / np.maximum(best_d, 1e-9))[:, None]
+    mv = best_d - new_d
+    return {"moved_vertices": int((mv > 1e-4).sum()), "max_move_mm": round(float(mv.max() * 1000), 1),
+            "gap_at_edge_before_mm": round(float(np.median(best_d[h > 0.99]) * 1000), 1) if (h > 0.99).any() else None}
+
+
+def fit_closer(outer, layers, knee, ratio, reach, smooth, skip=None, skip_band=0.04):
+    """Bring a loose garment closer to the layers under it, keeping its own relief: the gap to them (each vertex's
+    distance to its closest point there, within reach) is split into its smooth part (smooth Laplacian passes over
+    the garment) and the detail on it (pockets, flaps, folds); the smooth part above knee is scaled by ratio, the
+    detail kept, and each vertex moves along the line to its closest point to the new gap. Near the skip vertices (a
+    cut armhole, standing off on purpose) the move fades out over skip_band. The MakeHuman vest stood 24 mm off the
+    shirt in the middle, up to 75 mm: one saw far in under it, and kneeling folded its front panels through the
+    shirt."""
+    used = np.unique(np.concatenate([np.asarray(outer["faces"][i]) for i in outer["keep"]]))
+    P = outer["P"][used]
+    best_d = np.full(len(P), np.inf)
+    Q = P.copy()
+    for u in layers:
+        cand = cl.candidates(u["I"], u["Pf"], P, k=8)
+        tri, bary = cl.partner(P, u["Pf"], u["I"], cand)
+        q = np.einsum("vk,vkc->vc", bary, u["Pf"][u["I"][tri]])
+        d = np.linalg.norm(P - q, axis=1)
+        better = d < best_d
+        Q[better], best_d[better] = q[better], d[better]
+    g = np.full(len(outer["P"]), np.nan)
+    g[used] = best_d
+    # the smooth part over the garment's own surface (seam copies welded: one value per place)
+    _, weld = np.unique(np.round(outer["P"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    nw = weld.max() + 1
+    gw = np.zeros(nw)
+    cnt = np.zeros(nw)
+    np.add.at(gw, weld[used], best_d)
+    np.add.at(cnt, weld[used], 1)
+    ok = cnt > 0
+    gw[ok] /= cnt[ok]
+    nbw = [set() for _ in range(nw)]
+    for f in (outer["faces"][i] for i in outer["keep"]):
+        f = weld[np.asarray(f)]
+        for i in range(len(f)):
+            a, b = int(f[i]), int(f[(i + 1) % len(f)])
+            if a != b:
+                nbw[a].add(b)
+                nbw[b].add(a)
+    nbw = [np.array(sorted(n), np.int64) for n in nbw]
+    low = gw.copy()
+    for _ in range(smooth):
+        low = np.array([low[n].mean() if len(n) and ok[i] else low[i] for i, n in enumerate(nbw)])
+    lo = low[weld[used]]
+    lo_new = np.where(lo > knee, knee + (lo - knee) * ratio, lo)
+    new_d = np.maximum(best_d - (lo - lo_new), 0.0)
+    w = (best_d < reach).astype(float)
+    if skip is not None and skip.any():
+        ds, _ = cKDTree(outer["P"][skip]).query(P)
+        x = np.clip(ds / skip_band, 0, 1)
+        w *= x * x * (3 - 2 * x)
+    new_d = best_d + (new_d - best_d) * w
+    outer["P"][used] = Q + (P - Q) * (new_d / np.maximum(best_d, 1e-9))[:, None]
+    mv = best_d - new_d
+    return {"moved_vertices": int((mv > 1e-4).sum()), "max_move_mm": round(float(mv.max() * 1000), 1),
+            "gap_mm_before": [round(float(x), 1) for x in np.percentile(best_d[best_d < reach] * 1000, [50, 90, 100])],
+            "gap_mm_after": [round(float(x), 1) for x in np.percentile(new_d[best_d < reach] * 1000, [50, 90, 100])]}
+
+
+def crossings_below(Q, T):
+    """How many of the triangles T (n, 3, 3) a ray straight down from each point Q crosses."""
+    out = np.zeros(len(Q), int)
+    a, b, c = T[:, 0][:, [0, 2]], T[:, 1][:, [0, 2]], T[:, 2][:, [0, 2]]
+    den = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    ok = np.abs(den) > 1e-14
+    T, a, b, c, den = T[ok], a[ok], b[ok], c[ok], den[ok]
+    for s in range(0, len(Q), 256):
+        q = Q[s:s + 256]
+        x, z = q[:, 0, None], q[:, 2, None]
+        w0 = ((b[:, 1] - c[:, 1]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (z - c[:, 1])) / den
+        w1 = ((c[:, 1] - a[:, 1]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (z - c[:, 1])) / den
+        w2 = 1 - w0 - w1
+        y = w0 * T[:, 0, 1] + w1 * T[:, 1, 1] + w2 * T[:, 2, 1]
+        out[s:s + 256] = ((w0 >= 0) & (w1 >= 0) & (w2 >= 0) & (y < q[:, 1, None])).sum(1)
+    return out
+
+
+def on_edge_line(e, bary):
+    """e: (n, 3) open-edge flags of the corners of each closest triangle, bary: (n, 3) the closest points' weights.
+    True where the closest point lies on a side whose two corners are both on the open edge, or on a corner on the
+    open edge: the point is beside the garment's edge (a shirt corner past a vest's front edge), not under or over its
+    surface."""
+    on = np.zeros(len(e), bool)
+    for x, y, z in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        on |= e[:, x] & e[:, y] & (bary[:, z] < 1e-4)
+        on |= e[:, x] & (bary[:, y] < 1e-4) & (bary[:, z] < 1e-4)
+    return on
+
+
+def settle_under(P, used, Pout, tri, n_out, edge, depth, reach=0.02):
+    """Inner vertices that lie on the outer side of the layer over them, or less than depth under it, go in to depth
+    under it (along the outer surface's normal at their closest point). A vertex whose closest point is on the outer
+    layer's open edge line lies beside the layer (a sleeve past an armhole, the neck over a collar) and stays. The
+    coarse outer layers cut chords between their vertices: inner points between them came through by a few mm in the
+    modelled pose already. Returns how many moved and the largest move (mm)."""
+    cand = cl.candidates(tri, Pout, P[used], k=8)
+    t, bary = cl.partner(P[used], Pout, tri, cand)
+    q = np.einsum("vk,vkc->vc", bary, Pout[tri[t]])
+    d = np.linalg.norm(P[used] - q, axis=1)
+    sd = np.einsum("ij,ij->i", P[used] - q, n_out[t])
+    sel = (d < reach) & ~on_edge_line(edge[tri[t]], bary) & (sd > -depth)
+    mv = sd[sel] + depth
+    P[used[sel]] -= mv[:, None] * n_out[t[sel]]
+    return {"moved_vertices": int(sel.sum()), "max_move_mm": round(float(mv.max() * 1000), 1) if sel.any() else 0.0}
+
+
 def smooth_cut_edge(g, before_keep, iterations=12):
     """A cut along whole faces leaves a stair-stepped edge: slide the new edge's vertices towards the middle of their
     two neighbours along the edge (the source file's own hems and openings stay where they are)."""
@@ -529,6 +668,16 @@ def build(spec_path, out_dir, size):
             # a cut armhole's rim stands farther off what is under it (the sleeve moves under it with the arm)
             de, _ = cKDTree(outer["P"][outer["cut_edge"]]).query(outer["P"])
             gap_v = gap + (item_l["cut_edge_gap_mm"] / 1000 - gap) * np.clip(1 - de / 0.04, 0, 1)
+        if "fit_closer" in item_l:
+            fc = item_l["fit_closer"]
+            report.setdefault("fitted_closer", {})[gid] = fit_closer(
+                outer, list(under.values()), fc.get("knee_mm", 8.0) / 1000, fc.get("ratio", 0.3), fc.get("reach", 0.1),
+                fc.get("smooth", 30), skip=outer.get("cut_edge"), skip_band=fc.get("skip_band", 0.04))
+        if "hug_edges" in item_l:
+            hg = item_l["hug_edges"]
+            report.setdefault("hugged", {})[gid] = hug_edges(
+                outer, list(under.values()), hg.get("gap_mm", 4.0) / 1000, hg.get("band", 0.06),
+                skip=outer.get("cut_edge") if hg.get("skip_cut", True) else None)
         for inner_id, inner in under.items():
             mx, n = push_clear(outer, inner, gap_v, used=ou)
             report.setdefault("layers", []).append({"outer": gid, "inner": inner_id, "pushed_vertices": n,
@@ -579,6 +728,11 @@ def build(spec_path, out_dir, size):
                     # a sleeve's open edge is its turned-back hem, inside the sleeve: the cuff's rim is the fold
                     armw = g["W"][:, [k for k, nm in enumerate(ctx["names"]) if nm.startswith(("lowerarm", "hand"))]].sum(1)
                     e &= armw <= 0.5
+                if spec.get("keep_band_not_bones"):
+                    # a hem that hangs over another garment (the shirt's over the trousers) protects no skin: what is
+                    # under it lies inside the trousers
+                    low = g["W"][:, [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(spec["keep_band_not_bones"]))]].sum(1)
+                    e &= low <= 0.5
                 rims.append(g["P"][e])
         rim_d, _ = cKDTree(np.concatenate(rims)).query(V[:nbody])
         kept_back = dele[:nbody] & (rim_d < band)
@@ -745,8 +899,117 @@ def build(spec_path, out_dir, size):
             def gone(f):
                 return (((hid[f].all() if whole else (hid[f].any() and out_keep[f].all())) and not near_rim[f].any())
                         or (mh[f].any() and not mh_keep[f].any()))
+            g["removed"] = [i for i in g["keep"] if gone(g["faces"][i])]
             g["keep"] = [i for i in g["keep"] if not gone(g["faces"][i])]
             report.setdefault("faces_hidden", {})[gid] = n0 - len(g["keep"])
+    # every removed face, sorted: under a layer, or out through it (a toe through a boot's cap, skin through a
+    # sleeve: removed because it showed). A vertex is out where it lies more than 0.5 mm on the outer side of the
+    # nearest garment surface within 2 cm (that surface's side away from the skin), unless that nearest point is at the
+    # garment's open edge (a shirt corner beyond a vest's front edge is beside it, not through it). Only faces with no
+    # vertex out can leave a hole one sees into; the others never come back
+    ks = set(body_g["keep"])
+    body_g["removed"] = [i for i, f in enumerate(ctx["faces"]) if max(f) < nbody and i not in ks]
+    solid = [gid2 for gid2 in allg if gid2 not in ("Body", "Hair", "Brows", "Lashes", "Eyes", "Teeth", "Tongue")]
+    skinP = body_g["P"]
+    skin_tree = cKDTree(skinP)
+    # a garment's outside agrees with the nearest skin point's outward normal (its position would turn a boot's
+    # normals inwards wherever a toe came through it)
+    tv_skin = np.array([t for f in ctx["faces"] if max(f) < nbody for t in fan(f)], np.int64)
+    skinN = vertex_normals(skinP, tv_skin)
+    layer_tris = {}
+    for gid2 in solid:
+        g2 = allg[gid2]
+        if not g2["keep"]:
+            continue
+        tg = np.array([t for i in g2["keep"] for t in fan(g2["faces"][i])], np.int64)
+        n = np.cross(g2["P"][tg[:, 1]] - g2["P"][tg[:, 0]], g2["P"][tg[:, 2]] - g2["P"][tg[:, 0]])
+        c = g2["P"][tg].mean(1)
+        _, js = skin_tree.query(c)
+        n *= np.where(np.einsum("ij,ij->i", n, skinN[js]) >= 0, 1.0, -1.0)[:, None]
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        layer_tris[gid2] = (tg, n, open_edge([g2["faces"][i] for i in g2["keep"]], g2["P"]))
+    for gid, g in allg.items():
+        rem = g.get("removed", [])
+        if not rem:
+            continue
+        vs = np.unique(np.concatenate([np.asarray(g["faces"][i]) for i in rem]))
+        Pv = g["P"][vs]
+        best = np.full(len(vs), np.inf)
+        out_v = np.zeros(len(vs), bool)
+        for gid2, (tg, n, edge2) in layer_tris.items():
+            if gid2 == gid:
+                continue
+            cand = cl.candidates(tg, allg[gid2]["P"], Pv, k=8)
+            t, bary = cl.partner(Pv, allg[gid2]["P"], tg, cand)
+            q = np.einsum("vk,vkc->vc", bary, allg[gid2]["P"][tg[t]])
+            d = np.linalg.norm(Pv - q, axis=1)
+            sd = np.einsum("ij,ij->i", Pv - q, n[t])
+            better = (d < best) & (d < 0.02)
+            out_v[better] = (sd[better] > 0.0005) & ~on_edge_line(edge2[tg[t]], bary)[better]
+            best[better] = d[better]
+        for it in spec["items"]:
+            g2 = allg.get(it["id"])
+            if not it.get("closed_below") or g2 is None or it["id"] == gid or not g2["keep"]:
+                continue
+            # a garment closed below (a boot: open only at its top) holds what a ray straight down from a point
+            # crosses an odd number of times; below its opening's lowest point an even count is out through it (toes
+            # through a boot's side: the nearest surface there was the insole, which read them as inside)
+            tg = np.array([t for i in g2["keep"] for t in fan(g2["faces"][i])], np.int64)
+            top = g2["P"][open_edge([g2["faces"][i] for i in g2["keep"]], g2["P"])][:, 1].min()
+            lo, hi = g2["P"][np.unique(tg)].min(0), g2["P"][np.unique(tg)].max(0)
+            near = (Pv[:, 1] < top - 0.005) & np.all((Pv >= lo - 0.02) & (Pv <= hi + 0.02), axis=1)
+            if near.any():
+                k = crossings_below(Pv[near], g2["P"][tg])
+                out_v[np.where(near)[0][k % 2 == 0]] = True
+        out = np.zeros(len(g["P"]), bool)
+        out[vs] = out_v
+        g["removed_out"] = [i for i in rem if out[g["faces"][i]].any()]
+        g["removed"] = [i for i in rem if not out[g["faces"][i]].any()]
+        report.setdefault("removed_out_through", {})[gid] = len(g["removed_out"])
+    rv = spec.get("restore_visible")
+    if rv:
+        # what the rules above removed but one can still see into from some direction (beside a vest's front edge
+        # standing off the shirt, up an armhole, under a hem from below) comes back, with the faces round it: a face
+        # goes only where no view finds it in front of a cavity (see_qa.py, the same test)
+        from see_qa import seen_through
+        skip = set(rv.get("not_occluding", ["Hair", "Brows", "Lashes"]))
+        restored = {}
+        stages = [False] * rv.get("passes", 2) + [True] * rv.get("passes", 2)
+        for body_stage in stages:
+            vis = [g2["P"][np.array([t for i in g2["keep"] for t in fan(g2["faces"][i])], np.int64)]
+                   for gid2, g2 in allg.items() if gid2 not in skip and g2["keep"]]
+            # skin comes back only near the openings one looks into (collar, neckline, cuffs): elsewhere restored skin
+            # under a garment came through it in the animations
+            within = rv.get("body_within", np.inf)
+            near_open = (np.minimum(rim_d, collar_d) < within) | (cuff_d < rv.get("cuff_within", within))
+            # the garments first (their faces fill a hole over the skin), then the skin where one still sees in; a
+            # garment face that came out through the layer over it (beside a vest's armhole) comes back too when one
+            # sees into a hole through it: the settling below takes it in under that layer
+            rem = [(gid2, kind, i, t) for gid2, g2 in allg.items() if gid2 in rv.get("layers", allg.keys())
+                   and (gid2 == "Body") == body_stage
+                   for kind in (("removed", "removed_out") if gid2 != "Body" and rv.get("garments_out", True) else ("removed",))
+                   for i in g2.get(kind, []) for t in fan(g2["faces"][i])
+                   if gid2 != "Body" or near_open[g2["faces"][i]].any()]
+            if not rem:
+                continue
+            hid_T = np.stack([allg[gid2]["P"][np.asarray(t)] for gid2, _, _, t in rem])
+            seen, per_view = seen_through(np.concatenate(vis), hid_T, rv.get("px_mm", 2.5) / 1000)
+            back = {}
+            for k in np.where(seen)[0]:
+                back.setdefault(rem[k][0], set()).add(rem[k][2])
+            if not back:
+                continue
+            for gid2, faces_back in back.items():
+                g2 = allg[gid2]
+                # and the removed faces sharing a corner with them (a slit narrower than a pixel, a view between two)
+                ring = set(v for i in faces_back for v in g2["faces"][i])
+                faces_back |= {i for i in g2["removed"] if ring.intersection(g2["faces"][i])}
+                g2["keep"] = g2["keep"] + sorted(faces_back)
+                g2["removed"] = [i for i in g2["removed"] if i not in faces_back]
+                g2["removed_out"] = [i for i in g2.get("removed_out", []) if i not in faces_back]
+                restored[gid2] = restored.get(gid2, 0) + len(faces_back)
+            report.setdefault("restore_passes", []).append({"hole_pixels": int(sum(per_view)), "restored": {k: len(v) for k, v in back.items()}})
+        report["restored_visible"] = restored
     keep_body = body_g["keep"]
     # skin left under the clothes (the ring of faces at a rim reaches in past the band, and the band itself) sinks in,
     # deeper the further it lies from the opening: unseen, and it keeps inside as the cloth and the limb turn apart
@@ -764,6 +1027,30 @@ def build(spec_path, out_dir, size):
             amt = amt * np.clip(body_g["W"][:, cols].sum(1), 0, 1)
         P_body = P_body - Nb * amt[:, None]
         report["under_sink"] = {"vertices": int((amt > 0).sum()), "max_mm": round(float(amt.max() * 1000), 1)}
+    st = spec.get("settle")
+    if st:
+        # inner layers settled under the outer ones (outer layers first, so a shirt settled under the vest then has
+        # the skin settled under it)
+        P_body = np.array(P_body, float)
+        for pair in st["pairs"]:
+            a_id, b_id = pair.split(">")
+            gb = allg[b_id]
+            if not gb["keep"]:
+                continue
+            tg = np.array([t for i in gb["keep"] for t in fan(gb["faces"][i])], np.int64)
+            n = np.cross(gb["P"][tg[:, 1]] - gb["P"][tg[:, 0]], gb["P"][tg[:, 2]] - gb["P"][tg[:, 0]])
+            _, js = skin_tree.query(gb["P"][tg].mean(1))
+            n *= np.where(np.einsum("ij,ij->i", n, skinN[js]) >= 0, 1.0, -1.0)[:, None]
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+            edge_b = open_edge([gb["faces"][i] for i in gb["keep"]], gb["P"])
+            ga = allg[a_id]
+            Pa = P_body if a_id == "Body" else ga["P"]
+            used = np.unique(np.concatenate([np.asarray(ga["faces"][i]) for i in ga["keep"]]))
+            if a_id == "Body" and spec.get("never_hide_bones"):
+                cols = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(spec["never_hide_bones"]))]
+                used = used[body_g["W"][used][:, cols].sum(1) <= 0.5]      # the hands and the head stay as they are
+            depth = st.get("pair_depth_mm", {}).get(pair, st.get("depth_mm", 1.5)) / 1000
+            report.setdefault("settled", {})[pair] = settle_under(Pa, used, gb["P"], tg, n, edge_b, depth)
     meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     skin = spec["skin"]
     images = []
@@ -796,6 +1083,15 @@ def build(spec_path, out_dir, size):
                                        "triangles": int(len(mesh["T"])), "m_per_uv": g.get("m_per_uv")}
     path = os.path.join(out_dir, spec["id"] + ".glb")
     bd.write_glb(path, spec, ctx, meshes, materials, images)
+    # the faces removed under the clothes, in the modelled pose: see_qa.py checks that none of them can be seen
+    hid = {}
+    for gid, g in allg.items():
+        for key, rem in ((gid, g.get("removed", [])), (gid + "__out", g.get("removed_out", []))):
+            if rem:
+                Pg = P_body if gid == "Body" else g["P"]
+                tv = np.array([t for i in rem for t in fan(g["faces"][i])], np.int64)
+                hid[key] = Pg[tv].astype(np.float32)
+    np.savez_compressed(os.path.join(out_dir, "hidden_faces.npz"), **hid)
     tgt, jpos = ctx["tgt"], ctx["jpos"]
     info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
             "pelvis_scale": round(float(jpos["pelvis"][1] / tgt["pelvis"]["pos"][1]), 4),

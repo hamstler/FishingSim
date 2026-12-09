@@ -245,7 +245,19 @@
     "ao": "clothes/male_casualsuit05/male_casualsuit05_ao.png",
     "roughness": 0.88
    },
-   "status": "(W) the field jacket's body with its chest pockets (its collar and the T-shirt under it left out), sleeves cut off at the shoulder: a tan cotton angler's vest"
+   "status": "(W) the field jacket's body with its chest pockets (its collar and the T-shirt under it left out), sleeves cut off at the shoulder: a tan cotton angler's vest",
+   "hug_edges": {
+    "gap_mm": 4.0,
+    "band": 0.06
+   },
+   "hug_edges_status": "(W) the vest's open edges (not the cut armholes) are drawn in to 4 mm off the shirt, fading out over 6 cm: its front panels stood 11-20 mm off and one saw in under them past where the shirt was removed",
+   "fit_closer": {
+    "knee_mm": 6.0,
+    "ratio": 0.15,
+    "reach": 0.1,
+    "smooth": 30
+   },
+   "fit_closer_status": "(W) the vest is brought closer to the shirt keeping its own relief: the smooth part of its gap over 6 mm is scaled to 0.15 (pockets, flaps and folds kept), fading out 4 cm from the cut armholes. MakeHuman's vest stood 24 mm off the shirt in the middle (90 % under 40 mm, up to 54 mm): one looked far in under it, and kneeling folded its front panels through the shirt kept under their edges (17 of 276 frames, up to 16 mm); after it 8 mm in the middle"
   },
   {
    "id": "Boots",
@@ -262,7 +274,9 @@
     },
     "roughness": 0.6
    },
-   "status": "(W) the boots' own detail (CC0 picture's brightness) in oiled brown leather"
+   "status": "(W) the boots' own detail (CC0 picture's brightness) in oiled brown leather",
+   "closed_below": true,
+   "closed_below_status": "(W) the boot is closed but for its top: skin below the opening that a ray straight down crosses an even number of times is outside it (toes 5-8 mm out through its sides: removed, and not counted as holes; the nearest-surface test read them as inside, the insole being nearest)"
   },
   {
    "id": "Hat",
@@ -384,9 +398,12 @@
  "body_rims_only": true,
  "body_rims_status": "(W) the skin is kept within 2.5 cm of the openings one looks into (collar and neckline) and 5 cm inside the cuffs' folds; edges inside the clothes (a waistband under the shirt, a sleeve's inner hem) protect nothing",
  "surface_weights": [
-  "Body>Shirt"
+  "Body>Shirt",
+  "Shirt>Vest",
+  "Trousers>Vest",
+  "Trousers>Shirt"
  ],
- "surface_weights_status": "(W) skin kept under the shirt (at the collar and the cuffs) takes the exact weights of the shirt's point over it (barycentric on its triangle): the 3-nearest-vertex blend let the elbow crease come 10 mm through the sleeve",
+ "surface_weights_status": "(W) an inner layer's vertices under an outer one take the exact weights of the outer surface's point over them (barycentric on its triangle): the 3-nearest-vertex blend let the elbow crease come 10 mm through the sleeve and the shirt 9 mm through the vest when kneeling",
  "keep_band_rims_of": [
   "Shirt"
  ],
@@ -401,5 +418,36 @@
   ],
   "gap_mm": 3.0,
   "status": "(W) the body, then each listed layer in turn: pushed out in the modelled pose until it clears everything under it by 3 mm, then skinned like the surface right under it"
+ },
+ "keep_band_not_bones": [
+  "pelvis",
+  "spine_01",
+  "thigh"
+ ],
+ "keep_band_not_bones_status": "(W) a hem hanging over another garment (the shirt's over the trousers) protects no skin: the skin under it lies inside the trousers (kept, it came through restored trouser faces when sitting)",
+ "restore_visible": {
+  "px_mm": 2.5,
+  "passes": 2,
+  "layers": [
+   "Shirt",
+   "Trousers",
+   "Boots",
+   "Body"
+  ],
+  "body_within": 0.1,
+  "status": "(W) a removed face that one sees from any of 48 directions (every 30 degrees round, 30 and 10 degrees above and below; from below only where a camera above the ground and 30 cm off could be) in front of a cavity more than 15 mm deep comes back with the faces round it (see_qa.py, the same test): the garments first (incl. faces that came out through the layer over them, beside the vest's armhole; settle then takes them in), then the skin where one still sees in, only within 10 cm of the collar and the neckline and 20 cm into the cuffs (restored skin elsewhere came through the clothes in the animations)",
+  "cuff_within": 0.2
+ },
+ "settle": {
+  "pairs": [
+   "Shirt>Vest",
+   "Trousers>Vest",
+   "Trousers>Shirt",
+   "Body>Vest",
+   "Body>Shirt",
+   "Body>Trousers"
+  ],
+  "depth_mm": 1.5,
+  "status": "(W) inner vertices on the outer side of the layer over them, or less than 1.5 mm under it, go in to 1.5 mm under it (the coarse outer layers cut chords between their vertices; restored faces lay over them); not where the closest point is on the outer layer's open edge (a sleeve past an armhole)"
  }
 }
