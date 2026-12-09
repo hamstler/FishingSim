@@ -42,3 +42,21 @@ Skalą jest średnica przedniej wargi szpuli D (u nas 48 mm). Zdjęcie ma perspe
 ## Czego jeszcze nie zrobiono
 
 Automatyczne dopasowanie nie istnieje. Nie ma sylwetek z OpenCV, IoU ani odległości Chamfera, kamera nie jest dopasowana do zdjęć, a parametry nie są optymalizowane w SciPy. Pomiar powyżej to odczyt punktów ze zdjęcia, nie dowód dokładności. To następny krok (VISUAL_QA.md, V0.2 → V0.3).
+
+# Wędki: studium referencji (generator rod_spin V0.2, 2026-12-09)
+
+Przejrzane w przeglądarce kategorie Wikimedia Commons „Fishing rods” i „Fishing rods (details)” oraz wyszukiwanie plików (przelotki, uchwyt, rękojeść, szczytówka). Licencje sprawdzone przez API. Nic nie zostało pobrane na dysk: zdjęcia oglądałem tylko w przeglądarce.
+
+| Plik | Licencja | Autor | Co z niego wzięto |
+|---|---|---|---|
+| Fujiguides.jpg | CC BY-SA 4.0 | Drakedm09 | luźne ramy przelotek, jedno- i dwunożne |
+| Fair Play Spin Grafiet Special 4g 1m88.jpg | CC BY-SA 4.0 | Jan Bassez | cała dwuskładowa wędka ultralight w widoku z boku: przelotki z krótkimi omotkami, szczytówka, nasuwka, korkowa rękojeść |
+| A spinning reel on a rod.jpg | CC0 | JaredMcKenzie | kołowrotek 3000 na wędce: rękojeść przednia z EVA, kaptur, omotki z paskami ozdobnymi przy zaczepie |
+| Rodgrips.jpg, Rodblankimage.jpg | CC BY-SA 4.0 | Drakedm09 | nic: same pianki i goły blank |
+
+Wnioski użyte w V0.2:
+- Ramy małych przelotek to **tłoczony pas**, nie drut. Noga jest wyraźnie szersza od drutu i wygina się z płaskiej, długiej, zwężającej się stopki. Dlatego V0.2 robi stopkę i nogę z jednego pasa, który w stopce jest wygięty po obwodzie blanku i prostuje się, gdy odchodzi od blanku.
+- Dwunożne ramy na zdjęciu to pasy z wyraźną szerokością. W V0.1 nogi były cienkimi drutami.
+- Omotki są krótkie: kończą się tuż przed miejscem, gdzie noga odchodzi od blanku. Żywica tworzy przy tym przejście, a nie stopień.
+
+Czego nie ma: wolnego zdjęcia nowoczesnej przelotki zbierającej typu K/KL z bliska ani nowoczesnego uchwytu rurowego z kanałem i oknem. Rama „KL-podobna” (szeroki środnik z przetłoczeniem rozchodzący się na dwie nogi), kanał pod stopkę i okno na blank są więc **własnym projektem (W)** opartym na ogólnej wiedzy o tych częściach, nie pomiarem. Proporcje wędki nadal nie są dopasowane do zdjęć liczbowo: zdjęcie Fair Play przedstawia inną klasę (1,88 m, 4 g).

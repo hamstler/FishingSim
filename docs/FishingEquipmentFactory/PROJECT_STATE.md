@@ -1,6 +1,22 @@
 # Project Precision: stan projektu
 
-## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.1, **niezaakceptowane**
+## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.2, **niezaakceptowane**
+
+V0.2 (lista użytkownika po V0.1):
+- rama przelotek z tłoczonego pasa, rama zbierająca KL-podobna;
+- klin żywicy;
+- kanał i okno w uchwycie;
+- pięta zaczepu;
+- hero 75,9 tys. i LOD1–3 (18,1 / 7,9 / 3,1 tys.).
+
+Build w `X:\Gra\equipment-factory-builds\rod_v02\`, arkusze `renders/rod_spin_270_v0.2_*.jpg`. Otwarte punkty są w VISUAL_QA.md (sekcja V0.2):
+- szew rozwidlenia ramy zbierającej;
+- grudkowata omotka nad stopką;
+- brak klina na Guide3;
+- pięta zaczepu wciąż jak języczek;
+- LOD2–3 ponad budżetem, LOD3 z zagnieceniami.
+
+Stan V0.1 (opis poniżej):
 
 Zrobione (gałąź `claude/rod-factory-2fc006`):
 - **Generator B-rep** `tools/equipment_factory/cad/rod_spin.py` (build123d / OCCT) ze specu `specs/rod_spin_270_bench.json`. Benchmark: BOREALIS GLIMT 270 S, spinning 270 cm, 10–30 g, Fast, 2 sekcje.

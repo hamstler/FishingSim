@@ -11,8 +11,8 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
-from build123d import (Axis, Box, Cylinder, Edge, Face, Helix, Location, Sphere, Torus, Vector, Wire, extrude,
-                       revolve, sweep)
+from build123d import (Axis, Box, Cylinder, Edge, Face, Helix, Keep, Location, Plane, ShapeList, Sphere, Torus,
+                       Vector, Wire, extrude, revolve, sweep)
 
 from cad import shapes as S
 
@@ -41,6 +41,48 @@ def one(shape):
 def V(r, a):
     """(radius, along) of a lathe profile -> a point in the XY plane (revolved about Y)."""
     return Vector(float(r), float(a), 0.0)
+
+
+def band_section(w, t, kappa, rib=0.0, n=56):
+    """A stamped strip's section (2D, local y = away from the blank): width w, thickness t, bent about a centre
+    1/kappa below it (kappa = 1/radius: the foot hugging the blank; 0 = flat), fully rounded edges, and an optional
+    pressed rib: the outer face raised by rib x t in the middle (a stiffening bead). Counter-clockwise from +x."""
+    ue = max(1e-3, w / 2 - t / 2)
+
+    def frame(u):
+        if kappa < 1e-6:
+            return np.array([u, 0.0]), np.array([1.0, 0.0]), np.array([0.0, 1.0])
+        a = kappa * u
+        c = np.array([math.sin(a) / kappa, (math.cos(a) - 1) / kappa])
+        return c, np.array([math.cos(a), -math.sin(a)]), np.array([math.sin(a), math.cos(a)])
+
+    def outer(u):
+        b = max(0.0, 1 - (u / ue) ** 2) ** 2 if rib > 0 else 0.0
+        return t / 2 + rib * t * b
+
+    pts = []
+    m = 9
+    c, tg, nr = frame(ue)
+    for k in range(m):                                  # +x edge: tip -> outer face
+        th = math.pi / 2 * k / m
+        pts.append(c + t / 2 * (math.cos(th) * tg + math.sin(th) * nr))
+    for u in np.linspace(ue, -ue, 30):                  # outer face
+        c, tg, nr = frame(u)
+        pts.append(c + outer(u) * nr)
+    c, tg, nr = frame(-ue)
+    for k in range(1, 2 * m):                           # -x edge round: outer -> tip (-tg) -> inner
+        ph = math.pi * k / (2 * m)
+        pts.append(c + t / 2 * (math.cos(ph) * nr - math.sin(ph) * tg))
+    for u in np.linspace(-ue, ue, 30):                  # inner face
+        c, tg, nr = frame(u)
+        pts.append(c - t / 2 * nr)
+    c, tg, nr = frame(ue)
+    for k in range(1, m):                               # back to the tip
+        th = -math.pi / 2 + math.pi / 2 * k / m
+        pts.append(c + t / 2 * (math.cos(th) * tg + math.sin(th) * nr))
+    P = S.resample_closed(np.array(pts), n)
+    i = int(np.argmax(P[:, 0] - 1e-3 * np.abs(P[:, 1])))
+    return np.roll(P, -i, axis=0)
 
 
 def catmull_open(P, per=16):
@@ -75,6 +117,7 @@ class SpinningRod:
         self.fe = bl["ferrule"]
         self.section = (self.tip_y - self.blank0) / self.joints
         self.parts = {}
+        self.proxies = {}        # name -> a plainer solid for the LODs (no grooves, flutes, window)
         self.points = {}
         self.guides = []
         self.log = []
@@ -147,6 +190,9 @@ class SpinningRod:
         return lambda y: float(np.interp(y, ys, rs))
 
     def add(self, name, solid, material, y, **meta):
+        if solid is None or not hasattr(solid, "volume") or abs(solid.volume) < 1e-4:
+            self.log.append("%s: empty after booleans, left out" % name)
+            return solid
         if not solid.is_valid:
             try:
                 fixed = solid.fix()
@@ -252,6 +298,7 @@ class SpinningRod:
         ys = th["y1"]
         body = self.revolve_runs([("L", [(ri0, y0), (rc, y0), (rc, ys), (rbody, ys + 0.8), (rbody, y1 - 0.5),
                                          (rbody - 0.4, y1), (ri1, y1), (ri0, y0)])])
+        self.proxies["SeatBody"] = body
         g = st["grip_grooves"]
         rings = []
         for yg in np.linspace(g["y0"], g["y1"], g["count"]):
@@ -261,6 +308,33 @@ class SpinningRod:
             zcut = rbody * math.cos(half)
             rings.append(one(tor.intersect(Box(60, 10, 30).translate((0, float(yg), zcut + 15)))))
         body = body.cut(*rings)
+        # the reel's channel: a trough the foot's concave underside (R seat_radius) lies in, channel.depth below the
+        # barrel, from inside the sliding hood to inside the fixed one (the foot sits lower, the hoods' slots follow)
+        foot = st["foot"]
+        ch = st.get("channel")
+        self.channel_depth = ch["depth"] if ch else 0.0
+        cuts = []
+        if ch:
+            Rs = foot["seat_radius"]
+            ya, yb = st["sliding_hood"]["y1"] - st["sliding_hood"]["depth"], st["fixed_hood"]["y0"] + st["fixed_hood"]["depth"]
+            under = Cylinder(Rs, yb - ya + 2).rotate(Axis.X, -90).translate((0, (ya + yb) / 2, -(rbody - ch["depth"]) + Rs))
+            low = Box(2 * rbody + 4, yb - ya, rbody + 2).translate((0, (ya + yb) / 2, -(rbody + 2) / 2))
+            cuts.append(one(low.cut(under)))            # what lies below the foot's concave underside
+        # a window on the top (+Z) showing the blank through the barrel: a slot with round ends through the wall
+        win = st.get("window")
+        if win:
+            wy0, wy1, ww = win["y0"], win["y1"], win["width"]
+            ext = rbody + 2
+            slot = Box(ww, wy1 - wy0 - ww, ext).translate((0, (wy0 + wy1) / 2, ext / 2))
+            ends = [Cylinder(ww / 2, ext).translate((0, yy, ext / 2)) for yy in (wy0 + ww / 2, wy1 - ww / 2)]
+            cuts.append(one(slot.fuse(*ends)))
+        if cuts:
+            body = body.cut(*cuts)
+            if win and win.get("edge_round"):
+                body, d, sk = S.fillet_each(body, [e for e in body.edges() if e.center().Z > 0.5 * rbody and
+                                                   win["y0"] - 0.1 < e.center().Y < win["y1"] + 0.1],
+                                            win["edge_round"], "seat window")
+                self.log.append("seat window rounds %d/%d" % (d, d + sk))
         self.add("SeatBody", body, "seat", (y0 + y1) / 2)
 
         # the thread: a truncated 60-degree profile swept along a helix (real geometry, pitch th.pitch)
@@ -268,7 +342,9 @@ class SpinningRod:
         half = depth * math.tan(math.radians(th["flank_deg"] / 2)) + 0.07
         crest = 0.07
         prof = [(rc - 0.1, 0, -half), (rmaj, 0, -crest), (rmaj, 0, crest), (rc - 0.1, 0, half)]
-        hl = th["y1"] - th["y0"] - 2 * half
+        n_ = st["nut"]
+        t_end = min(th["y1"], n_["y0"] + th.get("hidden_run", 99.0))      # under the nut it is never seen
+        hl = t_end - th["y0"] - 2 * half
         helix = Helix(th["pitch"], hl, (rc - 0.1 + rmaj) / 2)
         face = Face(Wire.make_polygon([Vector(*p) for p in prof], close=True))
         thread = sweep(face, path=helix, is_frenet=True).rotate(Axis.X, -90).translate((0, th["y0"] + half, 0))
@@ -289,14 +365,15 @@ class SpinningRod:
             rr = rn - d + Rd
             cut.append(Cylinder(Rd, n["flute_width"]).rotate(Axis.Y, math.degrees(a) + 90).translate(
                 (rr * math.sin(a), (n["y0"] + n["y1"]) / 2, rr * math.cos(a))))
+        self.proxies["Nut"] = nut
         nut = nut.cut(*cut)
         self.add("Nut", nut, "metal_alu", (n["y0"] + n["y1"]) / 2)
 
-        foot = st["foot"]
-        self.reel_mount_z = -rbody
-        self.points["ReelMount"] = [0.0, self.seat_y, -rbody]
-        self.add("SlidingHood", self.hood(st["sliding_hood"], +1, rbody, foot), "seat", st["sliding_hood"]["y1"])
-        self.add("FixedHood", self.hood(st["fixed_hood"], -1, rbody, foot), "seat", st["fixed_hood"]["y0"])
+        rfoot = rbody - self.channel_depth                 # where the foot's underside touches (the channel floor)
+        self.reel_mount_z = -rfoot
+        self.points["ReelMount"] = [0.0, self.seat_y, -rfoot]
+        self.add("SlidingHood", self.hood(st["sliding_hood"], +1, rbody, foot, rfoot), "seat", st["sliding_hood"]["y1"])
+        self.add("FixedHood", self.hood(st["fixed_hood"], -1, rbody, foot, rfoot), "seat", st["fixed_hood"]["y0"])
 
     def hood_outline(self, hd, t, rback, y, n=96):
         """A hood's section at y: a circle (rback) at its back, growing (t 0..1) into an egg that reaches further on
@@ -337,7 +414,7 @@ class SpinningRod:
         wire = S.spline_wire([(float(x), y_lo, float(z)) for x, z in P])
         return extrude(Face(wire), amount=y_hi - y_lo, dir=(0, 1, 0))
 
-    def hood(self, hd, sign, rbody, foot):
+    def hood(self, hd, sign, rbody, foot, rfoot=None):
         """sign +1: the mouth faces +Y (the sliding hood, back at y0); -1: the mouth faces -Y (fixed, back at y1)."""
         y_back, y_mouth = (hd["y0"], hd["y1"]) if sign > 0 else (hd["y1"], hd["y0"])
         rback = hd["back_diameter"] / 2
@@ -355,7 +432,7 @@ class SpinningRod:
                                                                       done + skipped, d2, d2 + s2))
         bore = Cylinder(rbody + 0.06, abs(y_mouth - y_back) + 2).rotate(Axis.X, -90).translate(
             (0, (y_mouth + y_back) / 2, 0))
-        slot = self.foot_slot(foot, rbody, y_mouth - sign * hd["depth"], y_mouth + sign * 1.0)
+        slot = self.foot_slot(foot, rfoot or rbody, y_mouth - sign * hd["depth"], y_mouth + sign * 1.0)
         return shell.cut(bore, slot)
 
     # ------------------------------------------------------------------ guides
@@ -402,41 +479,100 @@ class SpinningRod:
             pts.append((rr * math.sin(-a), y, -rr * math.cos(-a)))
         return S.spline_wire(pts)
 
-    def foot(self, y_toe, y_heel, half_w, t):
-        """The foot: a ground strip, thin and narrow at the toe."""
+    @staticmethod
+    def foot_shape(u, half_w, t, heel_taper=False):
+        """(half width, thickness) of a foot at u = 0 (toe) .. 1 (heel): ground thin and narrow at the toe (and at
+        the heel too for a part that ends there, the hook keeper)."""
+        if heel_taper:
+            v = min(1.0, u / 0.7, (1.0 - u) / 0.3) if 0 <= u <= 1 else 0.0
+        else:
+            v = u
+        v = max(0.0, v)
+        return half_w * (0.5 + 0.5 * v ** 0.6), 0.14 + (t - 0.14) * v ** 0.7
+
+    def foot(self, y_toe, y_heel, half_w, t, heel_taper=False):
+        """The foot: a ground strip on the blank, thin and narrow at the toe."""
         wires = []
-        for u in (0.0, 0.12, 0.3, 0.55, 0.8, 1.0):
+        us = (0.0, 0.12, 0.3, 0.55, 0.8, 1.0) if not heel_taper else (0.0, 0.15, 0.4, 0.65, 0.82, 0.93, 1.0)
+        for u in us:
             y = y_toe + (y_heel - y_toe) * u
-            wires.append(self.foot_section(y, half_w * (0.5 + 0.5 * u ** 0.6), 0.14 + (t - 0.14) * u ** 0.7))
+            hw, tt = self.foot_shape(u, half_w, t, heel_taper)
+            wires.append(self.foot_section(y, hw, tt))
         return S.loft_wires(wires)
 
-    def whipping(self, y0, y1, foot_range, half_w, t_foot, coat, trim, shoulder):
+    def whipping(self, y0, y1, foot_range, half_w, t_foot, coat, trim, shoulder, resin=None, heel_taper=False):
         """Thread under epoxy from y0 to y1 over the blank and the foot (foot_range = toe, heel), as a shell: the
         section's radius r(phi) = blank + coat + the foot's thickness under it, with epoxy shoulders of `shoulder`
-        degrees each side; the ends taper. Returns (main, trim band at the y0 end)."""
+        degrees each side; the ends taper.
+
+        resin = (y_end, strip_half_width): the epoxy carries on past the thread's end as a wedge where the strip
+        lifts off the blank: a ridge as wide as the strip, as high as the foot at the heel, falling to nothing at
+        y_end (the strip itself is cut out of it later, so the resin fills the gap under the strip's start and
+        wraps its sides). Returns (shell, core to cut)."""
         toe, heel = foot_range
         sh = math.radians(shoulder)
+        y_end = resin[0] if resin else y1
+        ys = list(np.concatenate([[y0, y0 + 0.25], np.linspace(y0 + 0.6, y1 - 0.6, 12)]))
+        if resin:
+            ys += list(np.linspace(y1 - 0.25, y_end - 0.15, 6)) + [y_end]
+        else:
+            ys += [y1 - 0.25, y1]
         wires = []
-        ys = np.concatenate([[y0, y0 + 0.25], np.linspace(y0 + 0.6, y1 - 0.6, 12), [y1 - 0.25, y1]])
         for i, y in enumerate(ys):
             r = float(self.rb(y))
             u = (y - toe) / max(1e-6, heel - toe)
-            on = 0.0 <= u <= 1.0
-            tf = (0.14 + (t_foot - 0.14) * u ** 0.7) if on else 0.0
-            hw = half_w * (0.5 + 0.5 * max(0.0, u) ** 0.6) if on else 0.0
+            if 0.0 <= u <= 1.0:
+                hw, tf = self.foot_shape(u, half_w, t_foot, heel_taper)
+            elif resin and y > heel:
+                f = 1.0 - smoothstep((y - heel) / max(1e-3, y_end - heel))
+                hw = resin[1] * (0.85 + 0.15 * f)
+                tf = t_foot * f
+            else:
+                hw, tf = 0.0, 0.0
             a = hw / r
-            c = coat * (0.45 if i in (0, len(ys) - 1) else (0.8 if i in (1, len(ys) - 2) else 1.0))
+            last = len(ys) - 1
+            c = coat * (0.45 if i in (0, last) else (0.8 if i in (1, last - 1) else 1.0))
+            sh_i = sh * (0.4 + 0.6 * (tf / t_foot if t_foot > 0 else 0)) if (resin and y > heel) else sh
             pts = []
             for k in range(96):
                 ph = -math.pi + 2 * math.pi * k / 96          # 0 = straight down (-Z)
                 d = abs(ph)
-                bump = 1.0 if d <= a else (math.cos(min(1.0, (d - a) / sh) * math.pi / 2) ** 2 if d < a + sh else 0.0)
+                bump = 1.0 if d <= a else (math.cos(min(1.0, (d - a) / sh_i) * math.pi / 2) ** 2
+                                           if d < a + sh_i else 0.0)
                 rr = r + c + tf * bump
                 pts.append((rr * math.sin(ph), float(y), -rr * math.cos(ph)))
             wires.append(S.spline_wire(pts))
         solid = S.loft_wires(wires)
-        core = self.lathe_part(y0 - 0.5, y1 + 0.5, lambda y: float(self.rb(y)) + 0.002, lambda y: 0.0)
+        core = self.lathe_part(y0 - 0.5, y_end + 0.5, lambda y: float(self.rb(y)) + 0.002, lambda y: 0.0)
         return solid, core
+
+    def strip(self, y_s, y_b, q1, q2, w, t, kappa0, rib=0.0, n_flat=4, n_curve=12, along_flat=None):
+        """A stamped strip: flat along the foot from y_s to y_b (its section bent round the blank like the foot,
+        so it never pokes out of it), then a quadratic curve q(y_b) -> q1 -> q2 whose first tangent is the blank's
+        axis. w(s), t(s), rib(s): width, thickness and rib over s = 0..1 along the whole strip; kappa0 fades to flat
+        as it lifts. Returns (solid, points, tangents)."""
+        # one cubic: P0, P1 on the foot (so it hugs it: the lift grows with the cube of the parameter), P2 = q1, P3
+        # = q2; sampled evenly by arc length (a loft through unevenly spaced sections loops and breaks booleans)
+        af = along_flat or 0.0
+        P = np.array([[0.0, y_s, -(float(self.rb(y_s)) + af)], [0.0, y_b, -(float(self.rb(y_b)) + af)], q1, q2])
+        tt = np.linspace(0, 1, 400)[:, None]
+        C = ((1 - tt) ** 3 * P[0] + 3 * tt * (1 - tt) ** 2 * P[1] + 3 * tt ** 2 * (1 - tt) * P[2] + tt ** 3 * P[3])
+        D = 3 * (1 - tt) ** 2 * (P[1] - P[0]) + 6 * tt * (1 - tt) * (P[2] - P[1]) + 3 * tt ** 2 * (P[3] - P[2])
+        L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
+        N = n_flat + n_curve
+        idx = [int(np.searchsorted(L, L[-1] * i / (N - 1)).clip(0, len(L) - 1)) for i in range(N)]
+        pts = C[idx]
+        tans = D[idx] / np.linalg.norm(D[idx], axis=1)[:, None]
+        z_line = lambda y: -(float(self.rb(y)) + af)  # noqa: E731
+        s_b = float(L[int(np.searchsorted(C[:, 1], y_b).clip(0, len(L) - 1))] / L[-1])
+        secs = []
+        for i in range(N):
+            s = i / (N - 1)
+            lift = abs(pts[i][2] - z_line(pts[i][1])) if pts[i][1] <= y_b + 1e-6 else \
+                abs(pts[i][2] - z_line(y_b)) + max(0.0, pts[i][1] - y_b) * 0.2
+            kap = kappa0 * (1.0 - smoothstep(lift / 1.2))
+            secs.append(band_section(w(s, s_b), t(s, s_b), kap, rib(s, s_b) if rib else 0.0))
+        return S.loft_along(list(pts), list(tans), secs, up=(1, 0, 0)), pts, tans
 
     def guide(self, k, y_r, size, height, frame, last=False):
         g = self.spec["guides"]
@@ -462,41 +598,66 @@ class SpinningRod:
         ins = [(Ri - 0.01, -wi / 2), (Ri - 0.01, wi / 2), (rid, wi / 2), (rid, -wi / 2)]
         insert = S.lathe_closed(S.fillet_closed(ins, [0.06 * wi, 0.06 * wi, 0.47 * wi, 0.47 * wi], 7),
                                 step=max(0.04, 0.015 * size)).translate((0, y_r, zc))
-        # foot and frame: one stamped strip. The foot lies on the blank, the strip carries on from it along the blank
-        # and bends away (a quadratic curve whose first tangent is the blank's axis) to the ring holder, so the foot
-        # rises into the leg instead of ending in a block with a leg stuck on it
+        # foot and frame: one stamped strip. The foot is ground onto the blank; the strip runs inside it (bent round
+        # the blank like the foot, so it never shows through) and carries on from the heel, lifting off along a
+        # curve whose first tangent is the blank's axis, flattening as it rises, to the ring holder.
+        #   one_leg: the strip narrows from the foot's width to the leg (stamped, wider than a wire).
+        #   two_leg (KL-like, a stripper): a wide web with a pressed rib rises from the foot and splits into two legs
+        #   that wrap the holder's sides; the web is the frame's middle support.
         foot_len = 2.0 + g["foot_length_ratio"] * size
         half_w = max(0.8, (g["foot_width_ratio"] * size + 0.6) / 2)
         tf = g["foot_thickness"] * (0.7 + 0.3 * min(1.0, size / 16))
         lean = 0.25 * height
         y_b = y_r - lean                       # where the strip leaves the blank
         y_toe = y_b - foot_len
-        ft = self.foot(y_toe, y_b - 0.2, half_w, tf)
+        ft = self.foot(y_toe, y_b, half_w, tf)
         sc = 0.55 + 0.45 * size / 25.0
+        lw = g.get("leg_width", [0.12, 0.4])               # one leg's width at the holder = a x size + b
         lth = max(tf * 0.95, g["leg_section"][1] * sc)
-        z_mid = -(float(self.rb(y_b)) + tf * 0.5)
+        y_s = y_b - min(2.5, 0.35 * foot_len)
+        us = (y_s - y_toe) / foot_len
+        hw_s, t_s = self.foot_shape(us, half_w, tf)
+        r_s = float(self.rb(y_b))
+        kap = 1.0 / (r_s + 0.5 * t_s)
+        nf, nc = 5, 13
+        z_mid = -(r_s + 0.5 * t_s)
+
+        def thick(s, s_b, top):
+            return t_s * 0.85 + (top - t_s * 0.85) * smoothstep((s - s_b) / max(1e-3, 1 - s_b) / 0.35)
         legs = []
         if frame == "two_leg":
-            psi = math.radians(40)
-            wl0 = half_w * 0.92
+            wweb = 2 * hw_s * 0.92
+            # the web: from the foot up to a split point a third of the way to the ring
+            split = np.array([0.0, y_b + 0.62 * lean, z_mid - 0.36 * (height - Ro)])
+            q1 = np.array([0.0, y_b + 0.4 * lean, z_mid])
+            web_t = max(lth, 0.62 * sc + 0.3)
+            web, wp, wt = self.strip(y_s, y_b, q1, split, lambda s, sb: wweb * (1 - 0.12 * smoothstep(s)),
+                                     lambda s, sb: thick(s, sb, web_t), kap,
+                                     rib=lambda s, sb: g.get("rib", 0.35) * smoothstep((s - sb) / 0.3),
+                                     n_flat=nf, n_curve=nc, along_flat=0.5 * t_s)
+            legs.append(web)
+            d_end = wt[-1]
+            psi = math.radians(g.get("two_leg_psi", 52))
+            lw2 = g.get("two_leg_width", [0.06, 0.7])
+            wl1 = lw2[0] * size + lw2[1]
             for sgn in (-1, 1):
-                x0 = sgn * (half_w - wl0 / 2)
-                p0 = np.array([x0, y_b - 1.6, z_mid])
-                p2 = np.array([sgn * (Ro - 0.2) * math.sin(psi), y_r, zc + (Ro - 0.2) * math.cos(psi)])
-                p1 = np.array([x0 * 1.3, y_b + 0.55 * lean, z_mid])
-                pts, tan = S.bezier(p0, p1, p2, 12)
-                wl1 = g["leg_section"][0] * sc
-                secs = [S.rounded_rect(wl0 + (wl1 - wl0) * smoothstep(i / 11), lth, 0.3 * lth, 32) for i in range(12)]
+                a0 = split - d_end * 1.2 + np.array([sgn * wweb * 0.22, 0, 0])
+                a2 = np.array([sgn * (Ro - 0.3) * math.sin(psi), y_r, zc + (Ro - 0.3) * math.cos(psi)])
+                a1 = split + d_end * 0.45 * np.linalg.norm(a2 - split) + np.array([sgn * wweb * 0.3, 0, 0])
+                pts, tan = S.bezier(a0, a1, a2, 12)
+                w0 = wweb * 0.5
+                secs = [band_section(w0 + (wl1 - w0) * smoothstep(i / 11), web_t * (1 - 0.15 * i / 11), 0.0,
+                                     0.25 * (1 - i / 11)) for i in range(12)]
                 legs.append(S.loft_along(pts, tan, secs, up=(1, 0, 0)))
         else:
-            wl0 = 2 * half_w * 0.9
-            wl1 = max(0.75, 0.1 * size + 0.35)
-            p0 = np.array([0.0, y_b - 1.6, z_mid])
-            p1 = np.array([0.0, y_b + 0.5 * lean, z_mid])
-            p2 = np.array([0.0, y_r, zc + Ro - 0.15])
-            pts, tan = S.bezier(p0, p1, p2, 12)
-            secs = [S.rounded_rect(wl0 + (wl1 - wl0) * smoothstep(i / 11), lth, 0.3 * lth, 32) for i in range(12)]
-            legs.append(S.loft_along(pts, tan, secs, up=(1, 0, 0)))
+            wl0 = 2 * hw_s * 0.92
+            wl1 = max(0.85, lw[0] * size + lw[1])
+            q1 = np.array([0.0, y_b + 0.5 * lean, z_mid])
+            q2 = np.array([0.0, y_r, zc + Ro - 0.15])
+            leg, _, _ = self.strip(y_s, y_b, q1, q2,
+                                   lambda s, sb: wl0 + (wl1 - wl0) * smoothstep((s - sb) / max(1e-3, 1 - sb)),
+                                   lambda s, sb: thick(s, sb, lth), kap, n_flat=nf, n_curve=nc, along_flat=0.5 * t_s)
+            legs.append(leg)
         frame_solid = holder
         ok = True
         for part in [ft] + legs:
@@ -508,16 +669,66 @@ class SpinningRod:
                 self.log.append("%s: fuse failed (%s), kept as compound" % (name, str(e)[:60]))
         self.add(name + "_Frame", frame_solid, "metal_frame", y_r, guide=k)
         self.add(name + "_Insert", insert, "ceramic", y_r, guide=k)
-        # whipping over the foot and the strip's flat start, from before the toe to where the strip lifts off
+        # whipping over the foot, from before the toe to where the strip lifts off; past the thread the epoxy runs
+        # on as a wedge under and round the strip's start (GuideN_Resin)
         y0 = y_toe - w["before_toe"]
         y1 = y_b - w["leg_gap"] * 0.5
+        y_res = y_b + min(3.5, max(0.9, w.get("resin_run", 0.35) * lean))
         whip, core = self.whipping(y0, y1, (y_toe, y_b), half_w, tf, w["thread_coat"], w["trim_band"],
-                                   w["shoulder_deg"])
-        whip = one(whip.cut(core, ft, *legs))
-        main = one(whip.intersect(Box(80, y1 - y0 - w["trim_band"], 80).translate((0, (y0 + w["trim_band"] + y1) / 2, 0))))
-        trim = one(whip.intersect(Box(80, w["trim_band"], 80).translate((0, y0 + w["trim_band"] / 2, 0))))
+                                   w["shoulder_deg"], resin=(y_res, hw_s * 0.95))
+        # cut by the blank, then by the frame. OCC's booleans fail differently per guide (one cut with several
+        # overlapping tools lost the resin wedge, the fused frame emptied a whipping), so try in turn and keep the
+        # first result that kept the shell's volume minus at most the foot's
+        def vol(sh):
+            try:
+                return sum(abs(x.volume) for x in (sh.solids() if hasattr(sh, "solids") else [sh]))
+            except Exception:  # noqa: BLE001
+                return 0.0
+        base = whip.cut(core)
+        need = max(0.0, vol(base) - 1.2 * vol(ft)) * 0.5
+        tries = [("frame", lambda: base.cut(frame_solid)), ("staged", lambda: _staged(base, [ft] + legs)),
+                 ("all", lambda: whip.cut(core, ft, *legs))]
+
+        def _staged(sh, tools):
+            for tool in tools:
+                sh = sh.cut(tool)
+            return sh
+        cut = None
+        for label, fn in tries:
+            try:
+                got = fn()
+            except Exception as e:  # noqa: BLE001
+                self.log.append("%s whip: %s cut failed (%s)" % (name, label, str(e)[:40]))
+                continue
+            if vol(got) >= need:
+                cut = got
+                if label != "frame":
+                    self.log.append("%s whip: used the %s cut" % (name, label))
+                break
+            self.log.append("%s whip: %s cut lost volume (%.1f < %.1f)" % (name, label, vol(got), need))
+        if cut is None:
+            cut = base
+            self.log.append("%s whip: no cut kept it, the whipping overlaps the frame" % name)
+        solids = list(cut.solids()) if hasattr(cut, "solids") else [cut]
+
+        def clip(a, b):
+            """The part between the planes y = a and y = b (plane splits: intersecting with a box came back empty
+            for some whippings)."""
+            got = []
+            for so in solids:
+                try:
+                    r_ = so.split(Plane(origin=(0, a, 0), z_dir=(0, 1, 0)), keep=Keep.TOP)
+                    r_ = r_.split(Plane(origin=(0, b, 0), z_dir=(0, 1, 0)), keep=Keep.BOTTOM)
+                except Exception:  # noqa: BLE001
+                    continue
+                got += [x for x in (r_.solids() if hasattr(r_, "solids") else [r_]) if abs(x.volume) > 1e-5]
+            return got[0] if len(got) == 1 else (one(ShapeList(got)) if got else None)
+        main = clip(y0 + w["trim_band"], y1)
+        trim = clip(y0 - 1, y0 + w["trim_band"])
+        res = clip(y1, y_res + 1)
         self.add(name + "_Whip", main, "thread", y_r, guide=k)
         self.add(name + "_WhipTrim", trim, "thread_trim", y_r, guide=k)
+        self.add(name + "_Resin", res, "epoxy", y_r, guide=k)
         self.points["LineGuidePoint%d" % k] = [0.0, y_r, zc]
         self.guides.append({"index": k, "y": round(y_r, 2), "size": size, "height": height, "frame": frame,
                             "ring_od": size, "insert_id": round(2 * rid, 2), "ring_width": round(wdt, 2),
@@ -585,17 +796,18 @@ class SpinningRod:
         fl = hk["foot_length"]
         half_w, tf = 0.9, 0.45
         y_toe, y_heel = y - fl / 2, y + fl / 2
-        ft = self.foot(y_toe, y_heel, half_w, tf)
+        ft = self.foot(y_toe, y_heel, half_w, tf, heel_taper=True)
         R = hk["loop_diameter"] / 2
         wr = hk["wire"] / 2
-        rb = float(self.rb(y_heel - 1.2))
-        zc = -(rb + tf + R - 0.25)
-        ring = Torus(R, wr).rotate(Axis.Y, 90).translate((0, y_heel - 1.2, zc))
+        y_loop = y_heel - 0.3 * fl          # on the foot's thick part (the heel is ground thin like the toe)
+        rb = float(self.rb(y_loop))
+        zc = -(rb + tf + R - 0.35)
+        ring = Torus(R, wr).rotate(Axis.Y, 90).translate((0, y_loop, zc))
         frame = ft.fuse(ring)
         self.add("HookKeeper_Frame", frame, "metal_frame", y)
-        whip, core = self.whipping(y_toe - 1.5, y_heel - 2.4 - wr, (y_toe, y_heel), half_w, tf, w["thread_coat"],
-                                   w["trim_band"], w["shoulder_deg"])
-        self.add("HookKeeper_Whip", one(whip.cut(core, ft)), "thread", y)
+        whip, core = self.whipping(y_toe - 1.5, y_loop - wr - 0.5, (y_toe, y_heel), half_w, tf, w["thread_coat"],
+                                   w["trim_band"], w["shoulder_deg"], heel_taper=True)
+        self.add("HookKeeper_Whip", one(whip.cut(core, ft, ring)), "thread", y)
 
     # ------------------------------------------------------------------ all
 

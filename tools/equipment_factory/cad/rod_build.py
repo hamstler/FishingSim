@@ -5,11 +5,13 @@
     OUT/<id>.glb           the game model: Rod > Handle (meshes by material), Seg0..Seg9 (each at its joint, meshes in
                            the section's own frame), mount points as empties (RodRoot, ReelMount, GripPoint,
                            RodBendReference, LineGuidePoint<i> and RodTip under their sections)
+    OUT/<id>_lod1..3.glb   the same tree, coarser tessellation and small parts left out (spec "lods")
     OUT/<id>.json          mounts (rig metres, and section-local for the guides), sections, guides, line path check,
                            triangle counts, build log
 
     X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/rod_build.py SPEC OUT [--no-game]
 """
+import fnmatch
 import json
 import math
 import os
@@ -36,6 +38,7 @@ MATERIALS = {
     "ceramic": {"baseColorFactor": [0.06, 0.06, 0.065, 1], "metallicFactor": 0.0, "roughnessFactor": 0.12},
     "thread": {"baseColorFactor": [0.03, 0.03, 0.032, 1], "metallicFactor": 0.0, "roughnessFactor": 0.18},
     "thread_trim": {"baseColorFactor": [0.55, 0.45, 0.22, 1], "metallicFactor": 0.0, "roughnessFactor": 0.18},
+    "epoxy": {"baseColorFactor": [0.03, 0.03, 0.032, 1], "metallicFactor": 0.0, "roughnessFactor": 0.1},
 }
 
 
@@ -69,6 +72,33 @@ def line_path(exit_yz, rings):
     return out
 
 
+def write_game(path, spec, rod, game_mesh):
+    """Rod > Handle (meshes by material), Seg0..Seg9 at their joints (meshes in the section's frame, the guide
+    points), the mount empties."""
+    def merged(lst):
+        offs = np.cumsum([0] + [len(P) for P, _ in lst[:-1]])
+        return np.vstack([P for P, _ in lst]), np.vstack([T + o for (_, T), o in zip(lst, offs)])
+    kids = []
+    items = sorted(game_mesh.items(), key=lambda x: (x[0][0], x[0][1]))
+    handle_children = [{"name": "Handle_%s" % m, "mesh": merged(lst) + (m,)} for (seg, m), lst in items if seg < 0]
+    pts = rod.points
+    empt = lambda n, p, base=0.0: {"name": n, "translation": [p[0] / 1000, (p[1] - base) / 1000, p[2] / 1000]}  # noqa
+    kids.append({"name": "Handle", "children": handle_children})
+    for i in range(rod.joints):
+        base = rod.blank0 + i * rod.section
+        ch = [{"name": "Seg%d_%s" % (i, m), "mesh": merged(lst) + (m,)} for (seg, m), lst in items if seg == i]
+        for k, p in pts.items():
+            if (k.startswith("LineGuidePoint") or k == "RodTip") and rod.segment_of(p[1]) == i:
+                ch.append(empt(k, p, base))
+        kids.append({"name": "Seg%d" % i, "translation": [0, base / 1000, 0], "children": ch})
+    for k in ("RodRoot", "ReelMount", "GripPoint", "RodBendReference"):
+        kids.append(empt(k, pts[k]))
+    tree = {"name": spec["id"], "children": kids,
+            "extras": {"generator": spec["generator"], "generator_version": spec["generator_version"],
+                       "section_length_m": rod.section / 1000}}
+    return write_assembly(path, tree, MATERIALS)
+
+
 def main():
     spec_path, out = sys.argv[1], sys.argv[2]
     game = "--no-game" not in sys.argv
@@ -82,7 +112,9 @@ def main():
     mt, ma = spec["tessellation"]["master"]
     tess = spec["tessellation"]
     manifest = {}
-    game_mesh = {}           # (section, material) -> [(P_m local, T)]
+    levels = [{"suffix": "", "game": tess["game"], "game_small": tess["game_small"],
+               "overrides": tess.get("overrides", {})}] + spec.get("lods", [])
+    meshes = [{} for _ in levels]     # per level: (section, material) -> [(P_m local, T)]
     for name, p in parts.items():
         V, T = tessellate(p.solid, mt, ma)
         n = write_part(os.path.join(pdir, name + ".glb"), name, V, T)
@@ -93,12 +125,17 @@ def main():
                           "bbox_mm": [[round(v, 2) for v in bb.min], [round(v, 2) for v in bb.max]]}
         manifest[name].update({k: v for k, v in p.meta.items()})
         if game:
-            gt, ga = tess["game_small"] if p.material in tess["small_materials"] else tess["game"]
-            Vg, Tg = tessellate(p.solid, gt, ga)
-            base = 0.0 if seg < 0 else rod.blank0 + seg * rod.section
-            P = (Vg - np.array([0.0, base, 0.0])) * 0.001
-            manifest[name]["triangles_game"] = int(len(Tg))
-            game_mesh.setdefault((seg, p.material), []).append((P, Tg))
+            for li, lv in enumerate(levels):
+                if any(fnmatch.fnmatch(name, pat) for pat in lv.get("drop", [])):
+                    continue
+                gt, ga = lv["game_small"] if p.material in tess["small_materials"] else lv["game"]
+                gt, ga = lv.get("overrides", {}).get(name, (gt, ga))
+                solid = rod.proxies.get(name, p.solid) if lv.get("proxies") else p.solid
+                Vg, Tg = tessellate(solid, gt, ga)
+                base = 0.0 if seg < 0 else rod.blank0 + seg * rod.section
+                P = (Vg - np.array([0.0, base, 0.0])) * 0.001
+                manifest[name]["triangles_game" + lv["suffix"]] = int(len(Tg))
+                meshes[li].setdefault((seg, p.material), []).append((P, Tg))
         print("[rod] %-22s %-11s sec %2d valid=%s tri %7d" % (name, p.material, seg, p.solid.is_valid, n), flush=True)
     manifest["_points_rig_mm"] = rod.points
     manifest["_log"] = rod.log
@@ -112,6 +149,7 @@ def main():
     rings.append({"name": "TipTop", "y": tip["y"], "z": tip["centre_z"], "r": tip["insert_id"] / 2})
     path = line_path((ex[1], ex[2]), rings)
 
+    game_mesh = meshes[0]
     sec_tris = {}
     for (seg, m), lst in game_mesh.items():
         sec_tris[seg] = sec_tris.get(seg, 0) + sum(len(T) for _, T in lst)
@@ -132,34 +170,14 @@ def main():
     info["reel_foot_fit"] = {"foot_length": st["foot"]["length"], "slot_to_slot": round(slot_len, 2),
                              "spare": round(slot_len - st["foot"]["length"], 2)}
     if game:
-        kids = []
-        handle_children = [{"name": "Handle_%s" % m, "mesh": (np.vstack([P for P, _ in lst]),
-                                                              np.vstack([T + off for (P, T), off in zip(lst, np.cumsum([0] + [len(P) for P, _ in lst[:-1]]))]), m)}
-                           for (seg, m), lst in sorted(game_mesh.items(), key=lambda x: (x[0][0], x[0][1])) if seg < 0]
-        pts = rod.points
-        empt = lambda n, p, base=0.0: {"name": n, "translation": [p[0] / 1000, (p[1] - base) / 1000, p[2] / 1000]}  # noqa
-        kids.append({"name": "Handle", "children": handle_children})
-        for i in range(rod.joints):
-            base = rod.blank0 + i * rod.section
-            ch = []
-            for (seg, m), lst in sorted(game_mesh.items(), key=lambda x: (x[0][0], x[0][1])):
-                if seg != i:
-                    continue
-                offs = np.cumsum([0] + [len(P) for P, _ in lst[:-1]])
-                ch.append({"name": "Seg%d_%s" % (i, m), "mesh": (np.vstack([P for P, _ in lst]),
-                                                                 np.vstack([T + o for (_, T), o in zip(lst, offs)]), m)})
-            for k, p in pts.items():
-                if (k.startswith("LineGuidePoint") or k == "RodTip") and rod.segment_of(p[1]) == i:
-                    ch.append(empt(k, p, base))
-            kids.append({"name": "Seg%d" % i, "translation": [0, base / 1000, 0], "children": ch})
-        for k in ("RodRoot", "ReelMount", "GripPoint", "RodBendReference"):
-            kids.append(empt(k, pts[k]))
-        tree = {"name": spec["id"], "children": kids,
-                "extras": {"generator": spec["generator"], "generator_version": spec["generator_version"],
-                           "section_length_m": rod.section / 1000}}
-        n = write_assembly(os.path.join(out, spec["id"] + ".glb"), tree, MATERIALS)
-        info["triangles_game"] = n
-        print("[rod] game GLB %d triangles" % n)
+        info["triangles_game_lods"] = {}
+        for lv, gm in zip(levels, meshes):
+            n = write_game(os.path.join(out, spec["id"] + lv["suffix"] + ".glb"), spec, rod, gm)
+            if lv["suffix"]:
+                info["triangles_game_lods"][lv["suffix"].strip("_")] = n
+            else:
+                info["triangles_game"] = n
+            print("[rod] game GLB%s %d triangles" % (lv["suffix"], n))
     json.dump(info, open(os.path.join(out, spec["id"] + ".json"), "w"), indent=1)
     print("[rod] guides ratio %.4f; line path:" % rod.guide_ratio)
     for r in path:

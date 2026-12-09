@@ -1,5 +1,13 @@
 # Changelog fabryki
 
+## Wędki 0.2.0 (2026-12-09), lista V0.2
+- Przelotki: stopka i noga z jednego tłoczonego pasa (`band_section`: przekrój wygięty po blanku, prostujący się z wysokością, z przetłoczeniem). Ścieżka pasa to jedna krzywa Béziera próbkowana równo po długości (loft przez nierówno rozłożone przekroje zapętlał się). Rama zbierająca: środnik rozchodzący się na dwie nogi.
+- Omotka z klinem żywicy na nogę (część `_Resin`, materiał `epoxy`), przycinana płaszczyznami. Gdy OCC gubi objętość, cięcie powtarzane jest inną metodą.
+- Uchwyt: kanał pod stopkę, okno na blank, gwint tylko do nakrętki (+1,5 mm). ReelMount obniżony o kanał.
+- Zaczep: zwężająca się pięta.
+- `rod_build.py`: LOD1–3 (`<id>_lod1..3.glb`) ze specu `lods`. Na każdy poziom: tolerancje, nadpisania per część, lista pominiętych części (fnmatch) i uproszczone bryły (`proxies`: korpus uchwytu bez rowków, nakrętka bez frezów). Liczby trójkątów zapisywane do JSON.
+- `rod_clay.py --lod N`, arkusz LOD w `rod_render_set.sh`.
+
 ## Wędki 0.1.0 (2026-12-09), generator wędki spinningowej B-rep
 - `cad/rod_spin.py`: wędka spinningowa ze specu (`specs/rod_spin_270_bench.json`, BOREALIS GLIMT 270 S).
   - Blank z prawem zwężania według akcji, nasuwka z omotką.

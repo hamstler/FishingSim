@@ -109,7 +109,7 @@ Blank jest pocięty płaszczyznami stawów, a przelotki, omotki i nasuwka należ
 
 ## Klasy materiałów (nazwy w GLB; wartości to tymczasowe współczynniki)
 
-`blank`, `cork`, `eva`, `rubber`, `seat`, `metal_alu`, `metal_frame`, `ceramic`, `thread`, `thread_trim`. Materiały PBR (splot karbonu, pory korka, anodowanie, ceramika, nić pod żywicą) powstaną w następnym etapie, po akceptacji geometrii.
+`blank`, `cork`, `eva`, `rubber`, `seat`, `metal_alu`, `metal_frame`, `ceramic`, `thread`, `thread_trim`, `epoxy` (klin żywicy, V0.2). Materiały PBR (splot karbonu, pory korka, anodowanie, ceramika, nić pod żywicą) powstaną w następnym etapie, po akceptacji geometrii.
 
 ## Budżety (pomiar V0.1)
 
@@ -119,6 +119,26 @@ Blank jest pocięty płaszczyznami stawów, a przelotki, omotki i nasuwka należ
   - Rękojeść 39,7 tys. (gwint 8,2 tys., korpus uchwytu 6,4 tys.), sekcje 0,2–10 tys.
   - **Budżet hero (80 tys.) przekroczony o 20 %.** Największa oszczędność: gwint ukryty pod nakrętką.
 - OCC zachowuje pierwszą triangulację bryły. `rod_build.tessellate` czyści ją przed każdą teselacją, inaczej grubsza tolerancja nie działa (pomiar: torus 31,7 tys. → 1,4 tys. dopiero po wyczyszczeniu).
+
+## V0.2: rama z pasa, uchwyt, LOD
+
+- **Rama przelotki (P/W)**:
+  - Stopka i noga to jeden tłoczony pas. Przekrój `band_section(w, t, kappa, rib)`: pas wygięty łukiem o krzywiźnie blanku (kappa = 1/(r + t/2)), z zaokrąglonymi brzegami i opcjonalnym przetłoczeniem.
+  - Wygięcie zanika z wysokością (smoothstep wysokości / 1,2 mm).
+  - Ścieżka pasa to jedna krzywa Béziera od środka stopki do oprawy, próbkowana równo po długości (5 + 13 przekrojów).
+  - Szerokość nogi jednonożnej: od szerokości stopki do max(0,85; 0,12·rozmiar + 0,4) mm. Nogi dwunożne: 0,06·rozmiar + 0,7 mm, kąt na oprawie 52°.
+  - Rama zbierająca: środnik od stopki do rozwidlenia na 62 % wychylenia, potem dwie nogi.
+- **Omotka**: kończy się przed odejściem nogi. Za nią klin żywicy (`_Resin`) na szerokość pasa, opadający do zera na długości clamp(0,35·wychylenie; 0,9; 3,5) mm.
+- **Uchwyt (W)**:
+  - kanał pod stopkę: wycięcie poniżej wklęsłej stopki (R 13 mm), 0,6 mm pod korpusem, między ustami kapturów;
+  - okno na blank od góry: y 91–111 mm, szerokość 6,5 mm, krawędzie R 0,35;
+  - gwint do nakrętki + 1,5 mm.
+- **LOD** (spec `lods`): każdy poziom ma
+  - `game`/`game_small` (tolerancja mm, kąt rad),
+  - `overrides` per część,
+  - `drop` (wzorce fnmatch),
+  - `proxies` (uproszczone bryły z generatora).
+  Pliki `<id>_lod1..3.glb` mają tę samą hierarchię i punkty co hero. Pomiar: 75 926 / 18 149 / 7 855 / 3 058 trójkątów.
 
 ## Warianty z jednego specu (zaplanowane, niesprawdzone)
 

@@ -31,7 +31,7 @@ def rig(p):
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
-    o = {"shots": "", "samples": 96, "prefix": "", "wire": False, "game": False, "bend": "0"}
+    o = {"shots": "", "samples": 96, "prefix": "", "wire": False, "game": False, "bend": "0", "lod": ""}
     pos = []
     i = 0
     while i < len(a):
@@ -111,11 +111,11 @@ def import_parts(src):
     return obs, meta
 
 
-def import_game(src, info, bend_deg):
+def import_game(src, info, bend_deg, lod=""):
     """The game GLB itself (as the game gets it): checks the node tree and the mounts, and bends it by turning each
     section's node about its joint (bend_deg per joint, chained like RodBendModel's joints) to show that the guides
     and whippings ride with their sections."""
-    path = glob.glob(os.path.join(src, "*.glb"))[0]
+    path = os.path.join(src, info["id"] + ("_lod%s" % lod if lod else "") + ".glb")
     bpy.ops.import_scene.gltf(filepath=path)
     clay = clay_material("Clay", 0.42)
     root = [o for o in bpy.data.objects if o.parent is None and o.type == 'EMPTY' and o.name.startswith("rod_")][0]
@@ -200,8 +200,8 @@ def main():
     o = args()
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
-    info = json.load(open(glob.glob(os.path.join(o["src"], "*.json"))[0]))
-    obs = import_game(o["src"], info, o["bend"]) if o["game"] else import_parts(o["src"])[0]
+    info = json.load(open([f for f in glob.glob(os.path.join(o["src"], "*.json")) if not f.endswith("parts.json")][0]))
+    obs = import_game(o["src"], info, o["bend"], o["lod"]) if o["game"] else import_parts(o["src"])[0]
     print("[rod_clay] %d parts, %d triangles" % (len(obs), sum(len(ob.data.polygons) for ob in obs)))
     S = shots(info)
     want = [s for s in o["shots"].split(",") if s] or list(S)

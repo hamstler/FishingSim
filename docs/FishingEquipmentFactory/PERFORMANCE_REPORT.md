@@ -22,6 +22,36 @@ Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez
 - LOD1–3 (70k / 20k / 4k) jeszcze nie powstają.
 - W grze nie było jeszcze pomiaru (model niepodpięty). Dla porównania: dzisiejsze kołowrotki Meshy mają 0,54–0,8 mln trójkątów, więc hero 180 tys. to 3–4× mniej.
 
+## rod_spin_270_bench V0.2 (wędka)
+
+Build ~110–170 s (przelotki z pasa ~40–50 s). Rendery clay: pełny zestaw z arkuszem LOD ok. 4 min.
+
+| Węzeł GLB hero | Trójkąty |
+|---|---|
+| Handle | 34 064 |
+| Seg0 | 2 240 |
+| Seg1 | 168 |
+| Seg2 | 5 186 |
+| Seg3 | 1 054 |
+| Seg4 | 5 644 |
+| Seg5 | 4 053 |
+| Seg6 | 4 373 |
+| Seg7 | 4 078 |
+| Seg8 | 8 049 |
+| Seg9 | 7 191 |
+| **Razem hero** | **75 926** (budżet 80 000) |
+
+| Poziom | Trójkąty | Budżet | Plik | Co pominięte |
+|---|---|---|---|---|
+| hero | 75 926 | 80 000 | 2,4 MB | nic |
+| LOD1 | 18 149 | 20 000 | 0,68 MB | gwint, logo, paski omotek, klin żywicy, zaczep; korpus uchwytu i nakrętka uproszczone |
+| LOD2 | 7 855 | 6 000 (**+31 %**) | 0,29 MB | jak wyżej + wkłady, ozdobne pierścienie, omotki, ramy przelotek 4–7 |
+| LOD3 | 3 058 | 2 500 (**+22 %**) | 0,11 MB | jak wyżej + wszystkie przelotki, szczytowa, nakrętka, kaptury |
+
+- Master: 4 534 890 trójkątów. Rozmiary plików bez tekstur.
+- LOD2 i LOD3 przekraczają budżet przez rękojeści. Przy grubszej tolerancji OCC tnie stożkowe płaty skośnie i powstają zagniecenia, więc rękojeści dostały drobniejsze nadpisania. Naprawa w V0.3: rękojeści LOD2–3 budowane z profilu.
+- W grze nadal nie było pomiaru.
+
 ## rod_spin_270_bench V0.1 (wędka)
 
 Build B-rep ~80 s (venv, build123d/OCCT). Rendery clay: pełny zestaw ok. 3 min (Blender 5.3 bez okna, 96 spp).

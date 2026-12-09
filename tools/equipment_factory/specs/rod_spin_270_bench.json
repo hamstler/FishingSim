@@ -1,7 +1,7 @@
 {
  "id": "rod_spin_270_bench",
  "generator": "cad/rod_spin.py",
- "generator_version": "0.1.1",
+ "generator_version": "0.2.0",
  "type": "rod",
  "category": "spinning",
  "display": {
@@ -200,7 +200,8 @@
    "core_diameter": 17.4,
    "major_diameter": 19.0,
    "pitch": 1.5,
-   "flank_deg": 60.0
+   "flank_deg": 60.0,
+   "hidden_run": 1.5
   },
   "nut": {
    "y0": 36.0,
@@ -245,6 +246,17 @@
    "width": 1.4,
    "depth": 0.45,
    "sector_deg": 150.0
+  },
+  "channel": {
+   "depth": 0.6,
+   "note": "trough for the foot (R seat_radius) between the hoods, (W)"
+  },
+  "window": {
+   "y0": 91.0,
+   "y1": 111.0,
+   "width": 6.5,
+   "edge_round": 0.35,
+   "note": "blank shows through the barrel top, (W)"
   }
  },
  "guides": {
@@ -295,7 +307,18 @@
    "size": 7,
    "tube_length": 9.0,
    "tube_wall": 0.3
-  }
+  },
+  "leg_width": [
+   0.12,
+   0.4
+  ],
+  "two_leg_width": [
+   0.06,
+   0.7
+  ],
+  "two_leg_psi": 52,
+  "rib": 0.35,
+  "note_v02": "frames: one stamped strip (foot -> leg); two_leg = KL-like web with a pressed rib splitting into two legs (W)"
  },
  "whipping": {
   "thread_coat": 0.16,
@@ -303,13 +326,14 @@
   "leg_gap": 0.8,
   "shoulder_deg": 28.0,
   "trim_band": 1.2,
-  "end_taper": 0.6
+  "end_taper": 0.6,
+  "resin_run": 0.35
  },
  "line_path_check": {
   "reel_line_exit_rig_mm": [
    0.0,
    140.0,
-   -62.4
+   -61.8
   ],
   "note": "approx. top of the factory reel V0.2's spool lip on this seat (ReelFoot at ReelMount z -10.25, spool axis 77 mm below the foot, lip radius 24.8, lip ~40 mm ahead of the seat centre); checked again when the reel is fitted"
  },
@@ -319,7 +343,7 @@
   "hero": 80000,
   "lod1": 20000,
   "lod2": 6000,
-  "lod3": 1500
+  "lod3": 2500
  },
  "tessellation": {
   "master": [
@@ -331,16 +355,31 @@
    0.3
   ],
   "game_small": [
-   0.08,
-   0.6
+   0.1,
+   0.75
   ],
   "small_materials": [
    "metal_frame",
    "ceramic",
    "thread",
-   "thread_trim"
+   "thread_trim",
+   "epoxy"
   ],
-  "note": "[linear mm, angular rad]; the B-rep is re-meshed from scratch for each (OCC keeps the first triangulation otherwise)"
+  "note": "[linear mm, angular rad]; the B-rep is re-meshed from scratch for each (OCC keeps the first triangulation otherwise)",
+  "overrides": {
+   "SeatBody": [
+    0.06,
+    0.45
+   ],
+   "HookKeeper_Frame": [
+    0.12,
+    0.9
+   ],
+   "HookKeeper_Whip": [
+    0.12,
+    0.9
+   ]
+  }
  },
  "textures": {
   "bake": 4096,
@@ -354,5 +393,122 @@
   "bend": "RodBendModel joints Seg0..Seg9 (game), guides children of their section",
   "nut_turn_per_mm": "1/pitch"
  },
- "references": "No product data copied. Proportions: typical 2.7 m 10-30 g two-piece spinning rods (S). Own brand BOREALIS (project brand), model GLIMT (invented)."
+ "references": "No product data copied. Proportions: typical 2.7 m 10-30 g two-piece spinning rods (S). Own brand BOREALIS (project brand), model GLIMT (invented).",
+ "lods": [
+  {
+   "suffix": "_lod1",
+   "game": [
+    0.4,
+    0.8
+   ],
+   "game_small": [
+    0.6,
+    1.3
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*"
+   ]
+  },
+  {
+   "suffix": "_lod2",
+   "game": [
+    1.6,
+    1.2
+   ],
+   "game_small": [
+    2.0,
+    1.5
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip",
+    "Guide4_Frame",
+    "Guide5_Frame",
+    "Guide6_Frame",
+    "Guide7_Frame"
+   ],
+   "overrides": {
+    "ForeGrip": [
+     0.5,
+     0.6
+    ],
+    "RearGrip": [
+     0.5,
+     0.6
+    ],
+    "LowerGrip": [
+     0.5,
+     0.6
+    ],
+    "ButtCap": [
+     0.5,
+     0.6
+    ]
+   }
+  },
+  {
+   "suffix": "_lod3",
+   "game": [
+    3.0,
+    1.5
+   ],
+   "game_small": [
+    3.0,
+    1.5
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip",
+    "Guide*_Frame",
+    "TipTop_*",
+    "Nut",
+    "SlidingHood",
+    "FixedHood"
+   ],
+   "overrides": {
+    "ForeGrip": [
+     4.0,
+     0.75
+    ],
+    "RearGrip": [
+     4.0,
+     0.75
+    ],
+    "LowerGrip": [
+     4.0,
+     0.75
+    ],
+    "ButtCap": [
+     4.0,
+     0.75
+    ]
+   }
+  }
+ ]
 }

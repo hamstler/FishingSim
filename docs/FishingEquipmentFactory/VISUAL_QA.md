@@ -124,3 +124,22 @@ Czego brakuje do poziomu premium:
 7. Materiały: karbon pod lakierem, korek, anodowane aluminium, ceramika, nić z żywicą, napisy (decale).
 8. Złożenie z kołowrotkiem V0.2 (stopka w uchwycie, żyłka z rzeczywistego wylotu szpuli).
 9. Ścieżka w Unity: sekcje fabryczne z k = 1, własne przelotki zamiast `DressRod`.
+
+## Wędki: rod_spin_270_bench V0.2 (2026-12-09), clay
+
+Arkusze: [full](renders/rod_spin_270_v0.2_full.jpg), [views](renders/rod_spin_270_v0.2_views.jpg), [details](renders/rod_spin_270_v0.2_details.jpg), [wire](renders/rod_spin_270_v0.2_wire.jpg), [lods](renders/rod_spin_270_v0.2_lods.jpg). Ocena moja, nie użytkownika.
+
+Co z listy V0.2 jest zrobione:
+1. **Studium referencji**: zrobione (REFERENCE_STUDY.md, sekcja „Wędki”). Brak wolnych zdjęć nowoczesnej przelotki KL i uchwytu z oknem, więc te kształty są własnym projektem (W).
+2. **Rama zbierająca**: jest. Szeroki tłoczony środnik z przetłoczeniem wychodzi ze stopki i rozchodzi się na dwie nogi do oprawy. Stopka i noga to jeden pas, który w stopce jest wygięty po blanku, a im wyżej, tym bardziej płaski. Na zdjęciu z przodu widać szew w miejscu rozwidlenia (dwa pasy stykają się, nie są wyprofilowane w jeden). Na oprawie po lewej jest mały uskok w miejscu, gdzie kończy się noga.
+3. **Klin żywicy**: jest (osobna część `_Resin`, materiał `epoxy`). Za omotką opada na nogę bez stopnia. **Słabość**: powierzchnia omotki nad stopką i klina wygląda na grudkowatą (cieniowanie po przecięciu powłoki pasem ramy). Na Guide3 OCC zgubił klin przy przycinaniu, więc ta przelotka ma omotkę bez klina.
+4. **Uchwyt**: jest płaski kanał pod stopkę (0,6 mm) i okno na blank od góry (20 × 6,5 mm, zaokrąglone krawędzie). ReelMount obniżony o kanał. Kaptury bez zmian kształtu (W): nie było zdjęcia.
+5. **Zaczep**: pięta stopki zwęża się. Na renderze wciąż wygląda jak płaski języczek przy pętli, nie jak zaokrąglona pięta. **Nie uważam tego punktu za zamknięty.**
+6. **Budżet i LOD**:
+   - hero 75,9 tys. (cel 70–80 tys.);
+   - LOD1 18,1 tys. (cel 20 tys.);
+   - LOD2 7,9 tys. (cel 6 tys., **+31 %**);
+   - LOD3 3,1 tys. (cel podniesiony do 2,5 tys., **+22 %**).
+   LOD3 ma zagniecenia na rękojeściach: OCC przy grubej tolerancji tnie długie stożkowe płaty skośnie. W V0.3 LOD3 rękojeści trzeba budować z profilu (prosta bryła obrotowa siatką), a nie teselacją B-rep.
+
+Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, napisów i złożenia z kołowrotkiem.
