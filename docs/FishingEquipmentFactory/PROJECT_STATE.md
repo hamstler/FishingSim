@@ -1,6 +1,8 @@
 # Project Precision: stan projektu
 
-## Stan na 2026-12-09, V0.4.1 (ogon i boki), **niezaakceptowane**
+## Stan na 2026-12-09, V0.4.1 (ogon i boki), **ZAAKCEPTOWANE** przez użytkownika (2026-12-09)
+
+Geometria benchmarku (skrzynia, szyjka, stopka, rotor, szpula, kabłąk, korbka po lewej) jest przyjęta. Od tej wersji wolno przejść do kolejnych etapów: LOD i bake pod grę, stałe podpięcie w Unity (skala, mechanika korbki), potem kolejne rodziny kołowrotków i wędka.
 
 Użytkownik po V0.4: „Popraw ogon i bok”. Spec `specs/reel_spin_3000_v041.json`.
 - Ogon: grzbiet schodzi łukiem do czoła ogona leżącego 9–16 mm pod linią grzbietu; „dziób” zniknął.
