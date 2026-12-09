@@ -3,24 +3,27 @@ using System;
 namespace FishingSim.Core.Methods;
 
 /// <summary>
-/// A hook's quality and how fast fights wear it out (pure). Stars (0..5) stand for the steel and its tempering: a better
-/// hook is stronger (Strength is already scaled by the stars in the data: tools/tackle/generate_hooks.py) and keeps its
-/// shape longer. Every fight bends it a little (more under a heavy load, much more on a cheap hook): the wear lives in
-/// Profile.HookBent (0 new .. 1 worn out), a bent hook holds less (it breaks as the weakest link sooner) and sets a
-/// little worse, and a worn-out hook goes to the bin after the fish it is in.
+/// A hook's quality and how loads bend it (pure). Stars (0..5) stand for the steel and its tempering: a better hook is
+/// stronger (Strength is already scaled by the stars in the data: tools/tackle/generate_hooks.py) and gives way later.
+/// Steel under its yield springs back: a load below YieldShare of the new hook's strength leaves no lasting bend however
+/// many fish it lands (what wears such a hook out is its point: HookWear, also faster on cheap hooks). Above the yield the
+/// bend is set by the highest load it has met, not by how long it lasts (steel bends at once and a repeat of the same
+/// load springs back: Bend's max), plus a little more for every second of a repeated overload (Ratchet: a hook that
+/// keeps meeting such loads slowly opens). The bend lives in Profile.HookBent (0 new .. 1 opened). A bent hook still
+/// takes the load that bent it (the steel hardens as it bends), so it opens as the weakest link at its full strength
+/// as a new one does (a single pull past it bends it all the way: Excess 1), or once repeated overloads have bent it
+/// all the way (Worn: the fish comes off); meanwhile its wider gape holds a fish worse (HoldFactor).
 /// </summary>
 public static class HookQuality
 {
     public const int MaxStars = 5;
 
-    /// <summary>Worn out: thrown away after this fish.</summary>
+    /// <summary>Bent all the way open: the fish comes off and the hook is gone.</summary>
     public const float WornOut = 1f;
 
-    /// <summary>Wear a second at the hook's full strength on a 3-star hook (Rate scales it by the stars).</summary>
-    public const float LoadWear = 0.0012f;
+    /// <summary>The creep of a repeated overload: bend a second at the full strength (less nearer the yield).</summary>
+    public const float Ratchet = 0.002f;
 
-    /// <summary>Wear of every fish landed on a 3-star hook (unhooking, the bite of the fish).</summary>
-    public const float FishWear = 0.003f;
 
     /// <summary>The hook's strength (kg) relative to a 3-star hook of the same size and wire (generate_hooks.py).</summary>
     public static float StrengthFactor(int stars) => Stars(stars) switch
@@ -28,11 +31,15 @@ public static class HookQuality
         0 => 0.6f, 1 => 0.72f, 2 => 0.85f, 3 => 1f, 4 => 1.12f, _ => 1.25f,
     };
 
-    /// <summary>How fast it wears, relative to a 3-star hook: soft cheap steel bends much sooner.</summary>
-    public static float Rate(int stars) => Stars(stars) switch
+    /// <summary>The share of its strength a hook takes without a lasting bend (the steel's yield): soft cheap wire
+    /// gives way sooner, well tempered steel holds its shape almost to the end.</summary>
+    public static float YieldShare(int stars) => Stars(stars) switch
     {
-        0 => 6f, 1 => 3.5f, 2 => 2f, 3 => 1f, 4 => 0.55f, _ => 0.3f,
+        0 => 0.6f, 1 => 0.68f, 2 => 0.75f, 3 => 0.8f, 4 => 0.86f, _ => 0.9f,
     };
+
+    /// <summary>The load (kg) above which this hook starts to bend.</summary>
+    public static float YieldLoad(float strength, int stars) => strength * YieldShare(stars);
 
     /// <summary>The shop's word for how long it lasts.</summary>
     public static string Durability(int stars) => Stars(stars) switch
@@ -40,19 +47,29 @@ public static class HookQuality
         0 => "bardzo niska", 1 => "niska", 2 => "przeciętna", 3 => "dobra", 4 => "wysoka", _ => "bardzo wysoka",
     };
 
-    /// <summary>Wear from <paramref name="dt"/> seconds at this tension (kg): grows with the square of the load's share of
-    /// the new hook's strength, so a heavy fish on a tight drag wears it far more than many small ones.</summary>
-    public static float FromLoad(float tension, float strength, int stars, float dt)
+    /// <summary>How far past its yield this tension (kg) takes a new hook of <paramref name="strength"/> kg: 0 at the
+    /// yield and below, 1 at the full strength.</summary>
+    public static float Excess(float tension, float strength, int stars)
     {
-        float share = strength > 0f ? Math.Clamp(tension / strength, 0f, 1.5f) : 0f;
-        return LoadWear * Rate(stars) * share * share * MathF.Max(dt, 0f);
+        if (strength <= 0f)
+            return 0f;
+        float yield = YieldShare(stars);
+        return Math.Clamp((tension / strength - yield) / (1f - yield), 0f, 1f);
     }
 
-    /// <summary>Wear of one landed fish.</summary>
-    public static float PerFish(int stars) => FishWear * Rate(stars);
+    /// <summary>The hook's bend after <paramref name="dt"/> seconds at this tension (kg): at least the square of the
+    /// excess over the yield (Excess of the new hook's <paramref name="strength"/>), plus the creep of the overload.</summary>
+    public static float Bend(float bent, float tension, float strength, int stars, float dt)
+    {
+        float e = Excess(tension, strength, stars);
+        if (e <= 0f)
+            return bent;
+        return MathF.Min(MathF.Max(bent, e * e) + Ratchet * e * MathF.Max(dt, 0f), WornOut);
+    }
 
-    /// <summary>What a hook with this much wear holds (kg): down to 55 % when worn out.</summary>
-    public static float Strength(float strength, float bent) => strength * (1f - 0.45f * Bent(bent));
+    /// <summary>What a hook with this much bend holds (kg): its full strength until it opens (see the class: a lower
+    /// value here opened a hook in the very pull that bent it, below its strength).</summary>
+    public static float Strength(float strength, float bent) => Bent(bent) >= WornOut ? 0f : strength;
 
     /// <summary>How well a bent hook still sets and holds the fish (multiplies the strike chance and the fight's hold).</summary>
     public static float HoldFactor(float bent) => 1f - 0.3f * Bent(bent);

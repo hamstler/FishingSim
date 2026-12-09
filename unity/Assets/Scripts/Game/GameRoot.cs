@@ -2481,6 +2481,7 @@ namespace FishingSim.Game
                             ("Na szpulę", $"{Fishing.CapacityFor(mounted, line.Diameter):0} m ({mounted.DisplayName.Split('·')[0].Trim()})") }
                         : new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg") },
                     HookData hook => new[] { ("Jakość", $"{hook.Stars}/5"), ("Wytrzymałość", $"{Core.Methods.HookQuality.Strength(hook.Strength, _profile.BentOf(hook.ItemId)):0.0} kg"),
+                        ("Rozgina się od", $"{Core.Methods.HookQuality.YieldLoad(hook.Strength, hook.Stars):0.0} kg"),
                         ("Trwałość", Core.Methods.HookQuality.Durability(hook.Stars)),
                         ("Drut", $"{hook.WireMm:0.00} mm"), ("Masa", $"{hook.WeightG:0.00#} g"),
                         ("Stan", HookState(hook.ItemId) is { Length: > 0 } st ? st : "nowy") },
@@ -3234,7 +3235,8 @@ namespace FishingSim.Game
             RodData r => $"{KindName(r.Kind)} · {(r.Length > 0 ? r.Length : 3.58f):0.00} m · udźwig {r.MaxLoad:0.0} kg · rzut ×{r.CastMult:0.00}",
             ReelData r => $"hamulec do {r.DragMax:0.0} kg · {r.ReelSpeed * 0.24f * 100f:0} cm żyłki na obrót korby · {Fishing.CapacityFor(r, 0.2f):0} m żyłki 0,20 / {Fishing.CapacityFor(r, 0.3f):0} m 0,30",
             LineData l => $"{l.Diameter:0.00} mm · wytrzymałość {l.Strength:0.0} kg · widoczność {l.Visibility:0.00}",
-            HookData k => $"{k.DisplayName} · jakość {k.Stars}/5 · wytrzymałość {k.Strength:0.0} kg · trwałość "
+            HookData k => $"{k.DisplayName} · jakość {k.Stars}/5 · wytrzymałość {k.Strength:0.0} kg (rozgina się od "
+                + $"{Core.Methods.HookQuality.YieldLoad(k.Strength, k.Stars):0.0}) · trwałość "
                 + $"{Core.Methods.HookQuality.Durability(k.Stars)} · drut {k.WireMm:0.00} mm · {k.WeightG:0.00#} g",
             AccessoryData a => a.Description.Length > 90 ? a.Description.Substring(0, 90) + "…" : a.Description,
             BaitData b => b.Reusable ? $"przynęta sztuczna · {b.SizeCm:0.#} cm · {b.WeightG:0.#} g" : $"{BaitKindName(b.Kind)} · paczka {b.PackSize} szt.",

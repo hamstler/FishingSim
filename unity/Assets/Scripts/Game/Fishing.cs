@@ -1585,14 +1585,7 @@ namespace FishingSim.Game
                 if (_spoolRenderer != null)
                     _spoolRenderer.sharedMaterial = winding;
             }
-            var hook = Hook;
-            // a worn line holds less (LineWear.Strength)
-            float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
-            // a hook bent by earlier fights holds less (HookQuality.Strength)
-            float hookHold = hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
-            EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hookHold));
-            LineLimit = Mathf.Min(lineHold, hookHold);
-            RodLimit = rod?.MaxLoad ?? 1f;
+            UpdateLimits();
             if (rod != null && bait() is { } b)
                 Method = FishingSim.Core.Methods.Method.For(rod.Kind, b.Kind);
             // the blank: ten springy joints, stiffer the more power, the whole blank working on a slow rod
@@ -2255,7 +2248,7 @@ namespace FishingSim.Game
             if (!wasSnagged && lure.Snagged)
             {
                 Said?.Invoke("Zaczep! RMB: szarpnij, LMB: ciągnij.");
-                Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerSnag, HookWear.Max);
+                Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.Snag(Hook?.Stars ?? 3), HookWear.Max);
             }
             return false;
         }
@@ -2477,11 +2470,29 @@ namespace FishingSim.Game
         {
             var fight = Fight!;
             var outcome = fight.Step(dt, DragSetting, reeling, lifting);
-            // the load wears the line (more near its breaking point) and bends the hook (much faster on a cheap one)
+            // the load wears the line (more near its breaking point) and, above the steel's yield (lower on a cheap
+            // hook), bends the hook; both hold less from that moment on
             if (LineItem != null)
                 Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.FromLoad(fight.Tension, LineItem.Strength, dt), LineWear.Max);
             if (Hook is { } hookNow)
-                WearHook(hookNow, HookQuality.FromLoad(fight.Tension, hookNow.Strength, hookNow.Stars, dt));
+            {
+                float before = Profile.BentOf(Profile.Hook);
+                float after = HookQuality.Bend(before, fight.Tension, hookNow.Strength, hookNow.Stars, dt);
+                if (after > before)
+                    WearHook(hookNow, after - before);
+                // bent all the way open: the fish slides off
+                if (HookQuality.Worn(after))
+                {
+                    Cue?.Invoke(Core.Audio.OneShot.LineSnap, 0.6f);
+                    Said?.Invoke($"Haczyk {hookNow.Label} rozgiął się do końca i ryba spadła. Haczyk do wyrzucenia.");
+                    Profile.Destroy(Profile.Hook);
+                    Profile.UseBait();
+                    LoseFish();
+                    return;
+                }
+            }
+            UpdateLimits();
+            fight.EffectiveLimit = EffectiveLimit;
             if (outcome == FightOutcome.Ongoing)
             {
                 // a leap: the fish clears the water and shakes its head; a rod held high (or a weakly set hook) loses it
@@ -2564,10 +2575,9 @@ namespace FishingSim.Game
                     _lastFightSeconds = fight.Elapsed;
                     // every fish wears the line a little and blunts the hook; the fight takes some twist out
                     Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.PerFish, LineWear.Max);
-                    Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight), HookWear.Max);
+                    Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight, Hook?.Stars ?? 3), HookWear.Max);
                     if (Hook is { } usedHook)
                     {
-                        WearHook(usedHook, HookQuality.PerFish(usedHook.Stars));
                         // worn out: it held this fish, but it goes to the bin
                         if (HookQuality.Worn(Profile.BentOf(Profile.Hook)))
                         {
@@ -2770,6 +2780,22 @@ namespace FishingSim.Game
             Said?.Invoke($"{predator.SpeciesName} chwycił holowaną rybę ({prey})!");
         }
 
+        /// <summary>
+        /// What the tackle holds now (kg): a worn line (LineWear.Strength) and a bent hook (HookQuality.Strength) hold
+        /// less. ApplyTackle and every fight tick (both wear during the fight) call it.
+        /// </summary>
+        private void UpdateLimits()
+        {
+            var rod = Rod;
+            var line = LineItem;
+            var hook = Hook;
+            float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
+            float hookHold = hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
+            EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hookHold));
+            LineLimit = Mathf.Min(lineHold, hookHold);
+            RodLimit = rod?.MaxLoad ?? 1f;
+        }
+
         /// <summary>Bends the hook in use a little more (Core/Methods/HookQuality); a banner when it starts to show.</summary>
         private void WearHook(HookData hook, float wear)
         {
@@ -2778,7 +2804,7 @@ namespace FishingSim.Game
             Profile.HookBent[id] = now;
             _floatRig.Bent = now;
             if (bent < 0.4f && now >= 0.4f)
-                Said?.Invoke($"Haczyk się wygina ({hook.Label}): trzyma już słabiej.");
+                Said?.Invoke($"Haczyk się wygina ({hook.Label}): rybę trzyma już słabiej.");
         }
 
         /// <summary>The weakest link breaks: a rod snaps, a line parts (hook lost with it) or a hook opens (worn ones sooner).</summary>
