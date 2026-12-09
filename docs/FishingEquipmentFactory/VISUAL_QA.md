@@ -146,7 +146,7 @@ Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, na
 
 ## Wędki: rod_spin_270_bench V0.3 (2026-12-09), otwarte punkty V0.2, clay
 
-Arkusze: [full](renders/rod_spin_270_v0.3_full.jpg), [views](renders/rod_spin_270_v0.3_views.jpg), [details](renders/rod_spin_270_v0.3_details.jpg), [wire](renders/rod_spin_270_v0.3_wire.jpg), [lods](renders/rod_spin_270_v0.3_lods.jpg). Ocena moja, nie użytkownika. Iteracje v03–v11 w `X:\Gra\equipment-factory-builds\rod_v02\clay\`.
+Arkusze: [full](renders/rod_spin_270_v0.3_full.jpg), [views](renders/rod_spin_270_v0.3_views.jpg), [details](renders/rod_spin_270_v0.3_details.jpg), [wire](renders/rod_spin_270_v0.3_wire.jpg), [lods](renders/rod_spin_270_v0.3_lods.jpg). Ocena moja. Użytkownik zaakceptował V0.3 (2026-12-09). Iteracje v03–v11 w `X:\Gra\equipment-factory-builds\rod_v02\clay\`.
 
 1. **Szew rozwidlenia ramy zbierającej**: poprawiony, ale nie zniknął całkiem. Koniec środnika zwęża się i cienieje, a nogi zaczynają się wewnątrz niego. Z przodu zamiast szwu przez całą szerokość została wąska szczelina między nogami tuż pod środnikiem, długa na ok. 1 mm. Uskok na oprawie zniknął: nogi kończą się w połowie oprawy.
 2. **Grudkowata omotka**: przyczyna była inna, niż sądziłem w V0.2. Pomiar promieniami po siatce pokazał, że kształt omotki jest gładki w skali > 0,1 mm (odchyłki < 5 µm), a ramka nigdzie nie przebija nici. Grudki dawały dwie rzeczy:

@@ -1,6 +1,6 @@
 # Project Precision: stan projektu
 
-## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.3, **niezaakceptowane**
+## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.3, **zaakceptowane przez użytkownika (2026-12-09)**
 
 V0.3 (otwarte punkty V0.2):
 - normalne z powierzchni B-rep;
@@ -14,6 +14,8 @@ Hero 77,3 tys., LOD1–3 18,0 / 5,8 / 1,3 tys. (wszystko w budżecie). Arkusze `
 - dołki przy palcu stopki w omotce (tylko makro);
 - wąska szczelina rozwidlenia;
 - pięta zaczepu nadal jak blaszka.
+
+Użytkownik zaakceptował geometrię V0.3 z tymi drobiazgami. Materiały, warianty serii i podpięcie w Unity czekają na jego decyzję, od czego zacząć.
 
 ## Wędki: rod_spin_270_bench V0.2
 
