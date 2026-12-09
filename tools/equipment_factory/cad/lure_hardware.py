@@ -29,6 +29,7 @@ SPLIT_RINGS = {
 }
 # jig hook (90 deg eye): shank length eye..bend, gap, wire diameter
 JIG_HOOKS = {
+    "#6": (14.5, 5.6, 0.66), "#4": (17.0, 6.5, 0.75),  # (S) small jig heads (4 cm twister, 3 g)
     "#2": (20.0, 7.5, 0.85), "#1": (23.0, 8.5, 0.95), "1/0": (26.0, 9.5, 1.05), "2/0": (30.0, 11.0, 1.15),
     "3/0": (34.0, 12.5, 1.25), "4/0": (38.0, 14.0, 1.35),
 }
@@ -336,17 +337,20 @@ def jig_hook(size="2/0", eye_angle_deg=90.0, mat="hook_black_nickel", collar_len
 
 
 # offset worm hooks (EWG): shank from the Z-bend to the bend, gap, wire, eye inner diameter, offset neck (S: the class)
-OFFSET_HOOKS = {"#1": (22.0, 8.0, 0.8, 1.8, 3.2), "1/0": (25.0, 9.0, 0.9, 2.0, 3.5), "2/0": (28.0, 10.0, 0.95, 2.1, 3.8),
+# (S) 0.7.0: #4 and #2 for 3-5 cm baits on weedless heads
+OFFSET_HOOKS = {"#4": (16.0, 6.0, 0.62, 1.4, 2.6), "#2": (19.0, 7.0, 0.72, 1.6, 2.9),
+                "#1": (22.0, 8.0, 0.8, 1.8, 3.2), "1/0": (25.0, 9.0, 0.9, 2.0, 3.5), "2/0": (28.0, 10.0, 0.95, 2.1, 3.8),
                 "3/0": (31.0, 11.0, 1.0, 2.2, 4.0), "4/0": (34.0, 12.5, 1.1, 2.4, 4.3)}
 
 
-def offset_hook(size="3/0", drop=5.0, mat="hook_black_nickel", seg=14):
+def offset_hook(size="3/0", drop=5.0, mat="hook_black_nickel", seg=14, neck=None):
     """An offset worm hook as Texas-rigged in a soft bait: the eye in line with the hook at the origin (the line
     pulls at +Z), a short neck back along -Z, the Z-bend dropping by drop (to the bait's belly) and turning back
     again, the shank along -Z under the belly, a round bend turning up and the point leg running forwards at the gap
     above the shank (inside the bait, its tip just under the back's skin). Returns (Part, points{eye, point_tip,
     bend_back})."""
-    Ls, gap, d, eye_in, neck = OFFSET_HOOKS[size]
+    Ls, gap, d, eye_in, neck0 = OFFSET_HOOKS[size]
+    neck = neck0 if neck is None else neck   # a longer neck carries a lead head (offset jig head)
     r = d / 2
     Re = eye_in / 2 + r
     c = np.array([0.0, 0.0, -r])                      # the eye's centre: its far (front) inner edge at z = Re - r
@@ -642,3 +646,48 @@ def hang_frame(parent_R, parent_hang_local, parent_t, parent_plane_normal_world,
         n_c = np.array([1.0, 0, 0])
     R = basis_from(-d, n_c)
     return R, p
+
+
+# ------------------------------------------------------------------ silicone / rubber skirt
+
+def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sag=0.12, band_len=2.4, seed=1,
+          mat="skirt", spread=None, name="Skirt"):
+    """A skirt as tied on a jig or spinnerbait collar: a rubber band round the collar (z from 0 back to -band_len)
+    and flat silicone strands (width x thick) from under the band's rear edge, flaring back along -Z by flare_deg,
+    sagging (sag x length at the tip) and wavering a little. UV u = the strand's index / strands (the material picks
+    each strand's colour from it), v along the strand. spread: angles (deg) of a partial skirt (frog legs: two
+    bunches), None = all round. Origin = the band's front centre on the axis."""
+    rng = np.random.default_rng(seed)
+    rows = max(5, int(round(16 * TESS ** 0.5))) if TESS < 1.0 else 16
+    sec = rounded_rect2d(width, thick, thick * 0.45, 1 if TESS < 0.15 else 2)
+    meshes = []
+    if spread is None:
+        angs = (np.arange(strands) + 0.5 * (np.arange(strands) % 2)) * 2 * math.pi / strands
+        angs = angs + rng.normal(0, 0.04, strands)
+    else:
+        angs = np.radians(np.concatenate([rng.normal(a, s, strands // len(spread)) for a, s in spread]))
+    order = rng.permutation(len(angs))
+    r0 = collar_r + thick * 0.6
+    for k, a in enumerate(angs):
+        L = length * (1 + rng.normal(0, 0.06))
+        fl = math.radians(flare_deg) * (1 + rng.normal(0, 0.25))
+        s = np.linspace(0, 1, rows)
+        rad = r0 + np.sin(fl) * L * s + rng.normal(0, 0.15) * L * s ** 2 * 0.3
+        wav = 0.04 * L * np.sin(math.pi * s * (1.3 + rng.random()) + rng.random() * 6) * s
+        aa = a + wav / np.maximum(rad, 1e-3)
+        x = rad * np.cos(aa)
+        y = rad * np.sin(aa) - sag * L * s ** 2
+        z = -band_len * 0.7 - np.cos(fl) * L * s
+        P = np.stack([x, y, z], 1)
+        radial = np.array([math.cos(a), math.sin(a), 0.0])
+        m = sweep(P, sec, caps=("flat", "flat"), up=tuple(radial))
+        m.UV = np.stack([np.full(len(m.V), (order[k] + 0.5) / len(angs)), np.clip(m.UV[:, 0] / max(L, 1e-3), 0, 1)],
+                        1) if m.UV is not None else None
+        meshes.append(m)
+    band = tube(np.array([[0, 0, 0.0], [0, 0, -band_len]]), r0 + thick * 0.5,
+                max(10, int(round(40 * min(TESS, 1.0) ** 0.5))), caps=(None, None))
+    band.UV = np.zeros((len(band.V), 2))
+    meshes.append(band)
+    return Part(name, [merge(meshes, mat, name)],
+                info={"kind": "skirt", "strands": len(angs), "length_mm": length, "strand_mm": [width, thick],
+                      "status": "S"})

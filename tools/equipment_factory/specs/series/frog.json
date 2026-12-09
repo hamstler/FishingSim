@@ -1,0 +1,157 @@
+{
+ "series": "frog",
+ "base_spec": "lure_frog_60_green",
+ "id": "lure_frog_{size}",
+ "length_key": "body/length",
+ "game": "l_softbait_frog_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "5",
+   "length": 44.0,
+   "weight_g": 10,
+   "label": "5 cm / 10 g",
+   "set": {
+    "hook/size": "2/0",
+    "hook/wire_d": 1.0,
+    "hook/gap": 7.6,
+    "hook/spread": 8.0,
+    "legs/length": 24.0,
+    "legs/strands": 20,
+    "body/shell_mass_g": 4.2
+   }
+  },
+  {
+   "key": "6",
+   "length": 52.0,
+   "weight_g": 14,
+   "label": "6 cm / 14 g",
+   "game_size": "6"
+  },
+  {
+   "key": "7",
+   "length": 62.0,
+   "weight_g": 18,
+   "label": "7 cm / 18 g",
+   "set": {
+    "hook/size": "4/0",
+    "hook/wire_d": 1.2,
+    "hook/gap": 10.8,
+    "hook/spread": 11.3,
+    "legs/length": 33.0,
+    "legs/strands": 28,
+    "body/shell_mass_g": 8.0
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "zaba",
+   "base": true
+  },
+  {
+   "key": "czarny",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#141414",
+      0.6
+     ],
+     [
+      "#5a2a9a",
+      0.4
+     ]
+    ]
+   }
+  },
+  {
+   "key": "zolty",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#ffd114",
+      0.6
+     ],
+     [
+      "#ff7a14",
+      0.4
+     ]
+    ]
+   }
+  },
+  {
+   "key": "bialy",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#f0f0ec",
+      0.6
+     ],
+     [
+      "#c8140c",
+      0.4
+     ]
+    ]
+   }
+  },
+  {
+   "key": "brazowy",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#5a3a1c",
+      0.6
+     ],
+     [
+      "#d9a040",
+      0.4
+     ]
+    ]
+   }
+  },
+  {
+   "key": "zielony_fluo",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#7ad61e",
+      0.6
+     ],
+     [
+      "#141414",
+      0.4
+     ]
+    ]
+   }
+  },
+  {
+   "key": "watermelon",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#4a6a2a",
+      0.6
+     ],
+     [
+      "#141414",
+      0.4
+     ]
+    ]
+   }
+  },
+  {
+   "key": "pumpkin",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#c66a1e",
+      0.6
+     ],
+     [
+      "#141414",
+      0.4
+     ]
+    ]
+   }
+  }
+ ]
+}

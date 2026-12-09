@@ -1,0 +1,72 @@
+{
+ "series": "wobbler_vib",
+ "base_spec": "lure_vib_70_silver",
+ "id": "lure_vib_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_vib_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "50",
+   "length": 50,
+   "weight_g": 9,
+   "label": "50 S",
+   "game_size": "5",
+   "set": {
+    "hooks/*/treble": "#10",
+    "hooks/*/ring": "#2",
+    "line_tie/ring": "#1"
+   }
+  },
+  {
+   "key": "70",
+   "length": 70,
+   "weight_g": 18,
+   "label": "70 S",
+   "game_size": "7"
+  },
+  {
+   "key": "90",
+   "length": 90,
+   "weight_g": 28,
+   "label": "90 S",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna",
+   "base": true
+  },
+  {
+   "key": "okon"
+  },
+  {
+   "key": "tygrys_fluo"
+  },
+  {
+   "key": "ploc"
+  },
+  {
+   "key": "czarno_zloty"
+  },
+  {
+   "key": "czerwony"
+  },
+  {
+   "key": "niebieski_chrom"
+  },
+  {
+   "key": "clown"
+  },
+  {
+   "key": "rak"
+  },
+  {
+   "key": "pstrag"
+  }
+ ]
+}

@@ -337,16 +337,65 @@ def plate_metal(name, colour, rough, hammered=False, dimple_mm=1.4):
 
 
 def plate_paint(finish, name="spoon_paint"):
-    """Painted face of a spoon: plate UV (u across, v along); bars across the plate, a lacquer coat."""
+    """Painted face of a spoon or a spinner blade: plate UV (u across, v along, 0 the line end .. 1 the hook end);
+    a lacquer coat. Patterns (finish.pattern):
+      plain / bars   main paint shading to the accent at the tail and the edges, bars across (the perch spoon)
+      metal          the bare metal face (face_metal colour, polished or face_hammered)
+      halves         metal front, the rear part painted in the accent from v = split (silver-red)
+      stripes        metal with n painted accent stripes along the plate (gold-red)
+      edge           main paint down the middle, bare metal at the edges (herring blue)
+      dots           accent dots (dot_rel, pitch_rel: shares of the plate's width) over the main paint, or over the
+                     metal face when face_metal is given
+    plate_mm = (width, length) of the plate, written by the builder's spec (series expansion) for the dots."""
     m, nt, b = new(name)
     u, v, uv = uv_split(nt)
     f = finish
     main = f.get("main", (0.55, 0.62, 0.2))
     acc = f.get("accent", (0.95, 0.75, 0.15))
+    pat = f.get("pattern", "plain")
+    face_metal = f.get("face_metal")
     # colour: main in the middle, accent at the tail and the edges
     edge = math_node(nt, 'ABSOLUTE', math_node(nt, 'SUBTRACT', u, 0.5))
-    col = mix_rgb(nt, smoothstep(nt, v, 0.55, 0.95), main, acc)
-    col = mix_rgb(nt, math_node(nt, 'MULTIPLY', smoothstep(nt, edge, 0.25, 0.45), 0.5), col, acc)
+    if pat in ("plain", "bars"):
+        col = mix_rgb(nt, smoothstep(nt, v, 0.55, 0.95), main, acc)
+        col = mix_rgb(nt, math_node(nt, 'MULTIPLY', smoothstep(nt, edge, 0.25, 0.45), 0.5), col, acc)
+    else:
+        col = mix_rgb(nt, 0.0, main, acc)
+    # where the face is bare metal (1) instead of paint (0)
+    mmask = None
+    if pat == "metal":
+        mmask = 1.0
+    elif pat == "halves":
+        sp = f.get("split", 0.5)
+        mmask = smoothstep(nt, v, sp + 0.012, sp - 0.012)
+        col = mix_rgb(nt, 1.0, col, acc)
+    elif pat == "stripes":
+        n = f.get("stripes", 3)
+        w = f.get("stripe_width", 0.18)
+        # n stripes along the plate, evenly across the width (u), each w of its pitch wide
+        ph = math_node(nt, 'FRACT', math_node(nt, 'MULTIPLY_ADD', u, n, 0.5))
+        dist = math_node(nt, 'ABSOLUTE', math_node(nt, 'SUBTRACT', ph, 0.5))
+        stripe = smoothstep(nt, dist, w * 0.5, w * 0.5 - 0.02)
+        stripe = math_node(nt, 'MULTIPLY', stripe, smoothstep(nt, v, 0.06, 0.1))
+        stripe = math_node(nt, 'MULTIPLY', stripe, smoothstep(nt, v, 0.95, 0.91))
+        mmask = math_node(nt, 'SUBTRACT', 1.0, stripe)
+        col = mix_rgb(nt, 1.0, col, acc)
+    elif pat == "edge":
+        mmask = smoothstep(nt, edge, f.get("edge_from", 0.24), f.get("edge_from", 0.24) + 0.06)
+    elif pat == "dots":
+        W, Lp = f.get("plate_mm", (23.0, 65.0))
+        vec = combine(nt, math_node(nt, 'MULTIPLY', u, W), math_node(nt, 'MULTIPLY', v, Lp))
+        pitch = f.get("pitch_rel", 0.26) * W
+        cells = voronoi(nt, vec, 1.0 / pitch, 'F1', 0.8, '2D')
+        # the voronoi distance is in cells (pitches), so the dot's radius too
+        dr = 0.5 * f.get("dot_rel", 0.14) * W / pitch
+        dot = smoothstep(nt, cells, dr, dr * 0.85)
+        dot = math_node(nt, 'MULTIPLY', dot, smoothstep(nt, edge, 0.46, 0.4))
+        if face_metal is not None:
+            mmask = math_node(nt, 'SUBTRACT', 1.0, dot)
+            col = mix_rgb(nt, 1.0, col, acc)
+        else:
+            col = mix_rgb(nt, dot, main, acc)
     st = f.get("sticker")
     smask = None
     if st:
@@ -403,10 +452,25 @@ def plate_paint(finish, name="spoon_paint"):
         col = mix_rgb(nt, math_node(nt, 'MULTIPLY', band, bar_op), col, f.get("bar_colour", (0.05, 0.07, 0.03)))
     else:
         band = None
+    if mmask is not None:
+        fm = face_metal if face_metal is not None else (0.92, 0.92, 0.94)
+        col = mix_rgb(nt, mmask, col, fm)
     nt.links.new(col, b.inputs['Base Color'])
     set_in(b, rough=0.24, coat=1.0, coat_rough=0.015)
     oc = obj_coord(nt)
     relief = noise(nt, oc, 3000.0, 2.0, 0.5)
+    if mmask is not None:
+        # bare metal under the clear lacquer: metallic, smoother; the paint keeps the base's 0.24
+        # face_rough: the bare metal's roughness (0.09 polished; a flat blade bait reads better satin, ~0.3)
+        fr = f.get("face_rough", 0.09)
+        if isinstance(mmask, float):
+            set_in(b, metal=1.0, rough=fr)
+        else:
+            nt.links.new(mmask, b.inputs['Metallic'])
+            nt.links.new(math_node(nt, 'MULTIPLY_ADD', mmask, fr - 0.24, 0.24), b.inputs['Roughness'])
+        if f.get("face_hammered"):
+            d = voronoi(nt, oc, 1.0 / (f.get("dimple_mm", 1.4) * 0.001), 'F1', 0.9)
+            relief = math_node(nt, 'MULTIPLY_ADD', math_node(nt, 'POWER', d, 0.6), 12.0, relief)
     if smask is not None:
         # the foil shows where no bar is printed over it
         metal = smask if band is None else math_node(nt, 'MULTIPLY', smask, math_node(
@@ -465,7 +529,9 @@ def soft_plastic(finish, name="soft_plastic"):
 
 def lead_paint(finish, name="lead_paint"):
     m, nt, b = new(name)
-    set_in(b, base=finish.get("head_colour", (0.62, 0.05, 0.04)), rough=0.22, coat=0.6, coat_rough=0.08)
+    # head_rough / head_coat: bare cast lead is rough and uncoated (0.5 / 0), powder paint glossy (0.22 / 0.6)
+    set_in(b, base=finish.get("head_colour", (0.62, 0.05, 0.04)), rough=finish.get("head_rough", 0.22),
+           coat=finish.get("head_coat", 0.6), coat_rough=0.08)
     bump(nt, b, noise(nt, obj_coord(nt), 2200.0, 3.0, 0.55), 0.05, 0.00003)
     return m
 
@@ -493,20 +559,75 @@ def eye_iris(finish, name="eye_iris"):
     return m
 
 
+def skirt_mat(finish, name="skirt"):
+    """Silicone skirt strands: each strand's colour by its UV u (strand index / strands) from skirt_colours
+    [[colour, share], ...] (shares of the strands, in order), slightly translucent rubber with a soft sheen and,
+    with skirt_flake (a colour), fine metal flakes."""
+    m, nt, b = new(name)
+    u, v, uv = uv_split(nt)
+    cols = finish.get("skirt_colours") or [[(0.9, 0.9, 0.88), 1.0]]
+    tot = sum(s for _, s in cols)
+    col = tuple(cols[0][0])
+    acc = 0.0
+    for i in range(1, len(cols)):
+        acc += cols[i - 1][1] / tot
+        col = mix_rgb(nt, math_node(nt, 'GREATER_THAN', u, acc), col, tuple(cols[i][0]))
+    set_in(b, rough=0.42, sss=0.25, sss_scale=0.0005, sheen=0.3, coat=0.15, coat_rough=0.2)
+    fl = finish.get("skirt_flake")
+    if fl:
+        cells = voronoi(nt, obj_coord(nt), 1.0 / 0.00025, 'F1', 1.0)
+        flake = smoothstep(nt, cells, 0.18, 0.1)
+        col = mix_rgb(nt, math_node(nt, 'MULTIPLY', flake, 0.8), col, tuple(fl))
+        nt.links.new(math_node(nt, 'MULTIPLY', flake, 0.9), b.inputs['Metallic'])
+    if isinstance(col, tuple):
+        set_in(b, base=col)
+    else:
+        nt.links.new(col, b.inputs['Base Color'])
+    return m
+
 def make(key, finish):
-    f = finish or {}
-    if key == "body_paint":
-        return hard_paint(f)
+    """The Cycles material of a part key for a finish. finish.factor_colours {key: colour} overrides the base colour
+    of an untextured part (beads, the spinner's body, hooks) for a colourway."""
+    m = _make(key, finish or {})
+    fc = (finish or {}).get("factor_colours", {}).get(key)
+    if fc is not None:
+        b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        if not b.inputs['Base Color'].is_linked:
+            b.inputs['Base Color'].default_value = (*fc[:3], 1.0)
+    return m
+
+
+def _make(key, finish):
+    f = finish
+    if key in ("body_paint", "lead_body"):
+        # lead_body: a cast-lead body (tail-spinner) painted like a wobbler
+        return hard_paint(f, key) if key != "body_paint" else hard_paint(f)
     if key == "spoon_paint":
         return plate_paint(f)
+    if key == "lead_plate":
+        # the lead belly of a blade bait: painted with the plate (same planar UV)
+        return plate_paint(f, key)
     if key == "spoon_metal":
         return plate_metal(key, f.get("back_metal", (0.9, 0.9, 0.92)), 0.07, f.get("back_hammered", False))
     if key == "blade_face":
+        if f.get("blade_paint"):
+            # a painted / printed blade face: plate_paint with the blade's own pattern over its metal
+            bf = dict(f["blade_paint"])
+            if "main" not in bf:      # dots over the bare metal; with a main colour over that paint
+                bf.setdefault("face_metal", f.get("blade_metal", (0.92, 0.92, 0.94)))
+            bf.setdefault("face_hammered", f.get("blade_hammered", False))
+            bf.setdefault("plate_mm", f.get("blade_mm", (19.0, 26.0)))
+            return plate_paint(bf, key)
         return plate_metal(key, f.get("blade_metal", (0.92, 0.92, 0.94)), 0.06, f.get("blade_hammered", False))
     if key == "blade_back":
         return plate_metal(key, f.get("blade_metal_back", f.get("blade_metal", (0.92, 0.92, 0.94))), 0.1, False)
     if key == "soft_plastic":
         return soft_plastic(f)
+    if key == "soft_hollow":
+        # a hollow frog's thin skin: the soft plastic without the deep subsurface glow
+        hf = dict(f)
+        hf["sss"] = f.get("sss_hollow", 0.15)
+        return soft_plastic(hf, key)
     if key == "soft_tail":
         tf = dict(f)
         tf["soft_colour"] = f.get("tail_colour", f.get("flank", (0.6, 0.55, 0.4)))
@@ -515,6 +636,8 @@ def make(key, finish):
         tf["sss"] = f.get("tail_sss", 0.35)
         tf["pearl"] = f.get("tail_pearl", 0.15)
         return soft_plastic(tf, "soft_tail")
+    if key == "skirt":
+        return skirt_mat(f)
     if key == "lead_paint":
         return lead_paint(f)
     if key == "lead_eye":

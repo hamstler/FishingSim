@@ -1,0 +1,160 @@
+{
+ "id": "lure_frog_60_green",
+ "generator": "lure_factory",
+ "generator_version": "0.7.0",
+ "type": "lure",
+ "family": "frog",
+ "shape": "frog",
+ "category": "softbait_hollow_frog",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Lily Frog",
+  "size_label": "6 cm / 14 g",
+  "colour": "żaba"
+ },
+ "game_item": "l_softbait_frog_6_zaba",
+ "weight_g": 14,
+ "seed": 9701,
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the line eye's tow point",
+ "dimension_status": "(S) hollow-body frog class: body 52 mm, double hook 3/0 (wire 1.1 mm) lying on the back, silicone legs 28 mm; (P) body stations, shell mass 6 g + internal weight. No maker's drawings.",
+ "mass_note": "hollow body: the builder counts the hook and legs; the shell (S 6 g) and the internal weight make up the game's 14 g",
+ "body": {
+  "length": 52.0,
+  "nose_round": 0.1,
+  "tail_round": 0.12,
+  "wall": 0.9,
+  "shell_mass_g": 6.0,
+  "stations": [
+   [
+    0.0,
+    0.08,
+    -0.06,
+    0.1,
+    2.2
+   ],
+   [
+    0.15,
+    0.2,
+    -0.13,
+    0.22,
+    2.4
+   ],
+   [
+    0.4,
+    0.27,
+    -0.17,
+    0.3,
+    2.6
+   ],
+   [
+    0.65,
+    0.27,
+    -0.17,
+    0.32,
+    2.6
+   ],
+   [
+    0.85,
+    0.22,
+    -0.15,
+    0.28,
+    2.4
+   ],
+   [
+    1.0,
+    0.1,
+    -0.08,
+    0.14,
+    2.2
+   ]
+  ]
+ },
+ "hook": {
+  "size": "3/0",
+  "wire_d": 1.1,
+  "eye_id": 2.6,
+  "gap": 9.0,
+  "split": 1.2,
+  "spread": 9.5,
+  "bend_t": 0.9,
+  "point_t": 0.5,
+  "phi": 0.62,
+  "mat": "hook_black_nickel"
+ },
+ "eye": {
+  "t": 0.2,
+  "h": 0.62,
+  "diameter": 6.5,
+  "dimple": 0.0,
+  "sink": 0.3
+ },
+ "legs": {
+  "collar_r": 2.0,
+  "length": 28.0,
+  "strands": 24,
+  "width": 1.1,
+  "thick": 0.4,
+  "flare_deg": 18.0,
+  "sag": 0.03,
+  "band": 1.5
+ },
+ "finish": {
+  "kind": "soft",
+  "soft_colour": [
+   0.07,
+   0.17,
+   0.03
+  ],
+  "soft_back": [
+   0.02,
+   0.06,
+   0.01
+  ],
+  "pearl": 0.03,
+  "pearl_colour": [
+   0.7,
+   0.8,
+   0.5
+  ],
+  "glitter": 0.02,
+  "flake_mm": 0.25,
+  "glitter_colour": [
+   0.2,
+   0.3,
+   0.05
+  ],
+  "sss": 0.3,
+  "skirt_colours": [
+   [
+    [
+     0.06,
+     0.17,
+     0.03
+    ],
+    0.6
+   ],
+   [
+    [
+     0.6,
+     0.55,
+     0.1
+    ],
+    0.4
+   ]
+  ]
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2500,
+  "lod3": 1200
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "references": "type study only (hollow-body frog class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
+}

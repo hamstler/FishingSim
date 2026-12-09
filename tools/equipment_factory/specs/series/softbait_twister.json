@@ -1,0 +1,101 @@
+{
+ "series": "softbait_twister",
+ "base_spec": "lure_twister_60_yellow",
+ "id": "lure_twister_{size}",
+ "length_key": "soft_body/length",
+ "game": "l_softbait_twister_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "4",
+   "length": 21.3,
+   "weight_g": 3,
+   "label": "4 cm / 3 g",
+   "game_size": "4",
+   "set": {
+    "jig_head/weight_g": 3,
+    "jig_head/hook": "#4",
+    "jig_head/hook_mass_g": 0.2
+   }
+  },
+  {
+   "key": "6",
+   "length": 32,
+   "weight_g": 7,
+   "label": "6 cm / 7 g",
+   "game_size": "6"
+  },
+  {
+   "key": "8",
+   "length": 42.7,
+   "weight_g": 10,
+   "label": "8 cm / 10 g",
+   "set": {
+    "jig_head/weight_g": 10,
+    "jig_head/hook": "1/0",
+    "jig_head/hook_mass_g": 0.55
+   }
+  },
+  {
+   "key": "10",
+   "length": 53.3,
+   "weight_g": 14,
+   "label": "10 cm / 14 g",
+   "set": {
+    "jig_head/weight_g": 14,
+    "jig_head/hook": "2/0",
+    "jig_head/hook_mass_g": 0.7
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "zolty",
+   "base": true
+  },
+  {
+   "key": "bialy"
+  },
+  {
+   "key": "zielony_fluo"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "seledynowa_fluo"
+  },
+  {
+   "key": "motor_oil"
+  },
+  {
+   "key": "perlowa"
+  },
+  {
+   "key": "rozowa_fluo"
+  },
+  {
+   "key": "watermelon"
+  },
+  {
+   "key": "pumpkin"
+  }
+ ],
+ "rigs": [
+  {
+   "key": "offset",
+   "label": "główka offsetowa",
+   "family": "softbait_offset",
+   "sizes": {
+    "6": {
+     "weight_g": 3
+    },
+    "8": {
+     "weight_g": 5
+    },
+    "10": {
+     "weight_g": 7
+    }
+   }
+  }
+ ]
+}

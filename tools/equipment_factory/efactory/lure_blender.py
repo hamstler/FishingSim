@@ -31,7 +31,7 @@ VIEWS = {
     "q34_low": ((0.75, -0.45, -0.32), (0, 0, 1)), "q34_top": ((0.45, -0.3, 0.85), (0, 0, 1)),
 }
 SMOOTH_ANGLE = {"default": 35.0, "steel_wire": 70.0, "hook_black_nickel": 70.0, "hook_bronze": 70.0,
-                "steel_ring": 50.0, "body_paint": 60.0, "soft_plastic": 60.0, "soft_tail": 60.0,
+                "steel_ring": 50.0, "body_paint": 60.0, "lead_body": 60.0, "soft_hollow": 60.0, "lead_plate": 60.0, "skirt": 60.0, "soft_plastic": 60.0, "soft_tail": 60.0,
                 "lead_paint": 60.0, "brass_polished": 50.0, "lip_clear": 40.0}
 
 
@@ -51,7 +51,7 @@ def args():
     a = sys.argv[sys.argv.index("--") + 1:]
     o = {"mode": "clay", "views": "side,top,q34", "res": "1600x1000", "samples": 128, "prefix": "", "export": None,
          "blend": None, "wire": False, "scale": False, "hide": "", "yaw": "0", "floor": None,
-         "bend": "0", "sizes": "", "frame": ""}
+         "bend": "0", "sizes": "", "frame": "", "colourways": "0", "dist": ""}
     pos = []
     i = 0
     while i < len(a):
@@ -360,9 +360,14 @@ def main():
     path = o.get("glb") or os.path.join(o["build"], o["id"] + ".glb")
     manifest = json.load(open(os.path.join(o["build"], o["id"] + ".json"), encoding="utf-8"))
     spec_finish = {}
+    colourways = []
     sp = o.get("spec")
     if sp:
-        spec_finish = json.load(open(sp, encoding="utf-8")).get("finish", {})
+        spec = json.load(open(sp, encoding="utf-8"))
+        spec_finish = spec.get("finish", {})
+        if o["colourways"] != "0":
+            # a series' size: every colourway shot with the same camera, prefix cw_<key>_
+            colourways = [(c["key"], c["finish"]) for c in spec.get("colourways", [])]
     meshes = import_lure(path)
     hide = set(filter(None, o["hide"].split(",")))
     for ob in meshes:
@@ -460,7 +465,14 @@ def main():
                 sc.render.resolution_x, sc.render.resolution_y = w, max(8, int(round(w * ry / rx)))
                 st.shoot(os.path.join(o["out"], "%s%s_%d.png" % (o["prefix"], v, w)), fc * 1000, d, fd, lens, up)
             continue
-        dist = fit_distance(vis, centre, d, up, lens, ry / rx)
+        # --dist M: a fixed camera distance (the sizes of a series side by side at one scale)
+        dist = float(o["dist"]) if o["dist"] else fit_distance(vis, centre, d, up, lens, ry / rx)
+        if colourways:
+            for key, fin in colourways:
+                assign(meshes, "mat", fin)
+                st.shoot(os.path.join(o["out"], "%scw_%s_%s.png" % (o["prefix"], key, v)), centre * 1000, d, dist,
+                         lens, up)
+            continue
         st.shoot(os.path.join(o["out"], "%s%s.png" % (o["prefix"], v)), centre * 1000, d, dist, lens, up)
     if o["blend"]:
         bpy.ops.wm.save_as_mainfile(filepath=o["blend"])

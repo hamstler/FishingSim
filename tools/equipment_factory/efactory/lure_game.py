@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from efactory import lure_mat  # noqa: E402
 from efactory.lure_blender import import_lure, skin_soft, weigh_soft, weld_and_shade  # noqa: E402
 
-BAKE_KEYS = {"body_paint", "spoon_paint", "spoon_metal", "soft_plastic", "soft_tail", "lead_paint", "blade_face",
+BAKE_KEYS = {"body_paint", "lead_body", "soft_hollow", "lead_plate", "skirt", "spoon_paint", "spoon_metal", "soft_plastic", "soft_tail", "lead_paint", "blade_face",
              "blade_back"}
 
 
@@ -36,6 +36,7 @@ NORMAL_NODES = {}   # baked object name -> the game materials' normal-map image 
 GAME_MATS = {}      # baked object name -> {material key: its textured game material}
 LEVEL_NORMAL_NODES = {}  # rebuilt object name -> this level's game materials' normal-map image nodes
 MANIFEST = {}
+COLOURWAYS = []     # (key, finish) of the spec's other colourways: albedo + ORM baked on the same atlas (series)
 REBUILD_FROM = 0.1  # LURE_TESS at or under which parts marked lod_rebuild (plates, jig heads) are swapped and re-baked
 
 
@@ -112,7 +113,7 @@ def swap_wires(meshes, glb, finish, rebuild=False):
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
-    o = {"samples": "4", "levels": "hero,lod1,lod2,lod3", "spec": None}
+    o = {"samples": "4", "levels": "hero,lod1,lod2,lod3", "spec": None, "colourways": "1"}
     pos = []
     i = 0
     while i < len(a):
@@ -224,6 +225,46 @@ def bake_object(ob, finish, size, tex_dir, samples, level=None):
     emit_pass('Base Color', imgs["albedo"])
     emit_pass('Roughness', imgs["rough"])
     emit_pass('Metallic', imgs["metal"])
+    # the other colourways of a series: the same atlas (layout, normal map) with their own albedo and ORM in
+    # <tex_dir>/<colourway>/, the same file names as the default's
+    for cw_key, cw_finish in COLOURWAYS:
+        base_mats = list(mats)
+        cmats = []
+        for slot, k, pm, tn in base_mats:
+            if k in BAKE_KEYS:
+                cm = lure_mat.make(k, cw_finish).copy()
+                cm.name = "%s__%s__%s" % (k, part, cw_key)
+                for n in cm.node_tree.nodes:
+                    if n.type == 'UVMAP' and src_uv:
+                        n.uv_map = src_uv
+                ctn = cm.node_tree.nodes.new('ShaderNodeTexImage')
+                cm.node_tree.nodes.active = ctn
+                slot.material = cm
+                cmats.append((slot, k, cm, ctn))
+            else:
+                cmats.append((slot, k, pm, tn))
+        cimgs = {}
+        for ch, cs in (("albedo", 'sRGB'), ("rough", 'Non-Color'), ("metal", 'Non-Color')):
+            im = bpy.data.images.new("%s_%s%s__%s" % (part, ch, sfx, cw_key), size, size, alpha=False)
+            im.colorspace_settings.name = cs
+            cimgs[ch] = im
+        mats[:] = cmats
+        emit_pass('Base Color', cimgs["albedo"])
+        emit_pass('Roughness', cimgs["rough"])
+        emit_pass('Metallic', cimgs["metal"])
+        mats[:] = base_mats
+        for slot, k, pm, tn in base_mats:
+            slot.material = pm
+        cdir = os.path.join(tex_dir, cw_key)
+        os.makedirs(cdir, exist_ok=True)
+        write_png(cimgs["albedo"], os.path.join(cdir, "%s_albedo%s.png" % (part, sfx)))
+        write_png(orm_image(cimgs["rough"], cimgs["metal"], size, "%s_orm%s__%s" % (part, sfx, cw_key)),
+                  os.path.join(cdir, "%s_orm%s.png" % (part, sfx)))
+        for im in list(cimgs.values()):
+            bpy.data.images.remove(im)
+        for slot, k, cm, ctn in cmats:
+            if k in BAKE_KEYS:
+                bpy.data.materials.remove(cm)
     for slot, k, pm, tn in mats:
         tn.image = imgs["normal"]
     sc.render.bake.normal_space = 'TANGENT'
@@ -293,6 +334,39 @@ def bake_object(ob, finish, size, tex_dir, samples, level=None):
     if src_uv:
         me.uv_layers.remove(me.uv_layers[src_uv])
     return {c: os.path.basename(saved[c].filepath_raw) for c in saved}
+
+
+def orm_image(rough, metal, size, name):
+    """ORM picture from the roughness and metallic passes: R = 1 (no AO), G = roughness, B = metallic."""
+    px = size * size
+    rgh = np.empty(px * 4, np.float32)
+    met = np.empty(px * 4, np.float32)
+    rough.pixels.foreach_get(rgh)
+    metal.pixels.foreach_get(met)
+    orm = np.ones(px * 4, np.float32)
+    orm[1::4] = rgh[0::4]
+    orm[2::4] = met[0::4]
+    im = bpy.data.images.new(name, size, size, alpha=False)
+    im.colorspace_settings.name = 'Non-Color'
+    im.pixels.foreach_set(orm)
+    return im
+
+
+def write_png(im, path):
+    im.filepath_raw = path
+    im.file_format = 'PNG'
+    im.save()
+
+
+def factor_values(key, finish):
+    """Base colour (linear), metallic and roughness factors of an untextured part's material for a finish."""
+    m = lure_mat.make(key, finish)
+    b = principled(m)
+    out = {"base_colour": [round(x, 4) for x in tuple(b.inputs['Base Color'].default_value)[:3]],
+           "metallic": round(b.inputs['Metallic'].default_value, 3),
+           "roughness": round(b.inputs['Roughness'].default_value, 3)}
+    bpy.data.materials.remove(m)
+    return out
 
 
 def bake_level_normals(ob, size, tex_dir, lvl, nodes=None, extrusion=0.0003, distance=0.002):
@@ -412,6 +486,9 @@ def main():
     o = args()
     spec = json.load(open(o["spec"], encoding="utf-8"))
     finish = spec.get("finish", {})
+    if o["colourways"] != "0":
+        COLOURWAYS.extend((c["key"], c["finish"]) for c in spec.get("colourways", [])
+                          if c["key"] != spec.get("colourway"))
     manifest = json.load(open(os.path.join(o["build"], o["id"] + ".json"), encoding="utf-8"))
     MANIFEST.update(manifest)
     os.makedirs(o["out"], exist_ok=True)
@@ -466,6 +543,20 @@ def main():
         report["levels"].append(c)
         print("[game] %s: %d tris (budget %d, wires %d), %d images, skins %s, %d points" % (
             name, c["triangles"], target, wire_tris, c["images"], c["skins"], len(c["points"])))
+    if spec.get("colourways"):
+        # colourway manifest: per colourway its texture folder (the default's pictures are in the GLBs and in
+        # <id>_textures/) and the factors of the untextured parts (beads, the spinner's body, eyes, hooks)
+        fkeys = sorted({k for k in _FACTOR})
+        cws = []
+        for c in spec["colourways"]:
+            cws.append({"key": c["key"], "name": c.get("name"), "game_item": c.get("game_item"),
+                        "default": c["key"] == spec.get("colourway"),
+                        "textures": None if c["key"] == spec.get("colourway") else o["id"] + "_textures/" + c["key"],
+                        "factors": {k: factor_values(k, c["finish"]) for k in fkeys}})
+        report["colourways"] = [c["key"] for c in cws]
+        json.dump({"id": o["id"], "series": spec.get("series"), "size": spec.get("size"), "colourways": cws},
+                  open(os.path.join(o["out"], o["id"] + "_colourways.json"), "w", encoding="utf-8"), indent=1,
+                  ensure_ascii=False)
     json.dump(report, open(os.path.join(o["out"], o["id"] + "_game.json"), "w", encoding="utf-8"), indent=1)
 
 

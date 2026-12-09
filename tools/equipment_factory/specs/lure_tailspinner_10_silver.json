@@ -1,0 +1,164 @@
+{
+ "id": "lure_tailspinner_10_silver",
+ "generator": "lure_factory",
+ "generator_version": "0.7.0",
+ "type": "lure",
+ "family": "tailspinner",
+ "shape": "tailspinner",
+ "category": "spinner_tail_spinner",
+ "display": {
+  "brand": "Loirette",
+  "model": "Comète",
+  "size_label": "10 g",
+  "colour": "srebrna"
+ },
+ "game_item": "l_spinner_tailspinner_10_srebrna",
+ "weight_g": 10,
+ "seed": 9301,
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the line tie's tow point",
+ "dimension_status": "(S) tail-spinner class proportions (deep flat-sided lead body, line tie on the back, belly treble, Colorado blade on the tail), treble #8 and split rings by class; (P) body length chosen so the lead body plus hardware weighs the game's 10 g; body shape stations, blade cup. No maker's drawings.",
+ "body": {
+  "length": 25.0,
+  "nose_round": 0.07,
+  "tail_round": 0.05,
+  "stations": [
+   [
+    0.0,
+    0.08,
+    -0.085,
+    0.05,
+    2.2
+   ],
+   [
+    0.12,
+    0.19,
+    -0.19,
+    0.075,
+    2.4
+   ],
+   [
+    0.3,
+    0.26,
+    -0.25,
+    0.088,
+    2.6
+   ],
+   [
+    0.5,
+    0.26,
+    -0.24,
+    0.085,
+    2.7
+   ],
+   [
+    0.72,
+    0.19,
+    -0.17,
+    0.068,
+    2.6
+   ],
+   [
+    0.9,
+    0.09,
+    -0.08,
+    0.045,
+    2.4
+   ],
+   [
+    1.0,
+    0.045,
+    -0.045,
+    0.03,
+    2.2
+   ]
+  ]
+ },
+ "eye": {
+  "t": 0.12,
+  "h": 0.25,
+  "diameter": 3.4,
+  "dimple": 0.5,
+  "sink": 0.45
+ },
+ "line_tie": {
+  "t": 0.2,
+  "inner_d": 1.8,
+  "wire_d": 0.8,
+  "stem": 3.0,
+  "lean": 0.35
+ },
+ "hook": {
+  "t": 0.45,
+  "eye_inner_d": 1.8,
+  "eye_wire_d": 0.8,
+  "ring": "#2",
+  "treble": "#8",
+  "phase": 30
+ },
+ "tail": {
+  "eye_inner_d": 1.6,
+  "eye_wire_d": 0.7,
+  "ring": "#2"
+ },
+ "blade": {
+  "length": 18.0,
+  "width": 13.0,
+  "thickness": 0.4,
+  "outline": "round_blade",
+  "hole_d": 1.4,
+  "hole_from_front": 1.6,
+  "cup_radius": 17.0,
+  "deepest": 0.5,
+  "rib": 0.0
+ },
+ "pose": {
+  "hook_trail_deg": 15,
+  "blade_trail_deg": 82
+ },
+ "finish": {
+  "kind": "hard_paint",
+  "pattern": "plain",
+  "back": [
+   0.03,
+   0.06,
+   0.12
+  ],
+  "flank": [
+   0.75,
+   0.77,
+   0.8
+  ],
+  "belly": [
+   0.91,
+   0.91,
+   0.91
+  ],
+  "foil": "holo_scale",
+  "foil_show": 0.85,
+  "foil_saturation": 0.1,
+  "clear_coat": 1.0,
+  "length_mm": 25,
+  "girth_mm": 29,
+  "blade_metal": [
+   0.93,
+   0.93,
+   0.95
+  ],
+  "blade_hammered": true,
+  "scale_mm": 1.0
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2500,
+  "lod3": 1400
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "references": "type study only (tail-spinner class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
+}

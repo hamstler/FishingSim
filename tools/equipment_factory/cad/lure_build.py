@@ -17,11 +17,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cad.lure_families import BUILDERS  # noqa: E402
 from cad.lure_mesh import write_glb  # noqa: E402
 
-GENERATOR_VERSION = "0.6.0"
+GENERATOR_VERSION = "0.7.0"
 
 # factor colours of the material keys (the Blender materials of the same name carry the real look)
 BASE_MATS = {
     "body_paint": dict(color=(0.6, 0.6, 0.55, 1), roughness=0.15),
+    "lead_body": dict(color=(0.6, 0.6, 0.55, 1), roughness=0.15),
+    "lead_plate": dict(color=(0.6, 0.6, 0.55, 1), roughness=0.15),
+    "skirt": dict(color=(0.8, 0.8, 0.8, 1), roughness=0.4),
+    "soft_hollow": dict(color=(0.5, 0.6, 0.3, 1), roughness=0.4),
     "lip_clear": dict(color=(0.92, 0.95, 0.97, 0.3), roughness=0.05),
     "eye_iris": dict(color=(0.85, 0.7, 0.2, 1), metallic=1.0, roughness=0.2),
     "eye_pupil": dict(color=(0.01, 0.01, 0.01, 1), roughness=0.3),

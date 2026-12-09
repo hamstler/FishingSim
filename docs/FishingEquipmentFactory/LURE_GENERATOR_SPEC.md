@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.6.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md).
+Wersja generatora **0.7.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md), a w 0.7.0 dodać rodziny, rozmiary (3–4 na model) i do 10 kolorystyk.
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -18,9 +18,9 @@ W etapie 1 zbudowano 6 benchmarków i arkusz kontrolny osprzętu (tabela niżej)
 | Plik | Rola |
 |---|---|
 | `tools/equipment_factory/cad/lure_mesh.py` | siatki numpy: `Mesh`, siatka parametryczna `grid`, przeciąganie profilu po krzywej z ramkami minimalnej rotacji (`sweep`, `tube`), łuki, helisy, zaokrąglanie załamań ścieżki (`smooth_joins`), import B-rep (`from_shape`), zapis GLB (`write_glb`: mm → m, drzewo pivotów, materiały nazwane kluczami, extras) |
-| `cad/lure_hardware.py` | osprzęt z tabel rozmiarów: `treble`, `split_ring`, `wire_eye`, `wrapped_loop`, `spinner_shaft`, `clevis`, `jig_hook`, `offset_hook` (0.6.0), `snap_swivel` |
+| `cad/lure_hardware.py` | osprzęt z tabel rozmiarów: `treble`, `split_ring`, `wire_eye`, `wrapped_loop`, `spinner_shaft`, `clevis`, `jig_hook`, `offset_hook` (0.6.0; 0.7.0: parametr `neck`), `snap_swivel`, `skirt` (0.7.0: spódniczka / nogi żaby z pasków silikonu) |
 | `cad/lure_bodies.py` | korpusy: `HardBody` (wobler z tabeli przekrojów, miseczka poppera, wgłębienia na oczy, wypukła pokrywa skrzelowa `relief`, segmenty swimbaita z czołami przegubów `segment_mesh`), `SoftBody` (guma z pierścieniami), `paddle`, `curl_tail` (sierpowaty ogon twistera, 0.6.0); blacha: `outline_spoon`, `blank` (B-rep build123d), `press` (tłoczenie), `revolve_mesh` |
-| `cad/lure_families.py` | składanie rodzin: `wobbler` (też popper, crank, jerk, vib, pencil, shad), `swimbait`, `spoon`, `spinner`, `softbait_jig` (ripper, twister, robak), `softbait_texas` (stick, 0.6.0), `hardware_sheet`; klasa `Assembly` (węzły, punkty, przeguby, kości, kontrola masy) |
+| `cad/lure_families.py` | składanie rodzin: `wobbler` (też popper, crank, jerk, vib, pencil, shad), `swimbait`, `spoon`, `spinner`, `softbait_jig` (ripper, twister, robak; 0.7.0: rak, `tail.kind = craw`), `softbait_texas` (stick, 0.6.0), 0.7.0: `offset_head`, `tailspinner`, `bladebait` (cykada), `spinnerbait`, `frog`, `softbait_offset` (guma na główce offsetowej), `blade_part` (paletka jako część wisząca na kółku); `hardware_sheet`; klasa `Assembly` (węzły, punkty, przeguby, kości, kontrola masy) |
 | `cad/lure_build.py` | CLI: spec → `<id>.glb` + `<id>.json` (manifest) |
 | `efactory/lure_blender.py` | Blender headless: materiały Cycles, armatura gumowych ogonów, rendery clay i materiałowe, makra, ujęcie skali, eksport GLB do gry |
 | `efactory/lure_mat.py` | materiały proceduralne Cycles: lakier woblera (gradient grzbiet/bok/brzuch, wzory, folia holograficzna, skrzela, lakier bezbarwny), blacha młotkowana i malowana, guma z brokatem i SSS, ołów malowany, przezroczysty ster, tęczówka oka |
@@ -28,7 +28,10 @@ W etapie 1 zbudowano 6 benchmarków i arkusz kontrolny osprzętu (tabela niżej)
 | `cad/lure_game.sh` | `bash cad/lure_game.sh ID`: to samo przez kolejkę `heavy-queue`, wynik w `X:\Gra\equipment-factory-builds\lures\game\` |
 | `cad/lure_lodcheck.py` | kontrola z odległości gry (0.6.0): rendery `--sizes` każdego poziomu porównane z hero tej samej szerokości (błąd koloru i obrysu w %), najtańszy poziom w tolerancji, arkusz z pikselami powiększonymi bez wygładzania |
 | `cad/lure_render.sh` | `bash cad/lure_render.sh ID clay\|mat\|game WIDOKI [RES] [SPP] [arg...]` (`game` + `--glb PLIK`: render GLB z gry z jego własnymi, wypalonymi materiałami), przez kolejkę `heavy-queue` |
-| `specs/lure_*.json` | specy benchmarków i arkusza osprzętu |
+| `specs/lure_*.json` | specy benchmarków i arkusza osprzętu; od 0.7.0 także specy bazowe serii |
+| `cad/lure_series.py` | serie (0.7.0): spec bazowy + rozmiary + kolorystyki → `BUILD/specs/<id>.json`, jeden plik na rozmiar |
+| `cad/lure_catalog.py` | arkusz katalogowy serii (0.7.0): wiersze = rozmiary, kolumny = kolorystyki, ostatni wiersz = rozmiary w jednej skali |
+| `specs/series/*.json`, `specs/series/palettes.json` | definicje serii i palety kolorystyk (0.7.0) |
 
 Wyjścia (poza repozytorium): `X:\Gra\equipment-factory-builds\lures\` (`<id>.glb`, `<id>.json`, `renders\<id>\`).
 
@@ -246,7 +249,98 @@ Wynik:
   - po podmianie siatki części ze skórą `weigh_soft` liczy wagi od nowa (grupy wierzchołków są w siatce: podmiana je gubiła i GLB wychodził bez skóry);
   - obraz normal mapy poziomu jest przed wypiekiem wypełniony płaską normalną, więc chybione promienie nie zostawiają czarnych pikseli.
 
-## Ograniczenia 0.6.0 (uczciwie)
+## Serie, rozmiary i kolorystyki (0.7.0)
+
+Seria (`specs/series/<seria>.json`) to model w kilku rozmiarach i kolorystykach:
+- `base_spec`: spec bazowy z `specs/`;
+- `id`: wzór nazwy, np. `lure_minnow_{size}`;
+- `length_key`: ścieżka długości, od której skaluje się reszta; bez niej (główki, cykady, spinnerbaity) rozmiary podają wszystko jawnie;
+- `game`: wzór id przedmiotu w grze, np. `l_wobbler_minnow_{game_size}_{game_colour}`; `game_item` wpisuje się tylko, gdy istnieje `data/tackle/baits/<id>.tres`;
+- `sizes`: `key`, `length` (mm), `weight_g`, `label`, `game_size` oraz `set` (ścieżka → wartość, np. `hooks/*/treble`, `jig_head/hook`, `rings/Line`);
+- `colourways`: `key` z palety, `base: true` dla kolorystyki speca bazowego, opcjonalnie `finish` z nadpisaniami (np. kolor paletki tail-spinnera, nogi żaby).
+- `rigs` (gumy): inne uzbrojenie tych samych gum, np. `{"key": "offset", "label": "główka offsetowa", "family": "softbait_offset", "sizes": {"6": {"weight_g": 5}, ...}}`. Każdy wymieniony rozmiar dostaje drugi spec `<id>_offset` (bez główki jigowej / ołowiu przelotowego, z blokiem `offset_head` według masy z tabeli `OFFSET_RIG_ROWS`, te same kolorystyki, bez przedmiotu w grze).
+
+`cad/lure_series.py` rozwija serię w pełne specy, jeden plik na rozmiar:
+- wymiary w mm skalują się tabelą `SCALE` (wykładnik s = nowa długość / bazowa: korpus 1, drut i oczka 0,5, oczy 0,8, grubość steru 0,7, profil korpusu obrotówki 1);
+- osprzęt nie skaluje się płynnie, tylko z tabel rozmiarów: kotwice, kółka, haki i masę ołowiu podaje `set` każdego rozmiaru;
+- tekstury: 2048 powyżej 100 mm, niżej 1024.
+
+Każdy rozwinięty spec ma `colourways` (klucz, nazwa, przedmiot w grze, pełny `finish`), a `finish` / `colourway` to kolorystyka pierwsza. Spec jest deterministyczny: te same pliki serii dają te same specy.
+
+`specs/series/palettes.json` trzyma kolorystyki w grupach. Grupa wynika z `finish.kind` speca bazowego:
+- `hard`: lakier woblera, tail-spinnera;
+- `plate`: wahadłówka, cykada;
+- `blade`: paletka obrotówki;
+- `soft`: gumy, żaba;
+- `lead`: główka;
+- `spinnerbait`: główka, spódniczka i paletki.
+
+Zasady palety:
+- kolory w palecie są w sRGB `#rrggbb`, rozwinięcie zamienia je na liniowe;
+- `null` usuwa klucz speca bazowego;
+- kropki woblera: `pitch_rel` = rozstaw jako udział długości, `dot_mm` = promień kropki jako udział rozstawu (komórki voronoi);
+- kropki blach: `dot_rel` / `pitch_rel` = udziały szerokości blachy.
+
+Kolorystyki różnią się tylko wykończeniem, geometria rozmiaru jest jedna:
+- `lure_game.py` wypala każdą kolorystykę na ten sam atlas UV (albedo i ORM) do `<id>_textures/<klucz>/` z tymi samymi nazwami plików;
+- mapa normalnych jest wspólna;
+- `<id>_colourways.json` podaje każdą kolorystykę: klucz, nazwę, przedmiot w grze, katalog tekstur (null = domyślna) i kolory części bez tekstury (`factors`: hak, kółka, oczy).
+
+W grze zmiana kolorystyki to podmiana tekstur i współczynników materiału na tym samym modelu. 10 kolorystyk woblera 90 mm to 1 min 37 s pieczenia (hero + LOD1–3 + 9 dodatkowych wypieków).
+
+Polecenia:
+```
+X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/lure_series.py --all
+X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/lure_build.py X:/Gra/equipment-factory-builds/lures/specs/lure_minnow_90.json --out X:/Gra/equipment-factory-builds/lures
+bash tools/equipment_factory/cad/lure_game.sh lure_minnow_90
+PREFIX=cat_ bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90 mat q34 640x400 32 --colourways 1
+PREFIX=cat_lineup_ bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90 mat side 640x400 32 --dist 0.42
+X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/lure_catalog.py OUT wobbler_minnow
+```
+`lure_render.sh` i `lure_game.sh` czytają spec z `specs/`, a gdy go tam nie ma, z `BUILD/specs/`. `--colourways 1` renderuje każdą kolorystykę jako `<prefiks>cw_<klucz>_<widok>.png`. `--dist M` ustawia stałą odległość kamery (m), żeby rozmiary serii stały w jednej skali.
+
+## Nowe rodziny (0.7.0)
+
+- **Główka offsetowa** (`offset_head`, osobny produkt):
+  - ołowiana główka (kula, „football”, jajo) odlana na szyjce haka offsetowego;
+  - oczko wychodzi z nosa, za główką spirala z drutu, na którą wkręca się gumę;
+  - średnica główki z masy ołowiu (P); hak 1/0–4/0 z `OFFSET_HOOKS` (S);
+  - wykończenie `lead`: `head_rough` / `head_coat` (goły ołów 0,55 / 0, farba proszkowa 0,22 / 0,6).
+- **Tail-spinner** (`tailspinner`):
+  - wysoki, płaski korpus z ołowiu malowany jak wobler (materiał `lead_body` = lakier woblera, gęstość ołowiu), oczy 3D;
+  - oczko na grzbiecie, kotwica na kółku pod brzuchem, a na ogonie wirująca paletka Colorado na kółku;
+  - długość korpusu dobrana tak, żeby masa zgadzała się z grą (7 / 10 / 14 / 20 g; zbudowane 6,90 / 10,01 / 14,18 / 20,22 g).
+- **Cykada** (`bladebait`):
+  - stalowa blacha o obrysie ryby, pionowa, malowana z obu stron (`spoon_paint` na obu ścianach);
+  - ołowiany brzuch owinięty wokół dolnej przedniej krawędzi (`lead_plate`, ta sama farba i UV co blacha), jego przekrój skalowany do masy;
+  - trzy otwory na grzbiecie (kółko w jednym = punkt holowania, pozostałe zmieniają pracę), kotwice na kółkach za ołowiem i w ogonie;
+  - obrys próbkowany po długości łuku i zaokrąglony ogon: przy obrysie z punktami zagęszczonymi przy nosie fazka B-rep się nie udawała;
+  - wykończenie `face_rough`: płaska polerowana blacha odbijała w studiu tylko ciemne tło i wychodziła czarna.
+- **Spinnerbait** (`spinnerbait`):
+  - jeden drut zgięty w V z pętlą R na wierzchołku (punkt holowania);
+  - dolne ramię wchodzi w ołowianą główkę na haku jigowym (grot do góry) ze spódniczką na kołnierzu;
+  - górne ramię niesie paletkę Colorado na strzemiączku między mosiężnymi koralikami (przegub `spin` wokół ramienia, `hinge` paletki), a na końcu willow na kółku;
+  - masa główki to masa z gry minus osprzęt (S).
+- **Spódniczka** (`lure_hardware.skirt`):
+  - opaska na kołnierzu i 40–64 płaskie paski silikonu, rozchylone, lekko opadające i falujące (deterministycznie z `seed`);
+  - UV u = numer paska, więc materiał `skirt` przydziela paskom kolory według udziałów `skirt_colours`, opcjonalnie z płatkami (`skirt_flake`).
+- **Rak** (`softbait_jig`, `tail.kind = craw`):
+  - segmentowany odwłok i głowotułów (pierścienie);
+  - szczypce: płaska dłoń i dwa palce na cienkim ramieniu, każde jako węzeł z osią w barku;
+  - trzy pary odnóży i dwa czułki, każde jako węzeł z osią u nasady;
+  - przynęta jest uzbrojona odwłokiem na haku, szczypce ciągną się z tyłu.
+- **Guma na główce offsetowej** (`softbait_offset`, uzbrojenie bezzaczepowe):
+  - dowolna guma z `softbait_jig` (ripper, twister, robak, rak) albo stick, nosem wkręcona na spiralę główki aż do ołowiu;
+  - kolanko haka siedzi w nosie, trzonek biegnie w gumie wzdłuż brzucha, łuk wychodzi w górę, a grot leży tuż pod skórą grzbietu (0,5 mm gumy nad nim); gdy guma jest cieńsza od prześwitu haka, grot wychodzi przez grzbiet i na nim leży („Texposed”), a notatka buildu podaje, o ile;
+  - rozmiar haka `auto`: największy haczyk, którego łuk mieści się w 90 % długości gumy, a prześwit (z drutem) w najcieńszym miejscu gumy wzdłuż ramienia grotu z zapasem 20 %; opad haka dobrany tak, żeby ramię grotu leżało pod najniższym miejscem grzbietu, a trzonek nad brzuchem aż do łuku;
+  - główka i jej osprzęt jak w produkcie `offset_head` (wspólny kod `_offset_head_parts`), masa ołowiu z rozmiaru uzbrojenia; `OFFSET_HOOKS` dostał #4 i #2 (S) dla gum 3–5 cm;
+  - punkty: `pt_LineTie` (oczko), `pt_Keeper` (koniec spirali), `pt_Nose` (nos gumy; od 0.7.0 także w gumach na główce jigowej), `pt_HookPoint`; to styk dwóch produktów, gdyby gra składała gumę i główkę osobno.
+- **Żaba** (`frog`):
+  - pusta guma (materiał `soft_hollow`; masa powłoki S w specu, liczona osobno);
+  - podwójny hak: trzon w środku wzdłuż brzucha, oczko wystaje z nosa, łuki wychodzą z tyłu, a groty leżą na grzbiecie po obu stronach;
+  - oczy 3D, nogi z dwóch pęczków spódniczki.
+
+## Ograniczenia 0.7.0 (uczciwie)
 
 - Tęcza holo zależy od kąta patrzenia; wypiek do gry utrwala widok na wprost, więc w GLB naklejka jest prawie srebrna. Prawdziwe holo w grze potrzebuje maski naklejki i shadera po stronie Unity.
 - Blachy LOD2–3 nie mają otworów (poniżej piksela w tych odległościach); kółko przechodzi przez pełną blachę.
@@ -255,7 +349,11 @@ Wynik:
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
 - Swimbait: balast wewnętrzny nie jest modelowany.
 - Przypon wisi prosto (poza spoczynkowa); gięcie drutu jest po stronie gry.
-- Reszta rodzin (craw, frog, spinnerbait, cykada, tail-spinner, główka offsetowa jako osobny produkt) nie ma jeszcze ani specu, ani buildera.
+- Nowe rodziny 0.7.0 nie przeszły jeszcze kontroli „z odległości gry” (`lure_lodcheck.py`) ani gięcia (`--bend`); ich progi LOD nie są zmierzone.
+- Paski spódniczki i nogi żaby są sztywne (w manifeście `skinned_hint`): kołysanie zostaje po stronie silnika (tkanina albo łańcuch kości).
+- Paletka willow (spinnerbait) i blacha cykady: fazka B-rep udaje się nie zawsze (`try_fillet`); przy porażce krawędź zostaje ostra. Przy grubości 0,35–0,9 mm i tłoczeniu tak też bywa w prawdziwych przynętach, ale nie jest to zamierzone.
+- Masa żaby: builder liczy hak i nogi, a powłokę (S) i wewnętrzne obciążenie tylko zapisuje; ciężaru wewnątrz nie modeluje.
+- Cykada: masa blachy w kontroli masy liczona gęstością mosiądzu (8,5), dobór ołowiu stalą (7,85); różnica ok. 0,3 g przy 14 g.
 - Blachy (wahadłówki, obrotówka) mieszczą się w tolerancji kontroli „z odległości gry” tylko na LOD1: tekstury LOD2–3 (256 / 128 px) rozmywają paski i odblask (błąd koloru 6–11 %).
 - Gumy na LOD3 są kanciaste (6–8 boków): przy 40–320 px błąd koloru 5–8 %, więc w praktyce kończą na LOD2.
 - Stick po wygięciu ma na hero i LOD1 ciemne smugi: cienkie trójkąty z decymacji gładkiego walca.

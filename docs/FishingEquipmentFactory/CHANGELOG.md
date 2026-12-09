@@ -1,5 +1,32 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.7.0 (2026-12-09): serie, rozmiary, kolorystyki, nowe rodziny
+- Serie (`cad/lure_series.py`, `specs/series/`):
+  - model = spec bazowy + 3–4 rozmiary + do 10 kolorystyk;
+  - rozmiary skalują wymiary tabelą wykładników, osprzęt (kotwice, kółka, haki, ołów) biorą z tabel rozmiarów;
+  - rozwinięte specy trafiają do `BUILD/specs/`.
+- 20 serii, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej):
+  - 14 istniejących modeli w 3–4 rozmiarach;
+  - główka offsetowa ×4, tail-spinner ×4, cykada ×4, spinnerbait ×4, rak ×4, żaba ×3.
+- Kolorystyki:
+  - `specs/series/palettes.json`: grupy `hard`, `plate`, `blade`, `soft`, `lead`, `spinnerbait`, kolory sRGB;
+  - 8–10 kolorystyk na model, każdy przedmiot gry z tych modeli ma swoją;
+  - `lure_game.py` wypala kolorystyki na wspólny atlas (`<id>_textures/<klucz>/`, manifest `<id>_colourways.json` z kolorami części bez tekstur);
+  - `lure_blender.py --colourways 1` renderuje wszystkie, `--dist` ustawia stałą odległość kamery;
+  - `cad/lure_catalog.py` składa arkusz serii.
+- Materiały:
+  - wzory blach `metal`, `halves`, `stripes`, `edge`, `dots` (także na paletkach: `finish.blade_paint`);
+  - `face_rough`;
+  - `factor_colours` (kolor części bez tekstury na kolorystykę);
+  - `skirt`, `lead_body`, `lead_plate`, `soft_hollow`;
+  - ołów: `head_rough`, `head_coat`.
+- Nowe rodziny: `offset_head`, `tailspinner`, `bladebait`, `spinnerbait`, `frog`, rak w `softbait_jig`; część `skirt`, `blade_part`; `offset_hook(neck)`; `JIG_HOOKS` #6, #4.
+- Gumy na główce offsetowej (`softbait_offset`, na prośbę użytkownika): rak, ripper, twister, robak i stick nawleczone bezzaczepowo na główkę offsetową. 18 wariantów `<id>_offset` z pola serii `rigs`. Hak dobierany automatycznie do długości i grubości gumy, grot pod skórą grzbietu albo na grzbiecie (Texposed). `OFFSET_HOOKS` #4, #2. Wspólny kod gumy (`_soft_body`) i główki (`_offset_head_parts`); istniejące gumy i główki budują się identycznie (sprawdzone: trójkąty, wymiary, masa).
+- Poprawione:
+  - kropki blach: promień w mm porównywany z odległością voronoi liczoną w komórkach dawał kropkę na całą blachę;
+  - kropki na malowanej paletce leżały na gołym metalu zamiast na farbie;
+  - profil korpusu obrotówki i koraliki nie skalowały się z rozmiarem (nr 1 ważył 4,4 g zamiast 3).
+
 ## Przynęty spinningowe 0.6.0 (2026-12-09), lista v0.6 i nowe rodziny
 - Kontrola z odległości gry (`cad/lure_lodcheck.py`):
   - `lure_blender.py --sizes 320,160,80,40` renderuje widok w szerokościach, w jakich gra pokazuje przynętę (bez odszumiania, przezroczyste tło);
