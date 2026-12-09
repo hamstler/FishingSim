@@ -137,11 +137,11 @@ def split_ring(size="#3", mat="steel_ring", seg_round=360, start_deg=-60.0):
     od, w, t = SPLIT_RINGS[size]
     ri = od / 2 - w
     Rc = ri + w / 2
-    turns = 2.0 if TESS >= 0.06 else 1.0     # LOD3: one turn (the second is under a pixel there)
+    turns = 2.0 if TESS >= 0.1 else 1.0      # LOD2-3: one turn (the second is under a pixel there)
     corner = 4
     if TESS < 1.0:          # game LODs (cad/lure_mesh.py LURE_TESS)
         seg_round = max(12, int(round(seg_round * TESS ** 1.5)))
-        corner = max(1, int(round(4 * TESS)))
+        corner = max(1, int(round(4 * TESS))) if TESS >= 0.15 else 0   # LOD2-3: a plain flat band
     a0 = math.radians(start_deg)
     a1 = a0 + 2 * math.pi * turns - 0.12
     n = int(seg_round * turns)
@@ -328,7 +328,8 @@ def jig_hook(size="2/0", eye_angle_deg=90.0, mat="hook_black_nickel", collar_len
     sec = [np.stack([(rr[ib] * 0.95 * (1 - t) + 0.01) * np.cos(np.linspace(0, 2 * math.pi, 10, endpoint=False)),
                      (rr[ib] * 0.55 * (1 - t) + 0.008) * np.sin(np.linspace(0, 2 * math.pi, 10, endpoint=False))], 1)
            for t in np.linspace(0, 1, 10)]
-    meshes.append(sweep(bp, np.array(sec), caps=("flat", "point"), up=(1, 0, 0)))
+    if TESS >= 0.3:     # LOD2-3: a barb of 0.4 mm is below a pixel there
+        meshes.append(sweep(bp, np.array(sec), caps=("flat", "point"), up=(1, 0, 0)))
     pts = {"eye": (eye_c + np.array([0, Re - r, 0])).tolist(), "eye_centre": eye_c.tolist(),
            "point_tip": path[-1].tolist(), "bend_bottom": [0.0, 0.0, float(zc - rho)]}
     return Part("JigHook", [merge(meshes, mat, "JigHook")],
@@ -391,7 +392,8 @@ def offset_hook(size="3/0", drop=5.0, mat="hook_black_nickel", seg=14, neck=None
     sec = [np.stack([(rr[ib] * 0.95 * (1 - t) + 0.01) * np.cos(np.linspace(0, 2 * math.pi, 10, endpoint=False)),
                      (rr[ib] * 0.55 * (1 - t) + 0.008) * np.sin(np.linspace(0, 2 * math.pi, 10, endpoint=False))], 1)
            for t in np.linspace(0, 1, 10)]
-    meshes.append(sweep(bp, np.array(sec), caps=("flat", "point"), up=(1, 0, 0)))
+    if TESS >= 0.3:     # LOD2-3: a barb of 0.4 mm is below a pixel there
+        meshes.append(sweep(bp, np.array(sec), caps=("flat", "point"), up=(1, 0, 0)))
     pts = {"eye": [0.0, 0.0, float(c[2] + Re - r)], "point_tip": path[-1].tolist(),
            "bend_back": [0.0, float(-drop + rho), float(zs - rho)], "shank_y": -drop}
     return Part("OffsetHook", [merge(meshes, mat, "OffsetHook")],
@@ -658,8 +660,17 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
     each strand's colour from it), v along the strand. spread: angles (deg) of a partial skirt (frog legs: two
     bunches), None = all round. Origin = the band's front centre on the axis."""
     rng = np.random.default_rng(seed)
-    rows = max(5, int(round(16 * TESS ** 0.5))) if TESS < 1.0 else 16
-    sec = rounded_rect2d(width, thick, thick * 0.45, 1 if TESS < 0.15 else 2)
+    rows = max(4, int(round(16 * TESS ** 0.5))) if TESS < 1.0 else 16
+    if TESS < 1.0:
+        # game LODs: LOD1 60 %, LOD2 32 %, LOD3 20 % of the strands (at least 6), each wider so the bunch keeps its
+        # bulk on screen (at most 1.8x: wider ones read as planks). The kept strands are the master's own (every
+        # random draw is made for all of them, the others are skipped): new draws for fewer strands put them
+        # elsewhere than the hero's, 12-31 % of the outline in the game-distance check
+        keep = max(min(strands, 6), int(round(strands * min(1.0, 4 * TESS))))
+        width *= min(1.8, (strands / keep) ** 0.5)
+    else:
+        keep = strands
+    sec = rounded_rect2d(width, thick, thick * 0.45, 2 if TESS >= 1.0 else (1 if TESS >= 0.15 else 0))
     meshes = []
     if spread is None:
         angs = (np.arange(strands) + 0.5 * (np.arange(strands) % 2)) * 2 * math.pi / strands
@@ -667,6 +678,7 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
     else:
         angs = np.radians(np.concatenate([rng.normal(a, s, strands // len(spread)) for a, s in spread]))
     order = rng.permutation(len(angs))
+    kept = set(np.round(np.linspace(0, len(angs) - 1, min(keep, len(angs)))).astype(int).tolist())
     r0 = collar_r + thick * 0.6
     for k, a in enumerate(angs):
         L = length * (1 + rng.normal(0, 0.06))
@@ -678,6 +690,8 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
         x = rad * np.cos(aa)
         y = rad * np.sin(aa) - sag * L * s ** 2
         z = -band_len * 0.7 - np.cos(fl) * L * s
+        if k not in kept:
+            continue
         P = np.stack([x, y, z], 1)
         radial = np.array([math.cos(a), math.sin(a), 0.0])
         m = sweep(P, sec, caps=("flat", "flat"), up=tuple(radial))
@@ -689,5 +703,5 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
     band.UV = np.zeros((len(band.V), 2))
     meshes.append(band)
     return Part(name, [merge(meshes, mat, name)],
-                info={"kind": "skirt", "strands": len(angs), "length_mm": length, "strand_mm": [width, thick],
+                info={"kind": "skirt", "strands": len(kept), "length_mm": length, "strand_mm": [width, thick],
                       "status": "S"})

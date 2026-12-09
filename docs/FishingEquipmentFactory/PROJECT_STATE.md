@@ -1,8 +1,10 @@
 # Project Precision: stan projektu
 
-## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.0, **niezaakceptowane**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.1, **niezaakceptowane**
 
-- **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawka w toku.
+- **0.7.1** (budżety LOD i kontrola z odległości gry): wszystkie 92 geometrie mieszczą się w budżetach trójkątów na każdym poziomie (w 0.7.0 52 poziomy były ponad). Ripper i inne gumy przechodzą kontrolę na LOD3. Blachy nadal tylko na LOD1 (przyczyna nieustalona). Spódniczki, hak główki offsetowej i paletka tail-spinnera na LOD2–3 nie przechodzą kontroli. VISUAL_QA v0.7.1, [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg).
+
+- **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawione w 0.7.1.
 
 ### Wcześniej (0.6.0)
 

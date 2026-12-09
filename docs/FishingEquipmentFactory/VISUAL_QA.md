@@ -391,3 +391,50 @@ To nie przechodzi kontroli i jest pierwsze do poprawy (budżety dla gum liczone 
 - Spódniczki (spinnerbait, żaba) są sztywne: paski nie mają kości, gną się tylko w renderze statycznym.
 - Masa: woblery puste, builder jej nie liczy. Główka craw 10 cm ma 12,9 g przy 14 g w grze (reszta to guma).
 - Nie sprawdzałem: kontroli „z odległości gry” (lodcheck) dla nowych rodzin i rozmiarów, widoku spod wody, gięcia gum z hakiem offsetowym.
+
+## v0.7.1 (2026-12-09): budżety LOD i kontrola z odległości gry dla nowych rodzin
+
+Nowa zasada od użytkownika (przez sesję nadrzędną): partia, która przejdzie automatyczne QA z progami, idzie dalej bez czekania na ocenę; co nie przechodzi, jest raportowane tutaj.
+
+Rendery: [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg) (13 przynęt: hero / LOD1 / LOD2 / LOD3 przy 320 / 160 / 80 / 40 px, piksele powiększone bez wygładzania), pełna tabela: [renders/lure_v0.7.1_lodcheck.md](renders/lure_v0.7.1_lodcheck.md).
+
+### Kontrola 1: budżety trójkątów (wszystkie 92 geometrie, każdy poziom)
+
+**Przechodzi**: 0 poziomów ponad budżet o więcej niż 3 % (w 0.7.0 było 52). Tabela w ASSET_REGISTRY.md. Co zmieniono (szczegóły w LURE_GENERATOR_SPEC.md, „Od 0.7.1”):
+- druty na LOD2–3: płaskie końce, bez zadziorów na hakach jigowych i offsetowych, kółka łącznikowe 1 zwój płaskownika (96 zamiast 384 trójkątów);
+- gumy: pierścienie nie rosną z długością (ripper 14 cm miał 1442 trójkąty samej gumy na LOD2, teraz 1050);
+- spódniczki i nogi żaby: mniej pasków na LOD-ach, ale paski mastera; podmieniane na każdym LOD-zie (decymacja mieszała ich kolory: na LOD1 spinnerbaita pojawiały się czarne paski);
+- budżety podniesione tam, gdzie osprzęt sam przekracza stary budżet (zapisane w specu i w dokumentacji): zestawy offsetowe LOD2 +250 / LOD3 +100, żaba 3000 / 1900, spinnerbait 4800 / 2700, tail-spinner LOD3 1500.
+
+### Kontrola 2: z odległości gry (kolor ≤ 4 %, obrys ≤ 8 % względem hero)
+
+Najtańszy poziom w tolerancji przy 160 px (pełna tabela w pliku):
+
+| Przynęta | Wynik | Uwagi |
+|---|---|---|
+| ripper 10, worm 10 offset, stick 10 offset, twister 8 | **LOD3** | **ripper LOD3 domknięty**: 12 boków zamiast 8; w 0.6 gumy kończyły na LOD2 (kanciaste) |
+| craw 8, craw 10 offset | LOD2 (craw 8: LOD3 od 80 px) | LOD3 kolor 4,7–4,8 % |
+| bladebait 14 | LOD1 | LOD2–3 kolor 4,2–4,9 % (tuż nad progiem), obrys 2–3 % |
+| wahadłówka 18, obrotówka 3 | LOD1 | **blachy powyżej LOD1 nie domknięte**, niżej |
+| tail-spinner 14 | LOD1 (LOD2 od 80 px) | LOD3: paletka wychodzi jasna (13 % koloru) |
+| żaba 6 | LOD1 | LOD2–3 obrys 10–12 %: mniej pasków nóg |
+| główka offsetowa 5 | hero (LOD1 od 80 px) | hak na LOD2–3 wychodzi jasny zamiast czarnego |
+| spinnerbait 14 | hero | spódniczka: obrys 12 % już na LOD1 (60 % pasków) |
+
+Blachy (wahadłówka, obrotówka): sprawdziłem dwie hipotezy z v0.6 i obie odrzuciłem pomiarem:
+- tekstura LOD2–3 512 / 256 px zamiast 256 / 128: błąd bez zmian (obrotówka co do dziesiątej części procenta);
+- gęstsza czasza (8 pierścieni zamiast 4 na LOD2): wahadłówka 8,7 → 9,0 %.
+
+Mapa różnic pokazuje błąd na krawędziach pasków farby i na rancie, nie w odbiciu. Mapowanie UV jest takie samo (oba z `planar_uv` przed tłoczeniem), więc przyczyna nie jest jeszcze ustalona. Na dziś blachy zostają na LOD1 przy każdej odległości (wahadłówka LOD1 = 6000 trójkątów).
+
+### Ocena (moja, nie użytkownika)
+
+- Budżety są domknięte w całym katalogu, a gumy są teraz najtańsze z rodzin: LOD3 w tolerancji już przy 320 px.
+- Spódniczki (spinnerbait, nogi żaby) nie przechodzą kontroli obrysu, bo każdy usunięty pasek widać jako różnicę. Metryka obrysu jest dla rzadkich cienkich pasków bardzo surowa; czy z odległości gry to przeszkadza, oceni dopiero widok w grze.
+- Druty i paletki z prostym przekrojem na LOD2–3 łapią światło płaską ścianką: czarny hak i paletka tail-spinnera wychodzą jaśniejsze. Poprawka wymaga więcej boków drutu, więc kosztuje budżet w całym katalogu; nie zrobione.
+- Nie sprawdzałem: woblerów po zmianach drutów (kotwice i kółka się zmieniły; v0.6 dawała im duży zapas), widoku spod wody.
+
+### Do następnej wersji, propozycja
+1. Blachy: znaleźć przyczynę różnicy pasków (porównać wypieki w przestrzeni UV mastera, nie w atlasie poziomu).
+2. Druty LOD2–3: przekrój 5–6 boków albo obrócony kwadrat (ciemny hak), w budżetach.
+3. Spódniczki: na LOD1 wszystkie paski z mniejszą liczbą rzędów; kontrola obrysu dla pasków z tolerancją na pojedyncze paski.

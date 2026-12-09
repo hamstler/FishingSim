@@ -188,8 +188,8 @@
   "master": "unlimited",
   "hero": 40000,
   "lod1": 8000,
-  "lod2": 2500,
-  "lod3": 1200
+  "lod2": 3000,
+  "lod3": 1900
  },
  "textures": {
   "bake": 1024,

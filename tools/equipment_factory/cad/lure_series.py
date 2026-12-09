@@ -79,6 +79,7 @@ SCALE = {
 # series), the hook "auto" (the largest that fits the body: cad/lure_families.py softbait_offset)
 OFFSET_RIG_HEAD = {"head": {"shape": "round", "mat": "lead_paint", "eyes": True, "eye_angle": 55, "eye_elev": 20},
                    "hook": {"size": "auto", "mat": "hook_black_nickel"}, "bend_share": 0.9}
+OFFSET_RIG_BUDGET_ADD = {"lod2": 250, "lod3": 100}
 OFFSET_RIG_ROWS = [  # weight g, hook mass g, keeper length, radius, wire
     (3, 0.3, 3.5, 1.3, 0.4), (5, 0.4, 4.5, 1.6, 0.45), (7, 0.55, 5.0, 1.8, 0.45), (10, 0.7, 5.5, 2.0, 0.5)]
 LENGTH_KEYS = ("body/length", "soft_body/length", "plate/length", "blade/length")
@@ -278,6 +279,12 @@ def expand(series_path):
                                                        "keeper": {"length": row[2], "turns": 2.5, "radius": row[3],
                                                                   "wire_d": row[4]}})
             r["weight_g"] = w
+            # the head, its keeper and the offset hook come on top of the soft body's LOD2-3 budgets (v0.7.1 check:
+            # the craw rigs 3-6 % over the bait's own)
+            r["budgets"] = dict(r.get("budgets", {}))
+            for lvl, add in OFFSET_RIG_BUDGET_ADD.items():
+                if isinstance(r["budgets"].get(lvl), (int, float)):
+                    r["budgets"][lvl] += add
             if "tail" not in r["soft_body"] and "paddle" not in r["soft_body"]:
                 r["soft_body"]["tail"] = {"kind": "none"}
             for pat, v in rig.get("set", {}).items():

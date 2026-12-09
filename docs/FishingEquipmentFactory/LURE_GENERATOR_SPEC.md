@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.7.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md), a w 0.7.0 dodać rodziny, rozmiary (3–4 na model) i do 10 kolorystyk.
+Wersja generatora **0.7.1** (2026-12-09; geometria masterów bez zmian od 0.7.0, zmiany dotyczą LOD-ów), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md), a w 0.7.0 dodać rodziny, rozmiary (3–4 na model) i do 10 kolorystyk.
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -249,6 +249,16 @@ Wynik:
   - po podmianie siatki części ze skórą `weigh_soft` liczy wagi od nowa (grupy wierzchołków są w siatce: podmiana je gubiła i GLB wychodził bez skóry);
   - obraz normal mapy poziomu jest przed wypiekiem wypełniony płaską normalną, więc chybione promienie nie zostawiają czarnych pikseli.
 
+- Od 0.7.1 (budżety LOD2–3 po kontroli serii 0.7.0, gdzie 52 poziomy były ponad budżetem):
+  - druty na LOD2–3 (`LURE_TESS` < 0,15) kończą się płaską czapką zamiast półkuli; haki jigowe i offsetowe nie mają zadziorów poniżej 0,3 (jak kotwice);
+  - kółko łącznikowe na LOD2–3 ma 1 zwój o prostym przekroju płaskownika (`rounded_rect2d(..., 0)`): 96 zamiast 384 trójkątów;
+  - spódniczka i nogi żaby na LOD-ach: 60 / 32 / 20 % pasków (min. 6), każdy szerszy o √(stosunek), najwyżej 1,8 raza; zostają paski mastera (losowania robione dla wszystkich, reszta pominięta), bo nowe losowanie dla mniejszej liczby kładło je gdzie indziej niż na hero (12–31 % obrysu w kontroli z odległości gry); przekrój: LOD1 zaokrąglony 1, LOD2–3 prostokąt i 4 rzędy;
+  - spódniczka i nogi (`kind: skirt`, `lod_rebuild`) są podmieniane na wersję generatora na każdym LOD-zie, także LOD1, i wypiekane na nowo: decymacja mieszała kolory pasków (kolor paska wybiera UV u);
+  - kopczyki oczu żaby na LOD2–3: profil 7 punktów, 12 boków;
+  - `soft_lod_size`: liczba pierścieni nie rośnie z długością gumy (udział długości 88 mm ograniczony do 0,75–1, bo LOD wybiera się po wielkości na ekranie); na LOD3 12 boków zamiast 8;
+  - budżety: zestaw na główce offsetowej dostaje do budżetów gumy LOD2 +250, LOD3 +100 (`OFFSET_RIG_BUDGET_ADD` w `cad/lure_series.py`: główka, sprężynka i hak offsetowy); żaba LOD2 3000, LOD3 1900 (dwa oczy z kopułkami, dwa kopczyki, hak podwójny, dwie nogi po min. 6 pasków); spinnerbait LOD2 4800, LOD3 2700; tail-spinner LOD3 1500;
+  - sprawdzone i odrzucone dla blach: tekstura LOD2–3 512 / 256 px zamiast 256 / 128 i gęstsza czasza (8 pierścieni na LOD2) nie zmieniły błędu koloru w kontroli z odległości gry (wahadłówka 8,7 → 8,8 / 9,0 %, obrotówka bez zmian), więc zostały wycofane.
+
 ## Serie, rozmiary i kolorystyki (0.7.0)
 
 Seria (`specs/series/<seria>.json`) to model w kilku rozmiarach i kolorystykach:
@@ -347,7 +357,7 @@ X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/l
 
 - Tęcza holo zależy od kąta patrzenia; wypiek do gry utrwala widok na wprost, więc w GLB naklejka jest prawie srebrna. Prawdziwe holo w grze potrzebuje maski naklejki i shadera po stronie Unity.
 - Blachy LOD2–3 nie mają otworów (poniżej piksela w tych odległościach); kółko przechodzi przez pełną blachę.
-- Guma rippera na LOD3 ma 8 boków: z bliska widać ścianki, żebra są tylko w mapie normalnych.
+- Guma rippera na LOD3 ma 12 boków (od 0.7.1; wcześniej 8): żebra są tylko w mapie normalnych.
 - Budżety LOD3 obrotówki (1400) i wahadłówek (1000) podniesione do tego, co zajmuje osprzęt z blachą; mniej dałoby tylko uproszczenie kotwicy lub paletki poniżej czytelności.
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
 - Swimbait: balast wewnętrzny nie jest modelowany.

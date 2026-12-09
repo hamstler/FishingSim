@@ -523,9 +523,11 @@ def plate_lod_size():
 
 def soft_lod_size(length):
     """Rows along and points round a game-LOD soft body of this length (mm) at this tessellation (ripper 88 mm:
-    36 x 14 at LOD2, 14 x 8 at LOD3), and the paddle's points round and rows through."""
-    nv = max(8, int(round(170 * TESS)))
-    nu = max(6, int(round(5600 * TESS * TESS * length / 88.0)))
+    36 x 14 at LOD2, 14 x 12 at LOD3), and the paddle's points round and rows through."""
+    # (rings: the share of the 88 mm reference clamped to 0.75..1: a LOD is picked by the lure's size on screen, so
+    # a 140 mm ripper needs no more rings than an 88 mm one; LOD3 12 round, 6-8 read as an angular stick)
+    nv = max(12, int(round(170 * TESS)))
+    nu = max(6, int(round(5600 * TESS * TESS * min(max(length / 88.0, 0.75), 1.0))))
     # paddle: at least three rows through the thickness (two cones met at a sharp rim the master rounds, and the
     # normal map baked from the master leaned dark round it)
     return nu, nv, max(8, int(round(170 * TESS))), max(3, int(round(50 * TESS)))
@@ -1016,7 +1018,7 @@ def spinnerbait(spec):
                   sk.get("thick", 0.3), sk.get("flare_deg", 12.0), sk.get("sag", 0.1), sk.get("band", 2.6),
                   seed=spec.get("seed", 1))
     asm.node("Skirt", model, hook_o + np.array([0, 0, zc]), None, sp.meshes,
-             {"skinned_hint": "strands sway: a cloth or bone chain in the engine", **sp.info})
+             {"skinned_hint": "strands sway: a cloth or bone chain in the engine", "lod_rebuild": True, **sp.info})
     # the Colorado blade on its clevis, a brass bead in front and behind, on the upper arm
     b2 = spec["blade2"]
     s_at = b2.get("at", 0.62)
@@ -1137,10 +1139,11 @@ def frog(spec):
             x = np.array([0, 0, 1.0]) - z * z[2]
             x /= np.linalg.norm(x)
             Rm = np.stack([x, np.cross(z, x), z], 1)
-            prof = [(mr * math.sin(q), mr * 0.62 * math.cos(q)) for q in np.linspace(0, math.pi, 24)]
+            prof = [(mr * math.sin(q), mr * 0.62 * math.cos(q))
+                    for q in np.linspace(0, math.pi, 24 if not LOD_REBUILD else 7)]
             prof[0] = (0.0, prof[0][1])
             prof[-1] = (0.0, prof[-1][1])
-            mm = lb.revolve_mesh(prof, 48 if not LOD_REBUILD else 16, "soft_hollow", "EyeMound")
+            mm = lb.revolve_mesh(prof, 48 if not LOD_REBUILD else 12, "soft_hollow", "EyeMound")
             mm.V = mm.V @ Rm.T + (pe - ne * mr * 0.2)
             asm.node("EyeMound" + ("L" if sgn > 0 else "R"), model, (0, 0, 0), None, [mm],
                      {"lod_rebuild": True, "lod_normal_from_master": True})
@@ -1164,7 +1167,7 @@ def frog(spec):
                body.nose_z - lg.get("root_t", 0.9) * L)
         asm.node("Leg" + side, model, pos, Rl, sp.meshes,
                  {"skinned_hint": "strands sway: a cloth or bone chain in the engine", "joint": "hinge",
-                  **sp.info})
+                  "lod_rebuild": True, **sp.info})
     asm.point("CentreOfBody", model, (0, 0, body.nose_z - 0.45 * L))
     asm.notes.append("frog body %.1f mm (hollow, wall %.1f mm, shell %.1f g S); double hook %s, wire %.2f mm; legs %d "
                      "strands %.0f mm" % (L, sb.get("wall", 0.9), sb.get("shell_mass_g", 6.0), hk.get("size", "3/0"), d,

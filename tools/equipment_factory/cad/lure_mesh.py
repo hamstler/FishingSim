@@ -287,7 +287,9 @@ def circle2d(r, n):
 
 
 def rounded_rect2d(w, h, rc, n=8):
-    """Closed outline w (first axis) x h, corner radius rc, anticlockwise."""
+    """Closed outline w (first axis) x h, corner radius rc, anticlockwise; n = 0: the plain rectangle (game LODs)."""
+    if n == 0:
+        return np.array([(w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2)])
     rc = min(rc, w / 2 - 1e-6, h / 2 - 1e-6)
     pts = []
     for cx, cy, a0 in ((w / 2 - rc, h / 2 - rc, 0), (-w / 2 + rc, h / 2 - rc, 90), (-w / 2 + rc, -h / 2 + rc, 180),
@@ -323,6 +325,8 @@ def sweep(path, section, caps=("round", "round"), up=None, twist=None, uv_scale=
             return None
         sec = S[i]
         r = float(np.mean(np.linalg.norm(sec, axis=1)))
+        if kind == "round" and TESS < 0.15:
+            kind = "flat"       # LOD2-3: a wire's hemispherical end is under a pixel there
         if kind == "round":
             m = max(1, int(round(6 * min(TESS, 1.0) ** 0.5)))
             out = []

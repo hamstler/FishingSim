@@ -80,7 +80,8 @@ def swap_wires(meshes, glb, finish, rebuild=False):
     by = {o.name.split(".")[0]: o for o in new if o.type == 'MESH'}
     for ob in meshes:
         src = by.get(ob.name.split(".")[0])
-        if rebuild and src is not None and ob.name in GAME_MATS and (src.get("lod_rebuild") or ob.get("lod_rebuild")):
+        skirt = src is not None and (src.get("kind") == "skirt" or ob.get("kind") == "skirt")
+        if (rebuild or skirt) and src is not None and ob.name in GAME_MATS and (src.get("lod_rebuild") or ob.get("lod_rebuild")):
             ob.data = src.data
             ob["lod_wire"] = True
             ob["lod_rebake"] = True

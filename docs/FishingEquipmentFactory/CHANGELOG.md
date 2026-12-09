@@ -1,5 +1,12 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.7.1 (2026-12-09): budżety LOD, kontrola z odległości gry
+
+- Budżety LOD: wszystkie 92 geometrie w budżecie na każdym poziomie (było 52 poziomy ponad). Druty LOD2–3 z płaskimi końcami, bez zadziorów na hakach jigowych i offsetowych; kółko łącznikowe 1 zwój płaskownika; pierścienie gum niezależne od długości; LOD3 gum 12 boków; spódniczki z podzbiorem pasków mastera, podmieniane na każdym LOD-zie; kopczyki oczu żaby lżejsze na LOD2–3.
+- Budżety: zestawy offsetowe LOD2 +250 / LOD3 +100, żaba 3000 / 1900, spinnerbait 4800 / 2700, tail-spinner LOD3 1500.
+- Kontrola z odległości gry dla nowych rodzin (VISUAL_QA v0.7.1). Hipotezy dla blach (większa tekstura LOD2–3, gęstsza czasza) sprawdzone i odrzucone pomiarem.
+- `rounded_rect2d(..., 0)`: prosty prostokąt.
+
 ## Przynęty spinningowe 0.7.0 (2026-12-09): serie, rozmiary, kolorystyki, nowe rodziny
 - Serie (`cad/lure_series.py`, `specs/series/`):
   - model = spec bazowy + 3–4 rozmiary + do 10 kolorystyk;
