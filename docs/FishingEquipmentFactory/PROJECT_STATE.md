@@ -1,8 +1,8 @@
 # Project Precision: stan projektu
 
-## Przynęty spinningowe: stan na 2026-12-09, generator 0.4.0, **niezaakceptowane**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.5.0, **niezaakceptowane**
 
-Użytkownik ocenił 0.1.0 i 0.2.0 i kazał poprawiać według list v0.2, v0.3 i v0.4 z VISUAL_QA.md. Lista v0.4 (punkty 1–3) jest zrobiona; rodziny, warianty serii i Unity są celowo poza tym krokiem.
+Użytkownik ocenił 0.1.0 i 0.2.0 i kazał poprawiać według list v0.2–v0.5 z VISUAL_QA.md. Lista v0.5 (punkty 1–2) jest zrobiona; maska holo pod shader, rodziny, warianty serii i Unity są celowo poza tym krokiem.
 
 Zrobione:
 - **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`, `lure_game.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
@@ -18,7 +18,12 @@ Zrobione:
   - blacha wahadłówki, paletka obrotówki i główka jigowa na LOD2–3 budowane od nowa w niskiej rozdzielczości (obrys zachowany, bez decymacji) i wypiekane na własnej siatce;
   - ripper LOD3 902 / 900 trójkątów (budżet podniesiony do 900);
   - opcja renderu `--floor` dla luster.
+- **v0.5**:
+  - guma rippera i ogon swimbaita na LOD2–3 budowane od nowa (żebra w mapie normalnych z mastera, skóra zachowana);
+  - korpus, koraliki i strzemiączko obrotówki na LOD2–3 z buildu o mniejszej gęstości;
+  - wszystkie LOD-y mieszczą się w budżecie z dokładnością do 1,3 % (budżety LOD3 obrotówki 1400 i wahadłówek 1000 podniesione do osprzętu).
 - **Rendery**:
+  - v0.5: [renders/lure_v0.5_lod.jpg](renders/lure_v0.5_lod.jpg);
   - v0.4: [renders/lure_v0.4_holo.jpg](renders/lure_v0.4_holo.jpg), [renders/lure_v0.4_lod.jpg](renders/lure_v0.4_lod.jpg);
   - v0.3: [renders/lure_v0.3_pockets.jpg](renders/lure_v0.3_pockets.jpg), [renders/lure_v0.3_hardware.jpg](renders/lure_v0.3_hardware.jpg), [renders/lure_v0.3_lod.jpg](renders/lure_v0.3_lod.jpg);
   - wcześniejsze: `renders/lure_v0.1_*.jpg`, `renders/lure_v0.2_*.jpg`;
@@ -28,13 +33,13 @@ Uczciwa ocena (szczegóły w VISUAL_QA.md):
 - kieszeń steru i krętlik łożyskowy wyglądają dobrze;
 - naklejka holo w renderze mastera jest teraz wyraźna także w 3/4; po wypieczeniu do gry traci tęczę (zależy od kąta patrzenia, wypiek utrwala jeden kąt);
 - paletka obrotówki na LOD2–3 trzyma obrys i gładkie odbicie, główka rippera na LOD3 jest okrągła;
-- guma rippera na LOD3 jest nadal kanciasta (decymacja do ok. 270 trójkątów);
-- LOD3 obrotówki +10 % i wahadłówek +9 % ponad budżet: osprzęt i blacha nie mieszczą się w 1200 / 900.
+- guma rippera na LOD2 wygląda jak master (żebra z mapy normalnych), na LOD3 ma 8 równych boków zamiast brył;
+- budżety LOD3 obrotówki i wahadłówek zostały podniesione, nie zmieszczone: osprzęt to większość trójkątów.
 
 Nie zrobione:
 - pozostałe rodziny (punkt 6 listy v0.2);
 - warianty serii i Unity (dopiero po akceptacji benchmarku);
-- propozycje v0.5 w VISUAL_QA.md.
+- propozycje v0.6 w VISUAL_QA.md.
 
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 

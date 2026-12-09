@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.4.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2, v0.3 i v0.4 (VISUAL_QA.md).
+Wersja generatora **0.5.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.5 (VISUAL_QA.md).
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -171,7 +171,7 @@ Widoki: side, side_r, top, bottom, front, back, q34, q34_back, q34_low, q34_top 
   - `lure_blender.py --floor 0.2` podnosi dolną połowę świata studia (widoczną tylko w odbiciach) do szarości 0,2: lustra (krętlik, chrom) pokazują kształt zamiast czarnej podłogi.
 - `lure_blender.py --yaw DEG` wygina segmenty swimbaita (Seg1, Seg2, …) wokół osi zawiasu.
 
-## Eksport do gry (0.2.0, LOD poprawione w 0.3.0 i 0.4.0)
+## Eksport do gry (0.2.0, LOD poprawione w 0.3.0–0.5.0)
 
 `efactory/lure_game.py` działa w Blenderze headless, przez `cad/lure_game.sh`.
 
@@ -212,13 +212,17 @@ Wynik:
   - `lure_game.py` (`swap_wires(..., rebuild=True)`) bierze je z buildu `LURE_TESS`, nie decymuje ich i wypieka im własny atlas poziomu z materiałów proceduralnych na nowej siatce (`bake_object(..., level=...)`, `<część>_<kanał>_lodN.png`). UV planarne blach i przestrzeń obiektu są takie same jak w masterze, więc wzór się zgadza;
   - wypiek selected-to-active z mastera nie nadaje się do blach: przy wahadłówce wygiętej na 5,5 mm cięciwy siatki LOD leżą pod licem mastera, promienie przebijały blachę i trafiały w drugą stronę (obrzeże lica srebrne lub czarne, plama farby na spodzie).
 
-## Ograniczenia 0.4.0 (uczciwie)
+- Od 0.5.0:
+  - przebudowywane są też: guma rippera i ogon swimbaita (`soft_lod_size`, bez żeber w geometrii; `lod_normal_from_master`: albedo i ORM z materiałów na nowej siatce, normal z mastera selected-to-active z klatką 1 mm i zasięgiem 3 mm), korpus i koraliki obrotówki (`turned_lod`: profil po długości łuku 110·TESS punktów, 96 / 64 boki × TESS^0,75, bez rowków; to części bez tekstur, więc przechodzą zwykłą drogą drutów), strzemiączko (`hw.clevis` reaguje na `LURE_TESS`; na LOD3 bez pierścieni na drucie), oczy główki (16 punktów, na LOD3 wachlarz z 10);
+  - po podmianie siatki części ze skórą `weigh_soft` liczy wagi od nowa (grupy wierzchołków są w siatce: podmiana je gubiła i GLB wychodził bez skóry);
+  - obraz normal mapy poziomu jest przed wypiekiem wypełniony płaską normalną, więc chybione promienie nie zostawiają czarnych pikseli.
+
+## Ograniczenia 0.5.0 (uczciwie)
 
 - Tęcza holo zależy od kąta patrzenia; wypiek do gry utrwala widok na wprost, więc w GLB naklejka jest prawie srebrna. Prawdziwe holo w grze potrzebuje maski naklejki i shadera po stronie Unity.
 - Blachy LOD2–3 nie mają otworów (poniżej piksela w tych odległościach); kółko przechodzi przez pełną blachę.
-- Guma rippera na LOD2–3 jest nadal decymowana: na LOD3 (ok. 270 trójkątów) jest kanciasta.
-- LOD3 obrotówki (1324 / 1200) i wahadłówek (984 / 900) jest ponad budżetem: druty i blacha zajmują już 904 i 984 trójkąty.
-
+- Guma rippera na LOD3 ma 8 boków: z bliska widać ścianki, żebra są tylko w mapie normalnych.
+- Budżety LOD3 obrotówki (1400) i wahadłówek (1000) podniesione do tego, co zajmuje osprzęt z blachą; mniej dałoby tylko uproszczenie kotwicy lub paletki poniżej czytelności.
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
 - Swimbait: balast wewnętrzny nie jest modelowany.
 - Przypon wisi prosto (poza spoczynkowa); gięcie drutu jest po stronie gry.

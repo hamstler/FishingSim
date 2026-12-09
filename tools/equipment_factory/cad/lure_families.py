@@ -466,16 +466,24 @@ def swimbait(spec):
     z0 = body.nose_z - (t_end - 0.03) * L
     tail_body = lb.SoftBody(st["length"], st["stations"], nose_round=0.0, tail_round=0.0)
     tail_body.nose_z = z0
-    tm = tail_body.mesh(120, 64, mat="soft_tail", name="SoftTail")
+    if LOD_REBUILD:
+        # LOD2-3: rebuilt at a low resolution (a collapse of the skinned tail tore it into lumps)
+        tnu, tnv, pnv, pnr = soft_lod_size(st["length"])
+        tm = tail_body.mesh(tnu, tnv, mat="soft_tail", name="SoftTail")
+    else:
+        pnv, pnr = 72, 20
+        tm = tail_body.mesh(120, 64, mat="soft_tail", name="SoftTail")
     tm.V[:, 1] += yc
     pd = st["paddle"]
     pc = np.array([0, yc + pd.get("dy", 0.0), z0 - st["length"] - pd["thick"] * 0.3])
-    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), mat="soft_tail")
+    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), nv=pnv, nr=pnr,
+                   mat="soft_tail")
     Rl, tl = asm.world(last)
     Rm, tmw = asm.world(model)
     tail_mesh = merge([tm, pm], "soft_tail", "SoftTail")
     tail_mesh.V = (tmw + tail_mesh.V @ Rm.T - tl) @ Rl  # model frame -> the last segment's frame
-    ti = asm.node("SoftTail", last, (0, 0, 0), None, [tail_mesh], {"skinned": True})
+    ti = asm.node("SoftTail", last, (0, 0, 0), None, [tail_mesh], {"skinned": True, "lod_rebuild": True,
+                                                                    "lod_normal_from_master": True})
     zs = np.linspace(z0 + 2.0, pc[2] - pd["thick"] * 0.5, st.get("bones", 4) + 1)
     for b in range(len(zs) - 1):
         h0 = Rl.T @ (tmw + Rm @ np.array([0, yc, zs[b]]) - tl)
@@ -496,6 +504,24 @@ LOD_REBUILD = TESS <= 0.1
 def plate_lod_size():
     """Points round the outline and rings (the edge strip included) of a game-LOD plate (lb.blank_lod) at this tessellation."""
     return max(16, int(round(115 * TESS ** 0.5))), max(3, int(round(14 * TESS ** 0.5)))
+
+
+def soft_lod_size(length):
+    """Rows along and points round a game-LOD soft body of this length (mm) at this tessellation (ripper 88 mm:
+    36 x 14 at LOD2, 14 x 8 at LOD3), and the paddle's points round and rows through."""
+    nv = max(8, int(round(170 * TESS)))
+    nu = max(6, int(round(5600 * TESS * TESS * length / 88.0)))
+    # paddle: at least three rows through the thickness (two cones met at a sharp rim the master rounds, and the
+    # normal map baked from the master leaned dark round it)
+    return nu, nv, max(8, int(round(170 * TESS))), max(3, int(round(50 * TESS)))
+
+
+def turned_lod(prof, segments):
+    """A turned part's profile and sides at this tessellation (LOD2-3): the profile by arc length, fewer sides."""
+    if not LOD_REBUILD:
+        return prof, segments
+    n = max(5, int(round(110 * TESS)))
+    return lb.resample_profile(prof, min(n, len(prof))), max(8, int(round(segments * TESS ** 0.75)))
 
 
 def spoon(spec):
@@ -637,7 +663,8 @@ def spinner(spec):
             prof = [(0.0001 if False else wd / 2 + 0.05, 0)]
             prof = lb.smooth_profile([(wd / 2 + 0.06, z), (d * 0.36, z - d * 0.06), (d / 2, z - d / 2),
                                       (d * 0.36, z - d * 0.94), (wd / 2 + 0.06, z - d)], 16)
-            m = lb.revolve_mesh(prof, 64, part.get("mat", "brass_polished"), "Bead")
+            prof, nseg = turned_lod(prof, 64)
+            m = lb.revolve_mesh(prof, nseg, part.get("mat", "brass_polished"), "Bead")
             m = _close_tube(m, prof, wd / 2 + 0.06, part.get("mat", "brass_polished"))
             asm.node("Bead%.0f" % -z, model, (0, 0, 0), None, [m])
             z -= d + part.get("gap", 0.15)
@@ -646,10 +673,11 @@ def spinner(spec):
             pts = [(r, z - u * Lbd) for (r, u) in part["profile"]]
             prof = lb.smooth_profile(pts, 14)
             prof = [(max(r, wd / 2 + 0.06), zz) for r, zz in prof]
-            m = lb.revolve_mesh(prof, 96, part.get("mat", "brass_polished"), "Body")
+            prof, nseg = turned_lod(prof, 96)
+            m = lb.revolve_mesh(prof, nseg, part.get("mat", "brass_polished"), "Body")
             m = _close_tube(m, prof, wd / 2 + 0.06, part.get("mat", "brass_polished"))
-            # turned decoration grooves
-            for g in part.get("grooves", []):
+            # turned decoration grooves (not on LOD2-3: under a pixel there, and the coarse rows alias them)
+            for g in ([] if LOD_REBUILD else part.get("grooves", [])):
                 zg = z - g * Lbd
                 rr = np.hypot(m.V[:, 0], m.V[:, 1])
                 w = np.exp(-((m.V[:, 2] - zg) / 0.22) ** 2) * (rr > wd / 2 + 0.2)
@@ -673,7 +701,7 @@ def spinner(spec):
 def _close_tube(m, prof, rh, mat):
     """Closes a revolved part's hole: a thin tube along the bore (the shaft hides it)."""
     z0, z1 = prof[0][1], prof[-1][1]
-    bore = lb.revolve_mesh([(rh, z0), (rh, z1)], 32, mat, "bore")
+    bore = lb.revolve_mesh([(rh, z0), (rh, z1)], 8 if LOD_REBUILD else 32, mat, "bore")
     bore.F = bore.F[:, ::-1]
     return merge([m, bore], mat, m.name)
 
@@ -748,17 +776,25 @@ def softbait_jig(spec):
         asm.add_body("HeadEye" + side, model, Re, p - n * 0.03, [outer, pupil])
     # the soft body
     sb = spec["soft_body"]
-    body = lb.SoftBody(sb["length"], sb["stations"], rings=sb.get("rings"), nose_round=sb.get("nose_round", 0.03),
-                       tail_round=0.0)
+    # LOD2-3: rebuilt at a low resolution without the moulded rings (rows that coarse alias them into lumps); the
+    # rings come back in the normal map baked from the master
+    body = lb.SoftBody(sb["length"], sb["stations"], rings=None if LOD_REBUILD else sb.get("rings"),
+                       nose_round=sb.get("nose_round", 0.03), tail_round=0.0)
     body.nose_z = zb - 0.4
-    bm = body.mesh(320, 96, mat="soft_plastic", name="SoftBody")
+    if LOD_REBUILD:
+        bnu, bnv, pnv, pnr = soft_lod_size(sb["length"])
+        bm = body.mesh(bnu, bnv, mat="soft_plastic", name="SoftBody")
+    else:
+        pnv, pnr = 72, 20
+        bm = body.mesh(320, 96, mat="soft_plastic", name="SoftBody")
     pd = sb["paddle"]
     zt = body.nose_z - body.L
     top, bot, _, _ = body.sizes(np.array([1.0]))
     pc = np.array([0, 0.5 * (top[0] + bot[0]) + pd.get("dy", 0.0), zt - pd["thick"] * 0.25])
-    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), mat="soft_plastic")
+    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), nv=pnv, nr=pnr,
+                   mat="soft_plastic")
     soft = asm.node("SoftBody", model, (0, 0, 0), None, [merge([bm, pm], "soft_plastic", "SoftBody")],
-                    {"skinned": True})
+                    {"skinned": True, "lod_rebuild": True, "lod_normal_from_master": True})
     zs = [body.nose_z - t * body.L for t in sb.get("bone_t", [0.3, 0.5, 0.66, 0.8, 0.92])] + [pc[2] - pd["thick"]]
     for b in range(len(zs) - 1):
         asm.bones.append({"name": "Tail%d" % b, "parent": "Tail%d" % (b - 1) if b else None, "node": "SoftBody",
@@ -770,12 +806,14 @@ def softbait_jig(spec):
 
 def _cap_disc(r, R, lift, mat):
     """A painted disc lying on a ball of radius R (its own frame: +Z = the ball's normal at the centre)."""
-    n = 24
+    n, na = 24, 48
+    if LOD_REBUILD:
+        n, na = (2 if TESS >= 0.06 else 1), max(8, int(round(200 * TESS)))   # LOD2: 16 round, 2 rings; LOD3: a fan of 10
     rows = []
     for k in range(n + 1):
         rr = r * k / n
         zz = math.sqrt(max(R * R - rr * rr, 0)) - R + 0.03 + lift
-        rows.append([[rr * math.cos(a), rr * math.sin(a), zz] for a in np.linspace(0, 2 * math.pi, 48,
+        rows.append([[rr * math.cos(a), rr * math.sin(a), zz] for a in np.linspace(0, 2 * math.pi, na,
                                                                                     endpoint=False)])
     from cad.lure_mesh import grid
     m = grid(np.array(rows), True, True, False)

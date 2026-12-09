@@ -21,7 +21,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from efactory import lure_mat  # noqa: E402
-from efactory.lure_blender import import_lure, skin_soft, weld_and_shade  # noqa: E402
+from efactory.lure_blender import import_lure, skin_soft, weigh_soft, weld_and_shade  # noqa: E402
 
 BAKE_KEYS = {"body_paint", "spoon_paint", "spoon_metal", "soft_plastic", "soft_tail", "lead_paint", "blade_face",
              "blade_back"}
@@ -34,6 +34,8 @@ _FACTOR = {}
 HIGH = {}           # baked object name -> its master copy (procedural materials) for the high -> low normal bakes
 NORMAL_NODES = {}   # baked object name -> the game materials' normal-map image nodes
 GAME_MATS = {}      # baked object name -> {material key: its textured game material}
+LEVEL_NORMAL_NODES = {}  # rebuilt object name -> this level's game materials' normal-map image nodes
+MANIFEST = {}
 REBUILD_FROM = 0.1  # LURE_TESS at or under which parts marked lod_rebuild (plates, jig heads) are swapped and re-baked
 
 
@@ -81,7 +83,11 @@ def swap_wires(meshes, glb, finish, rebuild=False):
             ob.data = src.data
             ob["lod_wire"] = True
             ob["lod_rebake"] = True
+            ob["lod_normal_from_master"] = bool(src.get("lod_normal_from_master") or ob.get("lod_normal_from_master"))
             weld_and_shade(ob)
+            # a skinned part (soft body, tail): the vertex groups live in the mesh (Blender 3+), so the new mesh
+            # has neither the groups nor the weights; the armature modifier stays on the object
+            weigh_soft(ob, MANIFEST)
             mod = ob.modifiers.get("LOD")
             if mod is not None:
                 ob.modifiers.remove(mod)
@@ -261,6 +267,8 @@ def bake_object(ob, finish, size, tex_dir, samples, level=None):
         if level is None:
             NORMAL_NODES.setdefault(ob.name, []).append(tnm)
             GAME_MATS.setdefault(ob.name, {})[k] = gm
+        else:
+            LEVEL_NORMAL_NODES.setdefault(ob.name, []).append(tnm)
         for t in (ta, to, tnm):
             nt.links.new(uvn.outputs[0], t.inputs['Vector'])
         nt.links.new(ta.outputs['Color'], b.inputs['Base Color'])
@@ -287,7 +295,7 @@ def bake_object(ob, finish, size, tex_dir, samples, level=None):
     return {c: os.path.basename(saved[c].filepath_raw) for c in saved}
 
 
-def bake_level_normals(ob, size, tex_dir, lvl):
+def bake_level_normals(ob, size, tex_dir, lvl, nodes=None, extrusion=0.0003, distance=0.002):
     """Bakes the master's normals (its geometry and the shaders' relief) onto this level's decimated mesh, in the
     level mesh's own tangent space (a map baked on the master and reused on a decimated mesh smeared on thin plates
     such as a spinner blade). Writes <part>_normal[_lvl].png and points the game materials at it."""
@@ -301,6 +309,11 @@ def bake_level_normals(ob, size, tex_dir, lvl):
     nm = "%s_normal%s" % (part, "" if lvl == "hero" else "_" + lvl)
     im = bpy.data.images.new(nm, size, size, alpha=False)
     im.colorspace_settings.name = 'Non-Color'
+    # pixels whose ray misses the master keep a flat normal (black = a normal pointing inwards shaded the thin rim
+    # of a coarse paddle black)
+    flat = np.empty(size * size * 4, np.float32)
+    flat[0::4], flat[1::4], flat[2::4], flat[3::4] = 0.5, 0.5, 1.0, 1.0
+    im.pixels.foreach_set(flat)
     tmp = []
     for sl in ob.material_slots:
         m = sl.material
@@ -317,11 +330,13 @@ def bake_level_normals(ob, size, tex_dir, lvl):
     bk = sc.render.bake
     bk.use_selected_to_active = True
     bk.use_cage = False
-    bk.cage_extrusion = 0.0003
-    bk.max_ray_distance = 0.002
+    bk.cage_extrusion = extrusion
+    bk.max_ray_distance = distance
     bk.normal_space = 'TANGENT'
     bk.margin = 4
+    bk.use_clear = False
     bpy.ops.object.bake(type='NORMAL')
+    bk.use_clear = True
     bk.use_selected_to_active = False
     for m, tn in tmp:
         m.node_tree.nodes.remove(tn)
@@ -330,15 +345,23 @@ def bake_level_normals(ob, size, tex_dir, lvl):
     im.filepath_raw = path
     im.file_format = 'PNG'
     im.save()
-    for tnode in NORMAL_NODES.get(ob.name, []):
+    for tnode in (NORMAL_NODES.get(ob.name, []) if nodes is None else nodes):
         tnode.image = im
     return nm
 
 
 def rebake_level(ob, size, tex_dir, lvl, finish, samples):
     """A part the generator rebuilt for this level (swap_wires with rebuild): its own atlas baked from the procedural
-    materials on the rebuilt mesh, <part>_<channel>_<lvl>.png, into this level's game materials."""
-    return bake_object(ob, finish, size, tex_dir, samples, level=lvl)
+    materials on the rebuilt mesh, <part>_<channel>_<lvl>.png, into this level's game materials. A part whose relief
+    is geometry the rebuilt mesh leaves out (a ripper's moulded rings: lod_normal_from_master) then takes its normal
+    map from the master, selected-to-active with a 1 mm cage: the coarse rings' chords lie up to ~0.5 mm inside the
+    master (a thick soft body, unlike a plate, has room for that)."""
+    LEVEL_NORMAL_NODES.pop(ob.name, None)
+    out = bake_object(ob, finish, size, tex_dir, samples, level=lvl)
+    if ob.get("lod_normal_from_master") and ob.name in HIGH:
+        bake_level_normals(ob, size, tex_dir, lvl, nodes=LEVEL_NORMAL_NODES.get(ob.name, []), extrusion=0.001,
+                           distance=0.003)
+    return out
 
 
 def decimate_all(meshes, target):
@@ -390,6 +413,7 @@ def main():
     spec = json.load(open(o["spec"], encoding="utf-8"))
     finish = spec.get("finish", {})
     manifest = json.load(open(os.path.join(o["build"], o["id"] + ".json"), encoding="utf-8"))
+    MANIFEST.update(manifest)
     os.makedirs(o["out"], exist_ok=True)
     tex_dir = os.path.join(o["out"], o["id"] + "_textures")
     os.makedirs(tex_dir, exist_ok=True)

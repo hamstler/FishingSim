@@ -1,5 +1,15 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.5.0 (2026-12-09), lista v0.5
+- Miękkie części na LOD2–3 budowane od nowa zamiast decymacji (węzły z `lod_rebuild`, `lod_normal_from_master`):
+  - guma rippera i ogon swimbaita: `soft_lod_size` (ripper 36 × 14 na LOD2, 14 × 8 na LOD3; ogon w proporcji do długości), kopyto z min. 3 rzędami przez grubość;
+  - guma bez żeber w geometrii; żebra wracają w mapie normalnych wypiekanej z mastera (klatka 1 mm, zasięg 3 mm: gruba guma, inaczej niż blacha, mieści cięciwy grubych pierścieni);
+  - wagi skóry liczone od nowa po podmianie siatki (`lure_blender.weigh_soft` / `weigh_chain`): grupy wierzchołków są w siatce (Blender 3+), więc podmiana gubiła skórę.
+- Obrotówka na LOD2–3: korpus i koraliki toczone z profilu po długości łuku (`turned_lod`, bez rowków), strzemiączko reaguje na `LURE_TESS` (cieńsza ścieżka, prostsze przekroje, na LOD3 bez pierścieni na drucie).
+- Oczy na główce jigowej na LOD2–3: 16 punktów i 2 pierścienie, na LOD3 wachlarz z 10.
+- Normal mapy poziomów: piksele, w które promień nie trafił, zostają płaskie (wcześniej czarne).
+- Budżety LOD3: obrotówka 1400 (było 1200), wahadłówki 1000 (było 900): osprzęt i blacha zajmują już tyle.
+
 ## Przynęty spinningowe 0.4.0 (2026-12-09), lista v0.4
 - Naklejka holo:
   - wycięta po obrysie blachy z marginesem (`finish.sticker.outline`, `inset` = margines jako udział szerokości), z prostym cięciem przed otworami (`v0`, `v1`);

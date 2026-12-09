@@ -263,3 +263,44 @@ Eksport do gry (zmienione przynęty; reszta jak w v0.3):
 2. Korpus obrotówki (toczony) na LOD2–3 z buildu `LURE_TESS`; albo budżety LOD3 obrotówki 1350 i wahadłówek 1000.
 3. Maska naklejki holo w teksturze (np. kanał R w ORM zamiast stałego 1) pod shader tęczy w Unity: dopiero razem z Unity.
 4. Brakujące rodziny, warianty serii i Unity po akceptacji benchmarku.
+
+## v0.5 (2026-12-09), lista v0.5 punkty 1–2
+
+Render: [renders/lure_v0.5_lod.jpg](renders/lure_v0.5_lod.jpg), GLB z gry LOD2 i LOD3 (ripper, swimbait, obrotówka, minnow, popper; wszystkie przynęty wyeksportowane od nowa generatorem 0.5.0). Do porównania: [renders/lure_v0.4_lod.jpg](renders/lure_v0.4_lod.jpg).
+
+| Punkt listy | Zrobione | Stan na renderze |
+|---|---|---|
+| 1. Guma rippera i ogon swimbaita na LOD2–3 | budowane od nowa (`soft_lod_size`), guma bez żeber w geometrii, żebra w mapie normalnych z mastera; wagi skóry liczone od nowa | ripper LOD2: gładka guma z żebrami, w tym kadrze nie do odróżnienia od mastera (v0.4: bryły). LOD3: 8 równych boków z żebrami z mapy (v0.4: zapadnięte bryły). Kopyto na LOD3 z zaokrąglonym brzegiem |
+| 2. Korpus obrotówki | korpus i koraliki toczone z profilu po długości łuku, strzemiączko lżejsze (na LOD3 bez pierścieni na drucie); budżet LOD3 1400 | koralik na LOD3 jest kulką (v0.4: romb), korpus ma równe ścianki. Zmiana mała: obrotówka i tak trzymała kształt |
+| Wahadłówki | budżet LOD3 1000 | bez zmian w geometrii (984 trójkąty) |
+
+Błędy znalezione i poprawione po drodze:
+- przebudowana guma traciła skórę w GLB (`skins []`): w Blenderze 3+ grupy wierzchołków są zapisane w siatce, a podmiana siatki je usuwała. Teraz wagi są liczone od nowa po podmianie; GLB LOD2–3 mają `SoftBody_Rig` i `SoftTail_Rig`;
+- oczy główki (2 × 250 trójkątów) nie reagowały na `LURE_TESS` i zjadały minimum budżetu: teraz 16 punktów, na LOD3 wachlarz;
+- kopyto na LOD3 z dwóch stożków miało czarny, poszarpany brzeg: normalna z mastera (zaokrąglony brzeg) była przy ostrym obrysie mocno odchylona. Kopyto ma teraz min. 3 rzędy przez grubość, a chybione piksele normal mapy zostają płaskie zamiast czarnych.
+
+Eksport do gry (generator 0.5.0; w nawiasie budżet, gdy przekroczony):
+
+| Przynęta | Hero | LOD1 | LOD2 | LOD3 |
+|---|---|---|---|---|
+| minnow 90 | 59 986 | 11 995 | 4 511 (4 500) | 2 417 (2 400) |
+| wahadłówka 18 g okoń / holo | 29 994 | 6 000 | 1 792 | 984 |
+| obrotówka nr 3 | 39 994 | 7 993 | 2 432 | 1 372 |
+| ripper 10 cm | 39 993 | 7 996 | 2 022 (2 000) | 908 (900) |
+| swimbait 160 | 79 987 | 16 079 | 6 044 (6 000) | 3 024 (3 000) |
+| popper 60 | 39 993 | 8 011 | 4 017 (4 000) | 2 228 (2 200) |
+
+Każdy poziom mieści się w budżecie z dokładnością do 1,3 %.
+
+### Ocena (moja, nie użytkownika)
+
+- Najlepiej: ripper LOD2. Siatka 4 razy lżejsza od LOD1, a w tym kadrze wygląda jak master.
+- Ripper LOD3 i ogon swimbaita są teraz czyste: zamiast brył widać równe ścianki.
+- Obrotówka zyskała mało, bo jej LOD-y były już przyzwoite. Jej budżet LOD3 podniosłem, nie zmieściłem.
+- Nie sprawdzałem: wyglądu z odległości, z której gra pokaże LOD2–3 (kilkadziesiąt pikseli), ani gięcia przebudowanej gumy w ruchu (wagi są, animacji nie renderowałem).
+
+### Do następnej wersji (v0.6), propozycja
+1. Kontrolny render ruchu: ogon rippera i swimbaita wygięty kośćmi na każdym LOD-zie (sprawdzenie wag po przebudowie).
+2. Arkusz „z odległości gry”: każda przynęta na LOD1–3 w rozmiarze, w jakim gra ją pokaże (np. 160 / 80 / 40 px), żeby ocenić, czy progi LOD są dobrze dobrane.
+3. Maska naklejki holo w teksturze pod shader tęczy: dopiero razem z Unity.
+4. Brakujące rodziny, warianty serii i Unity po akceptacji benchmarku.

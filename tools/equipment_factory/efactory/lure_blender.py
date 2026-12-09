@@ -172,39 +172,52 @@ def skin_soft(manifest):
                 eb.use_connect = True
             ebs[b["name"]] = eb
         bpy.ops.object.mode_set(mode='OBJECT')
-        # weights along the chain (Blender Y = -glTF Z)
-        heads = [g2b(b["head"]).y for b in bl] + [g2b(bl[-1]["tail"]).y]
-        names = [b["name"] for b in bl]
-        groups = {n: ob.vertex_groups.new(name=n) for n in names}
-        for v in ob.data.vertices:
-            y = v.co.y
-            # before the first head: fully the first bone (the body is stiff there; the first bone has no parent)
-            w = [0.0] * len(names)
-            if y >= heads[0]:
-                w[0] = 1.0
-            elif y <= heads[-1]:
-                w[-1] = 1.0
-            else:
-                for k in range(len(names)):
-                    a, b2 = heads[k], heads[k + 1]
-                    if a >= y >= b2:
-                        u = (a - y) / max(a - b2, 1e-9)
-                        # blend into the next bone over the second half of each bone
-                        s = max(0.0, (u - 0.5) * 2)
-                        s = s * s * (3 - 2 * s)
-                        w[k] = 1 - 0.5 * s
-                        if k + 1 < len(names):
-                            w[k + 1] = 0.5 * s
-                        else:
-                            w[k] = 1.0
-                        break
-            for k, n in enumerate(names):
-                if w[k] > 0:
-                    groups[n].add([v.index], w[k], 'REPLACE')
+        weigh_chain(ob, bl)
         mod = ob.modifiers.new("Armature", 'ARMATURE')
         mod.object = arm
         arms.append(arm)
     return arms
+
+
+def weigh_soft(ob, manifest):
+    """(Re)assigns the chain weights of a skinned part, e.g. after its mesh was swapped for a game LOD's."""
+    bl = [b for b in manifest.get("bones") or [] if b["node"] == ob.name.split(".")[0]]
+    if bl:
+        weigh_chain(ob, bl)
+
+
+def weigh_chain(ob, bl):
+    """Weights along a bone chain (Blender Y = -glTF Z): each vertex between two bone heads blends them."""
+    def g2b(p):
+        return Vector((p[0] * 0.001, -p[2] * 0.001, p[1] * 0.001))
+    heads = [g2b(b["head"]).y for b in bl] + [g2b(bl[-1]["tail"]).y]
+    names = [b["name"] for b in bl]
+    groups = {n: (ob.vertex_groups.get(n) or ob.vertex_groups.new(name=n)) for n in names}
+    for v in ob.data.vertices:
+        y = v.co.y
+        # before the first head: fully the first bone (the body is stiff there; the first bone has no parent)
+        w = [0.0] * len(names)
+        if y >= heads[0]:
+            w[0] = 1.0
+        elif y <= heads[-1]:
+            w[-1] = 1.0
+        else:
+            for k in range(len(names)):
+                a, b2 = heads[k], heads[k + 1]
+                if a >= y >= b2:
+                    u = (a - y) / max(a - b2, 1e-9)
+                    # blend into the next bone over the second half of each bone
+                    s = max(0.0, (u - 0.5) * 2)
+                    s = s * s * (3 - 2 * s)
+                    w[k] = 1 - 0.5 * s
+                    if k + 1 < len(names):
+                        w[k + 1] = 0.5 * s
+                    else:
+                        w[k] = 1.0
+                    break
+        for k, n in enumerate(names):
+            if w[k] > 0:
+                groups[n].add([v.index], w[k], 'REPLACE')
 
 
 def scale_mat():

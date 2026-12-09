@@ -262,12 +262,19 @@ def clevis(wire_d, width=1.7, thick=0.28, reach=2.6, span=2.4, mat="steel_wire")
     p1 = np.array([[0, reach - 0.9, -span / 2], [0, leg_y0, -span / 2]])
     path, joints = join(p0, bend, p1)
     path = smooth_joins(path, joints, 0.4, step=0.08)
-    sec = rounded_rect2d(width, thick, thick * 0.45, 3)
+    corner, nring = 3, 40
+    if TESS < 1.0:
+        # game LODs: the strip's path thinned like a wire's, square-ish corners, fewer points round the legs' rings
+        m = max(8, int(round(len(path) * TESS)))
+        path = path[np.unique(np.round(np.linspace(0, len(path) - 1, m)).astype(int))]
+        corner, nring = (1 if TESS < 0.15 else 2), max(6, int(round(60 * TESS)))
+    sec = rounded_rect2d(width, thick, thick * 0.45, corner)
     # rings round the shaft at both legs
     meshes = [sweep(path, sec, caps=("flat", "flat"), up=(1, 0, 0))]
-    for z in (span / 2, -span / 2):
-        ring = arc_points((0, 0, z), (0, 1, 0), (1, 0, 0), wire_d / 2 + thick / 2 + 0.05, 0, 2 * math.pi, 40)
-        meshes.append(sweep(ring, rounded_rect2d(thick, width * 0.9, thick * 0.45, 3), caps=(None, None),
+    # (LOD3: no rings, a 1.7 mm band on the shaft is under a pixel there, like a split ring's second turn)
+    for z in ((span / 2, -span / 2) if TESS >= 0.06 else ()):
+        ring = arc_points((0, 0, z), (0, 1, 0), (1, 0, 0), wire_d / 2 + thick / 2 + 0.05, 0, 2 * math.pi, nring)
+        meshes.append(sweep(ring, rounded_rect2d(thick, width * 0.9, thick * 0.45, corner), caps=(None, None),
                             up=(0, 0, 1)))
     return merge(meshes, mat, "Clevis"), np.array([0, reach, 0.0])
 

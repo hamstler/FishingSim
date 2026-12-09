@@ -23,7 +23,7 @@
   "pose": {"hook_trail_deg": 90, "blade_flare_deg": 24},
   "finish": {"kind": "metal", "blade_metal": [0.93, 0.93, 0.95], "blade_hammered": true},
   "wear": "new", "lod": "master",
-  "budgets": {"master": "unlimited", "hero": 40000, "lod1": 8000, "lod2": 2500, "lod3": 1200},
+  "budgets": {"master": "unlimited", "hero": 40000, "lod1": 8000, "lod2": 2500, "lod3": 1400},
   "textures": {"bake": 1024, "game": 1024},
   "references": "type study only (round-blade spinner); no product copied"
 }
