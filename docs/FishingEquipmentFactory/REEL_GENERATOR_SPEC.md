@@ -74,3 +74,17 @@ Wynik benchmarku (master): bryła 89 × 110 × 124 mm (X × Y × Z), 909 tys. tr
 - **Multiplikator okrągły:** okrągłe pokrywy, klips przycisku.
 
 Każda z nich będzie osobnym modułem `efactory/reel_<arch>.py` z tym samym drzewem pivotów, tam gdzie część istnieje.
+
+## V0.2 (`cad/reel_front.py`, spec `reel_spin_3000_v02.json`)
+
+Układ: mm, oś szpuli +Y (do przodu), +Z w stronę stopki, korbka po stronie −X, początek układu na pivocie rotora. Stacje szpuli przy połowie skoku oscylacji: fartuch y 12–22, tylna warga 22–23,6, przestrzeń nawoju 23,6–40,6, przednia warga do 43,4, pokrętło 43,5–54,5.
+
+| Parametr nawoju (parts.json `_winding`) | Wartość | Status |
+|---|---|---|
+| CoreRadius | 18,0 mm (z przodu 17,65: WindingTaper 0,35) | (S) |
+| MaxWindingRadius | 23,0 mm (warga 24,0 − FrontLipClearance 1,0) | (S) |
+| WindingWidth | 14,4 mm (między zboczami warg, y 24,9–39,3) | (S) |
+| FrontLipClearance / RearLipClearance | 1,0 / 1,0 mm | (P) |
+| LineCapacity | 404 m × 0,16 mm (k 0,85) | wyliczone |
+
+Części i pivoty: Body, CoverL i CoverR (ReelRoot); Spool (SpoolPivot); DragKnob (DragPivot); Rotor (RotorPivot); Bail i Roller (BailPivot); Crank (HandlePivot); Knob (KnobPivot). Punkty: `_points` w parts.json.

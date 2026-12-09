@@ -37,3 +37,19 @@ W benchmarku v0.1 nie ma żadnych wymiarów (D). Spec ma pole `dimension_status`
 ## Marki i oznaczenia
 
 Tylko marki wymyślone w projekcie (Ostoja, Kaminari, Borealis, Ironwood, Hokuto, Fjordline). Nie mogą przypominać prawdziwych znaków. Krój pisma: dziś wbudowany font obiektów tekstowych Blendera („Bfont”). Nie sprawdziłem jeszcze jego licencji w Blenderze 5.3. Przed wydaniem trzeba to sprawdzić albo podać własny font OFL w specu; patrz [LICENSES.md](LICENSES.md).
+
+## V0.2: technologia według części (`tools/equipment_factory/cad/`)
+
+Rdzeń: build123d 0.14 na OpenCASCADE (B-rep, NURBS/B-spline). Teselacja: `shape.tessellate(0.012 mm, 0.12 rad)` w `cad/glb.py`.
+
+| Część | Metoda | Uwagi |
+|---|---|---|
+| skrzynia | loft (ruled=False) przez 7 przekrojów bocznych | obrys: proste i łuki o zadanych promieniach, wygładzone w stronę G2; przekroje boczne to odsunięcia zmienne w płaszczyźnie (transformata odległości OpenCV: nie pętlą się jak odsunięcie po normalnych) |
+| szyjka | loft 8 przekrojów-profili | przekroje z gładkich funkcji parametru u (krzywa Béziera, rozszerzenia exp), żadnych ręcznych tabel (te dawały fale) |
+| stopka | pryzmat soczewki ∩ walec dolny − walec siedziska ∩ walec odchudzający | zaokrąglenia OCC tylko tam, gdzie się udają (`fillet_each`, raport) |
+| pokrywy | loft od obrysu do kopuły (zwężanie ku środkowi obrysu) | osobne bryły, szczelina 0,45 mm |
+| szpula, pokrętło, miska rotora, piasty, rolka, gałka | obrót profilu: łamana z zaokrągleniami łukami, przepróbkowana co 0,3 mm, 4 otwarte odcinki spline | **nigdy okresowy spline w bryłach** (zła objętość, zepsute booleany) |
+| ramiona rotora, dźwignie kabłąka, ramię korbki | loft przekrojów prostopadłych do krzywej Béziera (`loft_along`) | |
+| drut kabłąka | przeciągnięcie koła po spline | bryła nieważna w OCC (V0.3) |
+
+Zasady: transformacji nie zostawiamy w `Location` przy eksporcie (zapis globalny), a w clay normalne liczy Blender po spawaniu. Booleany prymitywów to tylko otwory i rowki (otwory fartucha, rowki pokrętła), nigdy główne kształty.
