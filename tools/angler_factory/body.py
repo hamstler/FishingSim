@@ -185,8 +185,8 @@ def rigid(rot, centre, after=None):
 
 
 # ------------------------------------------------------------------ build
-def build(spec, out_dir, src):
-    os.makedirs(out_dir, exist_ok=True)
+def make_body(spec, src):
+    """The morphed, scaled, rigged body as a context dict (all base-mesh vertices incl. helpers, metres)."""
     V0, VT, faces, fuv = load_obj(os.path.join(src, "3dobjs", "base.obj"))
     groups = vertex_groups(src)
     n = len(V0)
@@ -301,8 +301,59 @@ def build(spec, out_dir, src):
             else:
                 jpos[b["name"]] = b["pos"] * np.array([1.0, 0.0, 1.0])
 
-    # the mesh: body faces only, split at UV seams, triangles
-    keep = [i for i, f in enumerate(faces) if max(f) < nbody]
+    # bind: the T-pose (the mesh swung there) or the modelled pose (the mesh as MakeHuman shapes it, each joint's
+    # bind matrix carried back by its swing, so an animation deforms the modelled surface once, not via the T-pose)
+    bind_modelled = spec.get("bind", {}).get("pose", "modelled") == "modelled"
+    Gname = {}
+    for b in bones:
+        mh = {v: k for k, v in RENAME.items()}.get(b["name"], b["name"])
+        if mh in G and b["name"] != "root":
+            Gname[b["name"]] = G[mh]
+        else:
+            par = skel_glb.j["nodes"][b["parent"]]["name"] if b["parent"] is not None else None
+            Gname[b["name"]] = Gname.get(par, np.eye(4))
+    jnames = [b["name"] for b in bones]
+    jindex = {k: i for i, k in enumerate(jnames)}
+    ctx = dict(spec=spec, src=src, V=V, VT=VT, faces=faces, fuv=fuv, groups=groups, nbody=nbody, W=W, names=names,
+               bones=bones, skel_glb=skel_glb, tgt=tgt, G=G, Gname=Gname if bind_modelled else None, jpos=jpos,
+               posed=posed, bind_modelled=bind_modelled, col=np.array([jindex[RENAME.get(k, k)] for k in names]),
+               used=used, unweighted=unweighted, scale=scale, rest_V=rest_V)
+    return ctx
+
+
+def build(spec, out_dir, src):
+    """The body alone (V0.1): Body mesh, material skin."""
+    os.makedirs(out_dir, exist_ok=True)
+    ctx = make_body(spec, src)
+    V, nbody = ctx["V"], ctx["nbody"]
+    P3 = V[:nbody] if ctx["bind_modelled"] else ctx["posed"]
+    keep = [i for i, f in enumerate(ctx["faces"]) if max(f) < nbody]
+    body = skinned_mesh(ctx, keep, P3, ctx["W"], "Body", 0)
+    write_glb(os.path.join(out_dir, spec["id"] + ".glb"), spec, ctx, [body], [SKIN_MATERIAL])
+    tgt, jpos = ctx["tgt"], ctx["jpos"]
+    info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
+            "pelvis_scale": round(float(jpos["pelvis"][1] / tgt["pelvis"]["pos"][1]), 4),
+            "hair": [], "materials": {"skin": {"roughness_value": 0.55}}}
+    json.dump(info, open(os.path.join(out_dir, spec["id"] + ".json"), "w"), indent=1)
+
+    meas = measure(spec, ctx["rest_V"][:nbody], ctx["posed"], jpos, ctx["W"], ctx["names"])
+    meas.update(dict(vertices=body["vertices"], triangles=int(len(body["T"])), body_vertices=nbody,
+                     unweighted=ctx["unweighted"], dropped_weight_max=body["dropped"], targets=ctx["used"],
+                     scale_dm_to_m=round(float(ctx["scale"]), 6), pelvis_scale=info["pelvis_scale"]))
+    json.dump(meas, open(os.path.join(out_dir, "measure.json"), "w"), indent=1)
+    return meas
+
+
+SKIN_MATERIAL = {"name": "skin", "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.62, 0.52, 1],
+                                                          "metallicFactor": 0, "roughnessFactor": 0.55}}
+
+
+def skinned_mesh(ctx, keep, P, W, name, material, faces=None, fuv=None, VT=None):
+    """Faces (indices into P/W, quads or triangles) split at UV seams into a skinned triangle mesh: smooth normals over
+    the welded surface, the four strongest joints per vertex."""
+    faces = ctx["faces"] if faces is None else faces
+    fuv = ctx["fuv"] if fuv is None else fuv
+    VT = ctx["VT"] if VT is None else VT
     pairs, tri = {}, []
     for i in keep:
         f, u = faces[i], fuv[i]
@@ -317,51 +368,20 @@ def build(spec, out_dir, src):
     vmap = np.array([k[0] for k in pairs], np.int64)
     tmap = np.array([k[1] for k in pairs], np.int64)
     T = np.array(tri, np.uint32)
-    # smooth normals on the welded body
-    Nw = np.zeros((nbody, 3))
-    # bind: the T-pose (the mesh swung there) or the modelled pose (the mesh as MakeHuman shapes it, each joint's
-    # bind matrix carried back by its swing, so an animation deforms the modelled surface once, not via the T-pose)
-    bind_modelled = spec.get("bind", {}).get("pose", "modelled") == "modelled"
-    P3 = V[:nbody] if bind_modelled else posed
-    Gname = {}
-    for b in bones:
-        mh = {v: k for k, v in RENAME.items()}.get(b["name"], b["name"])
-        if mh in G and b["name"] != "root":
-            Gname[b["name"]] = G[mh]
-        else:
-            par = skel_glb.j["nodes"][b["parent"]]["name"] if b["parent"] is not None else None
-            Gname[b["name"]] = Gname.get(par, np.eye(4))
-    fn = np.cross(P3[vmap[T[:, 1]]] - P3[vmap[T[:, 0]]], P3[vmap[T[:, 2]]] - P3[vmap[T[:, 0]]])
+    Nw = np.zeros((len(P), 3))
+    fn = np.cross(P[vmap[T[:, 1]]] - P[vmap[T[:, 0]]], P[vmap[T[:, 2]]] - P[vmap[T[:, 0]]])
     for c in range(3):
         np.add.at(Nw, vmap[T[:, c]], fn)
     Nw /= np.maximum(np.linalg.norm(Nw, axis=1), 1e-12)[:, None]
-
-    # joints and weights per output vertex: the four strongest, renormalised
-    jnames = [b["name"] for b in bones]
-    jindex = {k: i for i, k in enumerate(jnames)}
-    col = np.array([jindex[RENAME.get(k, k)] for k in names])
     top4 = np.argsort(-W, axis=1)[:, :4]
     w4 = np.take_along_axis(W, top4, 1)
     dropped = float((1 - w4.sum(1)).max())
     w4 /= np.maximum(w4.sum(1), 1e-12)[:, None]
-    J = col[top4]
-
-    write_glb(os.path.join(out_dir, spec["id"] + ".glb"), spec, bones, skel_glb, jpos,
-              Gname if bind_modelled else None,
-              P3[vmap].astype(np.float32), Nw[vmap].astype(np.float32),
-              np.c_[VT[tmap, 0], 1 - VT[tmap, 1]].astype(np.float32), T,
-              J[vmap].astype(np.uint16), w4[vmap].astype(np.float32))
-    info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
-            "pelvis_scale": round(float(jpos["pelvis"][1] / tgt["pelvis"]["pos"][1]), 4),
-            "hair": [], "materials": {"skin": {"roughness_value": 0.55}}}
-    json.dump(info, open(os.path.join(out_dir, spec["id"] + ".json"), "w"), indent=1)
-
-    meas = measure(spec, rest_V[:nbody], posed, jpos, W, names)
-    meas.update(dict(vertices=int(len(vmap)), triangles=int(len(T)), body_vertices=nbody, unweighted=unweighted,
-                     dropped_weight_max=round(dropped, 4), targets=used, scale_dm_to_m=round(float(scale), 6),
-                     pelvis_scale=info["pelvis_scale"]))
-    json.dump(meas, open(os.path.join(out_dir, "measure.json"), "w"), indent=1)
-    return meas
+    J = ctx["col"][top4]
+    return dict(name=name, material=material, vmap=vmap, vertices=int(len(vmap)), dropped=round(dropped, 4),
+                P=P[vmap].astype(np.float32), N=Nw[vmap].astype(np.float32),
+                UV=np.c_[VT[tmap, 0], 1 - VT[tmap, 1]].astype(np.float32), T=T,
+                J=J[vmap].astype(np.uint16), W=w4[vmap].astype(np.float32))
 
 
 def chain_child(k, rig):
@@ -411,7 +431,10 @@ def spec_path_skeleton(spec):
     return os.path.join(ROOT, rel)
 
 
-def write_glb(path, spec, bones, skel_glb, jpos, Gbind, P, N, UV, T, J, W4):
+def write_glb(path, spec, ctx, meshes, materials, images=None):
+    """The game skeleton (moved to this body's joints) with skinned meshes. images: list of (png/webp bytes, mime);
+    a material refers to them by texture index (one texture per image)."""
+    bones, skel_glb, jpos, Gbind = ctx["bones"], ctx["skel_glb"], ctx["jpos"], ctx["Gname"]
     w = qt.Writer()
     nodes, index = [], {}
     for b in bones:
@@ -441,22 +464,35 @@ def write_glb(path, spec, bones, skel_glb, jpos, Gbind, P, N, UV, T, J, W4):
     joints = [index[b["index"]] for b in bones]
     skin = {"joints": joints, "inverseBindMatrices": w.add(np.array(ibm, np.float32), "MAT4", 5126),
             "skeleton": joints[0]}
-    prim = {"attributes": {"POSITION": w.add(P, "VEC3", 5126, 34962, minmax=True),
-                           "NORMAL": w.add(N, "VEC3", 5126, 34962),
-                           "TEXCOORD_0": w.add(UV, "VEC2", 5126, 34962),
-                           "JOINTS_0": w.add(J, "VEC4", 5123, 34962),
-                           "WEIGHTS_0": w.add(W4, "VEC4", 5126, 34962)},
-            "indices": w.add(T.reshape(-1), "SCALAR", 5125, 34963), "material": 0}
-    body = len(nodes)
-    nodes.append({"name": "Body", "mesh": 0, "skin": 0})
+    gl_meshes, mesh_nodes = [], []
+    for k, m in enumerate(meshes):
+        attrs = {"POSITION": w.add(m["P"], "VEC3", 5126, 34962, minmax=True),
+                 "NORMAL": w.add(m["N"], "VEC3", 5126, 34962),
+                 "TEXCOORD_0": w.add(m["UV"], "VEC2", 5126, 34962),
+                 "JOINTS_0": w.add(m["J"], "VEC4", 5123, 34962),
+                 "WEIGHTS_0": w.add(m["W"], "VEC4", 5126, 34962)}
+        prim = {"attributes": attrs, "indices": w.add(m["T"].reshape(-1), "SCALAR", 5125, 34963),
+                "material": m["material"]}
+        gl_meshes.append({"name": m["name"], "primitives": [prim]})
+        mesh_nodes.append(len(nodes))
+        nodes.append({"name": m["name"], "mesh": k, "skin": 0})
     roots = [index[b["index"]] for b in bones if b["parent"] is None or b["parent"] not in index]
-    # an identity "Armature" over the skeleton and the mesh, as in the villagers' files (rig_qa compares parents)
-    nodes.append({"name": "Armature", "children": roots + [body]})
+    # an identity "Armature" over the skeleton and the meshes, as in the villagers' files (rig_qa compares parents)
+    nodes.append({"name": "Armature", "children": roots + mesh_nodes})
     gltf = {"asset": {"version": "2.0", "generator": "angler_factory/body.py " + spec["generator_version"]},
             "scene": 0, "scenes": [{"nodes": [len(nodes) - 1]}], "nodes": nodes,
-            "meshes": [{"name": "Body", "primitives": [prim]}], "skins": [skin],
-            "materials": [{"name": "skin", "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.62, 0.52, 1],
-                                                                     "metallicFactor": 0, "roughnessFactor": 0.55}}]}
+            "meshes": gl_meshes, "skins": [skin], "materials": materials}
+    if images:
+        gl_images = []
+        for data, mime in images:
+            while len(w.bin) % 4:
+                w.bin.append(0)
+            w.views.append({"buffer": 0, "byteOffset": len(w.bin), "byteLength": len(data)})
+            w.bin.extend(data)
+            gl_images.append({"bufferView": len(w.views) - 1, "mimeType": mime})
+        gltf["images"] = gl_images
+        gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
+        gltf["textures"] = [{"sampler": 0, "source": i} for i in range(len(gl_images))]
     w.save(path, gltf)
     imp = path + ".import"
     if os.path.exists(imp):

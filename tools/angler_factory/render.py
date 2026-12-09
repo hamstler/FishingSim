@@ -169,18 +169,81 @@ def blender_main(npz, compare, out):
             hi = np.maximum(hi, w.max(0))
         return lo, hi
 
+    tex_dir = str(d["tex_dir"]) if "tex_dir" in d else ""
+    mesh_names = list(d["meshes"]) if "meshes" in d else []
+    mats = {}
+
+    def textured(name):
+        """Principled material from <tex_dir>/<name>_a.png (+ _n.png normal map); cut-out alpha for hair-like parts."""
+        if name in mats:
+            return mats[name]
+        mat = bpy.data.materials.new("m_" + name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bs = nt.nodes["Principled BSDF"]
+        bs.inputs["Roughness"].default_value = 0.8 if name != "Body" else 0.5
+        a = os.path.join(tex_dir, name + "_a.png")
+        if os.path.exists(a):
+            im = nt.nodes.new("ShaderNodeTexImage")
+            im.image = bpy.data.images.load(a)
+            nt.links.new(im.outputs["Color"], bs.inputs["Base Color"])
+            if name in ("Brows", "Lashes", "Hair"):
+                nt.links.new(im.outputs["Alpha"], bs.inputs["Alpha"])
+                try:
+                    mat.blend_method = "CLIP"
+                except Exception:
+                    pass
+        n = os.path.join(tex_dir, name + "_n.png")
+        if os.path.exists(n):
+            im = nt.nodes.new("ShaderNodeTexImage")
+            im.image = bpy.data.images.load(n)
+            im.image.colorspace_settings.name = "Non-Color"
+            nm = nt.nodes.new("ShaderNodeNormalMap")
+            nt.links.new(im.outputs["Color"], nm.inputs["Color"])
+            nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+        if name == "Body":
+            bs.inputs["Subsurface Weight"].default_value = 0.15
+            bs.inputs["Subsurface Radius"].default_value = (0.01, 0.004, 0.0025)
+        mats[name] = mat
+        return mat
+
+    def make_set(label, k, src=d):
+        if "meshes" not in src:
+            I_ = src["I"]
+            return [make(label, src[f"P{k}"], I_)]
+        objs = []
+        for nm in list(src["meshes"]):
+            o = make(f"{label}_{nm}", src[f"P{k}_{nm}"], src[f"I_{nm}"])
+            uv = src[f"UV_{nm}"]
+            me = o.data
+            layer = me.uv_layers.new(name="UV")
+            loops = np.empty(len(me.loops), np.int64)
+            me.loops.foreach_get("vertex_index", loops)
+            co = np.c_[uv[loops, 0], 1.0 - uv[loops, 1]].ravel()
+            layer.data.foreach_set("uv", co)
+            me.materials.clear()
+            me.materials.append(textured(nm))
+            objs.append(o)
+        return objs
+
+    def remove(objs):
+        for x in objs:
+            bpy.data.objects.remove(x, do_unlink=True)
+
     os.makedirs(out, exist_ok=True)
     for k, label in enumerate(labels):
-        o = make(label, d[f"P{k}"])
+        o = make_set(label, k)
         views = ("front", "side", "back") if label in ("modelled", "rest") else ("three",)
         for v in views:
-            shoot(os.path.join(out, f"{k:02d}_{v}.png"), bounds([o]), v, scale=2.1 if label != "rest" else 2.2)
+            shoot(os.path.join(out, f"{k:02d}_{v}.png"), bounds(o), v, scale=2.1 if label != "rest" else 2.2)
         if ref is not None and views == ("three",):
-            o.hide_render = True
-            r = make("ref_" + label, ref[f"P{k}"], ref["I"])
-            shoot(os.path.join(out, f"{k:02d}_ref.png"), bounds([r]), "three", scale=2.1)
-            bpy.data.objects.remove(r, do_unlink=True)
-            o.hide_render = False
+            for x in o:
+                x.hide_render = True
+            r = make_set("ref_" + label, k, ref)
+            shoot(os.path.join(out, f"{k:02d}_ref.png"), bounds(r), "three", scale=2.1)
+            remove(r)
+            for x in o:
+                x.hide_render = False
         if label == "Idle_Loop@0.00" and compare:
             before = set(bpy.data.objects)
             bpy.ops.import_scene.gltf(filepath=compare)
@@ -200,17 +263,17 @@ def blender_main(npz, compare, out):
             lo2, hi2 = bounds(new)
             json.dump({"compare_height_m": float(hi2[2] - lo2[2]), "compare_width_m": float(hi2[0] - lo2[0])},
                       open(os.path.join(out, "compare.json"), "w"))
-            both = bounds([o] + new)
+            both = bounds(o + new)
             for v in ("front", "side"):
                 shoot(os.path.join(out, f"compare_{v}.png"), both, v, scale=2.4, width=1000)
             sc.render.resolution_x = 700
             for x in [x for x in bpy.data.objects if x not in before]:
                 bpy.data.objects.remove(x, do_unlink=True)
-        bpy.data.objects.remove(o, do_unlink=True)
+        remove(o)
 
 
 # ------------------------------------------------------------------ numpy side
-def prepare(model_path, out, npz_name="poses.npz"):
+def prepare(model_path, out, npz_name="poses.npz", textured=False):
     import numpy as np
     sys.path.insert(0, HERE)
     sys.path.insert(0, os.path.join(HERE, "..", "assets"))
@@ -241,16 +304,25 @@ def prepare(model_path, out, npz_name="poses.npz"):
         loc[pi][:3, 3] = t + (ps - 1.0) * np.dot(t, up) * up
         poses.append((f"{name}@{f:.2f}", loc))
     arrays = {"I": mesh["I"], "labels": np.array([p[0] for p in poses])}
+    if textured:
+        arrays["meshes"] = np.array([mm["name"] for mm in m.meshes])
+        arrays["tex_dir"] = np.array(os.path.join(os.path.dirname(os.path.abspath(model_path)), "textures"))
+        for mm in m.meshes:
+            arrays[f"I_{mm['name']}"] = mm["I"]
+            arrays[f"UV_{mm['name']}"] = mm["UV"]
     for k, (label, loc) in enumerate(poses):
         mats, _ = m.skin_matrices(loc)
-        P, _ = m.posed(mats, mesh)
-        arrays[f"P{k}"] = P
+        if textured:
+            for mm in m.meshes:
+                arrays[f"P{k}_{mm['name']}"] = m.posed(mats, mm)[0]
+        else:
+            arrays[f"P{k}"] = m.posed(mats, mesh)[0]
     os.makedirs(out, exist_ok=True)
     np.savez(os.path.join(out, npz_name), **arrays)
     return [p[0] for p in poses]
 
 
-def sheets(out, labels, title):
+def sheets(out, labels, title, textured=False):
     from PIL import Image, ImageDraw, ImageFont
 
     def font(size):
@@ -275,7 +347,7 @@ def sheets(out, labels, title):
 
     join(["00_front.png", "00_side.png", "00_back.png", "01_front.png"],
          ["modelled: front", "modelled: side", "modelled: back", "skeleton rest (T-pose)"], "sheet_body.png",
-         f"{title}: the body, grey clay, 10 cm grid")
+         f"{title}: " + ("textured, 10 cm grid" if textured else "the body, grey clay, 10 cm grid"))
     k0 = 2
     files = [f"{k:02d}_three.png" for k in range(k0, len(labels))]
     join(files, labels[k0:], "sheet_poses.png", f"{title}: the game's animations (anims_male.glb)")
@@ -308,13 +380,14 @@ def main():
     ap.add_argument("--blender", default=BLENDER)
     ap.add_argument("--title", default="angler_v01")
     ap.add_argument("--reference", default="mh_male_worker", help="a villager id rendered in the same frames ('' = none)")
+    ap.add_argument("--textured", action="store_true", help="every mesh with its pictures (MODEL's textures/ folder)")
     a = ap.parse_args()
-    labels = prepare(a.model, a.out)
+    labels = prepare(a.model, a.out, textured=a.textured)
     if a.reference:
         prepare(a.reference, a.out, "poses_ref.npz")
     subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
                     os.path.join(a.out, "poses.npz"), a.compare or "-", a.out], check=True)
-    sheets(a.out, labels, a.title)
+    sheets(a.out, labels, a.title, a.textured)
     print("[render] sheets in", a.out)
 
 

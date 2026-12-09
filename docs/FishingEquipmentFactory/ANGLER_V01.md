@@ -1,6 +1,6 @@
-# Project Precision: wędkarz V0.1, ciało (do akceptacji kształtu)
+# Project Precision: wędkarz V0.1, ciało
 
-Stan na 2026-12-09. Bez ubrania, włosów, oczu i tekstur (glina). W grze jeszcze go nie ma (to V0.3).
+**Zaakceptowane przez użytkownika 2026-12-09** („Akceptuję, V0.2”). Stan na 2026-12-09. Bez ubrania, włosów, oczu i tekstur (glina). W grze jeszcze go nie ma (to V0.3).
 
 ## Jak powstaje
 

@@ -24,11 +24,12 @@ Specyfikacja JSON → własny deterministyczny generator → ten sam wynik za ka
    - dłoń: kanał chwytu 12–50 mm na rękojeść 28,6 mm.
 5. **Rendery**: clay (przód/bok/tył/¾), arkusz póz animacji, porównanie z obecnym modelem Meshy w tych samych kamerach.
 
-**Stan V0.1 (2026-12-09)**: zbudowane i sprawdzone, czeka na akceptację kształtu: [ANGLER_V01.md](ANGLER_V01.md). Odstępstwa od planu: siatka bez subdywizji (26,8 tys. trójkątów, LOD w V0.3); kanał chwytu dłoni przeniesiony do V0.4 (potrzebuje póz wędkarskich); tułów nie jest wyrównywany do T-pozy gry (różne konwencje stawów), tylko kończyny.
+**Stan V0.1 (2026-12-09)**: zaakceptowane przez użytkownika (kształt ciała), opis: [ANGLER_V01.md](ANGLER_V01.md). Odstępstwa od planu: siatka bez subdywizji (26,8 tys. trójkątów, LOD w V0.3); kanał chwytu dłoni przeniesiony do V0.4 (potrzebuje póz wędkarskich); tułów nie jest wyrównywany do T-pozy gry (różne konwencje stawów), tylko kończyny.
 
 ## Dalej (każde po akceptacji poprzedniego)
 
 - **V0.2 ubranie wędkarza**: koszula flanelowa, kamizelka z kieszeniami, spodnie, czapka, buty. Ubrania CC0 MakeHuman dopasowane do ciała albo własne powłoki (offset od skóry + szwy). QA: przenikanie skóra–tkanina w każdej pozie (0 przy 1 mm).
+  **Stan V0.2 (2026-12-09)**: zbudowane, czeka na akceptację, opis: [ANGLER_V02.md](ANGLER_V02.md). Ubrania CC0 MakeHumana dopasowane własnym kodem (`outfit.py`). Test przenikania: 10 z 11 par bez przebić > 1 mm (23 animacje × 12 klatek, poza modelowa), w dużej części dzięki usunięciu niewidocznej powierzchni pod ubraniem; skóra pod koszulą nad obojczykami wychodzi do 8,1 mm w 49 klatkach (FAIL). Rozciągnięcia spodni i kamizelki w skłonach i przysiadach (rig_qa do 8 %) czekają na korekty w V0.4.
 - **V0.3 w grze**: wędkarze nad wodą i ciało gracza zamiast modeli Meshy, LOD, smoke i rendery.
 - **V0.4 animacje wędkarskie**: rzut, zwijanie, zacięcie, hol. Ruch sterowany fizyką wędki (obroty korbki = zwinięta żyłka, łuk rzutu = siła). Kontakty dłoni z rękojeścią i gałką mierzone w mm, kolizje palców z kołowrotkiem w każdym kącie korbki.
 
