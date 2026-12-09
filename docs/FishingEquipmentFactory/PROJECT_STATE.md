@@ -1,5 +1,25 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-09, V0.4 (skrzynia G2, korbka po lewej), **niezaakceptowane**
+
+Użytkownik po V0.3: „Tak, skrzynia G2 + korba kołowrotka powinna być z lewej strony”.
+
+Zrobione (szczegóły w CHANGELOG 0.4.0):
+- **Skrzynia jako jedna gładka powierzchnia** (loft przez przekroje z połówek superelipsy, złącza styczne, zaokrąglenia czoła i ogona w samym lofcie), skośny tył, płyta boczna i wkręty idą za krzywizną. Spec `specs/reel_spin_3000_v04.json`; V0.3 buduje się dalej po staremu.
+- Szyjka wygięta w S i grubsza, stopka 52 × 12 mm (była 60 × 18).
+- 15 brył B-rep, wszystkie ważne; korpus ~50 s.
+- **Kolizje w ruchu**: 1810 sprawdzeń, 0 kolizji, 0 styków; rotor–korpus 0,39 mm, korbka–korpus 0,60 mm.
+- **Korbka po lewej w grze**: podgląd w Unity odbijał kołowrotek lustrzanie. Poprawione w `FactoryReelPreview` (obrót zamiast lustra). Smoke: `crank knob LEFT of the reel`. Build Windows i smoke przeszły. [renders/reel_spin_3000_v0.4_unity_crank_left.jpg](renders/reel_spin_3000_v0.4_unity_crank_left.jpg).
+- Rendery (`cad/render_set_v04.sh`): clay V0.3 vs V0.4 z tych samych kamer, zebra obu wersji, glossy, PBR, makra. Arkusze w [renders/](renders/) (`reel_spin_3000_v0.4_*`), PNG w `X:\Gra\equipment-factory-builds\v04\final\`.
+
+Uczciwa ocena:
+- Zebra: pasy ciągłe na całej skrzyni, bez płaskich pól i skoków na fazach. Skrzynia czyta się jak odlew, nie blok.
+- Przekrój jest G1 w każdym punkcie i G2 w złączach splajnów (z konstrukcji). Krzywizny przez całą skórę nie mierzyłem liczbowo (brak wykresu grzebieniowego); ocena G2 opiera się na zebrze.
+- Bok skrzyni pod płytą jest prawie płaski (wykładnik superelipsy 3,2–3,4), więc w bocznym widoku dalej jest szeroka spokojna ściana; linia charakteru to tylko ciasna, ale ciągła krzywizna barku.
+- Ogon skrzyni kończy się lekkim „dziobem” (czoło ogona 9 mm wysokości z zaokrągleniem 2 mm), w makro wygląda jak zadarta krawędź. Do dopracowania kształtem przekroju na ogonie.
+- Kadr makro stopki ucina jej część; stopka ma dalej płaski soczewkowy kształt.
+- Bez zmian z V0.3: brak LOD i bake'a (~1,07 mln trójkątów renderu), kołowrotek w grze mały (bounds 7–9 cm), szara bryła `Angler` w ujęciu z oka (ukrywana w smoke), żyłka wygląda jak biała taśma, rozstrzał słaby.
+
 ## Stan na 2026-12-09, V0.3 (precyzyjna inżynieria), **niezaakceptowane**
 
 Użytkownik ocenił V0.2 jako wyraźny krok naprzód, ale wciąż „wygładzony, jak z drukarki 3D”. Zamówił V0.3: precyzyjną powierzchnię, dopasowanie do referencji, kontrolę mechaniki, nawój, materiały i pełny zestaw renderów.

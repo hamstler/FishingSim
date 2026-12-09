@@ -1,5 +1,17 @@
 # Changelog fabryki
 
+## 0.4.0 (2026-12-09), skrzynia G2, korbka po lewej w grze
+- V0.1–V0.3 zostają bez zmian (tag `factory-reel-v0.3`; skrzynia V0.3 nadal buduje się z `reel_spin_3000_v03.json`).
+- Spec `specs/reel_spin_3000_v04.json`, generator `cad/reel_front.py` 0.4.0:
+  - **Skrzynia jako jedna gładka powierzchnia**: loft przez przekroje z dwóch połówek superelipsy, złącza splajnów styczne (`closed_splines_g1`), zaokrąglenia przodu i ogona wbudowane w loft. Zebra: pasy ciągłe na całej skrzyni (w V0.3 płaskie pola i skoki na fazach). Szczegóły w REEL_GENERATOR_SPEC (V0.4).
+  - Tył skrzyni skośny (ćwiartka superelipsy, wykładnik 1,3) z gładkim minimum wysokości ogona; pierwsza wersja z ćwiartką elipsy dawała pionową „ścianę”, a bez minimum loft składał się na ogonie i boolean osłony tylnej zwracał pusty kształt.
+  - Kieszeń i płyta boczna idą za krzywizną skóry; wkręty prostopadle do skóry; dolny wkręt przesunięty (gniazdo ocierało o pokrywkę łożyska, bryła była nieważna).
+  - Szyjka wygięta (S, `bow` −3) i grubsza, stopka krótsza i węższa (52 × 12 mm).
+  - `occ_fillet` łapie wyjątek OCC już przy dodawaniu krawędzi („only 2 faces”).
+- **Korbka po lewej w Unity**: `FactoryReelPreview` odbijał kołowrotek lustrzanie (skala (1, 1, −1) po obrocie), przez co korbka z lewej strony generatora (−X) lądowała w grze po prawej. Teraz skala (−1, 1, −1), czyli obrót o 180° wokół Y, bez lustra; punkt stopki idzie tą samą drogą. Smoke loguje stronę gałki względem kamery gracza.
+- Kolizje V0.4: 1810 sprawdzeń, 0 kolizji, 0 styków (rotor–korpus 0,39 mm, korbka–korpus 0,60 mm).
+- `cad/render_set_v04.sh`: clay V0.3 vs V0.4 z tych samych kamer, zebra obu wersji, glossy, PBR, makra korpusu z obu stron i stopki.
+
 ## 0.3.0 (2026-12-09), precyzyjna powierzchnia, kontrola kolizji, dopasowanie do zdjęcia, podgląd w grze
 - V0.1 i V0.2 zostają bez zmian: tagi `factory-reel-v0.1` i `factory-reel-v0.2`, zamrożone części V0.2 w `X:\Gra\equipment-factory-builds\v02\parts_frozen`.
 - Spec `specs/reel_spin_3000_v03.json` (KAMINARI RAIDEN 3000). Generator jest ten sam, `cad/reel_front.py`, rozbudowany:

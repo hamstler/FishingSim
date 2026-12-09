@@ -3644,6 +3644,13 @@ namespace FishingSim.Game
             cam.depthTextureMode |= DepthTextureMode.Depth;
             cam.gameObject.AddComponent<PostFx>();
             Debug.Log($"SMOKE FACTORY reel bounds {b.center} size {b.size}, eye {eye.position}, distance {Vector3.Distance(eye.position, b.center):0.000} m");
+            if (root.Find("Knob") is { } knob && knob.GetComponentInChildren<Renderer>() is { } kr)
+            {
+                // the crank's side as the angler sees it (the camera's right, flattened to the horizontal)
+                var right = Vector3.ProjectOnPlane(Player.Camera.transform.right, Vector3.up).normalized;
+                float side = Vector3.Dot(kr.bounds.center - b.center, right);
+                Debug.Log($"SMOKE FACTORY crank knob {(side < 0f ? "LEFT" : "RIGHT")} of the reel ({side * 1000f:0} mm along the angler's right)");
+            }
             // anything else across the line of sight (the angler's own torso proxy) is hidden for these shots and named
             var hidden = new List<Renderer>();
             var sight = new Ray(eye.position, (b.center - eye.position).normalized);

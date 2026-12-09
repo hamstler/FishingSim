@@ -89,6 +89,33 @@ def closed_splines(points, parts=4):
     return Wire(edges)
 
 
+def closed_splines_g1(points, parts=4):
+    """Like closed_splines, but every joint gets the same tangent on both sides (central difference of its
+    neighbours): the section is G1 everywhere. closed_splines leaves the joints G0, so a loft through such sections
+    carried four faint creases along its whole length. Put the joints where the curve is symmetric (a
+    superellipse's vertices, where its curvature is zero on both sides) and the section is G2 there as well."""
+    pts = [p if isinstance(p, Vector) else Vector(*map(float, p)) for p in points]
+    n = len(pts)
+    cuts = [round(i * n / parts) for i in range(parts)]
+
+    def tangent(i):
+        t = pts[(i + 1) % n] - pts[(i - 1) % n]
+        return t.normalized()
+
+    edges = []
+    for k in range(parts):
+        i0, i1 = cuts[k], (cuts[k + 1] if k + 1 < parts else n)
+        seg = [pts[j % n] for j in range(i0, i1 + 1)]
+        edges.append(Edge.make_spline(seg, tangents=[tangent(i0 % n), tangent(i1 % n)], scale=True))
+    return Wire(edges)
+
+
+def section_on_plane_g1(P2, origin, x_dir, normal, parts=4):
+    pl = Plane(origin=Vector(*origin), x_dir=Vector(*x_dir), z_dir=Vector(*normal))
+    pts = [pl.from_local_coords(Vector(float(p[0]), float(p[1]), 0.0)) for p in P2]
+    return closed_splines_g1(pts, parts)
+
+
 def section_yz(P2, x):
     """A (y, z) outline placed in the plane X = x."""
     return spline_wire([(x, p[0], p[1]) for p in P2])
@@ -203,8 +230,11 @@ def occ_fillet(part, edges, radius):
         return None
     mk = BRepFilletAPI_MakeFillet(part.wrapped)
     radii = radius if isinstance(radius, (list, tuple)) else [radius] * len(edges)
-    for e, r in zip(edges, radii):
-        mk.Add(float(r), e.wrapped)
+    try:
+        for e, r in zip(edges, radii):
+            mk.Add(float(r), e.wrapped)
+    except Exception:  # noqa: BLE001  (an edge OCC cannot blend at all: 'only 2 faces' and the like)
+        return None
     try:
         mk.Build()
         if not mk.IsDone():

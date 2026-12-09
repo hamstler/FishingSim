@@ -80,6 +80,109 @@ class FrontDragReel:
         self.report['housing_sharp_left'] = len(S.sharp_edges(h2, 12.0))
         return h2
 
+    # ------------------------------------------------------------------ V0.4: one G2 housing surface
+    # The V0.3 housing (three prisms intersected, faces planes and cylinders, edges rounded class by class) read as a
+    # faceted block: zebra stripes jumped at every chamfer. V0.4 lofts it through sections perpendicular to the
+    # spool axis; each section is two superellipse halves on one centre line (a crowned top, exponent n_top, and a
+    # fuller lower half, exponent n_bot), joined at their side vertices where both have zero curvature, and every
+    # spline joint is tangent-matched (closed_splines_g1): one smooth B-spline skin, curvature-continuous across the
+    # shoulders (the character reads from the tight but continuous shoulder curvature, not from an edge). Under the
+    # stem's pad the lower exponent rises (a flat bottom the stem's root flare sits on); the back sweeps up from the
+    # pad along a quarter ellipse to the tail; the plan tapers towards the tail.
+    def housing_profile(self, y, grow=0.0):
+        """Section at y: (a, z_top, z_bot, zc, n_top, n_bot) with `grow` added all round (an approximate offset:
+        exact on the axes, within ~0.1 mm at the shoulders for the sub-millimetre grows used here)."""
+        h = self.s['body']['housing']
+        ztop, zpad = h['top_z'], h['pad'][2]
+        yf, yb, ytail = h['front_y'], h['pad'][0] + h.get('pad_margin', 0.5), h['tail_y']
+        a0, at = self.s['body']['width'] / 2.0, h['tail_half']
+
+        def ss(t):
+            t = min(max(t, 0.0), 1.0)
+            return t * t * t * (t * (6 * t - 15) + 10)          # smootherstep: C2 at both ends
+
+        a = a0 - (a0 - at) * ss((yb + 2.0 - y) / (yb + 2.0 - ytail))
+        zt = ztop + h.get('tail_drop', 1.5) * ss((yb - y) / (yb - ytail))
+        if y > h['pad'][1] - 1.0:                              # the front's lower edge: an easy round up
+            u = (y - (h['pad'][1] - 1.0)) / (yf - (h['pad'][1] - 1.0))
+            zb = zpad - h.get('front_lift', 5.0) * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
+        elif y < yb:                                           # the back: a superellipse quarter up to the tail
+            u = min((yb - y) / (yb - ytail), 1.0)              # (back_p 2 = a quarter ellipse, a boxy back; ~1.3
+            p = h.get('back_p', 1.3)                           # a sloping back, still convex and smooth)
+            d = (zpad - zt) * max(0.0, 1.0 - u ** p) ** (1.0 / p)
+            hm = h.get('tail_height', 9.0)                     # the tail's end stays this tall (a smooth max: the
+            zb = zt + (d ** 4 + hm ** 4) ** 0.25               # tail's round must fit, or the loft folds over)
+        else:
+            zb = zpad
+        zc = zt + min(h.get('top_depth', 17.0), 0.5 * (zb - zt))
+        n_bot = h.get('n_bot', 3.4) + (h.get('n_pad', 6.0) - h.get('n_bot', 3.4)) * (
+            ss((y - yb + 1.5) / 2.5) * ss((h['pad'][1] + 0.5 - y) / 2.5))
+        return a + grow, zt - grow, zb + grow, zc, h.get('n_top', 3.2), n_bot
+
+    def housing_section(self, y, grow=0.0, N=96):
+        """Section points (u = x, v = -z) starting at the +x side vertex, counter-clockwise; joints of the four
+        splines at the four vertices."""
+        a, zt, zb, zc, nt, nb = self.housing_profile(y, grow)
+        pts = []
+        for i in range(N):
+            t = 2 * math.pi * i / N
+            c, s_ = math.cos(t), math.sin(t)
+            if s_ >= 0:                                        # v >= 0: towards -z, the top half
+                b, n = zc - zt, nt
+            else:
+                b, n = zb - zc, nb
+            x = a * math.copysign(abs(c) ** (2 / n), c)
+            z = zc - b * math.copysign(abs(s_) ** (2 / n), s_)
+            pts.append((x, -z))
+        return pts
+
+    def housing_stations(self):
+        """(y, extra grow) per loft section. The front's and the tail's edge rounds are part of the loft (OCC's
+        rolling-ball fillet failed on the B-spline skin's cap edges and took minutes trying): the last sections
+        shrink along a quarter circle of the round's radius, so the skin turns into the flat cap smoothly."""
+        h = self.s['body']['housing']
+        fr = self.s['body'].get('fillets', {})
+        rf, rt = fr.get('front', 1.2), fr.get('tail_tip', 2.0)
+        yf, ytail = h['front_y'], h['tail_y'] + h.get('tail_cap', 0.4)
+        angles = [0.0, 25.0, 45.0, 60.0, 72.0, 82.0, 90.0]
+        out = [(yf - rf + rf * math.sin(math.radians(a)), -rf * (1 - math.cos(math.radians(a))))
+               for a in reversed(angles)]
+        y0, y1 = yf - rf, ytail + rt
+        # denser where the back sweeps up (the sections change fastest there)
+        for t in np.linspace(0.0, 1.0, h.get('stations', 22))[1:-1]:
+            out.append((y0 + (y1 - y0) * (t ** 0.75), 0.0))
+        out += [(ytail + rt - rt * math.sin(math.radians(a)), -rt * (1 - math.cos(math.radians(a))))
+                for a in angles]
+        return out
+
+    def housing_skin(self, grow=0.0):
+        wires = [S.section_on_plane_g1(self.housing_section(y, grow + g), (0.0, y, 0.0), (1, 0, 0), (0, 1, 0))
+                 for y, g in self.housing_stations()]
+        return S.one_solid(S.loft_wires(wires))
+
+    def side_point(self, y, z, grow=0.0):
+        """The housing's +x surface point at (y, z) and its outward normal in the section plane."""
+        a, zt, zb, zc, nt, nb = self.housing_profile(y, grow)
+        b, n = (zc - zt, nt) if z < zc else (zb - zc, nb)
+        w = min(abs(z - zc) / b, 0.999)
+        x = a * (1.0 - w ** n) ** (1.0 / n)
+        # gradient of |x/a|^n + |(z-zc)/b|^n
+        gx = n * (x / a) ** (n - 1) / a
+        gz = n * w ** (n - 1) / b * (1 if z > zc else -1)
+        L = math.hypot(gx, gz)
+        return (x, y, z), (gx / L, 0.0, gz / L)
+
+    def housing_loft(self):
+        b = self.s['body']
+        fr = b.get('fillets', {})
+        h = self.housing_skin()
+        self.report['housing_fillets'] = {
+            'front': [fr.get('front', 1.2), 'in the loft'], 'tail': [fr.get('tail_tip', 2.0), 'in the loft'],
+            'skin': 'one loft through superellipse sections (G1 spline joints at their zero-curvature vertices)'}
+        h2 = S.one_solid(self.stem().fuse(h).clean())
+        self.report['housing_sharp_left'] = len(S.sharp_edges(h2, 12.0))
+        return h2
+
     def rear_protector_region(self, grow):
         """The rear protector's outline (y, z): the housing's tail behind a line parallel to the back edge."""
         poly = [('P', (-30.6, -40.0)), ('L', (-32.4, -6.2)), ('L', (-50.0, 0.5)), ('L', (-60.0, -40.0))]
@@ -124,7 +227,7 @@ class FrontDragReel:
         zp = pad[2]
         z1 = H + 1.2
         y0, y1 = (pad[0] + pad[1]) / 2.0, fy
-        yc = y0 + 2.5
+        yc = y0 + st.get('bow', 2.5)          # the spine's control point: < y0 bows the leg back, then forwards
         hw, hl = st.get('half_width', 3.4), st.get('half_length', 6.9)
         axt, ayt = hw + 1.4, hl + 2.8          # the leg's top, just under the blend: broad in side view
 
@@ -253,19 +356,24 @@ class FrontDragReel:
         depth = b.get('pocket_depth', 0.9)
         proud = b.get('cover_proud', 0.7)
         self.report = getattr(self, 'report', {})
-        hous = self.housing()
+        loft = b.get('housing', {}).get('kind') == 'loft'
+        hous = self.housing_loft() if loft else self.housing()
         # rear protector: the housing's tail, cut off with a gap
         rp_out = self.rear_protector_region(gap / 2)
         rp_in = self.rear_protector_region(-gap / 2)
         protector = S.one_solid(hous & rp_in)
         hous = S.one_solid(hous - rp_out)
-        # the side plate's pocket in the right flat
+        # the side plate's pocket in the right side (V0.4: its floor follows the curved skin, `depth` under it)
         pw = self.cover_outline(0.0)
-        pocket = Solid.extrude(Face(pw.moved(Location((half - depth, 0, 0)))), Vector(6, 0, 0))
+        if loft:
+            inner = self.housing_skin(-depth)
+            pocket = S.one_solid(Solid.extrude(Face(pw), Vector(40, 0, 0)) - inner)
+        else:
+            pocket = Solid.extrude(Face(pw.moved(Location((half - depth, 0, 0)))), Vector(6, 0, 0))
         hous = S.one_solid(hous - pocket)
         # blend the parting lines a hair (no real edge is knife sharp)
-        hous, _ = S.fillet_classes(hous, [(0.25, lambda c: c.Y < -29.0 or c.X > half - depth - 0.1, 30.0)],
-                                   "parting")
+        x_part = 11.0 if loft else half - depth - 0.1
+        hous, _ = S.fillet_classes(hous, [(0.25, lambda c: c.Y < -29.0 or c.X > x_part, 30.0)], "parting")
         body = hous.fuse(self.collar()).fuse(self.bearing_boss_left().moved(Location((0, 0, 0)))).clean()
         foot = self.foot()
         body = S.one_solid(body.fuse(foot).clean())
@@ -273,18 +381,33 @@ class FrontDragReel:
         H = st['foot_z']
         # the side plate: the pocket's outline less the gap, standing proud, its outer edge rounded
         cw = self.cover_outline(gap)
-        plate = Solid.extrude(Face(cw.moved(Location((half - depth, 0, 0)))), Vector(depth + proud, 0, 0))
-        plate, _ = S.fillet_classes(plate, [(0.55, lambda c: c.X > half + proud - 0.05, 20.0)], "plate")
-        plate = plate.fuse(self.cap_boss_right(half + proud)).clean()
-        # counterbores and screws on the plate (front-top, rear-top, front-low) and one on the protector
         cy, cz = b['crank_axis']
+        if loft:
+            # a shell on the pocket's floor, `proud` over the skin, its outer face the skin grown by `proud`
+            plate = S.one_solid((Solid.extrude(Face(cw), Vector(40, 0, 0)) & self.housing_skin(proud)) - inner)
+            outer = lambda c: c.X > self.side_point(c.Y, c.Z, 0.0)[0][0] + 0.1
+            plate, _ = S.fillet_classes(plate, [(0.55, outer, 20.0)], "plate")
+            x_cap = self.side_point(cy, cz, proud)[0][0]
+            plate = plate.fuse(self.cap_boss_right(x_cap)).clean()
+        else:
+            plate = Solid.extrude(Face(cw.moved(Location((half - depth, 0, 0)))), Vector(depth + proud, 0, 0))
+            plate, _ = S.fillet_classes(plate, [(0.55, lambda c: c.X > half + proud - 0.05, 20.0)], "plate")
+            plate = plate.fuse(self.cap_boss_right(half + proud)).clean()
+        # counterbores and screws on the plate (front-top, rear-top, front-low) and one on the protector
         zt = b.get('housing', {}).get('chamfer_z', -19.5) + 1.8
-        holes = [(-9.6, zt + 3.2), (-26.4, zt + 3.2), (-11.6, 7.0)]
+        # (V0.4: the low screw moved clear of the cap boss: on the curved plate its counterbore grazed the boss's
+        # ring and left an invalid solid)
+        holes = [(-9.6, zt + 3.2), (-26.4, zt + 3.2), (-12.0, 8.6) if loft else (-11.6, 7.0)]
         screws = []
         for y, z in holes:
-            cb = Solid.make_cylinder(2.15, 3.0, Plane(origin=(half + proud - 0.55, y, z), z_dir=(1, 0, 0)))
+            if loft:
+                (px, _, pz), nrm = self.side_point(y, z, proud)
+                at = (px - 0.55 * nrm[0], y, pz - 0.55 * nrm[2])
+            else:
+                at, nrm = (half + proud - 0.55, y, z), (1, 0, 0)
+            cb = Solid.make_cylinder(2.15, 3.0, Plane(origin=at, z_dir=nrm))
             plate = plate - cb
-            screws.append(self.screw((half + proud - 0.55, y, z), (1, 0, 0)))
+            screws.append(self.screw(at, nrm))
         # the protector's screw: on its top face, into the body
         protector = S.one_solid(protector)
         screw_set = screws[0]

@@ -17,9 +17,9 @@ namespace FishingSim.Game
     /// wired into Fishing's reel mechanics; that waits for the user's acceptance of the geometry).
     /// The parts are in the generator's frame (mm; +Y the spool axis forwards, +Z towards the foot, crank at -X),
     /// written to glTF as (x, z, -y) in metres; glTFast adds Unity's x flip. The reel model's own frame in Fishing
-    /// (as the Meshy reels: +Y along the rod to the tip, +Z up to the seat, crank at -X) is the generator's frame in
-    /// metres, so the imported parts get the turn and mirror that undo both conversions, and the generator's
-    /// ReelFoot point goes to ReelMount.FootDatum.
+    /// (+Y along the rod to the tip, +Z up to the seat) is the generator's frame in
+    /// metres turned half round its Y axis (x -> -x, which in Unity's left-handed frame keeps the crank on the
+    /// angler's left), and the generator's ReelFoot point goes to ReelMount.FootDatum.
     /// </summary>
     public static class FactoryReelPreview
     {
@@ -48,7 +48,7 @@ namespace FishingSim.Game
                 r.enabled = false;
             var frame = new GameObject("FactoryReel").transform;
             frame.SetParent(reelModel, false);
-            Vector3 foot = points.ReelFoot is { Length: 3 } f3 ? new Vector3(f3[0], f3[1], f3[2]) * 0.001f : Vector3.zero;
+            Vector3 foot = points.ReelFoot is { Length: 3 } f3 ? new Vector3(-f3[0], f3[1], f3[2]) * 0.001f : Vector3.zero;
             frame.localPosition = ReelMount.FootDatum - foot;
             var loads = new List<(string Name, Task<GameObject?> Task)>();
             foreach (var p in Parts)
@@ -67,9 +67,13 @@ namespace FishingSim.Game
                     continue;
                 }
                 go.name = name;
-                // glTFast: Unity = (-gx, gy, gz) of the glTF (x, z, -y) -> (-x, z, -y); undo to (x, y, z)
+                // glTFast: Unity = (-gx, gy, gz) of the glTF (x, z, -y) -> (-x, z, -y). A proper turn (no mirror:
+                // the scale (-1, 1, -1) is a half turn about Y) lays it into the reel frame as (-x, y, z): spool
+                // forwards, foot up to the seat. The generator's crank side (-x, the angler's left in its
+                // right-handed frame) stays on the left; the earlier scale (1, 1, -1) mirrored the reel and put the
+                // crank on the right.
                 go.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
-                go.transform.localScale = new Vector3(1f, 1f, -1f);
+                go.transform.localScale = new Vector3(-1f, 1f, -1f);
                 go.transform.localPosition = Vector3.zero;
                 var mat = MaterialFor(name);
                 foreach (var r in go.GetComponentsInChildren<Renderer>())

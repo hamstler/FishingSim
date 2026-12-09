@@ -57,6 +57,12 @@ Przykład benchmarku (Blender, mm): HandlePivot (0, −24, −15), KnobPivot wzg
 
 Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez błędów. **Nie podpięty** do `Fishing.cs` (`DressSpool` wycina dziś nawój z modeli Meshy i skaluje go `SpoolShells`) i nie sprawdzony w grze. Podpięcie nastąpi po akceptacji geometrii.
 
+## V0.4: strona korbki
+
+- Ramka generatora jest prawoskrętna (+Y do przodu, +Z w stronę stopki), więc −X, gdzie stoi korbka, to lewa strona wędkarza. Ramka modelu kołowrotka w grze (+Y do szczytówki, +Z do siedziska) leży w lewoskrętnym układzie Unity: ta sama strona to tam +X w liczbach, więc przejście musi zamienić znak X bez odbicia lustrzanego.
+- V0.3 dawał części skalę (1, 1, −1) po obrocie `LookRotation(up, forward)`: to odbicie, korbka lądowała po prawej (widać w ujęciu `factory_eye_noon` V0.3). V0.4: skala (−1, 1, −1) = obrót o 180° wokół Y. Punkt stopki z `_points.ReelFoot` dostaje to samo (x → −x).
+- Smoke wypisuje `SMOKE FACTORY crank knob LEFT/RIGHT of the reel` (rzut środka gałki na prawą stronę kamery gracza).
+
 ## V0.3: podgląd kołowrotka z fabryki w grze
 
 - `FactoryReelPreview.cs`: zmienna `FISHSIM_FACTORY_REEL=<folder parts>` wczytuje GLB części V0.3 przez glTFast. Każda część trafia na swój pivot z `parts.json`, a całość jest kładziona pod siedzisko wędki (`ReelMount.FootDatum`). Podgląd ukrywa model Meshy i dodaje `LineWindingMesh` z parametrami `_winding`.

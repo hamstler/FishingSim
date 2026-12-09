@@ -68,6 +68,15 @@ Wciąż amatorskie, do zrobienia w V0.3:
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
 
+## V0.4: QA (2026-12-09)
+
+- **Zebra V0.3 vs V0.4** (te same kamery, [renders/reel_spin_3000_v0.4_zebra_q34.jpg](renders/reel_spin_3000_v0.4_zebra_q34.jpg), `_zebra_side_r`, `_zebra_q34_back`): w V0.3 płaskie ściany dawały jednolite pola i skoki na fazach; w V0.4 pasy biegną ciągle przez grzbiet, barki i tył.
+- Pierwsza wersja tyłu (ćwiartka elipsy) dawała w boku pionową ścianę z zaokrąglonym rogiem; poprawione wykładnikiem 1,3 (skos). Po tej zmianie ogon składał się (przekrój niższy niż dwa promienie zaokrąglenia) i boolean osłony tylnej zwracał pusty kształt; poprawione gładkim minimum wysokości.
+- **Kolizje** (`cad/interference.py`): 1810 sprawdzeń, 0 kolizji, 0 styków (16 min). Luzy: szpula–rotor 1,18; drut–szpula 2,96; rolka–szpula 2,42; rotor–korpus 0,39; korbka–korpus 0,60; gałka–korpus 28,6 mm.
+- **Clay** V0.3 vs V0.4: [renders/reel_spin_3000_v0.4_compare_q34.jpg](renders/reel_spin_3000_v0.4_compare_q34.jpg), `_compare_side_r`, `_compare_side_l`. **PBR**, **glossy**, **makra** (korpus z obu stron, stopka, korbka): `_pbr`, `_glossy`, `_macro_clay`, `_macro_pbr`.
+- Widoczne wady: zadarty „dziób” ogona; prawie płaski bok pod płytą; kadr makro stopki ucina stopkę.
+- **Unity**: smoke z częściami V0.4 wypisał `crank knob LEFT of the reel (-24 mm along the angler's right)`; ujęcie V0.3 (korbka po prawej) i V0.4 obok siebie: [renders/reel_spin_3000_v0.4_unity_crank_left.jpg](renders/reel_spin_3000_v0.4_unity_crank_left.jpg).
+
 ## V0.3: QA (2026-12-09)
 
 Tryby renderu (`cad/clay.py --look`): A **clay** (jednolita szarość), B **glossy** (lakier i 3 pasy świateł: ciągłość odbić), **zebra** (pasy z widoku, test G1/G2), C **pbr** (materiały z `efactory/mat.py`). Normalne są z B-rep (OCC), wspólne kadrowanie `--frame -14/5/29/90`.

@@ -54,6 +54,13 @@ Rdzeń: build123d 0.14 na OpenCASCADE (B-rep, NURBS/B-spline). Teselacja: `shape
 
 Zasady: transformacji nie zostawiamy w `Location` przy eksporcie (zapis globalny), a w clay normalne liczy Blender po spawaniu. Booleany prymitywów to tylko otwory i rowki (otwory fartucha, rowki pokrętła), nigdy główne kształty.
 
+## V0.4: skrzynia jako jedna powierzchnia
+
+- Gładki korpus budujemy loftem przez przekroje, nie przecięciem pryzmatów z filetami. Przekrój z połówek superelipsy łączymy w wierzchołkach, gdzie krzywizna jest zerowa, a złącza splajnów mają wspólną styczną (`closed_splines_g1`). Zwykłe `closed_splines` zostawiały złącza G0 i loft niósł cztery słabe przełamania przez całą długość.
+- Zaokrąglenia krawędzi loftu (czoło, ogon) robimy w samym lofcie: ostatnie przekroje kurczą się po ćwiartce okręgu. Filet OCC na krawędziach czoła B-spline'owego loftu się nie udawał i trwał minutami.
+- Każdy przekrój musi mieć wysokość większą niż dwa promienie zaokrąglenia, inaczej loft się składa (samoprzecięcie) i booleany zwracają pusty kształt. Minimum wysokości dajemy gładko (`(d⁴ + h⁴)^¼`), bez załamania.
+- Elementy na krzywej skórze (kieszenie, płyty, gniazda wkrętów) liczymy od tej samej skóry: kieszeń = skóra minus skóra pomniejszona, płyta = skóra powiększona minus skóra pomniejszona, wkręty wzdłuż normalnej z równania przekroju.
+
 ## V0.3: precyzyjna powierzchnia (hard surface)
 
 Generator: `cad/reel_front.py` + `specs/reel_spin_3000_v03.json`. Pomocnicze funkcje: `cad/shapes.py`. V0.2 zostaje w tagu `factory-reel-v0.2`.

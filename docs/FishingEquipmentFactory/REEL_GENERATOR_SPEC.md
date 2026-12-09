@@ -89,6 +89,24 @@ Układ: mm, oś szpuli +Y (do przodu), +Z w stronę stopki, korbka po stronie �
 
 Części i pivoty: Body, CoverL i CoverR (ReelRoot); Spool (SpoolPivot); DragKnob (DragPivot); Rotor (RotorPivot); Bail i Roller (BailPivot); Crank (HandlePivot); Knob (KnobPivot). Punkty: `_points` w parts.json.
 
+## V0.4 (`cad/reel_front.py`, spec `reel_spin_3000_v04.json`)
+
+Ten sam układ, te same części i pivoty co V0.3. Zmienia się skrzynia, szyjka i stopka.
+
+**Skrzynia** (`body.housing.kind = "loft"`; bez tego klucza generator buduje skrzynię V0.3 z trzech pryzmatów):
+- jeden loft przez przekroje prostopadłe do osi szpuli, od `front_y` 1,2 do `tail_y` −44;
+- przekrój to dwie połówki superelipsy na wspólnej osi: górna o wykładniku `n_top` 3,2 (wypukły grzbiet), dolna `n_bot` 3,4; pod podkładką szyjki dolny wykładnik rośnie do `n_pad` 6 (płaskie dno, na którym stoi nasada szyjki);
+- połówki łączą się w wierzchołkach bocznych, gdzie obie mają zerową krzywiznę, a każde złącze splajnów ma wspólną styczną (`shapes.closed_splines_g1`), więc przekrój jest G1 wszędzie i G2 w złączach;
+- szerokość: `width`/2 = 15 z przodu, zwęża się do `tail_half` 11,5 (smootherstep, C2);
+- grzbiet: `top_z` −25, opada o `tail_drop` 1,5 ku ogonowi; `top_depth` 17 to wysokość górnej połówki;
+- dół: `pad` [−27, 0, 24]; przód podnosi się łukiem o `front_lift` 5; tył idzie od podkładki do ogona ćwiartką superelipsy o wykładniku `back_p` 1,3 (2 = ćwiartka elipsy, pudełkowy tył) z gładkim minimum wysokości `tail_height` 9 mm;
+- zaokrąglenia przodu (`fillets.front` 1,2) i ogona (`fillets.tail_tip` 2,0) są wbudowane w loft: ostatnie przekroje kurczą się po ćwiartce okręgu;
+- `stations` 22 przekroje plus po 7 na każde zaokrąglenie.
+
+**Płyta boczna**: kieszeń ma dno równoległe do skóry (skóra pomniejszona o `pocket_depth` 0,9), płyta to skorupa od dna kieszeni do skóry powiększonej o `cover_proud` 0,7; gniazda wkrętów i pokrywka łożyska są ustawione wzdłuż normalnej skóry (`side_point`). Dolny wkręt przeniesiony na (−12,0; 8,6), bo na zakrzywionej płycie jego gniazdo ocierało o pierścień pokrywki.
+
+**Szyjka i stopka**: `bow` −3 (punkt kontrolny grzbietu szyjki za podkładką: noga najpierw ugina się do tyłu, potem do przodu), `half_width` 3,9, `half_length` 8,0; stopka `foot_length` 52, `foot_width` 12, `foot_y` 5.
+
 ## V0.3 (`cad/reel_front.py`, spec `reel_spin_3000_v03.json`)
 
 Ten sam układ co V0.2. Zmiany w specu:
