@@ -1,0 +1,67 @@
+{
+ "id": "h_hokuto_iseama_6",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "hokuto_iseama",
+ "stars": 4,
+ "pattern": "iseama",
+ "eye": "ring",
+ "finish": "black_nickel",
+ "size": 6,
+ "label": "#6",
+ "wire_mm": 0.669,
+ "length_mm": 19.49,
+ "hook_length_mm": 19.42,
+ "gape_mm": 9.51,
+ "throat_mm": 7.77,
+ "valid": true,
+ "mass_g": 0.0887,
+ "triangles": 1226,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py) x pattern wire_scale",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000687,
+   -0.000683,
+   -0.0
+  ],
+  "BendBottom": [
+   0.005779,
+   -0.018277,
+   -0.0
+  ],
+  "PointTip": [
+   0.010468,
+   -0.009841,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.005779,
+   -0.012647,
+   -0.0
+  ],
+  "BarbTip": [
+   0.010518,
+   -0.012159,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

@@ -1,5 +1,13 @@
 # Changelog fabryki
 
+## Haczyki gry 0.3.0 (2026-12-09): 176 modeli w 16 kształtach i 10 wykończeniach
+- `specs/bait_hooks.json`: 11 nowych wzorów obok sode, chinu, iseama, livebait i baitholder: okrągły, sproat (parabola), kryształ (kanciasty), limerick (łuk ostry za ostrzem), aberdeen (długi trzonek), kirbed (ostrze w bok 16°), octopus (krótki, oczko odgięte do tyłu), circle (ostrze zawinięte 66°), szeroki łuk, wygięty trzonek, offset (podwójne załamanie pod oczkiem, nowy parametr `crank`).
+- `cad/bait_hook.py` 0.3.0: oczko z danych przedmiotu (`eye` nadpisuje wzór), `crank`.
+- `cad/hook_series.py`: jeden GLB na przedmiot z `data/tackle/hooks` (jego wzór, oczko, drut `WireMm`, wykończenie), w układzie modeli przynęt (początek = LineAttach), z węzłami punktów i materiałem glTF z wykończenia (kamuflaż: plamy w COLOR_0). `--install` kopiuje do `assets/models/hooks/` (176 plików, 5,3 MB, 746–1406 tr.). Wszystkie bryły poprawne; masa modelu do `WeightG` gry 0,81–1,21 (mediana 0,96).
+- `cad/hook_sheet_blender.py` (Blender -b): kafelki QA i miniatury na przezroczystym tle; `cad/hook_thumbnails.py`: miniatura na serię w atlasie sklepu (`gear.png`, klucze `hooks/<seria>`, jasna poświata pod drutem).
+- Gra: `FloatRig` wiesza model haczyka z ekwipunku i chowa haczyk wbudowany w model przynęty (przynęta przesunięta na łuk nowego haczyka, `BendBottom`); sklep: miniatura serii i obracany podgląd 3D haczyka (`TacklePreview`).
+- Rendery: `renders/hooks_series_v0.3.jpg`, `renders/hooks_sizes_v0.3.jpg`.
+
 ## Przynęty na haczyk 0.2.0 (2026-12-09): bake, 17 nowych przynęt, LOD1, podpięcie w Unity
 - `efactory/bait_bake.py`: bake koloru, normalnych i chropowatości (ORM) z materiału Cycles do GLB. Przynęta jako jedna siatka i jeden materiał, nowe UV, „Motion” jako TEXCOORD_1.
 - `efactory/bait_more.py`: konopie, groch, kasza, pellet, ciasto, skórka chleba, pędrak, jętka, chrabąszcz. W `bait_shapes.py`: dendrobena (head_twice, pęczek), ochotka (head_once), pinkie, kulka czosnkowa i pop-up, żywiec przez grzbiet, martwa płoć.

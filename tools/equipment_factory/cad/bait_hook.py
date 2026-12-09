@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cad.glb import tessellate, write_glb  # noqa: E402
 
 GENERATOR = "bait_hook"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 # ---------------------------------------------------------------- game scale (tools/tackle/generate_hooks.py)
@@ -89,7 +89,8 @@ def _ellipse_from_n(c, t, n, a, b):
 class Hook:
     def __init__(self, hook, pattern):
         self.h = hook
-        self.p = pattern
+        # the game's items pick the eye of their series (a pattern's own eye otherwise)
+        self.p = dict(pattern, eye=hook["eye"]) if hook.get("eye") else pattern
         real = hook["size"]
         L, d = game_dims(real)
         self.L = hook.get("length_mm", L)
@@ -134,12 +135,15 @@ class Hook:
         # shank from the bend's top to the eye's foot; a curved shank leans its top towards the point
         top = self.L - (self.eye_height() if p["eye"] == "ring" else 0.0)
         cur = p.get("shank_curve", 0.0) * L
+        crank = p.get("crank", 0.0) * L               # worm offset: the shank's top stepped towards the point
         shank = []
-        m = 30
+        m = 40 if crank else 30
         for k in range(m + 1):
             t = k / m
             z = zb + (top - zb) * t
-            shank.append(np.array([cur * t * t, 0.0, z]))
+            q = min(max((t - 0.74) / 0.12, 0.0), 1.0)
+            step = crank * q * q * (3 - 2 * q)
+            shank.append(np.array([cur * t * t + step, 0.0, z]))
         shank_down = list(reversed(shank))
         eye = []
         if p["eye"] == "ring":

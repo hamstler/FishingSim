@@ -1,0 +1,67 @@
+{
+ "id": "h_borealis_aberdeen_8",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "borealis_aberdeen",
+ "stars": 3,
+ "pattern": "aberdeen",
+ "eye": "ring",
+ "finish": "bronze",
+ "size": 8,
+ "label": "#8",
+ "wire_mm": 0.426,
+ "length_mm": 16.08,
+ "hook_length_mm": 16.61,
+ "gape_mm": 5.65,
+ "throat_mm": 4.98,
+ "valid": true,
+ "mass_g": 0.0268,
+ "triangles": 1286,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000554,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.003591,
+   -0.015316,
+   -0.0
+  ],
+  "PointTip": [
+   0.006629,
+   -0.009906,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.003591,
+   -0.012066,
+   -0.0
+  ],
+  "BarbTip": [
+   0.006382,
+   -0.011625,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

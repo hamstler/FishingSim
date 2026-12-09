@@ -8,6 +8,15 @@
 
 Marki i modele są wymyślone (KAMINARI RAIDEN), wszystkie wymiary to (S)/(P). Wyjścia buildów nie są w repozytorium: odtwarza je `build.py` ze specu.
 
+## Haczyki gry (hook_series 0.3.0, 2026-12-09)
+
+176 modeli, po jednym na przedmiot z `data/tackle/hooks`: `assets/models/hooks/<id>.glb` + `.json` (5,3 MB).
+- Wyjście fabryki: `X:/Gra/equipment-factory-builds/hooks_v03/` (GLB, JSON, rendery).
+- Miniatury serii: `assets/icons/hooks/<seria>.png` (26) i atlas `unity/Assets/StreamingAssets/Inventory/gear.png`.
+- Wszystkie bryły są poprawne (`valid`), modele mają 746–1406 trójkątów.
+- Masa modelu do `WeightG` w grze: 0,81–1,21, mediana 0,96.
+- W grze **nie uruchomione** (kod skompilowany Roslynem).
+
 ## Przynęty na haczyk (generator bait v0.2.0, 2026-12-09)
 
 Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikacje: `tools/equipment_factory/specs/bait_*.json`, wyjścia: `X:\Gra\equipment-factory-builds\bait\<id>\` (GLB LOD0 i LOD1, tekstury, rendery). Do gry instaluje `cad/bait_install.py`: jeden model na id przynęty, 18 plików, 17,4 MB. W grze **nie uruchomione** (kod FloatRig skompilowany Roslynem).

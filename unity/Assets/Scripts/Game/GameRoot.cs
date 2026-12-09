@@ -2547,6 +2547,8 @@ namespace FishingSim.Game
                 LineData { Kind: LineKind.Braid } => "line_braid",
                 LineData { Kind: LineKind.Fluoro } => "line_fluoro",
                 LineData => "line_mono",
+                // a picture per hook series (its shape and colour: tools/equipment_factory/cad/hook_thumbnails.py)
+                HookData hook when hook.Series.Length > 0 && _gearRegions.ContainsKey("hooks/" + hook.Series) => "hooks/" + hook.Series,
                 HookData => "hook",
                 BaitData { Kind: BaitKind.Natural } => "bait_worm",
                 BaitData { Kind: BaitKind.Plant } => "bait_corn",
@@ -2758,7 +2760,7 @@ namespace FishingSim.Game
                 int category = EquipmentCategory(selectedItem);
                 var preview = new Rect(detail.x + pad, y + pad, detail.width - 2f * pad, height * .29f);
                 bool hasPreview = false;
-                if (selectedItem is RodData or ReelData)
+                if (selectedItem is RodData or ReelData or HookData)
                 {
                     _tacklePreview ??= new TacklePreview();
                     hasPreview = _tacklePreview.Draw(preview, selectedItem, PreviewLine(selectedItem));
@@ -2948,7 +2950,7 @@ namespace FishingSim.Game
             }
             var display = new Rect(detail.x + pad, detail.y + pad, detail.width - pad * 2f, detail.height * .30f);
             bool model = false;
-            if (selected is RodData or ReelData)
+            if (selected is RodData or ReelData or HookData)
             {
                 _tacklePreview ??= new TacklePreview();
                 model = _tacklePreview.Draw(display, selected, PreviewLine(selected));
@@ -2962,10 +2964,10 @@ namespace FishingSim.Game
                 GUI.Label(new Rect(display.x, display.yMax, display.width, S(24)), "Przeciągnij, aby obrócić", _small);
             if (selected is HookData shownHook)
             {
-                DrawStars(new Rect(display.x, display.yMax + S(4), S(18), S(18)), shownHook.Stars);
+                DrawStars(new Rect(display.x + S(4), display.y + S(4), S(18), S(18)), shownHook.Stars);
                 string state = HookState(shownHook.ItemId);
                 if (state.Length > 0 && HasInventoryItem(shownHook))
-                    GUI.Label(new Rect(display.x + S(120), display.yMax, display.width - S(120), S(24)), "Twój: " + state, _small);
+                    GUI.Label(new Rect(display.x + display.width * .5f, display.yMax, display.width * .5f, S(24)), "Twój: " + state, _small);
             }
             var shopLengths = SeriesLengths(selected, pool);
             GUI.Label(new Rect(display.x, display.yMax + S(29), display.width, S(92)), shopLengths.Count > 1 ? SeriesTitle(selected) : selected.DisplayName, _title);

@@ -1,0 +1,67 @@
+{
+ "id": "h_fjordline_sode_24",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "fjordline_sode",
+ "stars": 5,
+ "pattern": "sode",
+ "eye": "spade",
+ "finish": "red",
+ "size": 24,
+ "label": "#24",
+ "wire_mm": 0.136,
+ "length_mm": 4.6,
+ "hook_length_mm": 4.77,
+ "gape_mm": 1.91,
+ "throat_mm": 2.0,
+ "valid": true,
+ "mass_g": 0.0008,
+ "triangles": 826,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "SpadeTop": [
+   0.0,
+   0.000408,
+   -0.0
+  ],
+  "ShankTop": [
+   0.0,
+   0.000408,
+   -0.0
+  ],
+  "BendBottom": [
+   0.001023,
+   -0.004365,
+   -0.0
+  ],
+  "PointTip": [
+   0.002045,
+   -0.002224,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.001023,
+   -0.003172,
+   -0.0
+  ],
+  "BarbTip": [
+   0.001961,
+   -0.002774,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

@@ -1,4 +1,5 @@
 using UnityEngine;
+using FishingSim.Data;
 
 namespace FishingSim.Game
 {
@@ -25,6 +26,11 @@ namespace FishingSim.Game
         private GameObject? _model;
         private string? _modelPending;
         private float _hookLength = 0.014f, _modelHookLength;
+        // the hook item's own factory model (StreamingAssets/Models/hooks/<hook id>.glb: its shape, eye and finish), real size
+        private GameObject? _hookModel;
+        private string? _hookModelPending;
+        private string _hookId = "";
+        private Renderer[] _modelOwnHook = System.Array.Empty<Renderer>();
 
         [System.Serializable]
         private sealed class BaitMeta
@@ -98,9 +104,22 @@ namespace FishingSim.Game
 
         public float LineDiameter { set => _line.Diameter = value; }
 
-        /// <summary>The hook's size (the hook's number, as HookData.RealSize: n &gt; 0 = #n, n &lt; 0 = n/0) and the bait on it.</summary>
-        public void Dress(int realSize, string baitId)
+        /// <summary>The hook (its size, as HookData.RealSize: n &gt; 0 = #n, n &lt; 0 = n/0, and its own model) and the bait on it.</summary>
+        public void Dress(HookData? hookItem, string baitId)
         {
+            int realSize = hookItem?.RealSize ?? 10;
+            string hookId = hookItem?.ItemId ?? "";
+            if (hookId != _hookId)
+            {
+                _hookId = hookId;
+                DropHookModel();
+                string hid = "hooks/" + hookId;
+                if (hookId.Length > 0 && System.IO.File.Exists(ModelLibrary.FileOf(hid)))
+                {
+                    ModelLibrary.Start(hid);
+                    _hookModelPending = hid;
+                }
+            }
             // a #10 is about 14 mm long, a #20 6 mm, a 1/0 26 mm
             float length = realSize > 0 ? Mathf.Clamp(0.031f * Mathf.Pow(0.925f, realSize), 0.004f, 0.03f) : 0.03f + 0.004f * -realSize;
             _hook.localScale = Vector3.one * length;
@@ -124,6 +143,46 @@ namespace FishingSim.Game
             }
         }
 
+        /// <summary>Puts the hook item's model on once it has loaded (the built hook, or the bait model's own hook, meanwhile).</summary>
+        private void TakeHookModel()
+        {
+            if (_hookModelPending == null || !ModelLibrary.Settled(_hookModelPending))
+                return;
+            string id = _hookModelPending;
+            _hookModelPending = null;
+            var go = ModelLibrary.Spawn(id, _hook);
+            if (go == null)
+                return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Face(go.transform);
+            _hookModel = go;
+            FitModel();
+        }
+
+        /// <summary>Origin at the eye (LineAttach), shank down -Y: turns a factory model so its point lies towards +Z as the
+        /// built hook's does (whichever way the importer mirrored the axes).</summary>
+        private static void Face(Transform t)
+        {
+            t.localPosition = Vector3.zero;
+            t.localRotation = Quaternion.identity;
+            t.localScale = Vector3.one;
+            var tip = ModelLibrary.Find(t, "PointTip");
+            if (tip != null)
+            {
+                var p = t.InverseTransformPoint(tip.position);
+                t.localRotation = Quaternion.Euler(0f, -Mathf.Atan2(p.x, p.z) * Mathf.Rad2Deg, 0f);
+            }
+        }
+
+        private void DropHookModel()
+        {
+            _hookModelPending = null;
+            if (_hookModel != null)
+                Object.Destroy(_hookModel);
+            _hookModel = null;
+        }
+
         /// <summary>Puts the factory's model on once it has loaded (the built bait stays meanwhile, and if it is missing).</summary>
         private void TakeModel()
         {
@@ -138,20 +197,15 @@ namespace FishingSim.Game
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var meta = ModelLibrary.Json(id);
             _modelHookLength = meta != null ? JsonUtility.FromJson<BaitMeta>(meta).hook_length_mm * 0.001f : 0f;
-            // the model's origin is the eye (where the line is tied), its shank down -Y like the built hook; turn it so
-            // its point lies towards +Z as the built hook's does (whichever way the importer mirrored the axes)
-            var t = go.transform;
-            t.localPosition = Vector3.zero;
-            t.localRotation = Quaternion.identity;
-            t.localScale = Vector3.one;
-            var tip = ModelLibrary.Find(t, "PointTip");
-            if (tip != null)
-            {
-                var p = t.InverseTransformPoint(tip.position);
-                t.localRotation = Quaternion.Euler(0f, -Mathf.Atan2(p.x, p.z) * Mathf.Rad2Deg, 0f);
-            }
+            // the model's origin is the eye (where the line is tied), its shank down -Y like the built hook
+            Face(go.transform);
+            // the bait model was made on a hook of its own (node <spec>_Hook): the hook item's model takes its place
+            var own = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                if (r.name.EndsWith("_Hook"))
+                    own.Add(r);
+            _modelOwnHook = own.ToArray();
             _model = go;
-            _hookRenderer.enabled = false;
             _baitRenderer.enabled = false;
             FitModel();
         }
@@ -162,10 +216,23 @@ namespace FishingSim.Game
         /// </summary>
         private void FitModel()
         {
+            if (_hookModel != null)
+                _hookModel.transform.localScale = Vector3.one / _hookLength;     // real size under the hook's scale
+            // the built hook only while no factory hook shows; the bait model's own hook only without the item's
+            _hookRenderer.enabled = _hookModel == null && _model == null;
+            foreach (var r in _modelOwnHook)
+                if (r != null)
+                    r.enabled = _hookModel == null;
             if (_model == null)
                 return;
             float k = _modelHookLength > 0f ? Mathf.Clamp(_hookLength / _modelHookLength, 0.8f, 1.25f) : 1f;
-            _model.transform.localScale = Vector3.one * (k / _hookLength);
+            var t = _model.transform;
+            t.localScale = Vector3.one * (k / _hookLength);
+            t.localPosition = Vector3.zero;
+            // on another pattern the bend sits elsewhere: the bait follows the item hook's bend (in the hook's units)
+            if (_hookModel != null && ModelLibrary.Find(_hookModel.transform, "BendBottom") is { } hookBend
+                && ModelLibrary.Find(t, "BendBottom") is { } baitBend)
+                t.localPosition = _hook.InverseTransformPoint(hookBend.position) - _hook.InverseTransformPoint(baitBend.position);
         }
 
         private void DropModel()
@@ -174,8 +241,9 @@ namespace FishingSim.Game
             if (_model != null)
                 Object.Destroy(_model);
             _model = null;
-            _hookRenderer.enabled = true;
+            _modelOwnHook = System.Array.Empty<Renderer>();
             _baitRenderer.enabled = true;
+            FitModel();
         }
 
         /// <summary>The bait on the bend of the hook, in the hook's units (its length = 1).</summary>
@@ -260,6 +328,7 @@ namespace FishingSim.Game
         {
             if (!_root.gameObject.activeSelf)
                 _root.gameObject.SetActive(true);
+            TakeHookModel();
             TakeModel();
             dt = Mathf.Min(dt, 0.05f);
             if (!_live)

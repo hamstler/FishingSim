@@ -1575,7 +1575,7 @@ namespace FishingSim.Game
             _line.Diameter = _inRodLine.Diameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
             _floatRig.LineColour = _line.Color;
             _floatRig.LineDiameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
-            _floatRig.Dress(Hook?.RealSize ?? 10, Profile.Bait);
+            _floatRig.Dress(Hook, Profile.Bait);
             if (_frame != null)
             {
                 ShowModels(rod, Reel, line);

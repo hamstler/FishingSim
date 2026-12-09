@@ -1,0 +1,67 @@
+{
+ "id": "h_kaminari_match_18",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "kaminari_match",
+ "stars": 3,
+ "pattern": "sode",
+ "eye": "spade",
+ "finish": "red",
+ "size": 18,
+ "label": "#18",
+ "wire_mm": 0.217,
+ "length_mm": 7.34,
+ "hook_length_mm": 7.62,
+ "gape_mm": 3.05,
+ "throat_mm": 3.2,
+ "valid": true,
+ "mass_g": 0.0033,
+ "triangles": 826,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "SpadeTop": [
+   0.0,
+   0.000651,
+   -0.0
+  ],
+  "ShankTop": [
+   0.0,
+   0.000651,
+   -0.0
+  ],
+  "BendBottom": [
+   0.001632,
+   -0.006968,
+   -0.0
+  ],
+  "PointTip": [
+   0.003265,
+   -0.003551,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.001632,
+   -0.005064,
+   -0.0
+  ],
+  "BarbTip": [
+   0.00313,
+   -0.00443,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

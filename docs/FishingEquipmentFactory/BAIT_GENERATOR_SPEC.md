@@ -246,13 +246,40 @@ Wyjście trafia do `X:/Gra/equipment-factory-builds/bait/<id>/`:
 9. `HookData.WeightG`: **czeka na decyzję użytkownika**, tabeli gry nie zmieniałem.
 10. Integracja w Unity: **kod zrobiony**, zob. UNITY_INTEGRATION.md. Nie uruchomione w grze.
 
-## Na następną wersję (v0.3)
+## Haczyki gry (v0.3, `cad/hook_series.py`)
+
+Każdy z 176 haczyków sklepu (`data/tackle/hooks/*.tres`, generator `tools/tackle/generate_hooks.py`) ma własny model. Składa się z kształtu (`Pattern`, 16 wzorów w `specs/bait_hooks.json`), oczka (`Eye`: pierścień albo łopatka), drutu (`WireMm` przedmiotu: cienki, średni albo gruby drut serii) i wykończenia (`Finish`). Długość L pochodzi z tabeli gry jak wyżej **(G)**, proporcje wzoru **(S)**.
+
+| Wzór | Czym się różni |
+|---|---|
+| round | zwykły okrągły łuk, proste ostrze |
+| sproat | głęboki łuk paraboliczny, ostrze równoległe do trzonka |
+| crystal | kanciaste kolano, płaskie dno (`bend_square` 5) |
+| limerick | łuk najostrzejszy tuż za ostrzem (`bend_tilt` 0,9) |
+| aberdeen | długi trzonek z cienkiego drutu, szeroki okrągły łuk |
+| kirbed | ostrze odgięte w bok o 16° |
+| octopus | krótki trzonek, wielki łuk, oczko odgięte do tyłu (−40°) |
+| circle | ostrze zawinięte do środka o 66° (74° dawało niepoprawną bryłę dla 1/0) |
+| wide_gape | bardzo szeroki łuk (0,6 L), ostrze podgięte |
+| curved_shank | trzonek wygięty ku ostrzu, oczko podgięte |
+| worm_offset | podwójne załamanie trzonka pod oczkiem (`crank` 0,15 L) |
+
+Wykończenia **(S)** to w glTF trzy wartości: liniowy kolor bazowy, metaliczność i chropowatość:
+- nikiel, czarny nikiel, brąz, złoto;
+- lakier czerwony, niebieski i zielony;
+- cyna (satyna), teflon (mat);
+- kamuflaż: oliwkowo-brązowe plamy szerokie na kilka średnic drutu, zapisane w COLOR_0.
+
+Model w grze to rura po linii środkowej drutu: 10 boków, pierścień co 7° łuku. Przekroje są te same co w bryle: spłaszczony łuk, łopatka, szpic, a zadziory jako ostrosłupy. Bryła B-rep służy tylko do sprawdzenia poprawności i masy.
+
+## Na następną wersję (v0.4)
 
 1. Konik polny (`insect`).
 2. Shader ruchu z TEXCOORD_1 w Unity (HDRP Shader Graph) i amplituda z `BaitWear.Appeal`.
-3. Przynęta osobno od haczyka (dopasowanie do linii drutu dowolnego rozmiaru), zamiast skalowania całego modelu o ±25 %.
+3. Przynęta dopasowana do linii drutu haczyka z ekwipunku. Od v0.3 gra chowa haczyk modelu przynęty i przesuwa przynętę na łuk właściwego haczyka (`BendBottom`), ale kształt przynęty zostaje z haczyka, na którym ją zrobiono.
 4. Jętka: węższe, bardziej trójkątne skrzydła (dziś za szerokie, trochę „ćmie”) i przezroczystość w grze (alfa w bake'u).
 5. Chrabąszcz: matowe pokrywy z włoskami (dziś nadal trochę błyszczące) i owłosienie przedplecza.
 6. Ochotka: puszka głowowa i posuwki.
 7. Miąższ skórki chleba i płatka: pory jako tekstura wysokości, a nie przemieszczenie siatki (przy niższej gęstości siatki brzeg robi się kanciasty).
 8. Pęczek robaków: kontakt między ciałami jak u czerwi.
+9. Widoczne wygięcie zużytego haczyka (etap C): łuk modelu rozgięty według `Profile.HookBent`.

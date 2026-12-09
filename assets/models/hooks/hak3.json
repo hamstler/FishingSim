@@ -1,0 +1,67 @@
+{
+ "id": "hak3",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "kaminari_chinu",
+ "stars": 3,
+ "pattern": "chinu",
+ "eye": "ring",
+ "finish": "black_nickel",
+ "size": 14,
+ "label": "#14",
+ "wire_mm": 0.345,
+ "length_mm": 10.01,
+ "hook_length_mm": 10.41,
+ "gape_mm": 4.16,
+ "throat_mm": 4.68,
+ "valid": true,
+ "mass_g": 0.0128,
+ "triangles": 1226,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000431,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.002685,
+   -0.00939,
+   -0.0
+  ],
+  "PointTip": [
+   0.004663,
+   -0.004361,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.002685,
+   -0.006963,
+   -0.0
+  ],
+  "BarbTip": [
+   0.004662,
+   -0.005686,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

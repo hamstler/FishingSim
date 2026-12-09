@@ -1,0 +1,67 @@
+{
+ "id": "h_hokuto_wide_2",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "hokuto_wide",
+ "stars": 4,
+ "pattern": "wide_gape",
+ "eye": "ring",
+ "finish": "ptfe",
+ "size": 2,
+ "label": "#2",
+ "wire_mm": 0.676,
+ "length_mm": 26.34,
+ "hook_length_mm": 26.52,
+ "gape_mm": 15.91,
+ "throat_mm": 10.61,
+ "valid": true,
+ "mass_g": 0.1625,
+ "triangles": 1246,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000773,
+   -0.000512,
+   -0.0
+  ],
+  "BendBottom": [
+   0.009068,
+   -0.025107,
+   -0.0
+  ],
+  "PointTip": [
+   0.016828,
+   -0.013821,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.009068,
+   -0.016473,
+   -0.0
+  ],
+  "BarbTip": [
+   0.017023,
+   -0.016284,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

@@ -1,0 +1,67 @@
+{
+ "id": "h_ostoja_kirb_4",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "ostoja_kirb",
+ "stars": 2,
+ "pattern": "kirbed",
+ "eye": "ring",
+ "finish": "gold",
+ "size": 4,
+ "label": "#4",
+ "wire_mm": 0.616,
+ "length_mm": 21.99,
+ "hook_length_mm": 22.69,
+ "gape_mm": 9.08,
+ "throat_mm": 10.21,
+ "valid": true,
+ "mass_g": 0.0894,
+ "triangles": 1346,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.00077,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.005617,
+   -0.020878,
+   -0.0
+  ],
+  "PointTip": [
+   0.009964,
+   -0.010049,
+   -0.000813
+  ],
+  "GapeCentre": [
+   0.005617,
+   -0.015723,
+   -0.0
+  ],
+  "BarbTip": [
+   0.009904,
+   -0.012272,
+   -0.00029
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

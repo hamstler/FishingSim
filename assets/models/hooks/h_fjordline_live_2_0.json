@@ -1,0 +1,67 @@
+{
+ "id": "h_fjordline_live_2_0",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "fjordline_live",
+ "stars": 5,
+ "pattern": "livebait",
+ "eye": "ring",
+ "finish": "nickel",
+ "size": -2,
+ "label": "2/0",
+ "wire_mm": 0.866,
+ "length_mm": 36.94,
+ "hook_length_mm": 38.0,
+ "gape_mm": 16.72,
+ "throat_mm": 19.76,
+ "valid": true,
+ "mass_g": 0.3095,
+ "triangles": 1346,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py) x pattern wire_scale",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.001126,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.009919,
+   -0.03536,
+   -0.0
+  ],
+  "PointTip": [
+   0.018712,
+   -0.014734,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.009919,
+   -0.026134,
+   -0.0
+  ],
+  "BarbTip": [
+   0.018178,
+   -0.018685,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

@@ -1,0 +1,67 @@
+{
+ "id": "h_ironwood_circle_4_0",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "ironwood_circle",
+ "stars": 4,
+ "pattern": "circle",
+ "eye": "ring",
+ "finish": "black_nickel",
+ "size": -4,
+ "label": "4/0",
+ "wire_mm": 1.2,
+ "length_mm": 45.51,
+ "hook_length_mm": 46.0,
+ "gape_mm": 23.92,
+ "throat_mm": 19.38,
+ "valid": true,
+ "mass_g": 0.7051,
+ "triangles": 1246,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.001402,
+   -0.000798,
+   -0.0
+  ],
+  "BendBottom": [
+   0.013962,
+   -0.043346,
+   -0.0
+  ],
+  "PointTip": [
+   0.023827,
+   -0.022762,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.013962,
+   -0.025162,
+   -0.0
+  ],
+  "BarbTip": [
+   0.026475,
+   -0.025423,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

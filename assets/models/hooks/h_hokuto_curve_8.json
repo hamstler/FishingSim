@@ -1,0 +1,67 @@
+{
+ "id": "h_hokuto_curve_8",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "hokuto_curve",
+ "stars": 4,
+ "pattern": "curved_shank",
+ "eye": "ring",
+ "finish": "camo",
+ "size": 8,
+ "label": "#8",
+ "wire_mm": 0.601,
+ "length_mm": 16.6,
+ "hook_length_mm": 16.61,
+ "gape_mm": 7.64,
+ "throat_mm": 6.98,
+ "valid": true,
+ "mass_g": 0.0575,
+ "triangles": 1266,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000637,
+   -0.00056,
+   -0.0
+  ],
+  "BendBottom": [
+   0.002766,
+   -0.015518,
+   -0.0
+  ],
+  "PointTip": [
+   0.006401,
+   -0.007939,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.002766,
+   -0.010931,
+   -0.0
+  ],
+  "BarbTip": [
+   0.006536,
+   -0.010041,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

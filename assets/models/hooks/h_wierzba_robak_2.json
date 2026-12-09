@@ -1,0 +1,67 @@
+{
+ "id": "h_wierzba_robak_2",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "wierzba_robak",
+ "stars": 1,
+ "pattern": "baitholder",
+ "eye": "ring",
+ "finish": "bronze",
+ "size": 2,
+ "label": "#2",
+ "wire_mm": 0.676,
+ "length_mm": 25.76,
+ "hook_length_mm": 26.52,
+ "gape_mm": 9.55,
+ "throat_mm": 10.61,
+ "valid": true,
+ "mass_g": 0.1197,
+ "triangles": 1318,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000845,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.005957,
+   -0.02453,
+   -0.0
+  ],
+  "PointTip": [
+   0.010763,
+   -0.013244,
+   -0.00041
+  ],
+  "GapeCentre": [
+   0.005957,
+   -0.01908,
+   -0.0
+  ],
+  "BarbTip": [
+   0.010554,
+   -0.015742,
+   -0.000125
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

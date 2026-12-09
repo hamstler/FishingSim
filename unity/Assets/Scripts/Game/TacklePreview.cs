@@ -111,6 +111,8 @@ namespace FishingSim.Game
             {
                 RodData rod => string.IsNullOrEmpty(rod.Model) ? "rods/float_ostoja" : rod.Model,
                 ReelData reel => string.IsNullOrEmpty(reel.Model) ? "reels/small_hokuto" : reel.Model,
+                // the hook item's factory model (tools/equipment_factory/cad/hook_series.py), real size
+                HookData hook => "hooks/" + hook.ItemId,
                 FishSpecies fish => "fish/" + Path.GetFileNameWithoutExtension(fish.ResourcePath),
                 _ => "",
             };
@@ -119,6 +121,7 @@ namespace FishingSim.Game
             _turn = item switch
             {
                 RodData => Quaternion.Euler(0f, -15f, -62f),
+                HookData => Quaternion.Euler(0f, -20f, 0f),
                 FishSpecies => Quaternion.Euler(3f, -82f, -3f),
                 _ => Quaternion.Euler(18f, -35f, -14f),
             };
@@ -245,7 +248,7 @@ namespace FishingSim.Game
             float horizontal = Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x);
             float vertical = Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y);
             _camera.aspect = aspect;
-            _camera.orthographicSize = Mathf.Max(.025f, Mathf.Max(horizontal / aspect, vertical) * 1.18f / _zoom);
+            _camera.orthographicSize = Mathf.Max(.003f, Mathf.Max(horizontal / aspect, vertical) * 1.18f / _zoom);
             _camera.transform.localPosition = new Vector3(0f, 0f, -Mathf.Max(2f, extent.magnitude * 3f));
             HdLook.StudioRender(_camera);
         }

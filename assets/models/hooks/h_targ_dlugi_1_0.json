@@ -1,0 +1,67 @@
+{
+ "id": "h_targ_dlugi_1_0",
+ "generator": "hook_series",
+ "generator_version": "0.3.0",
+ "series": "targ_dlugi",
+ "stars": 0,
+ "pattern": "aberdeen",
+ "eye": "ring",
+ "finish": "bronze",
+ "size": -1,
+ "label": "1/0",
+ "wire_mm": 0.681,
+ "length_mm": 33.15,
+ "hook_length_mm": 34.0,
+ "gape_mm": 11.56,
+ "throat_mm": 10.2,
+ "valid": true,
+ "mass_g": 0.1437,
+ "triangles": 1306,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000885,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.007006,
+   -0.031924,
+   -0.0
+  ],
+  "PointTip": [
+   0.013126,
+   -0.021043,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.007006,
+   -0.025463,
+   -0.0
+  ],
+  "BarbTip": [
+   0.012728,
+   -0.023833,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}
