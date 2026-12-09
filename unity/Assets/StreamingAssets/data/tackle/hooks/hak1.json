@@ -7,5 +7,11 @@
  "WeightG": 0.0029,
  "Price": 4,
  "RequiredLevel": 1,
- "Description": "Rozmiar #20, drut 0.22 mm, wytrzymałość 1.2 kg, 0.003 g. Cienki drut na ochotkę, białe robaki i drobnicę."
+ "Stars": 3,
+ "Series": "kaminari_sode",
+ "Pattern": "sode",
+ "Eye": "spade",
+ "Finish": "red",
+ "WireMm": 0.216,
+ "Description": "Rozmiar #20, sode, czerwony, średni drut 0.22 mm, jakość 3/5. Wytrzymałość 1.2 kg, zaczyna się rozginać od 1.0 kg, 0.003 g. Cienki drut na ochotkę, białe robaki i drobnicę."
 }

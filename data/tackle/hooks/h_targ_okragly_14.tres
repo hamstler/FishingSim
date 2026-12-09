@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Targowy Okrągły #14 · haczyk"
+Size = 3.0
+RealSize = 14
+Strength = 1.41
+WeightG = 0.0130
+Price = 2
+RequiredLevel = 1
+Stars = 0
+Series = "targ_okragly"
+Pattern = "round"
+Eye = "ring"
+Finish = "nickel"
+WireMm = 0.345
+Description = "Rozmiar #14, okrągły, niklowany, średni drut 0.35 mm, jakość 0/5. Wytrzymałość 1.4 kg, zaczyna się rozginać od 0.8 kg, 0.013 g. Tani hak z miękkiej stali, rozgina się przy większej rybie."

@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Ostoja Sproat #16 · haczyk",
+ "Size": 2.0,
+ "RealSize": 16,
+ "Strength": 1.61,
+ "WeightG": 0.0083,
+ "Price": 4,
+ "RequiredLevel": 1,
+ "Stars": 2,
+ "Series": "ostoja_sproat",
+ "Pattern": "sproat",
+ "Eye": "ring",
+ "Finish": "bronze",
+ "WireMm": 0.299,
+ "Description": "Rozmiar #16, sproat, brązowy, średni drut 0.30 mm, jakość 2/5. Wytrzymałość 1.6 kg, zaczyna się rozginać od 1.1 kg, 0.008 g. Klasyczny łuk, ostrze równoległe do trzonka."
+}

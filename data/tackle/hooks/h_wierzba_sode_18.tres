@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Wierzba Sode #18 · haczyk"
+Size = 1.5
+RealSize = 18
+Strength = 0.73
+WeightG = 0.0034
+Price = 2
+RequiredLevel = 1
+Stars = 1
+Series = "wierzba_sode"
+Pattern = "sode"
+Eye = "spade"
+Finish = "red"
+WireMm = 0.217
+Description = "Rozmiar #18, sode, czerwony, cienki drut 0.22 mm, jakość 1/5. Wytrzymałość 0.7 kg, zaczyna się rozginać od 0.5 kg, 0.003 g. Łopatka na czerwiu i ochotkę, prosta stal."

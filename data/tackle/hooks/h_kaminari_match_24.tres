@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Match #24 · haczyk"
+Size = 0.5
+RealSize = 24
+Strength = 0.53
+WeightG = 0.0008
+Price = 3
+RequiredLevel = 1
+Stars = 3
+Series = "kaminari_match"
+Pattern = "sode"
+Eye = "spade"
+Finish = "red"
+WireMm = 0.136
+Description = "Rozmiar #24, sode, czerwony, cienki drut 0.14 mm, jakość 3/5. Wytrzymałość 0.5 kg, zaczyna się rozginać od 0.4 kg, 0.001 g. Cienki drut na wyczynowy spławik."

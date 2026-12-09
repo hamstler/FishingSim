@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Sode Pro #14 · haczyk"
+Size = 3.0
+RealSize = 14
+Strength = 1.95
+WeightG = 0.0085
+Price = 15
+RequiredLevel = 5
+Stars = 5
+Series = "fjordline_sode"
+Pattern = "sode"
+Eye = "spade"
+Finish = "red"
+WireMm = 0.293
+Description = "Rozmiar #14, sode, czerwony, cienki drut 0.29 mm, jakość 5/5. Wytrzymałość 2.0 kg, zaczyna się rozginać od 1.8 kg, 0.009 g. Chemicznie ostrzony, cienki i twardy."

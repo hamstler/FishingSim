@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Live Pro 1/0 · haczyk"
+Size = 9.4
+RealSize = -1
+Strength = 16.39
+WeightG = 0.2382
+Price = 45
+RequiredLevel = 7
+Stars = 5
+Series = "fjordline_live"
+Pattern = "livebait"
+Eye = "ring"
+Finish = "nickel"
+WireMm = 0.801
+Description = "Rozmiar 1/0, na żywca, niklowany, średni drut 0.80 mm, jakość 5/5. Wytrzymałość 16.4 kg, zaczyna się rozginać od 14.8 kg, 0.24 g. Na żywca przez wargę lub grzbiet, prosty długi grot."

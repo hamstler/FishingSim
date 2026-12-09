@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Wierzba Robakowy #6 · haczyk",
+ "Size": 7.0,
+ "RealSize": 6,
+ "Strength": 3.99,
+ "WeightG": 0.0614,
+ "Price": 6,
+ "RequiredLevel": 1,
+ "Stars": 1,
+ "Series": "wierzba_robak",
+ "Pattern": "baitholder",
+ "Eye": "ring",
+ "Finish": "bronze",
+ "WireMm": 0.558,
+ "Description": "Rozmiar #6, robakowy, brązowy, średni drut 0.56 mm, jakość 1/5. Wytrzymałość 4.0 kg, zaczyna się rozginać od 2.5 kg, 0.061 g. Zadziory na trzonku trzymają robaka."
+}

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Sproat #10 · haczyk"
+Size = 5.0
+RealSize = 10
+Strength = 3.07
+WeightG = 0.0297
+Price = 7
+RequiredLevel = 1
+Stars = 2
+Series = "ostoja_sproat"
+Pattern = "sproat"
+Eye = "ring"
+Finish = "bronze"
+WireMm = 0.447
+Description = "Rozmiar #10, sproat, brązowy, średni drut 0.45 mm, jakość 2/5. Wytrzymałość 3.1 kg, zaczyna się rozginać od 2.1 kg, 0.030 g. Klasyczny łuk, ostrze równoległe do trzonka."

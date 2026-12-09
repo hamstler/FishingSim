@@ -7,5 +7,11 @@
  "WeightG": 0.0134,
  "Price": 6,
  "RequiredLevel": 1,
- "Description": "Rozmiar #14, drut 0.35 mm, wytrzymałość 2.3 kg, 0.013 g. Uniwersalny na płoć, leszcza, karasia i lina."
+ "Stars": 3,
+ "Series": "kaminari_chinu",
+ "Pattern": "chinu",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.345,
+ "Description": "Rozmiar #14, chinu, czarny nikiel, średni drut 0.35 mm, jakość 3/5. Wytrzymałość 2.3 kg, zaczyna się rozginać od 1.8 kg, 0.013 g. Uniwersalny na płoć, leszcza, karasia i lina."
 }

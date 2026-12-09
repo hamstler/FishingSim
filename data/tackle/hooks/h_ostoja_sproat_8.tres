@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Sproat #8 · haczyk"
+Size = 6.0
+RealSize = 8
+Strength = 3.80
+WeightG = 0.0437
+Price = 8
+RequiredLevel = 1
+Stars = 2
+Series = "ostoja_sproat"
+Pattern = "sproat"
+Eye = "ring"
+Finish = "bronze"
+WireMm = 0.501
+Description = "Rozmiar #8, sproat, brązowy, średni drut 0.50 mm, jakość 2/5. Wytrzymałość 3.8 kg, zaczyna się rozginać od 2.7 kg, 0.044 g. Klasyczny łuk, ostrze równoległe do trzonka."

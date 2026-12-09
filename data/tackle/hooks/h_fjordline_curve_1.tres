@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Curve Pro #1 · haczyk"
+Size = 9.0
+RealSize = 1
+Strength = 20.85
+WeightG = 0.2426
+Price = 47
+RequiredLevel = 6
+Stars = 5
+Series = "fjordline_curve"
+Pattern = "curved_shank"
+Eye = "ring"
+Finish = "ptfe"
+WireMm = 0.885
+Description = "Rozmiar #1, wygięty trzonek, teflon, gruby drut 0.89 mm, jakość 5/5. Wytrzymałość 20.8 kg, zaczyna się rozginać od 18.8 kg, 0.24 g. Kuty karpiowy z teflonem."

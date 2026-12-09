@@ -34,6 +34,9 @@ namespace FishingSim.Game
 
         /// <summary>What the line (with the hook) holds and what the rod holds (kg): the HUD's two load bars.</summary>
         public float LineLimit { get; private set; } = 3f;
+
+        /// <summary>What the fight's line stress breaks at: the line or the rod (the hook bends instead: TickHook).</summary>
+        public float GearLimit { get; private set; } = 3f;
         public float RodLimit { get; private set; } = 3f;
         public float Distance => _bobber != null ? Flat(_bobber.position - Player.transform.position).magnitude : 0f;
         public float DepthHere { get; private set; }
@@ -1587,8 +1590,12 @@ namespace FishingSim.Game
             var hook = Hook;
             // a worn line holds less (LineWear.Strength)
             float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
-            EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hook?.Strength ?? 1f));
-            LineLimit = Mathf.Min(lineHold, hook?.Strength ?? 1f);
+            // an opened hook levers harder and gives sooner (HookQuality); it bends in the fight instead of breaking the
+            // line, so the fight's breaking limit is the line's and the rod's only
+            float hookHold = hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
+            EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hookHold));
+            LineLimit = Mathf.Min(lineHold, hookHold);
+            GearLimit = Mathf.Min(lineHold, rod?.MaxLoad ?? 1f);
             RodLimit = rod?.MaxLoad ?? 1f;
             if (rod != null && bait() is { } b)
                 Method = FishingSim.Core.Methods.Method.For(rod.Kind, b.Kind);
@@ -2405,7 +2412,8 @@ namespace FishingSim.Game
                 // Strike.Efficiency: a long stretchy line and slack lose the strike's force; a loose drag too
                 float efficiency = Strike.Efficiency(Distance, LineItem?.Stretch ?? 0.5f, Slack)
                     * Strike.DragFactor(DragSetting * (Reel?.DragMax ?? 3f));
-                float chance = 0.95f * (1f - 0.4f * lateness) * efficiency * HookWear.SetFactor(Profile.DullOf(Profile.Hook));
+                float chance = 0.95f * (1f - 0.4f * lateness) * efficiency * HookWear.SetFactor(Profile.DullOf(Profile.Hook))
+                    * HookQuality.HoldFactor(Profile.BentOf(Profile.Hook));
                 if (_rng.NextFloat() < chance)
                     StartFight(1f - 0.4f * lateness);
                 else
@@ -2445,7 +2453,7 @@ namespace FishingSim.Game
             var line = LineItem!;
             var rod = Rod!;
             float shock = Mathf.Min(rod.ShockAbsorb + 0.12f * line.Stretch, 0.5f);
-            var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
+            var gear = new FightGear(reel.DragMax, GearLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
             var to = Flat(_bobber.position - Player.transform.position);
             _origin = Player.transform.position;
             _hookHold = hold;
@@ -2459,7 +2467,7 @@ namespace FishingSim.Game
             Disturbance.Add(0.3f);       // a fish thrashing on the hook frightens the others
             Fight = new FightModel(FishProfile.From(Species!, Weight), gear, _rng, Mathf.Max(to.magnitude, 2.5f), Mathf.Atan2(to.x, to.z), DragSetting)
             {
-                HookHold = hold,
+                HookHold = hold * HookQuality.HoldFactor(Profile.BentOf(Profile.Hook)),
             };
             ShowFishModel(Species!);
             float length = Species!.LengthRef * Mathf.Pow(Mathf.Max(Weight, 0.005f), 0.33f);
@@ -2479,6 +2487,9 @@ namespace FishingSim.Game
                 Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.FromLoad(fight.Tension, LineItem.Strength, dt), LineWear.Max);
             if (outcome == FightOutcome.Ongoing)
             {
+                // the hook under the load: opens above its yield, a cheap one may snap (HookQuality)
+                if (Hook is { } hookNow && !fight.Unbreakable && TickHook(hookNow, fight, dt))
+                    return;
                 // a leap: the fish clears the water and shakes its head; a rod held high (or a weakly set hook) loses it
                 if (_jumpTime < 0f && fight.Distance < 30f && _rng.NextFloat() < dt * (0.02f + 0.08f * (Species?.Aggression ?? 0.5f)) * (fight.Bursting ? 3f : 1f))
                     StartLeap(_rng.NextFloat() < 0.65f);
@@ -2740,11 +2751,12 @@ namespace FishingSim.Game
             var rod = Rod!;
             var line = LineItem!;
             float shock = Mathf.Min(rod.ShockAbsorb + 0.12f * line.Stretch, 0.5f);
-            var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
+            var gear = new FightGear(reel.DragMax, GearLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
             Fight = new FightModel(FishProfile.From(predator, Weight), gear, _rng, Mathf.Max(old.Distance, 2.5f), old.FishAngle, DragSetting)
             {
                 HookHold = PreyAttack.Hold,
             };
+            _hookHold = PreyAttack.Hold;
             ShowFishModel(predator);
             float length = predator.LengthRef * Mathf.Pow(Mathf.Max(Weight, 0.005f), 0.33f);
             _fish.localScale = Vector3.one * Mathf.Clamp(length, 0.08f, 2.2f);
@@ -2753,20 +2765,52 @@ namespace FishingSim.Game
             Said?.Invoke($"{predator.SpeciesName} chwycił holowaną rybę ({prey})!");
         }
 
-        /// <summary>The weakest link breaks: a rod snaps, a line parts (hook lost with it) or a hook opens.</summary>
+        /// <summary>The hook under the fight's load (Core/Methods/HookQuality): above its yield the gape opens for good, as far
+        /// as the load drives it; a cheap hook may snap while it bends; fully opened it lets the fish go. Returns true when
+        /// the fish is lost.</summary>
+        private bool TickHook(HookData hook, FightModel fight, float dt)
+        {
+            string id = Profile.Hook;
+            float bent = Profile.BentOf(id);
+            float now = HookQuality.Step(bent, fight.Tension, hook.Strength, hook.Stars, dt);
+            if (now <= bent)
+                return false;
+            if (_rng.NextFloat() < HookQuality.SnapChance(hook.Stars, bent, now))
+            {
+                Cue?.Invoke(Core.Audio.OneShot.LineSnap, 0.6f);
+                Said?.Invoke("Haczyk pękł! Kiepska stal nie wytrzymała. Haczyk stracony.");
+                Profile.Destroy(id);
+                Profile.UseBait();
+                LoseFish();
+                return true;
+            }
+            Profile.HookBent[id] = now;
+            fight.HookHold = _hookHold * HookQuality.HoldFactor(now);
+            if (now >= HookQuality.Straight)
+            {
+                Said?.Invoke("Haczyk się rozgiął i ryba spadła. Haczyk do wyrzucenia.");
+                Profile.Destroy(id);
+                Profile.UseBait();
+                LoseFish();
+                return true;
+            }
+            if (bent < 0.12f && now >= 0.12f)
+                Said?.Invoke("Haczyk zaczyna się rozginać! Popuść hamulec.");
+            else if (bent < 0.6f && now >= 0.6f)
+                Said?.Invoke("Haczyk mocno rozgięty!");
+            return false;
+        }
+
+        /// <summary>The weakest of line and rod breaks: a rod snaps or a line parts (the hook is lost with it).</summary>
         private void BreakTackle()
         {
             Cue?.Invoke(Core.Audio.OneShot.LineSnap, 1f);
-            float line = LineItem?.Strength ?? 0f, rod = Rod?.MaxLoad ?? 0f, hook = Hook?.Strength ?? 0f;
-            if (rod <= line && rod <= hook)
+            // the hook is not part of this: it bends and snaps in TickHook
+            float line = LineItem?.Strength ?? 0f, rod = Rod?.MaxLoad ?? 0f;
+            if (rod <= line)
             {
                 Said?.Invoke($"Wędka pękła! ({Rod?.DisplayName})");
                 Profile.Destroy(Profile.Rod);
-            }
-            else if (hook < line)
-            {
-                Said?.Invoke("Haczyk się rozgiął. Haczyk stracony.");
-                Profile.Destroy(Profile.Hook);
             }
             else
             {

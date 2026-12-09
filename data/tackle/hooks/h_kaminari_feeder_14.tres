@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Feeder #14 · haczyk"
+Size = 3.0
+RealSize = 14
+Strength = 2.35
+WeightG = 0.0138
+Price = 6
+RequiredLevel = 1
+Stars = 3
+Series = "kaminari_feeder"
+Pattern = "wide_gape"
+Eye = "ring"
+Finish = "green"
+WireMm = 0.345
+Description = "Rozmiar #14, szeroki łuk, zielony, średni drut 0.35 mm, jakość 3/5. Wytrzymałość 2.3 kg, zaczyna się rozginać od 1.8 kg, 0.014 g. Szeroki łuk na koszyk i method feeder."

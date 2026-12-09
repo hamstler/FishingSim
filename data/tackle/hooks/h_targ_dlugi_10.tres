@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Targowy Długi #10 · haczyk"
+Size = 5.0
+RealSize = 10
+Strength = 1.44
+WeightG = 0.0221
+Price = 3
+RequiredLevel = 1
+Stars = 0
+Series = "targ_dlugi"
+Pattern = "aberdeen"
+Eye = "ring"
+Finish = "bronze"
+WireMm = 0.380
+Description = "Rozmiar #10, aberdeen, brązowy, cienki drut 0.38 mm, jakość 0/5. Wytrzymałość 1.4 kg, zaczyna się rozginać od 0.8 kg, 0.022 g. Tani długi trzonek na robaka i żywca, kruchy."

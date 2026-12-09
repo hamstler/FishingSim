@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Ostoja Limerick #1 · haczyk",
+ "Size": 9.0,
+ "RealSize": 1,
+ "Strength": 8.99,
+ "WeightG": 0.1637,
+ "Price": 14,
+ "RequiredLevel": 2,
+ "Stars": 2,
+ "Series": "ostoja_limerick",
+ "Pattern": "limerick",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.738,
+ "Description": "Rozmiar #1, limerick, czarny nikiel, średni drut 0.74 mm, jakość 2/5. Wytrzymałość 9.0 kg, zaczyna się rozginać od 6.3 kg, 0.16 g. Ostry łuk za ostrzem, na grunt i ryby drapieżne."
+}

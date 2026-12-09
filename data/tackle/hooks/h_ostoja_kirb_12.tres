@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Kirb #12 · haczyk"
+Size = 4.0
+RealSize = 12
+Strength = 2.47
+WeightG = 0.0201
+Price = 6
+RequiredLevel = 1
+Stars = 2
+Series = "ostoja_kirb"
+Pattern = "kirbed"
+Eye = "ring"
+Finish = "gold"
+WireMm = 0.395
+Description = "Rozmiar #12, kirbed, złoty, średni drut 0.39 mm, jakość 2/5. Wytrzymałość 2.5 kg, zaczyna się rozginać od 1.7 kg, 0.020 g. Ostrze odgięte w bok, łatwiej zacina."

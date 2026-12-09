@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Circle 4/0 · haczyk"
+Size = 10.0
+RealSize = -4
+Strength = 44.17
+WeightG = 0.7759
+Price = 46
+RequiredLevel = 6
+Stars = 4
+Series = "ironwood_circle"
+Pattern = "circle"
+Eye = "ring"
+Finish = "black_nickel"
+WireMm = 1.200
+Description = "Rozmiar 4/0, circle, czarny nikiel, gruby drut 1.20 mm, jakość 4/5. Wytrzymałość 44.2 kg, zaczyna się rozginać od 37.5 kg, 0.78 g. Ostrze zagięte do trzonka, zacina się samo w kąciku pyska; sum."

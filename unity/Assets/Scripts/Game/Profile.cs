@@ -142,6 +142,9 @@ public sealed class Profile
     /// <summary>Hook dullness per hook id (0 .. 0.6; Core/Methods/HookWear).</summary>
     public Dictionary<string, float> HookDull { get; set; } = new();
 
+    /// <summary>How far each hook has been opened by fights (0 .. 1 straight; Core/Methods/HookQuality).</summary>
+    public Dictionary<string, float> HookBent { get; set; } = new();
+
     /// <summary>Twist per line id (turns put in by spinning lures; Core/Methods/LineTwist).</summary>
     public Dictionary<string, float> LineTwist { get; set; } = new();
 
@@ -151,6 +154,14 @@ public sealed class Profile
 
     public float WearOf(string line) => LineWear.TryGetValue(line, out var w) ? w : 0f;
     public float DullOf(string hook) => HookDull.TryGetValue(hook, out var d) ? d : 0f;
+    public float BentOf(string hook) => HookBent.TryGetValue(hook, out var b) ? b : 0f;
+
+    /// <summary>A new hook of the same kind replaces a blunt or opened one.</summary>
+    public void RenewHook(string id)
+    {
+        HookDull.Remove(id);
+        HookBent.Remove(id);
+    }
     public float TwistOf(string line) => LineTwist.TryGetValue(line, out var t) ? t : 0f;
 
     /// <summary>How many of a species were kept today (the day from the profile's clock).</summary>
@@ -322,7 +333,7 @@ public sealed class Profile
             return 0;
         if (item.ItemId == Rod || item.ItemId == Reel || item.ItemId == Line || item.ItemId == Hook)
             return 0;
-        float wear = item is LineData ? WearOf(item.ItemId) : item is HookData ? DullOf(item.ItemId) / 0.6f : 0f;
+        float wear = item is LineData ? WearOf(item.ItemId) : item is HookData ? Math.Max(DullOf(item.ItemId) / 0.6f, BentOf(item.ItemId)) : 0f;
         return Career.ResaleValue(item.Price, wear);
     }
 
@@ -334,6 +345,7 @@ public sealed class Profile
         Owned.Remove(item.ItemId);
         LineWear.Remove(item.ItemId);
         HookDull.Remove(item.ItemId);
+        HookBent.Remove(item.ItemId);
         LineTwist.Remove(item.ItemId);
         Earn(value);
         return value;
@@ -345,6 +357,7 @@ public sealed class Profile
         Owned.Remove(id);
         LineWear.Remove(id);
         HookDull.Remove(id);
+        HookBent.Remove(id);
         LineTwist.Remove(id);
         if (Rod == id) Rod = Owned.FirstOrDefault(o => Tackle.Rod(o) != null) ?? "";
         if (Line == id) Line = Owned.FirstOrDefault(o => Tackle.Line(o) != null) ?? "";
