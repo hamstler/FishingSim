@@ -67,3 +67,55 @@ Wciąż amatorskie, do zrobienia w V0.3:
 4. Kabłąk: bryła drutu nieważna w OCC (przeciąganie z przejściem ROUND); do przebudowy jako rura po krzywej z naprawą ścian.
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
+
+## Przynęty spinningowe: benchmark etapu 1 (generator lure_factory 0.1.0, 2026-12-09)
+
+Rendery: `efactory/lure_blender.py` (Cycles, studio z `efactory/studio.py`, obiektyw 100 mm, kadr dobierany do bryły). Pełne PNG leżą w `X:\Gra\equipment-factory-builds\lures\renders\<id>\`. Arkusze:
+- clay: [renders/lure_v0.1_clay.jpg](renders/lure_v0.1_clay.jpg);
+- materiały: [renders/lure_v0.1_mat_1.jpg](renders/lure_v0.1_mat_1.jpg), [renders/lure_v0.1_mat_2.jpg](renders/lure_v0.1_mat_2.jpg), [renders/lure_v0.1_mat_3.jpg](renders/lure_v0.1_mat_3.jpg).
+
+| Iteracja | Co było widać | Poprawka |
+|---|---|---|
+| clay 1 (minnow) | korpus jak cygaro, tępy ogon, oko wystaje kulą | nowa tabela przekrojów (wysoki grzbiet za głową, smukły trzon), oko w wgłębieniu z kopułką |
+| mat 1–2 (minnow) | ciemny ster | rozpraszanie przez przezroczysty plastik widzi tło kamery |
+| mat 1–2 (minnow) | folia jak piksele | folia diamentowa z iskrą w każdej komórce |
+| clay 2 (wszystkie) | ripper: malowane oko lata nad główką; popper: oczy schowane w korpusie, widać tylko wgłębienia | błąd ramki: części wołane w ramce korpusu wstawiano jak w ramce świata, przesunięte o punkt holu. Nowe `Assembly.add_body`; ster, oczka i uszka minnowa też siedzą teraz dokładnie |
+| clay 2 (swimbait) | głowa jak klocek, oko kulą, uskok między twardym a miękkim ogonem | nowa głowa (spadzisty pysk), oko w wgłębieniu, ogon wsunięty w gniazdo, asymetryczne zaokrąglenie przegubów, szczelina 2,4 mm |
+
+### Ocena (moja, nie użytkownika)
+
+Najlepsze, blisko zdjęcia produktowego:
+- **obrotówka**: młotkowana paletka, strzemiączko, mosiężny korpus z rowkami, czerwony koralik, owijki drutu, kotwica w skali;
+- **ripper na główce**: lakierowana kula z okiem, perłowa guma z brokatem, pierścienie, łopatka, hak wychodzący grzbietem.
+
+Dobre, z widocznymi brakami:
+- **minnow**:
+  - plusy: proporcje, przezroczysty ster z holem, oko pod kopułką, gradient grzbiet/bok/brzuch, paski okonia, łuk skrzeli, kotwice na kółkach;
+  - braki: folia czyta się jako regularne romby; korpus nie ma linii podziału formy ani rzeźby głowy (płytka pokrywa skrzelowa jest tylko malowana).
+- **popper**: miseczka z holem wewnątrz, czerwona głowa, oczy.
+- **wahadłówka**:
+  - plusy: wykrój, czasza, otwory, kółka, kotwica #4;
+  - braki: malowana strona zbyt matowa, a odblask lakieru rozlewa się szeroką plamą; brzeg blachy bez widocznej fazki.
+
+Najsłabszy, czyli **swimbait**:
+- segmenty czytają się jak osobne beczułki z prawie płaskimi czołami;
+- prawdziwe swimbaity mają ciągły obrys, czoła ścięte w „V” lub kulisto wpuszczone, a ogniwa schowane w szczelinie;
+- miękki ogon jest za blady, za mało przejrzysty i jednolity.
+
+Arkusz osprzętu: kotwice #10–#2 (jedna brązowa), kółka #2–#4, agrafka i hak jigowy 2/0. Geometria w skali, czytelna z bliska. Agrafka z krętlikiem jest wyraźnie prototypowa: krętlik to gładka beczka, pętla agrafki bez zatrzasku.
+
+Eksport do gry (`--export`), sprawdzony odczytem z powrotem JSON-a GLB:
+- ripper: 105 936 trójkątów, skóra `SoftBody_Rig` z 5 kośćmi, punkty `pt_LineTie`, `pt_HookPoint`, `pt_CentreOfBody`;
+- swimbait: 343 382 trójkątów, skóra `SoftTail_Rig` z 4 kośćmi, przeguby `Seg1`/`Seg2` i ogniwa jako `extras`, 8 punktów;
+- obrotówka: 205 328 trójkątów, `BladeSpin` (obrót) i `Blade` (zawias) jako `extras`.
+
+Tekstur jeszcze nie ma (0): materiały proceduralne nie są wypalone. To pierwszy punkt v0.2 dla gry.
+
+### Do następnej wersji (v0.2), w tej kolejności
+1. Swimbait: czoła segmentów w „V” / kulisto wpuszczone (bryła z cięciem, nie przeskalowanie przekroju), ciągły obrys z wyłączeniem szczeliny, ogniwa w kieszeniach, półprzezroczysty ogon z SSS.
+2. Korpusy twarde: linia podziału formy (mikro-rowek), rzeźbiona pokrywa skrzelowa, gniazda oczek drutowych, kieszeń steru. Folia jako nieregularne łuski (Voronoi skalowane wzdłuż korpusu), nie romby.
+3. Wahadłówka: fazka brzegu blachy, lakier o mniejszej chropowatości i cieńszym odblasku, wariant „naklejka holo”.
+4. Wypalanie materiałów do tekstur (albedo, normal, ORM; 1024 dla przynęt do 10 cm, 2048 dla większych), decymacja do budżetów hero, LOD1–3, eksport GLB do gry z teksturami i skórą ogona. Kontrola po imporcie: punkty, przeguby, kości.
+5. Agrafka z krętlikiem (krętlik baryłkowy z pierścieniami, zatrzask agrafki), krętlik łożyskowy, przypon stalowy.
+6. Brakujące rodziny: crank, jerk, vib, pencil, shad, tail-spinner, spinnerbait, cykada, twister, worm, craw, stick, frog, główka offsetowa.
+7. Warianty serii (rozmiary, kolory z `generate_tackle.py`) i podpięcie do Unity: dopiero po akceptacji benchmarku.

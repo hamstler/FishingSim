@@ -1,0 +1,37 @@
+{
+  "id": "lure_popper_60_white_red",
+  "generator": "lure_factory", "generator_version": "0.1.0", "type": "lure",
+  "family": "popper", "shape": "popper", "category": "wobbler_topwater_popper",
+  "display": {"brand": "Bayou Bill", "model": "Chug", "size_label": "60", "colour": "biały z czerwoną głową"},
+  "game_item": "l_wobbler_popper_6_bialy_z_czerwona_glowa",
+  "weight_g": 9, "hollow_mats": ["body_paint"],
+  "mass_note": "hollow body: not computed",
+  "seed": 6001,
+  "units": "mm; +Y up, +Z nose; root origin = the line tie ring's far end",
+  "dimension_status": "(S) 60 mm popper class (height ~32 % of the length); (P) cup depth, station table the generator's design",
+  "body": {"length": 60.0, "nose_round": 0.0, "tail_round": 0.03, "cup": {"depth": 0.075},
+    "stations": [
+      [0.00, 0.128, -0.150, 0.125, 2.1],
+      [0.08, 0.150, -0.160, 0.140, 2.2],
+      [0.28, 0.160, -0.160, 0.146, 2.3],
+      [0.50, 0.140, -0.135, 0.126, 2.3],
+      [0.72, 0.098, -0.092, 0.088, 2.2],
+      [0.88, 0.064, -0.058, 0.056, 2.1],
+      [1.00, 0.044, -0.040, 0.036, 2.0]
+    ]},
+  "mesh": {"nu": 220, "nv": 120},
+  "eye": {"t": 0.15, "h": 0.36, "diameter": 4.6, "dimple": 0.62, "sink": 0.55},
+  "line_tie": {"at": "cup", "y": -2.6, "inner_d": 1.7, "wire_d": 0.8, "stem": 3.0, "ring": "#2"},
+  "hooks": [
+    {"at": "belly", "t": 0.42, "eye_inner_d": 1.8, "eye_wire_d": 0.75, "ring": "#2", "treble": "#8", "phase": 30},
+    {"at": "tail", "eye_inner_d": 1.8, "eye_wire_d": 0.75, "ring": "#2", "treble": "#8", "phase": 90}
+  ],
+  "pose": {"hook_trail_deg": 10, "tail_trail_deg": 25},
+  "finish": {"kind": "hard_paint", "pattern": "redhead", "back": [0.93, 0.93, 0.91], "flank": [0.95, 0.95, 0.93],
+             "belly": [0.97, 0.97, 0.96], "accent": [0.8, 0.05, 0.04], "head_end": 0.24, "foil": "none",
+             "gill": false, "clear_coat": 1.0, "length_mm": 60, "girth_mm": 52},
+  "wear": "new", "lod": "master",
+  "budgets": {"master": "unlimited", "hero": 40000, "lod1": 8000, "lod2": 2000, "lod3": 500},
+  "textures": {"bake": 1024, "game": 512},
+  "references": "type study only (cupped-face popper); no product copied"
+}

@@ -1,0 +1,726 @@
+"""Lure families: each builder turns a spec (JSON) into an Assembly of pivot nodes with meshes, points and joints.
+
+Root node "Lure" (origin = the tow point: where the line, snap or split ring pulls; +Z forward, +Y up). Under it
+"Model" holds the parts in the body's own coordinates. Moving parts are their own nodes on their pivots:
+  BladeSpin (spins about local Z = the shaft), Blade (flare hinge about local X)
+  Ring*/Treble* (ball joints: hang from the parent's hang point, rest pose from spec pose.hook_trail_deg)
+  Seg1, Seg2 (jointed swimbait: yaw about local Y at the link)
+  soft tails: bones in the manifest (Blender skins them; the GLB carries the armature)
+Points ("pt_*" empty nodes): LineTie, HookPoint*, CentreOfBody, EyeL/R, BladeHole...
+"""
+import math
+
+import numpy as np
+
+from cad.lure_mesh import Mesh, merge, tube, sweep, arc_points, rot, basis_from, circle2d
+from cad import lure_hardware as hw
+from cad import lure_bodies as lb
+
+DENSITY = {  # g/cm3 (= mg/mm3), for the mass check against the game's WeightG
+    "brass": 8.5, "steel": 7.85, "lead": 11.34, "abs": 1.05, "plastisol": 1.0, "polycarbonate": 1.2,
+    "epoxy": 1.15, "tungsten": 19.0,
+}
+MAT_DENSITY = {
+    "hook_black_nickel": "steel", "hook_bronze": "steel", "hook_red": "steel", "steel_ring": "steel",
+    "steel_wire": "steel", "brass_polished": "brass", "brass_swivel": "brass", "nickel_polished": "brass",
+    "spoon_paint": "brass", "spoon_metal": "brass", "blade_face": "brass", "blade_back": "brass",
+    "lip_clear": "polycarbonate", "soft_plastic": "plastisol", "lead_paint": "lead", "lead_eye": "lead",
+    "bead_red": "abs", "eye_iris": "epoxy", "eye_pupil": "epoxy", "eye_dome": "epoxy",
+}
+
+
+class Assembly:
+    def __init__(self, spec):
+        self.spec = spec
+        self.nodes = []
+        self.points = {}
+        self.joints = []
+        self.bones = []
+        self.notes = []
+        self.mass_parts = []
+        self.frame = None       # the node whose frame body coordinates are given in (add_body)
+
+    def node(self, name, parent=None, t=(0, 0, 0), R=None, meshes=(), extras=None):
+        nd = {"name": name, "parent": parent, "t": np.asarray(t, float), "R": np.eye(3) if R is None else np.asarray(R),
+              "meshes": [m for m in meshes if m is not None], "extras": extras or {}}
+        self.nodes.append(nd)
+        return len(self.nodes) - 1
+
+    def world(self, i):
+        R, t = np.eye(3), np.zeros(3)
+        chain = []
+        while i is not None:
+            chain.append(i)
+            i = self.nodes[i]["parent"]
+        for j in reversed(chain):
+            nd = self.nodes[j]
+            t = t + R @ nd["t"]
+            R = R @ nd["R"]
+        return R, t
+
+    def local(self, parent, R_w, p_w):
+        Rp, tp = self.world(parent)
+        return Rp.T @ R_w, Rp.T @ (np.asarray(p_w, float) - tp)
+
+    def add_world(self, name, parent, R_w, p_w, meshes=(), extras=None):
+        R, t = self.local(parent, R_w, p_w)
+        return self.node(name, parent, t, R, meshes, extras)
+
+    def add_body(self, name, parent, R_b, p_b, meshes=(), extras=None):
+        """Like add_world, with the pose given in the body frame (self.frame: the Model node, offset by -tow)."""
+        Rm, tm = self.world(self.frame)
+        return self.add_world(name, parent, Rm @ np.asarray(R_b, float), tm + Rm @ np.asarray(p_b, float), meshes,
+                              extras)
+
+    def point(self, name, parent, p_local, extras=None):
+        i = self.node("pt_" + name, parent, p_local, None, (), extras)
+        self.points[name] = i
+        return i
+
+    def chain(self, parent, hang_local, normal_local, down_world, parts, label):
+        """Hangs parts one under another from the parent's hang point (in the parent's frame), each a ball joint."""
+        idx = []
+        Rp, tp = self.world(parent)
+        hang_w = tp + Rp @ np.asarray(hang_local, float)
+        n_w = Rp @ np.asarray(normal_local, float)
+        cur = parent
+        for k, part in enumerate(parts):
+            R_w, p_w = hw.hang_frame(np.eye(3), hang_w, np.zeros(3), n_w, down_world)
+            name = "%s%s" % (part.name, label if k == len(parts) - 1 or part.name != parts[-1].name else label)
+            name = "%s_%s" % (label, part.name)
+            i = self.add_world(name, cur, R_w, p_w, part.meshes,
+                               {"joint": "ball", "pivot": "origin", "hang_dir_rest": list(map(float, down_world)),
+                                **{"part_" + k2: v for k2, v in part.info.items()}})
+            self.joints.append({"node": name, "type": "ball", "parent": self.nodes[cur]["name"]})
+            idx.append(i)
+            if part.hang_point is not None:
+                hang_w = p_w + R_w @ part.hang_point
+                n_w = R_w @ np.array([1.0, 0, 0])
+            cur = i
+        return idx
+
+    def triangles(self):
+        return sum(m.tris for nd in self.nodes for m in nd["meshes"])
+
+    def mass(self, hollow_mats=()):
+        """Mass from closed volumes x density (g). A node's meshes of one density are summed together first (a
+        blank's painted face and bare back are open halves of one closed solid); materials in hollow_mats are left
+        out (hollow moulded bodies)."""
+        tot = 0.0
+        rows = {}
+        for nd in self.nodes:
+            groups = {}
+            for m in nd["meshes"]:
+                if m.mat in hollow_mats or m.mat not in MAT_DENSITY:
+                    continue
+                groups.setdefault(MAT_DENSITY[m.mat], []).append(m)
+            for dens, ms in groups.items():
+                v = abs(merge(ms).volume()) if len(ms) > 1 else abs(ms[0].volume())
+                g = v * DENSITY[dens] / 1000.0
+                key = ms[0].mat if len(ms) == 1 else "+".join(sorted({m.mat for m in ms}))
+                rows[key] = rows.get(key, 0.0) + g
+                tot += g
+        return tot, rows
+
+
+def down_vec(trail_deg, back=(0, 0, -1), down=(0, -1, 0)):
+    a = math.radians(trail_deg)
+    v = math.cos(a) * np.asarray(down, float) + math.sin(a) * np.asarray(back, float)
+    return v / np.linalg.norm(v)
+
+
+def pose(spec):
+    return spec.get("pose", {})
+
+
+# ------------------------------------------------------------------ eyes (3D stick-on eyes under an epoxy dome)
+
+def eye_parts(diameter, pupil=0.46, dome=0.34):
+    """An eye in its own frame (normal +Z): holographic iris disc, black pupil, clear dome over both."""
+    r = diameter / 2
+    iris = tube(np.array([[0, 0, 0.0], [0, 0, 0.06]]), r, 64, caps=("flat", "flat"))
+    iris.mat = "eye_iris"
+    pup = tube(np.array([[0, 0, 0.06], [0, 0, 0.09]]), r * pupil, 48, caps=("flat", "flat"))
+    pup.mat = "eye_pupil"
+    # dome: a spherical cap of height dome*r over the disc
+    h = dome * r
+    Rs = (r * r + h * h) / (2 * h)
+    prof = []
+    for k in range(25):
+        a = math.asin(r / Rs) * (1 - k / 24)
+        prof.append((Rs * math.sin(a), 0.05 + Rs * math.cos(a) - (Rs - h)))
+    prof = [(r, 0.0)] + prof
+    G = np.array([[[p[0] * math.cos(t), p[0] * math.sin(t), p[1]] for t in np.linspace(0, 2 * math.pi, 64,
+                                                                                         endpoint=False)]
+                  for p in prof])
+    from cad.lure_mesh import grid
+    dm = grid(G[::-1], True, True, False)
+    base = tube(np.array([[0, 0, -0.001], [0, 0, 0.0]]), r, 64, caps=("flat", None))
+    dome_m = merge([dm], "eye_dome", "Dome")
+    if dome_m.volume() < 0:
+        dome_m.F = dome_m.F[:, ::-1]
+    return [iris, pup, dome_m]
+
+
+def place_eyes(asm, parent, body, t, h, diameter, sink=0.2):
+    for side, sgn in (("L", 1.0), ("R", -1.0)):
+        phi = body.phi_at_height(t, h)
+        if sgn < 0:
+            phi = 2 * math.pi - phi
+        p = body.point(t, phi)
+        n = body.normal(t, phi)
+        R = basis_from(np.cross(n, np.array([0, 0, 1.0])) if abs(n[2]) < 0.95 else np.array([0, 1.0, 0]), (0, 0, 1))
+        # frame with +Z = n
+        z = n
+        x = np.array([0, 0, 1.0]) - z * z[2]
+        x /= np.linalg.norm(x)
+        y = np.cross(z, x)
+        R = np.stack([x, y, z], 1)
+        meshes = eye_parts(diameter)
+        asm.add_body("Eye" + side, parent, R, p - n * sink, meshes)
+        asm.point("Eye" + side, parent, p)
+
+
+# ------------------------------------------------------------------ wobblers (minnow, popper, crank, ...)
+
+def hard_body_from(spec):
+    b = spec["body"]
+    body = lb.HardBody(b["length"], b["stations"], b.get("nose_round", 0.06), b.get("tail_round", 0.02),
+                       cup=b.get("cup"))
+    return body
+
+
+def lip_mesh(lip):
+    """A clear polycarbonate lip (B-rep blank) in its plate frame: root at y = +insert, protruding to -length."""
+    L, W0, W1, ins, th = lip["length"], lip["root_width"], lip["width"], lip["insert"], lip["thickness"]
+    tip_r = lip.get("tip_round", 0.5) * W1 / 2
+    pts = []
+    n = 40
+    for i in range(n + 1):               # right side from the root down
+        y = ins - (ins + L - tip_r) * i / n
+        u = max(0.0, (-y) / max(L - tip_r, 1e-6))
+        w = W0 / 2 + (W1 - W0) / 2 * math.sin(min(u, 1.0) * math.pi / 2) ** 1.2 if y < 0 else W0 / 2
+        pts.append((w, y))
+    yc = -(L - tip_r)
+    for i in range(1, 40):
+        a = -math.pi / 2 * (i / 40) * 2
+        # elliptical tip from the right edge round to the left edge
+        ang = math.pi * i / 40
+        pts.append((W1 / 2 * math.cos(ang), yc - tip_r * math.sin(ang)))
+    for i in range(n, -1, -1):
+        x, y = pts[i]
+        pts.append((-x, y))
+    # drop the duplicate last point
+    pts = pts[:-1]
+    m, solid = lb.blank(pts, th, (), edge_r=th * 0.42)
+    m.V[:, 2] -= th / 2
+    m.mat = "lip_clear"
+    m.name = "Lip"
+    return m
+
+
+def wobbler(spec):
+    asm = Assembly(spec)
+    body = hard_body_from(spec)
+    L = body.L
+    e = spec["eye"]
+    phi_eye = body.phi_at_height(e["t"], e["h"])
+    for sgn in (1, -1):
+        body.add_dimple(e["t"], phi_eye if sgn > 0 else 2 * math.pi - phi_eye, e["diameter"] * 0.62,
+                        e.get("dimple", 0.22))
+    root = asm.node("Lure")
+    tie = spec["line_tie"]
+    if tie["at"] == "nose":
+        tie_p = body.point(tie.get("t", 0.012), math.pi * tie.get("phi", 1.0))
+        tie_n = body.normal(tie.get("t", 0.012), math.pi * tie.get("phi", 1.0))
+        tie_n = tie_n * 0.4 + np.array([0, 0, 1.0]) * 0.6
+        tie_n /= np.linalg.norm(tie_n)
+    elif tie["at"] == "cup":
+        d = spec["body"]["cup"]["depth"] * L
+        tie_p = np.array([0, tie.get("y", -2.0), -d * (1 - (abs(tie.get("y", -2.0)) / (body.sizes(np.array([0.0]))[0][0])) ** 2)])
+        tie_n = np.array([0, 0, 1.0])
+    else:
+        raise ValueError(tie["at"])
+    eye_part = hw.wire_eye(tie["inner_d"], tie["wire_d"], stem=tie.get("stem", 3.0), name="LineTieEye")
+    # the tie eye: stem (local +Y) into the body = -tie_n, loop plane vertical (normal X)
+    R_tie = basis_from(-tie_n, (1, 0, 0))
+    tow_w = tie_p + R_tie @ eye_part.hang_point
+    model = asm.node("Model", root, -tow_w)
+    asm.frame = model
+    nb = asm.node("Body", model, (0, 0, 0), None, [body.mesh(spec.get("mesh", {}).get("nu", 260),
+                                                             spec.get("mesh", {}).get("nv", 120))])
+    asm.mass_parts.append(("body", "hollow ABS: not counted"))
+    ti = asm.add_body("LineTie", model, R_tie, tie_p, eye_part.meshes, {"joint": "fixed"})
+    asm.point("LineTie", ti, eye_part.hang_point)
+    place_eyes(asm, model, body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.18))
+    # lip
+    if spec.get("lip"):
+        lip = spec["lip"]
+        a = math.radians(lip["angle_deg"])
+        dvec = np.array([0, -math.sin(a), math.cos(a)])
+        R = np.stack([np.array([1.0, 0, 0]), -dvec, np.cross([1.0, 0, 0], -dvec)], 1)
+        root_p = body.point(lip["t"], math.pi)
+        root_p = root_p + np.array([0, lip.get("raise", 1.2), 0])
+        asm.add_body("Lip", model, R, root_p, [lip_mesh(lip)])
+    # hook hangers and chains
+    trail = pose(spec).get("hook_trail_deg", 10.0)
+    for k, h in enumerate(spec["hooks"], 1):
+        ep = hw.wire_eye(h["eye_inner_d"], h["eye_wire_d"], stem=h.get("stem", 3.0), name="Hanger%d" % k)
+        if h["at"] == "belly":
+            p = body.point(h["t"], math.pi)
+            R = np.eye(3)
+        else:  # tail
+            p = body.point(0.999, 0.0)
+            p = np.array([0, 0.5 * (body.sizes(np.array([1.0]))[0][0] + body.sizes(np.array([1.0]))[1][0]),
+                          body.nose_z - L])
+            R = np.stack([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]], 1)
+        hi = asm.add_body("Hanger%d" % k, model, R, p, ep.meshes, {"joint": "fixed"})
+        parts = []
+        if h.get("ring"):
+            parts.append(hw.split_ring(h["ring"]))
+        tp = hw.treble(h["treble"], h.get("mat", "hook_black_nickel"), phase_deg=h.get("phase", 0.0))
+        parts.append(tp)
+        dv = down_vec(trail if h["at"] == "belly" else pose(spec).get("tail_trail_deg", trail))
+        idx = asm.chain(hi, ep.hang_point, (1, 0, 0), dv, parts, "Hook%d" % k)
+        asm.point("Hook%d" % k, idx[-1], (0, 0, 0))
+    # a split ring on the line tie (pulled forwards)
+    if tie.get("ring"):
+        asm.chain(ti, eye_part.hang_point, (1, 0, 0), np.array([0, 0, 1.0]), [hw.split_ring(tie["ring"])], "Line")
+    c = body.point(0.42, math.pi / 2)
+    asm.point("CentreOfBody", model, (0, 0.5 * (body.point(0.42, 0)[1] + body.point(0.42, math.pi)[1]), c[2]))
+    asm.notes.append("wobbler body length %.1f mm, max height %.1f mm, max width %.1f mm" % (
+        L, max(body.sizes(np.linspace(0, 1, 200))[0] - body.sizes(np.linspace(0, 1, 200))[1]),
+        2 * max(body.sizes(np.linspace(0, 1, 200))[2])))
+    return asm
+
+
+# ------------------------------------------------------------------ jointed swimbait
+
+def swimbait(spec):
+    asm = Assembly(spec)
+    body = hard_body_from(spec)
+    L = body.L
+    e = spec["eye"]
+    phi_eye = body.phi_at_height(e["t"], e["h"])
+    for sgn in (1, -1):
+        body.add_dimple(e["t"], phi_eye if sgn > 0 else 2 * math.pi - phi_eye, e["diameter"] * 0.62,
+                        e.get("dimple", 0.25))
+    root = asm.node("Lure")
+    tie = spec["line_tie"]
+    tie_p = body.point(tie.get("t", 0.012), math.pi * tie.get("phi", 1.0))
+    tie_n = body.normal(tie.get("t", 0.012), math.pi * tie.get("phi", 1.0)) * 0.4 + np.array([0, 0, 0.6])
+    tie_n /= np.linalg.norm(tie_n)
+    eye_part = hw.wire_eye(tie["inner_d"], tie["wire_d"], stem=3.5, name="LineTieEye")
+    R_tie = basis_from(-tie_n, (1, 0, 0))
+    tow_w = tie_p + R_tie @ eye_part.hang_point
+    model = asm.node("Model", root, -tow_w)
+    asm.frame = model
+    segs = spec["segments"]
+    gap = spec.get("joint_gap", 3.0) / L
+    rr = spec.get("joint_round", 0.035)
+    rf = spec.get("joint_round_front", rr)   # the front face of a rear segment (convex nose into the gap)
+    rb = spec.get("joint_round_rear", rr)    # the rear face of a front segment
+    parent = model
+    seg_nodes = []
+    link = spec.get("link", {"inner_d": 1.3, "wire_d": 0.7})
+    for k, (t0, t1) in enumerate(segs):
+        m = body.mesh(200, 112, t0 + (gap / 2 if k else 0), t1 - (gap / 2 if k < len(segs) - 1 else 0),
+                      round0=rf if k else None,
+                      round1=rb if k < len(segs) - 1 else spec["body"].get("tail_round") or None, name="Seg%d" % k)
+        if k == 0:
+            ni = asm.node("Seg0", parent, (0, 0, 0), None, [m])
+        else:
+            # the hinge: at the gap's middle on the body's centre line, yaw about +Y
+            zj = body.nose_z - t0 * L
+            top, bot, _, _ = body.sizes(np.array([t0]))
+            pj = np.array([0, 0.5 * (top[0] + bot[0]), zj])
+            ni = asm.add_body("Seg%d" % k, seg_nodes[-1], np.eye(3), pj, [m.moved(-pj)],
+                               {"joint": "hinge", "axis": [0, 1, 0], "limit_deg": spec.get("joint_limit_deg", 32)})
+            asm.joints.append({"node": "Seg%d" % k, "type": "hinge", "axis": [0, 1, 0],
+                               "parent": "Seg%d" % (k - 1)})
+            asm.point("Hinge%d" % k, ni, (0, 0, 0))
+            # interlocked wire eyes: the front segment's eye lies flat (normal Y), the rear one's stands (normal X)
+            ri = link["inner_d"] / 2 + link["wire_d"] / 2
+            front = arc_points((0, 0, -ri * 0.35), (0, 0, -1), (1, 0, 0), ri, 0, 2 * math.pi, 48)
+            rear = arc_points((0, 0, ri * 0.35), (0, 0, 1), (0, 1, 0), ri, 0, 2 * math.pi, 48)
+            stem_f = np.array([[0, 0, gap * L / 2 + 4.0], [0, 0, ri * 0.35 + ri * 0.0 + ri]])
+            stem_r = np.array([[0, 0, -gap * L / 2 - 4.0], [0, 0, -ri * 0.35 - ri]])
+            asm.node("LinkFront%d" % k, seg_nodes[-1], pj - (asm.world(seg_nodes[-1])[1] - asm.world(model)[1]) * 0,
+                     None, [])
+            # meshes: the front eye on the front segment (in its frame), the rear eye on this segment
+            Rf, tf = asm.world(seg_nodes[-1])
+            Rm, tm = asm.world(model)
+            pj_front_local = Rf.T @ (tm + Rm @ pj - tf)
+            mf = merge([tube(front, link["wire_d"] / 2, 10, caps=(None, None)),
+                        tube(stem_f, link["wire_d"] / 2, 10, caps=("flat", "flat"))], "steel_wire", "LinkA")
+            asm.nodes[-1]["t"] = pj_front_local
+            asm.nodes[-1]["meshes"] = [mf]
+            mr = merge([tube(rear, link["wire_d"] / 2, 10, caps=(None, None)),
+                        tube(stem_r, link["wire_d"] / 2, 10, caps=("flat", "flat"))], "steel_wire", "LinkB")
+            asm.nodes[ni]["meshes"].append(mr)
+        seg_nodes.append(ni)
+    asm.add_body("LineTie", model, R_tie, tie_p, eye_part.meshes, {"joint": "fixed"})
+    asm.point("LineTie", model, tow_w)
+    if tie.get("ring"):
+        asm.chain(len(asm.nodes) - 2, eye_part.hang_point, (1, 0, 0), np.array([0, 0, 1.0]),
+                  [hw.split_ring(tie["ring"])], "Line")
+    place_eyes(asm, seg_nodes[0], body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.2))
+    lip = spec.get("lip")
+    if lip:
+        a = math.radians(lip["angle_deg"])
+        dvec = np.array([0, -math.sin(a), math.cos(a)])
+        R = np.stack([np.array([1.0, 0, 0]), -dvec, np.cross([1.0, 0, 0], -dvec)], 1)
+        rp = body.point(lip["t"], math.pi) + np.array([0, lip.get("raise", 1.5), 0])
+        asm.add_body("Lip", seg_nodes[0], R, rp, [lip_mesh(lip)])
+    trail = pose(spec).get("hook_trail_deg", 10.0)
+    for k, h in enumerate(spec["hooks"], 1):
+        si = seg_nodes[h["segment"]]
+        p = body.point(h["t"], math.pi)
+        ep = hw.wire_eye(h["eye_inner_d"], h["eye_wire_d"], stem=3.0, name="Hanger%d" % k)
+        hi = asm.add_body("Hanger%d" % k, si, np.eye(3), p, ep.meshes, {"joint": "fixed"})
+        parts = [hw.split_ring(h["ring"]), hw.treble(h["treble"], h.get("mat", "hook_black_nickel"),
+                                                     phase_deg=h.get("phase", 0.0))]
+        idx = asm.chain(hi, ep.hang_point, (1, 0, 0), down_vec(trail), parts, "Hook%d" % k)
+        asm.point("Hook%d" % k, idx[-1], (0, 0, 0))
+    # soft paddle tail on the last segment, skinned
+    st = spec["soft_tail"]
+    last = seg_nodes[-1]
+    t_end = segs[-1][1]
+    top, bot, hw_, _ = body.sizes(np.array([t_end - 0.02]))
+    yc = 0.5 * (top[0] + bot[0])
+    z0 = body.nose_z - (t_end - 0.03) * L
+    tail_body = lb.SoftBody(st["length"], st["stations"], nose_round=0.0, tail_round=0.0)
+    tail_body.nose_z = z0
+    tm = tail_body.mesh(120, 64, mat="soft_tail", name="SoftTail")
+    tm.V[:, 1] += yc
+    pd = st["paddle"]
+    pc = np.array([0, yc + pd.get("dy", 0.0), z0 - st["length"] - pd["thick"] * 0.3])
+    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), mat="soft_tail")
+    Rl, tl = asm.world(last)
+    Rm, tmw = asm.world(model)
+    tail_mesh = merge([tm, pm], "soft_tail", "SoftTail")
+    tail_mesh.V = (tmw + tail_mesh.V @ Rm.T - tl) @ Rl  # model frame -> the last segment's frame
+    ti = asm.node("SoftTail", last, (0, 0, 0), None, [tail_mesh], {"skinned": True})
+    zs = np.linspace(z0 + 2.0, pc[2] - pd["thick"] * 0.5, st.get("bones", 4) + 1)
+    for b in range(len(zs) - 1):
+        h0 = Rl.T @ (tmw + Rm @ np.array([0, yc, zs[b]]) - tl)
+        h1 = Rl.T @ (tmw + Rm @ np.array([0, yc, zs[b + 1]]) - tl)
+        asm.bones.append({"name": "Tail%d" % b, "parent": "Tail%d" % (b - 1) if b else None, "node": "SoftTail",
+                          "head": h0.tolist(), "tail": h1.tolist()})
+    asm.point("CentreOfBody", model, body.point(0.4, math.pi / 2) * np.array([0, 1, 1]))
+    return asm
+
+
+# ------------------------------------------------------------------ spoons
+
+def spoon(spec):
+    asm = Assembly(spec)
+    s = spec["plate"]
+    Lp, W = s["length"], s["width"]
+    outline = lb.outline_spoon(Lp, W, s["outline"])
+    # thickness from the game's weight (brass/steel), unless given
+    area = abs(0.5 * np.sum(outline[:, 0] * np.roll(outline[:, 1], -1) - np.roll(outline[:, 0], -1) * outline[:, 1]))
+    hole_d = s["hole_d"]
+    holes = [(0, -s["hole_front"], hole_d), (0, -(Lp - s["hole_rear"]), hole_d)]
+    if s.get("thickness"):
+        th = s["thickness"]
+        th_status = "given"
+    else:
+        hw_g = spec.get("hardware_mass_g", 0.5)
+        v = (spec["weight_g"] - hw_g) * 1000.0 / DENSITY[s["metal"]]
+        th = v / (area - len(holes) * math.pi * hole_d ** 2 / 4)
+        th_status = "P: from weight %.1f g, %s %.2f g/cm3, outline area %.0f mm2" % (spec["weight_g"], s["metal"],
+                                                                                      DENSITY[s["metal"]], area)
+    m, solid = lb.blank(outline, th, holes, edge_r=th * s.get("edge_round", 0.3))
+    m = lb.planar_uv(m, Lp, W)
+    Rc, Rl = s["cross_radius"], s["long_radius"]
+    ymid = -Lp * s.get("deepest", 0.55)
+    twist = math.radians(s.get("twist_deg", 0.0))
+
+    def dish(x, y):
+        h = x * x / (2 * Rc) + (y - ymid) ** 2 / (2 * Rl)
+        return h + np.tan(twist) * x * (y - ymid) / Lp
+    h0 = dish(np.array([0.0]), np.array([ymid]))[0]
+    paint_side = s.get("paint", "convex")
+    # the convex side of a bowl opening to +Z is the bottom face (z = 0)
+    face_top, rest = lb.split_faces(m, th, "spoon_paint", "spoon_metal")
+    if paint_side == "convex":
+        # paint the bottom instead: classify by the other face
+        c = m.V[m.F].mean(axis=1)
+        fn = np.cross(m.V[m.F[:, 1]] - m.V[m.F[:, 0]], m.V[m.F[:, 2]] - m.V[m.F[:, 0]])
+        fn /= np.maximum(np.linalg.norm(fn, axis=1), 1e-12)[:, None]
+        bot = (fn[:, 2] < -0.35) & (c[:, 2] < th * 0.5)
+        face_top = Mesh(m.V, m.F[bot], m.UV, "spoon_paint", "face")
+        rest = Mesh(m.V, m.F[~bot], m.UV, "spoon_metal", "back")
+    pressed = lb.press(Mesh(m.V, m.F, m.UV), dish, th)
+    face_top.V = pressed.V
+    rest.V = pressed.V
+    if s.get("hammered"):
+        pass
+    # plate frame -> lure frame: local Y (front) -> +Z, local Z (concave side) -> -Y (painted convex side up)
+    Rpl = np.stack([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]], 1)
+    front_hole = np.array([0, -s["hole_front"], dish(np.array([0.0]), np.array([-s["hole_front"]]))[0]])
+    root = asm.node("Lure")
+    # the tow point: the front ring's far end; build the model with the front hole at the origin first
+    model = asm.node("Model", root, (0, 0, 0))
+    plate = asm.add_world("Plate", model, Rpl, -Rpl @ front_hole, [face_top, rest],
+                          {"wobble_axis": [0, 0, 1], "thickness_mm": th, "thickness_status": th_status})
+    trail = pose(spec).get("hook_trail_deg", 75.0)
+    # hole frames: a ring passes through a hole with its plane containing the plate normal (plate "plane" normal Y)
+    rings = []
+    for name, (hx, hy, hd), down in (("Line", holes[0], np.array([0, 0, 1.0])), ("Hook1", holes[1], down_vec(trail))):
+        edge_dir = 1.0 if name == "Line" else -1.0          # the hole's inner edge towards the plate's end
+        hp = np.array([hx, hy + edge_dir * hd / 2, dish(np.array([hx]), np.array([hy]))[0]])
+        parts = [hw.split_ring(spec["rings"][name])]
+        if name == "Hook1":
+            parts.append(hw.treble(spec["hook"]["treble"], spec["hook"].get("mat", "hook_black_nickel"),
+                                   phase_deg=spec["hook"].get("phase", 0.0)))
+        idx = asm.chain(plate, hp, (0, 0, 1.0), down, parts, name)
+        rings.append(idx)
+    # tow point = the far end of the line ring
+    Rr, tr = asm.world(rings[0][0])
+    ring = hw.split_ring(spec["rings"]["Line"])
+    tow = tr + Rr @ ring.hang_point
+    asm.nodes[model]["t"] = -tow
+    asm.point("LineTie", model, tow)
+    asm.point("Hook1", rings[1][-1], (0, 0, 0))
+    asm.notes.append("plate %.1f x %.1f mm, thickness %.2f mm (%s), dish depth %.2f mm" % (
+        Lp, W, th, th_status, float(max(dish(outline[:, 0], outline[:, 1])) - h0)))
+    return asm
+
+
+# ------------------------------------------------------------------ spinners
+
+def spinner(spec):
+    asm = Assembly(spec)
+    sh = spec["shaft"]
+    wd = sh["wire_d"]
+    root = asm.node("Lure")
+    shaft_m, far_f, far_r = hw.spinner_shaft(sh["length"], wd, sh["front_eye_id"], sh["rear_eye_id"],
+                                             sh.get("wraps", 2.5))
+    model = asm.node("Model", root, -far_f)
+    asm.node("Shaft", model, (0, 0, 0), None, [shaft_m])
+    asm.point("LineTie", model, far_f)
+    # parts threaded on the shaft (z from the front loop's wraps backwards)
+    z = -sh.get("front_wrap_len", 2.0 * wd * 1.2 + 0.6)
+    cl = spec["clevis"]
+    blade = spec["blade"]
+    z -= cl["span"] / 2 + 0.25
+    zc = z
+    spin = asm.node("BladeSpin", model, (0, 0, zc), None, [],
+                    {"joint": "spin", "axis": [0, 0, 1], "note": "rotates about the shaft while retrieved"})
+    asm.joints.append({"node": "BladeSpin", "type": "spin", "axis": [0, 0, 1], "parent": "Model"})
+    cm, hole_at = hw.clevis(wd, cl["width"], cl["thick"], cl["reach"], cl["span"])
+    asm.node("Clevis", spin, (0, 0, 0), None, [cm])
+    # blade: B-rep blank pressed into a cup, convex face out, hanging back at the flare angle
+    Lb, Wb, th = blade["length"], blade["width"], blade["thickness"]
+    out = lb.outline_spoon(Lb, Wb, blade["outline"])
+    bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3)
+    bm = lb.planar_uv(bm, Lb, Wb)
+    Rc = blade["cup_radius"]
+    ym = -Lb * blade.get("deepest", 0.5)
+    rib = blade.get("rib", 0.0)
+
+    def dish(x, y):
+        return (x * x + (y - ym) ** 2 * 0.55) / (2 * Rc) - rib * np.exp(-(x / (0.12 * Wb)) ** 2)
+    face, back = lb.split_faces(bm, th, "blade_back", "blade_face")      # top = concave (inner) side
+    pressed = lb.press(Mesh(bm.V, bm.F, bm.UV), dish, th)
+    face.V = pressed.V
+    back.V = pressed.V
+    hole = np.array([0, -blade["hole_from_front"], dish(np.array([0.0]), np.array([-blade["hole_from_front"]]))[0]])
+    f = math.radians(pose(spec).get("blade_flare_deg", 28.0))
+    sdir = np.array([0, math.sin(f), -math.cos(f)])          # local -Y (the blade's length) -> back and out
+    nin = np.array([0, -math.cos(f), -math.sin(f)])          # local +Z (the concave side) -> towards the shaft
+    Rb = np.stack([np.cross(-sdir, nin), -sdir, nin], 1)
+    hinge = hole_at + np.array([0, 0.25, 0])
+    bnode = asm.node("Blade", spin, hinge, Rb, [face.moved(-hole), back.moved(-hole)],
+                     {"joint": "hinge", "axis": [1, 0, 0], "flare_rest_deg": math.degrees(f)})
+    asm.joints.append({"node": "Blade", "type": "hinge", "axis": [1, 0, 0], "parent": "BladeSpin"})
+    asm.point("BladeHole", bnode, (0, 0, 0))
+    z -= cl["span"] / 2 + 0.2
+    # beads and the body (turned brass), threaded on the shaft
+    for part in spec["stack"]:
+        if part["kind"] == "bead":
+            d = part["d"]
+            prof = [(0.0001 if False else wd / 2 + 0.05, 0)]
+            prof = lb.smooth_profile([(wd / 2 + 0.06, z), (d * 0.36, z - d * 0.06), (d / 2, z - d / 2),
+                                      (d * 0.36, z - d * 0.94), (wd / 2 + 0.06, z - d)], 16)
+            m = lb.revolve_mesh(prof, 64, part.get("mat", "brass_polished"), "Bead")
+            m = _close_tube(m, prof, wd / 2 + 0.06, part.get("mat", "brass_polished"))
+            asm.node("Bead%.0f" % -z, model, (0, 0, 0), None, [m])
+            z -= d + part.get("gap", 0.15)
+        elif part["kind"] == "body":
+            Lbd = part["length"]
+            pts = [(r, z - u * Lbd) for (r, u) in part["profile"]]
+            prof = lb.smooth_profile(pts, 14)
+            prof = [(max(r, wd / 2 + 0.06), zz) for r, zz in prof]
+            m = lb.revolve_mesh(prof, 96, part.get("mat", "brass_polished"), "Body")
+            m = _close_tube(m, prof, wd / 2 + 0.06, part.get("mat", "brass_polished"))
+            # turned decoration grooves
+            for g in part.get("grooves", []):
+                zg = z - g * Lbd
+                rr = np.hypot(m.V[:, 0], m.V[:, 1])
+                w = np.exp(-((m.V[:, 2] - zg) / 0.22) ** 2) * (rr > wd / 2 + 0.2)
+                k = 1 - 0.18 * w / np.maximum(rr, 1e-6)
+                m.V[:, 0] *= k
+                m.V[:, 1] *= k
+            asm.node("Body", model, (0, 0, 0), None, [m])
+            z -= Lbd + part.get("gap", 0.15)
+    # the treble on the rear loop (hangs along the shaft)
+    trail = pose(spec).get("hook_trail_deg", 90.0)
+    rear = asm.node("RearLoop", model, far_r, np.stack([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]], 1), [])
+    # the rear loop lies in the YZ plane: its frame here has local -Y = -Z (back), hole normal = local X
+    parts = [hw.treble(spec["hook"]["treble"], spec["hook"].get("mat", "hook_black_nickel"),
+                       phase_deg=spec["hook"].get("phase", 0.0))]
+    idx = asm.chain(rear, (0, 0, 0), (1, 0, 0), down_vec(trail), parts, "Hook1")
+    asm.point("Hook1", idx[-1], (0, 0, 0))
+    asm.notes.append("shaft %.1f mm, wire %.2f mm, blade %.1f x %.1f x %.2f mm" % (sh["length"], wd, Lb, Wb, th))
+    return asm
+
+
+def _close_tube(m, prof, rh, mat):
+    """Closes a revolved part's hole: a thin tube along the bore (the shaft hides it)."""
+    z0, z1 = prof[0][1], prof[-1][1]
+    bore = lb.revolve_mesh([(rh, z0), (rh, z1)], 32, mat, "bore")
+    bore.F = bore.F[:, ::-1]
+    return merge([m, bore], mat, m.name)
+
+
+# ------------------------------------------------------------------ soft bait on a jig head
+
+def softbait_jig(spec):
+    asm = Assembly(spec)
+    jh = spec["jig_head"]
+    # head size from the weight (lead ball), unless given
+    if jh.get("diameter"):
+        D = jh["diameter"]
+        d_status = "given"
+    else:
+        v = (jh["weight_g"] - jh.get("hook_mass_g", 0.6)) * 1000.0 / DENSITY["lead"]
+        v_collar = math.pi * jh["collar_r"] ** 2 * jh["collar_len"]
+        D = (6 * (v - v_collar) / math.pi) ** (1 / 3)
+        d_status = "P: from %.0f g of lead" % jh["weight_g"]
+    R = D / 2
+    root = asm.node("Lure")
+    hook, hp = hw.jig_hook(jh["hook"], 90.0, jh.get("hook_mat", "hook_black_nickel"))
+    # shift the hook so its eye stands out of the ball's top
+    rise_needed = R + 0.15 - (hp["eye_centre"][1] - (hp["eye"][1] - hp["eye_centre"][1]))
+    hook_off = np.array([0, rise_needed, 0])
+    eye_top = np.array(hp["eye"]) + hook_off
+    model = asm.node("Model", root, -eye_top)
+    asm.frame = model
+    asm.point("LineTie", model, eye_top)
+    hook_mesh = hook.meshes[0].moved(hook_off)
+    hook_mesh.V[:, 1] -= np.where(hook_mesh.V[:, 2] < 0.5, hook_off[1], 0) * 0  # (kept straight)
+    # the hook's shank is at y = 0 in the head; only the eye was raised: rebuild with the raised eye
+    hook2, hp2 = hw.jig_hook(jh["hook"], 90.0, jh.get("hook_mat", "hook_black_nickel"))
+    hm = hook2.meshes[0]
+    up = (hm.V[:, 1] > 0.6) & (hm.V[:, 2] > -1.0)
+    hm.V[up, 1] += rise_needed
+    asm.node("JigHook", model, (0, 0, 0), None, [hm])
+    eye_top = np.array(hp2["eye"]) + np.array([0, rise_needed, 0])
+    asm.nodes[model]["t"] = -eye_top
+    asm.nodes[asm.points["LineTie"]]["t"] = eye_top
+    asm.point("HookPoint", model, np.array(hp2["point_tip"]))
+    # the lead head: a ball with a neck behind it, a collar and its barb ring (revolved, smooth)
+    cr, cl = jh["collar_r"], jh["collar_len"]
+    zb = -R * 0.78
+    prof = [(0.0, R), ]
+    for a in np.linspace(0, math.pi * 0.78, 40)[1:]:
+        prof.append((R * math.sin(a), R * math.cos(a)))
+    prof += lb.smooth_profile([(R * math.sin(math.pi * 0.78), R * math.cos(math.pi * 0.78)), (cr + 0.6, zb - 0.6),
+                               (cr, zb - 1.2), (cr, zb - cl + 1.6), (cr + 0.55, zb - cl + 0.9),
+                               (cr - 0.3, zb - cl + 0.2), (cr * 0.55, zb - cl), (0.0, zb - cl)], 10)[1:]
+    head = lb.revolve_mesh(prof, 96, jh.get("mat", "lead_paint"), "JigHead")
+    asm.node("JigHead", model, (0, 0, 0), None, [head], {"diameter_mm": D, "diameter_status": d_status})
+    # painted eyes on the ball: discs on the surface
+    for side, sgn in (("L", 1), ("R", -1)):
+        a = math.radians(jh.get("eye_angle", 62))
+        el = math.radians(jh.get("eye_elev", 18))
+        n = np.array([sgn * math.sin(a) * math.cos(el), math.sin(el), math.cos(a) * math.cos(el)])
+        p = n * (R + 0.02)
+        z = n
+        x = np.cross(np.array([0, 1.0, 0]), z)
+        x /= np.linalg.norm(x)
+        y = np.cross(z, x)
+        Re = np.stack([x, y, z], 1)
+        er = jh.get("eye_d", 4.0) / 2
+        outer = _cap_disc(er, R, 0.0, "lead_eye")
+        pupil = _cap_disc(er * 0.5, R, 0.035, "eye_pupil")
+        asm.add_body("HeadEye" + side, model, Re, p - n * 0.03, [outer, pupil])
+    # the soft body
+    sb = spec["soft_body"]
+    body = lb.SoftBody(sb["length"], sb["stations"], rings=sb.get("rings"), nose_round=sb.get("nose_round", 0.03),
+                       tail_round=0.0)
+    body.nose_z = zb - 0.4
+    bm = body.mesh(320, 96, mat="soft_plastic", name="SoftBody")
+    pd = sb["paddle"]
+    zt = body.nose_z - body.L
+    top, bot, _, _ = body.sizes(np.array([1.0]))
+    pc = np.array([0, 0.5 * (top[0] + bot[0]) + pd.get("dy", 0.0), zt - pd["thick"] * 0.25])
+    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), mat="soft_plastic")
+    soft = asm.node("SoftBody", model, (0, 0, 0), None, [merge([bm, pm], "soft_plastic", "SoftBody")],
+                    {"skinned": True})
+    zs = [body.nose_z - t * body.L for t in sb.get("bone_t", [0.3, 0.5, 0.66, 0.8, 0.92])] + [pc[2] - pd["thick"]]
+    for b in range(len(zs) - 1):
+        asm.bones.append({"name": "Tail%d" % b, "parent": "Tail%d" % (b - 1) if b else None, "node": "SoftBody",
+                          "head": [0, 0, zs[b]], "tail": [0, 0, zs[b + 1]]})
+    asm.point("CentreOfBody", model, (0, 0, body.nose_z - 0.35 * body.L))
+    asm.notes.append("jig head ball %.2f mm (%s); soft body %.1f mm + paddle" % (D, d_status, body.L))
+    return asm
+
+
+def _cap_disc(r, R, lift, mat):
+    """A painted disc lying on a ball of radius R (its own frame: +Z = the ball's normal at the centre)."""
+    n = 24
+    rows = []
+    for k in range(n + 1):
+        rr = r * k / n
+        zz = math.sqrt(max(R * R - rr * rr, 0)) - R + 0.03 + lift
+        rows.append([[rr * math.cos(a), rr * math.sin(a), zz] for a in np.linspace(0, 2 * math.pi, 48,
+                                                                                    endpoint=False)])
+    from cad.lure_mesh import grid
+    m = grid(np.array(rows), True, True, False)
+    m.mat = mat
+    # make it face +Z
+    fn = np.cross(m.V[m.F[:, 1]] - m.V[m.F[:, 0]], m.V[m.F[:, 2]] - m.V[m.F[:, 0]])
+    if fn[:, 2].sum() < 0:
+        m.F = m.F[:, ::-1]
+    return m
+
+
+BUILDERS = {"wobbler": wobbler, "popper": wobbler, "swimbait": swimbait, "spoon": spoon, "spinner": spinner,
+            "softbait_jig": softbait_jig}
+
+
+# ------------------------------------------------------------------ hardware catalogue (control sheet)
+
+def hardware_sheet(spec):
+    """Every hardware size from the spec laid out in a row (x), hanging along -Y: trebles, split rings, snap swivels,
+    jig hooks. Not a lure: a control sheet for the parts library."""
+    asm = Assembly(spec)
+    root = asm.node("Lure")
+    x = 0.0
+    for item in spec["items"]:
+        kind, size = item["kind"], item["size"]
+        if kind == "treble":
+            p = hw.treble(size, item.get("mat", "hook_black_nickel"))
+        elif kind == "split_ring":
+            p = hw.split_ring(size)
+        elif kind == "snap_swivel":
+            p = hw.snap_swivel(size)
+        elif kind == "jig_hook":
+            p, _ = hw.jig_hook(size)
+        else:
+            continue
+        lo = np.min([m.V.min(0) for m in p.meshes], 0)
+        hi = np.max([m.V.max(0) for m in p.meshes], 0)
+        R = np.eye(3) if kind != "split_ring" else rot((0, 1, 0), item.get("turn", 35))
+        x += -lo[0] + item.get("gap", 4.0)
+        asm.node("%s_%s" % (kind, size.replace("/", "_").replace("#", "n")), root, (x, 0, 0), R, p.meshes,
+                 {"part_" + k: v for k, v in p.info.items()})
+        x += hi[0]
+    return asm
+
+
+BUILDERS["hardware_sheet"] = hardware_sheet

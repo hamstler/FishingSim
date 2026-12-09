@@ -1,0 +1,368 @@
+"""Lure master in Blender (headless, through the heavy queue): imports the factory GLB, welds and shades the B-rep
+patches, gives every material key its Cycles material (or one clay grey), skins soft tails onto an armature,
+renders control views and macros, and exports the game GLB.
+
+    blender -b --factory-startup --python tools/equipment_factory/efactory/lure_blender.py -- \
+        BUILD_DIR LURE_ID OUT_DIR [--mode clay|mat] [--views side,top,q34,...] [--res 1600x1000] [--samples 128]
+        [--prefix x_] [--export GAME.glb] [--blend MASTER.blend] [--wire] [--scale]
+
+Views (the lure's frame after import: nose -Y, up +Z, left +X):
+  side (from the left), side_r, top, bottom, front, back, q34, q34_back, q34_low
+  macro:<name>:<object or pt_ point>:<dx>/<dy>/<dz>:<radius mm>   a close-up framed on that object/point
+--scale puts a 1 mm grid plane under the lure (top view on a measuring mat)."""
+import json
+import math
+import os
+import sys
+
+import bpy
+import bmesh
+from mathutils import Vector, Matrix
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from efactory.studio import Studio, setup_render  # noqa: E402
+from efactory import lure_mat  # noqa: E402
+
+VIEWS = {
+    "side": ((1, 0, 0), (0, 0, 1)), "side_r": ((-1, 0, 0), (0, 0, 1)),
+    "top": ((0, 0, 1), (-1, 0, 0)), "bottom": ((0, 0, -1), (1, 0, 0)),
+    "front": ((0, -1, 0), (0, 0, 1)), "back": ((0, 1, 0), (0, 0, 1)),
+    "q34": ((0.72, -0.5, 0.42), (0, 0, 1)), "q34_back": ((0.6, 0.62, 0.38), (0, 0, 1)),
+    "q34_low": ((0.75, -0.45, -0.32), (0, 0, 1)), "q34_top": ((0.45, -0.3, 0.85), (0, 0, 1)),
+}
+SMOOTH_ANGLE = {"default": 35.0, "steel_wire": 70.0, "hook_black_nickel": 70.0, "hook_bronze": 70.0,
+                "steel_ring": 50.0, "body_paint": 60.0, "soft_plastic": 60.0, "soft_tail": 60.0,
+                "lead_paint": 60.0, "brass_polished": 50.0, "lip_clear": 40.0}
+
+
+def args():
+    a = sys.argv[sys.argv.index("--") + 1:]
+    o = {"mode": "clay", "views": "side,top,q34", "res": "1600x1000", "samples": 128, "prefix": "", "export": None,
+         "blend": None, "wire": False, "scale": False, "hide": ""}
+    pos = []
+    i = 0
+    while i < len(a):
+        if a[i].startswith("--"):
+            k = a[i][2:]
+            if k in ("wire", "scale"):
+                o[k] = True
+                i += 1
+                continue
+            o[k] = a[i + 1]
+            i += 2
+        else:
+            pos.append(a[i])
+            i += 1
+    o["build"], o["id"], o["out"] = pos[0], pos[1], pos[2]
+    return o
+
+
+def weld_and_shade(ob):
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-8)
+    bm.to_mesh(me)
+    bm.free()
+    if me.has_custom_normals:
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    mats = [m.name.split(".")[0] for m in me.materials]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for f in bm.faces:
+        f.smooth = True
+    for e in bm.edges:
+        if len(e.link_faces) != 2:
+            continue
+        f0, f1 = e.link_faces
+        key = mats[f0.material_index] if f0.material_index < len(mats) else "default"
+        lim = math.radians(SMOOTH_ANGLE.get(key, SMOOTH_ANGLE["default"]))
+        if f0.material_index != f1.material_index or e.calc_face_angle(0.0) > lim:
+            e.smooth = False
+    bm.to_mesh(me)
+    bm.free()
+
+
+def import_lure(path):
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+    bpy.ops.import_scene.gltf(filepath=path)
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    for ob in meshes:
+        weld_and_shade(ob)
+    return meshes
+
+
+def clay_material(name="Clay", grey=0.42):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (grey, grey, grey, 1)
+    b.inputs["Roughness"].default_value = 0.48
+    b.inputs["Metallic"].default_value = 0.0
+    return m
+
+
+def assign(meshes, mode, finish):
+    clay = clay_material()
+    cache = {}
+    for ob in meshes:
+        for i, slot in enumerate(ob.material_slots):
+            if slot.material is None:
+                continue
+            key = slot.material.name.split(".")[0]
+            if mode == "clay":
+                slot.material = clay
+                continue
+            if key not in cache:
+                cache[key] = lure_mat.make(key, finish)
+            slot.material = cache[key]
+
+
+def skin_soft(manifest):
+    """Armature for the soft tails: bones from the manifest (mm, glTF frame of the node), weights by distance along
+    the chain (each vertex between two bone heads blends them linearly, smoothed)."""
+    bones = manifest.get("bones") or []
+    if not bones:
+        return None
+    by_node = {}
+    for b in bones:
+        by_node.setdefault(b["node"], []).append(b)
+    arms = []
+    for node, bl in by_node.items():
+        ob = bpy.data.objects.get(node)
+        if ob is None:
+            continue
+        ad = bpy.data.armatures.new(node + "_Rig")
+        arm = bpy.data.objects.new(node + "_Rig", ad)
+        bpy.context.scene.collection.objects.link(arm)
+        arm.parent = ob.parent
+        arm.matrix_parent_inverse = Matrix.Identity(4)
+        arm.matrix_basis = ob.matrix_basis.copy()
+        bpy.context.view_layer.objects.active = arm
+        bpy.ops.object.mode_set(mode='EDIT')
+
+        def g2b(p):  # glTF (x, y, z) mm -> Blender (x, -z, y) m in the node's frame
+            return Vector((p[0] * 0.001, -p[2] * 0.001, p[1] * 0.001))
+        ebs = {}
+        for b in bl:
+            eb = ad.edit_bones.new(b["name"])
+            eb.head = g2b(b["head"])
+            eb.tail = g2b(b["tail"])
+            if b.get("parent"):
+                eb.parent = ebs[b["parent"]]
+                eb.use_connect = True
+            ebs[b["name"]] = eb
+        bpy.ops.object.mode_set(mode='OBJECT')
+        # weights along the chain (Blender Y = -glTF Z)
+        heads = [g2b(b["head"]).y for b in bl] + [g2b(bl[-1]["tail"]).y]
+        names = [b["name"] for b in bl]
+        groups = {n: ob.vertex_groups.new(name=n) for n in names}
+        for v in ob.data.vertices:
+            y = v.co.y
+            # before the first head: fully the first bone (the body is stiff there; the first bone has no parent)
+            w = [0.0] * len(names)
+            if y >= heads[0]:
+                w[0] = 1.0
+            elif y <= heads[-1]:
+                w[-1] = 1.0
+            else:
+                for k in range(len(names)):
+                    a, b2 = heads[k], heads[k + 1]
+                    if a >= y >= b2:
+                        u = (a - y) / max(a - b2, 1e-9)
+                        # blend into the next bone over the second half of each bone
+                        s = max(0.0, (u - 0.5) * 2)
+                        s = s * s * (3 - 2 * s)
+                        w[k] = 1 - 0.5 * s
+                        if k + 1 < len(names):
+                            w[k + 1] = 0.5 * s
+                        else:
+                            w[k] = 1.0
+                        break
+            for k, n in enumerate(names):
+                if w[k] > 0:
+                    groups[n].add([v.index], w[k], 'REPLACE')
+        mod = ob.modifiers.new("Armature", 'ARMATURE')
+        mod.object = arm
+        arms.append(arm)
+    return arms
+
+
+def scale_mat():
+    """A cutting-mat grid: 1 mm lines, heavier every 10 mm (object space, metres)."""
+    m = bpy.data.materials.new("ScaleGrid")
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Object'], sep.inputs[0])
+
+    def lines(period, width):
+        outs = []
+        for ax in ('X', 'Y'):
+            mul = nt.nodes.new('ShaderNodeMath')
+            mul.operation = 'MULTIPLY'
+            mul.inputs[1].default_value = 1.0 / period
+            nt.links.new(sep.outputs[ax], mul.inputs[0])
+            fr = nt.nodes.new('ShaderNodeMath')
+            fr.operation = 'PINGPONG'
+            fr.inputs[1].default_value = 0.5
+            nt.links.new(mul.outputs[0], fr.inputs[0])
+            lt = nt.nodes.new('ShaderNodeMath')
+            lt.operation = 'LESS_THAN'
+            lt.inputs[1].default_value = width / period
+            nt.links.new(fr.outputs[0], lt.inputs[0])
+            outs.append(lt)
+        mx = nt.nodes.new('ShaderNodeMath')
+        mx.operation = 'MAXIMUM'
+        nt.links.new(outs[0].outputs[0], mx.inputs[0])
+        nt.links.new(outs[1].outputs[0], mx.inputs[1])
+        return mx
+    fine = lines(0.001, 0.00004)
+    big = lines(0.01, 0.00012)
+    mix1 = nt.nodes.new('ShaderNodeMix')
+    mix1.data_type = 'RGBA'
+    mix1.inputs['A'].default_value = (0.11, 0.24, 0.17, 1)
+    mix1.inputs['B'].default_value = (0.42, 0.55, 0.46, 1)
+    nt.links.new(fine.outputs[0], mix1.inputs['Factor'])
+    mix2 = nt.nodes.new('ShaderNodeMix')
+    mix2.data_type = 'RGBA'
+    nt.links.new(mix1.outputs['Result'], mix2.inputs['A'])
+    mix2.inputs['B'].default_value = (0.85, 0.9, 0.86, 1)
+    nt.links.new(big.outputs[0], mix2.inputs['Factor'])
+    nt.links.new(mix2.outputs['Result'], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.7
+    return m
+
+
+def bounds(obs):
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = -lo
+    for ob in obs:
+        if ob.type != 'MESH':
+            continue
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        mw = ob.matrix_world
+        for v in me.vertices:
+            w = mw @ v.co
+            lo = Vector(map(min, lo, w))
+            hi = Vector(map(max, hi, w))
+        ev.to_mesh_clear()
+    return lo, hi
+
+
+def fit_distance(obs, target, d, up, lens, aspect, margin=1.1, radius=None):
+    """Distance at which everything (or a sphere of `radius` round target) fits the frame from direction d."""
+    d = Vector(d).normalized()
+    upv = Vector(up)
+    f = -d
+    right = f.cross(upv).normalized()
+    u = right.cross(f).normalized()
+    sensor = 36.0
+    tan_h = (sensor / 2) / lens
+    tan_v = tan_h * aspect
+    if radius is not None:
+        return radius * margin / tan_v + radius
+    best = 0.0
+    dg = bpy.context.evaluated_depsgraph_get()
+    for ob in obs:
+        if ob.type != 'MESH':
+            continue
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        mw = ob.matrix_world
+        vs = me.vertices
+        for vi in range(0, len(vs), 3):
+            v = vs[vi]
+            p = mw @ v.co - target
+            x, y, z = p.dot(right), p.dot(u), p.dot(d)
+            best = max(best, z + abs(x) * margin / tan_h, z + abs(y) * margin / tan_v)
+        ev.to_mesh_clear()
+    return best
+
+
+def main():
+    o = args()
+    path = os.path.join(o["build"], o["id"] + ".glb")
+    manifest = json.load(open(os.path.join(o["build"], o["id"] + ".json"), encoding="utf-8"))
+    spec_finish = {}
+    sp = o.get("spec")
+    if sp:
+        spec_finish = json.load(open(sp, encoding="utf-8")).get("finish", {})
+    meshes = import_lure(path)
+    hide = set(filter(None, o["hide"].split(",")))
+    for ob in meshes:
+        if ob.name.split(".")[0] in hide:
+            ob.hide_render = True
+    assign(meshes, o["mode"], spec_finish)
+    arms = skin_soft(manifest) if o["mode"] == "mat" or o["export"] else None
+    rx, ry = (int(v) for v in o["res"].split("x"))
+    setup_render(int(o["samples"]), (rx, ry))
+    sc = bpy.context.scene
+    # clear parts: rays through glass see the camera's backdrop (as on a product table), not the dark lower world
+    wnt = sc.world.node_tree
+    lp = next(n for n in wnt.nodes if n.type == 'LIGHT_PATH')
+    mixn = next(n for n in wnt.nodes if n.type == 'MIX_SHADER')
+    mx = wnt.nodes.new('ShaderNodeMath')
+    mx.operation = 'MAXIMUM'
+    wnt.links.new(lp.outputs['Is Camera Ray'], mx.inputs[0])
+    wnt.links.new(lp.outputs['Is Transmission Ray'], mx.inputs[1])
+    wnt.links.new(mx.outputs[0], mixn.inputs['Fac'])
+    sc.cycles.transmission_bounces = 12
+    sc.cycles.transparent_max_bounces = 16
+    if o["wire"]:
+        wm = clay_material("Wire", 0.03)
+        for ob in meshes:
+            mod = ob.modifiers.new("wire", 'WIREFRAME')
+            mod.thickness = 0.000012
+            mod.use_replace = False
+            mod.material_offset = len(ob.material_slots)
+            ob.data.materials.append(wm)
+    vis = [m for m in meshes if not m.hide_render]
+    lo, hi = bounds(vis)
+    centre = (lo + hi) / 2
+    print("[lure] %s %d objects, %d tris, bounds %s .. %s mm" % (
+        o["id"], len(meshes), sum(len(m.data.polygons) for m in meshes),
+        tuple(round(v * 1000, 1) for v in lo), tuple(round(v * 1000, 1) for v in hi)))
+    if o["scale"]:
+        bpy.ops.mesh.primitive_plane_add(size=0.4, location=(centre.x, centre.y, lo.z - 0.0002))
+        pl = bpy.context.active_object
+        pl.data.materials.append(scale_mat())
+        pl.location.x = round(centre.x, 2)
+        pl.location.y = round(centre.y, 2)
+    st = Studio()
+    lens = 100.0
+    for v in [v for v in o["views"].split(",") if v]:
+        if v.startswith("macro:"):
+            _, nm, tgt, dd, r = v.split(":")
+            ob = bpy.data.objects.get(tgt)
+            if ob is None:
+                print("[lure] no object", tgt)
+                continue
+            if ob.type == 'MESH':
+                l2, h2 = bounds([ob])
+                target = (l2 + h2) / 2
+            else:
+                target = ob.matrix_world.translation.copy()
+            d = Vector([float(t) for t in dd.split("/")])
+            up = (0, 0, 1) if abs(d.normalized().z) < 0.95 else (-1, 0, 0)
+            dist = fit_distance(vis, target, d, up, lens, ry / rx, radius=float(r) * 0.001)
+            st.shoot(os.path.join(o["out"], "%s%s.png" % (o["prefix"], nm)), target * 1000, d, dist, lens, up)
+            continue
+        d, up = VIEWS[v]
+        dist = fit_distance(vis, centre, d, up, lens, ry / rx)
+        st.shoot(os.path.join(o["out"], "%s%s.png" % (o["prefix"], v)), centre * 1000, d, dist, lens, up)
+    if o["blend"]:
+        bpy.ops.wm.save_as_mainfile(filepath=o["blend"])
+    if o["export"]:
+        bpy.ops.export_scene.gltf(filepath=o["export"], export_format='GLB', export_extras=True,
+                                  export_skins=True, export_apply=False, export_yup=True)
+        print("[lure] exported", o["export"])
+
+
+main()

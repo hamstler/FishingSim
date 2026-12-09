@@ -1,5 +1,21 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.1.0 (2026-12-09), generator przynęt: benchmark etapu 1
+- Nowy generator `tools/equipment_factory/cad/lure_*.py` (siatki numpy + blacha B-rep build123d), opis w [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md).
+- Osprzęt z tabel rozmiarów (S):
+  - kotwice z trzech lutowanych drutów z grotem i zadziorem;
+  - kółka łącznikowe (2 zwoje płaskiego drutu ze ściętymi końcami);
+  - oczka drutowe i pętle owijane, trzonek obrotówki, strzemiączko;
+  - hak jigowy 90°, agrafka z krętlikiem (prototyp).
+- Rodziny:
+  - wobler (minnow, popper z miseczką);
+  - swimbait łamany (przeguby, ogniwa, miękki ogon z kośćmi);
+  - wahadłówka (wykrój B-rep, tłoczenie na czaszę);
+  - obrotówka (paletka na strzemiączku, oś obrotu, korpus toczony);
+  - guma na główce jigowej (średnica kuli z masy ołowiu).
+- Specy: 6 benchmarków i arkusz kontrolny osprzętu. GLB z drzewem pivotów, przegubami i punktami `pt_*`. Manifest JSON z trójkątami, punktami, kośćmi i kontrolą masy z objętości.
+- `efactory/lure_blender.py` i `lure_mat.py`: materiały proceduralne Cycles (lakier z folią holograficzną, blacha młotkowana, guma z brokatem i SSS, przezroczysty ster), rendery clay, materiałowe, makra i ujęcie w skali, eksport GLB ze skórą ogona.
+
 ## 0.2.0 (2026-12-09), przebudowa geometrii: B-rep zamiast siatek z primitive'ów
 - V0.1 zabezpieczone: tag `factory-reel-v0.1`, generator v0.1 bez zmian w `efactory/`.
 - Nowy generator `tools/equipment_factory/cad/` (build123d / OpenCASCADE), spec `specs/reel_spin_3000_v02.json`:

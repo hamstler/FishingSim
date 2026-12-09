@@ -1,5 +1,36 @@
 # Project Precision: stan projektu
 
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.1.0 (benchmark etapu 1), **niezaakceptowane**
+
+Zrobione:
+- **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
+- **6 benchmarków** z różnych rodzin oraz arkusz kontrolny osprzętu:
+  - minnow 90 (okoń);
+  - wahadłówka classic 18 g;
+  - obrotówka round nr 3;
+  - ripper 10 cm na główce 15 g;
+  - swimbait łamany 160;
+  - popper 60.
+- **Kontrola masy**: wahadłówka 18,5 g wobec 18 g w grze, obrotówka 7,4 g wobec 8 g, główka z hakiem 14,6 g wobec 15 g. Twarde korpusy są puste, więc ich nie liczymy.
+- **Rendery** clay i materiałowe z bliska: makra oka, steru, kotwicy, paletki ze strzemiączkiem, główki jigowej i przegubu swimbaita; ujęcia na macie 1 mm.
+  - Arkusze: [renders/lure_v0.1_clay.jpg](renders/lure_v0.1_clay.jpg), [renders/lure_v0.1_mat_1.jpg](renders/lure_v0.1_mat_1.jpg), [renders/lure_v0.1_mat_2.jpg](renders/lure_v0.1_mat_2.jpg), [renders/lure_v0.1_mat_3.jpg](renders/lure_v0.1_mat_3.jpg).
+  - Pełne PNG: `X:\Gra\equipment-factory-builds\lures\renders\`.
+- **Eksport GLB** ze skórą miękkich ogonów (ripper, swimbait) i punktami, sprawdzony odczytem z powrotem.
+
+Uczciwa ocena (szczegóły i lista v0.2 w VISUAL_QA.md):
+- Najlepiej wypadają obrotówka i ripper.
+- Minnow, popper i wahadłówka są dobre, ale bez detali formy (linia podziału, rzeźba głowy, fazka blachy).
+- Swimbait jest najsłabszy: segmenty jak beczułki.
+
+Nie zrobione:
+- wypalone tekstury i LOD dla gry (GLB niesie dziś tylko kolory bazowe);
+- budżety hero: master ma 106–343 tys. trójkątów;
+- pozostałe rodziny;
+- warianty serii;
+- Unity.
+
+Czekamy na ocenę użytkownika, zanim zrobimy warianty i podpięcie do Unity.
+
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 
 Użytkownik ocenił V0.1 na ok. 5/10 („zaokrąglone pudełko”, prosta szyjka, uproszczone ramiona rotora, generyczna szpula) i kazał zmienić metodę.

@@ -1,0 +1,13 @@
+{
+  "id": "lure_hardware_sheet",
+  "generator": "lure_factory", "generator_version": "0.1.0", "type": "lure_hardware",
+  "family": "hardware_sheet",
+  "dimension_status": "(S) size tables in cad/lure_hardware.py",
+  "items": [
+    {"kind": "treble", "size": "#10"}, {"kind": "treble", "size": "#8"}, {"kind": "treble", "size": "#6"},
+    {"kind": "treble", "size": "#4"}, {"kind": "treble", "size": "#2", "mat": "hook_bronze"},
+    {"kind": "split_ring", "size": "#2"}, {"kind": "split_ring", "size": "#3"}, {"kind": "split_ring", "size": "#4"},
+    {"kind": "snap_swivel", "size": "#2"}, {"kind": "jig_hook", "size": "2/0"}
+  ],
+  "finish": {}
+}
