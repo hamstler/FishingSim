@@ -1,0 +1,34 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+YCbCr Matrix: TV.709
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Caption,Bahnschrift,66,&H00FFFFFF,&H00FFFFFF,&H00101010,&H96000000,1,0,0,0,100,100,0,0,1,5,3,2,100,180,460,1
+Style: Hook,Bahnschrift,88,&H00FFFFFF,&H00FFFFFF,&H00101010,&H96000000,1,0,0,0,100,100,0,0,1,6,4,8,90,170,560,1
+Style: Logo,Bahnschrift,44,&H30FFFFFF,&H00FFFFFF,&H60101010,&H00000000,1,0,0,0,100,100,6,0,1,2,0,8,0,0,250,1
+Style: Tag,Bahnschrift,28,&H40FFFFFF,&H00FFFFFF,&H70101010,&H00000000,0,0,0,0,100,100,3,0,1,2,0,8,0,0,304,1
+Style: Data,Bahnschrift,40,&H00E8C070,&H00FFFFFF,&H00101010,&H80000000,1,0,0,0,100,100,1,0,3,10,0,8,0,0,360,1
+Style: Label,Bahnschrift,42,&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,1,0,0,0,100,100,2,0,1,4,2,7,0,0,0,1
+Style: CTA,Bahnschrift,84,&H00FFFFFF,&H00FFFFFF,&H00E8C070,&H96000000,1,0,0,0,100,100,0,0,1,6,4,5,90,170,0,1
+Style: CTASub,Bahnschrift,46,&H20FFFFFF,&H00FFFFFF,&H00101010,&H96000000,1,0,0,0,100,100,4,0,1,3,2,5,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 1,0:00:00.00,0:00:27.00,Logo,,0,0,0,,{\fad(300,300)}MEREHOLM
+Dialogue: 1,0:00:00.00,0:00:02.00,Tag,,0,0,0,,{\fad(150,150)}IN-GAME · SLOW MOTION
+Dialogue: 1,0:00:02.00,0:00:08.00,Tag,,0,0,0,,{\fad(150,150)}IN-GAME · GAMEPLAY
+Dialogue: 1,0:00:08.00,0:00:15.00,Tag,,0,0,0,,{\fad(150,150)}IN-GAME · GAMEPLAY · FREE CAMERA
+Dialogue: 1,0:00:15.00,0:00:22.00,Tag,,0,0,0,,{\fad(150,150)}IN-GAME · SLOW MOTION
+Dialogue: 1,0:00:22.00,0:00:27.00,Tag,,0,0,0,,{\fad(150,150)}IN-GAME · GAMEPLAY · FREE CAMERA
+Dialogue: 3,0:00:00.05,0:00:02.00,Hook,,0,0,0,,{\fad(80,180)\fscx86\fscy86\t(0,180,\fscx100\fscy100)\3c&H00E8C070}Hooked fish don't\Ngive up.
+Dialogue: 2,0:00:02.15,0:00:07.90,Caption,,0,0,0,,{\fad(140,140)\fscx94\fscy94\t(0,160,\fscx100\fscy100)}A trout fights near the\Nsurface…
+Dialogue: 2,0:00:08.15,0:00:14.90,Caption,,0,0,0,,{\fad(140,140)\fscx94\fscy94\t(0,160,\fscx100\fscy100)}…shakes its head, turns,\Nruns again.
+Dialogue: 2,0:00:15.15,0:00:21.90,Caption,,0,0,0,,{\fad(140,140)\fscx94\fscy94\t(0,160,\fscx100\fscy100)}Slow motion: every frame\Nrendered.
+Dialogue: 2,0:00:22.15,0:00:26.90,Caption,,0,0,0,,{\fad(140,140)\fscx94\fscy94\t(0,160,\fscx100\fscy100)}Seen from below.
+Dialogue: 4,0:00:27.00,0:00:30.00,CTA,,0,0,0,,{\an5\pos(500,880)\fad(150,0)\fscx70\fscy70\t(0,220,\fscx108\fscy108)\t(220,420,\fscx100\fscy100)}Would you play\Nthis?
+Dialogue: 4,0:00:27.25,0:00:30.00,CTASub,,0,0,0,,{\an5\pos(500,1070)\fad(250,0)}Mereholm: Fishing Simulator

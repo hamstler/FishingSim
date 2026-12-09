@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+The water used to look like this.
+
+2
+00:00:02,150 --> 00:00:07,900
+Planar reflections, underwater view, rain rings.
+
+3
+00:00:08,150 --> 00:00:14,900
+Now: reflections of the hills and clouds.
+
+4
+00:00:15,150 --> 00:00:21,900
+Now: under the surface.
+
+5
+00:00:22,150 --> 00:00:26,900
+Now: rain.
+
+6
+00:00:27,000 --> 00:00:30,000
+Follow the development
+Mereholm: Fishing Simulator

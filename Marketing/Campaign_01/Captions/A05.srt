@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+This is what your float is holding.
+
+2
+00:00:02,150 --> 00:00:07,900
+…a real rig: float, split shot, hook and bait.
+
+3
+00:00:08,150 --> 00:00:14,900
+The shot pulls the line taut to the set depth.
+
+4
+00:00:15,150 --> 00:00:21,900
+Draw it in and the hook trails behind.
+
+5
+00:00:22,150 --> 00:00:26,900
+Seen from below, as the fish see it.
+
+6
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator

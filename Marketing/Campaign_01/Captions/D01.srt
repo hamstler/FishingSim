@@ -1,0 +1,28 @@
+1
+00:00:00,050 --> 00:00:02,000
+No animation. This fight is physics.
+
+2
+00:00:02,150 --> 00:00:07,900
+Pike, 3.5 kg. The game simulates the fight:
+
+3
+00:00:08,150 --> 00:00:12,900
+drag, line tension and the fish's stamina…
+
+4
+00:00:13,150 --> 00:00:17,900
+…the rod's bend under the real load…
+
+5
+00:00:18,150 --> 00:00:21,900
+…and where the fish actually swims.
+
+6
+00:00:22,150 --> 00:00:26,900
+At the surface, it thrashes.
+
+7
+00:00:27,000 --> 00:00:30,000
+Real life or video game?
+Mereholm: Fishing Simulator

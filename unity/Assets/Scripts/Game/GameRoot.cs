@@ -171,10 +171,10 @@ namespace FishingSim.Game
             // the name and password are typed); the smoke test and runs without saving play as a guest
             var guess = GuessProfile();
             _guessLocation = guess.Location;
-            if (noSave || Smoke.Enabled)
+            if (noSave || Smoke.Enabled || Marketing.VideoDirector.Enabled)
             {
                 _user = "gość";
-                if (Smoke.Enabled && _locations.Count > 0 && int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LOCATION"), out int location))
+                if ((Smoke.Enabled || Marketing.VideoDirector.Enabled) && _locations.Count > 0 && int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LOCATION"), out int location))
                     _profile.Location = Mathf.Clamp(location, 0, _locations.Count - 1);
                 guess = _profile;
             }
@@ -210,6 +210,19 @@ namespace FishingSim.Game
                 smoke.Player = _player;
                 smoke.Day = _day;
                 smoke.Boat = _boat;
+            }
+            // the Marketing Video Factory's recorder (tools/marketing): plays a video's shots on the game and quits
+            if (Marketing.VideoDirector.Enabled)
+            {
+                var director = gameObject.AddComponent<Marketing.VideoDirector>();
+                director.Ready = () => _world.Ready && _screen == Screen.Play && !_loading;
+                director.EnterPlay = EnterPlay;
+                director.LoadMap = index => StartCoroutine(LoadMap(index, true));
+                director.CurrentMap = () => _loading ? -1 : _loadedLocation;
+                director.Rod = _rod;
+                director.Player = _player;
+                director.Day = _day;
+                director.Boat = _boat;
             }
         }
 

@@ -1,0 +1,28 @@
+1
+00:00:00,050 --> 00:00:02,000
+I make this fishing game alone. You decide what's next.
+
+2
+00:00:02,150 --> 00:00:07,900
+10 lakes, 66 species, a fight model…
+
+3
+00:00:08,150 --> 00:00:12,400
+…real reels and rods…
+
+4
+00:00:12,650 --> 00:00:16,900
+…fish that fight back…
+
+5
+00:00:17,150 --> 00:00:21,900
+…boats, villages, weather.
+
+6
+00:00:22,150 --> 00:00:26,900
+Ice fishing? Fly fishing? Tournaments?
+
+7
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator
