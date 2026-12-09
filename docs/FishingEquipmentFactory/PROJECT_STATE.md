@@ -1,5 +1,32 @@
 # Project Precision: stan projektu
 
+## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.1, **niezaakceptowane**
+
+Zrobione (gałąź `claude/rod-factory-2fc006`):
+- **Generator B-rep** `tools/equipment_factory/cad/rod_spin.py` (build123d / OCCT) ze specu `specs/rod_spin_270_bench.json`. Benchmark: BOREALIS GLIMT 270 S, spinning 270 cm, 10–30 g, Fast, 2 sekcje.
+  - Blank z prawem zwężania zależnym od akcji, nasuwka z omotką.
+  - Rękojeść dzielona z korka, zaślepka z kieszenią na logo.
+  - Uchwyt rurowy: gwint helisą, nakrętka z frezowanymi rowkami, dwa kaptury z gniazdem stopki.
+  - 8 przelotek z ramą z jednego pasa blachy, osobnym wkładem i omotką-powłoką. Szczytowa, zaczep.
+  - 65 brył, wszystkie ważne.
+- **Budowa i eksport** `cad/rod_build.py` (~80 s):
+  - części do GLB i plik parts.json;
+  - GLB gry w ramie RodRig: `Handle` + `Seg0..Seg9` na stawach, siatki według materiału, punkty RodRoot, ReelMount, GripPoint, RodTip, LineGuidePoint0..7, RodBendReference;
+  - JSON z punktami, stawami, tabelą przelotek, kontrolą przebiegu żyłki i dopasowania stopki kołowrotka V0.2.
+- **Rendery clay**: `cad/rod_clay.py`, `rod_render.sh`, `rod_render_set.sh`. Wędka z boku i 3/4, rękojeść, uchwyt, nakrętka, kaptur, przelotki, omotka, szczytowa, nasuwka, zaślepka, zaczep, siatki, GLB prosty i zgięty. Arkusze `renders/rod_spin_270_v0.1_*.jpg`.
+- **Specyfikacja**: [ROD_GENERATOR_SPEC.md](ROD_GENERATOR_SPEC.md) (wymiary ze statusem, tabela przelotek, punkty montażowe).
+
+Liczby: master 4,32 mln trójkątów; GLB gry 95,7 tys. (budżet hero 80 tys. przekroczony o 20 %), 3,1 MB.
+
+Uczciwa ocena (szczegóły w VISUAL_QA.md): sylwetka, uchwyt z gwintem i przelotki z omotkami są wiarygodne. **To jeszcze nie jest poziom premium.**
+- Przelotka zbierająca ma cienkie druciane nogi zamiast tłoczonej ramy KL.
+- Przy końcu omotki widać ząbek pasa i wgniecenie powłoki.
+- Zaczep kończy się klockiem, a korpus uchwytu to walec.
+- Brak napisów, materiałów i LOD.
+- Żaden wymiar nie pochodzi ze zdjęć ani katalogu.
+
+Niezrobione: materiały PBR i bake, LOD1–3, warianty serii (długości, moce, typy wędek), podpięcie w Unity (ścieżka z k = 1 zamiast `FitLength`/`DressRod`). **Czeka na ocenę renderów przez użytkownika.**
+
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 
 Użytkownik ocenił V0.1 na ok. 5/10 („zaokrąglone pudełko”, prosta szyjka, uproszczone ramiona rotora, generyczna szpula) i kazał zmienić metodę.

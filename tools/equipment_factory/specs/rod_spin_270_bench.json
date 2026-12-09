@@ -1,0 +1,358 @@
+{
+ "id": "rod_spin_270_bench",
+ "generator": "cad/rod_spin.py",
+ "generator_version": "0.1.1",
+ "type": "rod",
+ "category": "spinning",
+ "display": {
+  "brand": "BOREALIS",
+  "model": "GLIMT",
+  "label": "GLIMT 270 S",
+  "markings": [
+   "2.70 m",
+   "10-30 g",
+   "FAST",
+   "2 pcs",
+   "LINE 6-14 lb"
+  ]
+ },
+ "seed": 0,
+ "lod": "master",
+ "units": "mm",
+ "dimension_status": "(S) typical of 2.7 m 10-30 g two-piece spinning rods, no manufacturer drawing; (P) the generator's own choices (action exponent, guide spacing ratio, heights); (W) own design: hood outline, nut flutes, grip profiles, guide frames. Compatible with the factory reel V0.2 foot (60 x 18 x 3.2 mm, underside R13).",
+ "frame": {
+  "note": "The game's RodRig frame (Fishing.cs: ButtY, BlankStart, SegmentLength): blank along +Y, guides and the reel at -Z, mm. Exported GLB = this frame in metres (glTF +Y up, same handedness as Godot's rig; glTFast mirrors x, the rod is symmetric).",
+  "butt_y": -330.0,
+  "seat_centre_y": 100.0,
+  "blank_start_y": 250.0,
+  "joints": 10
+ },
+ "rod": {
+  "length": 2700.0,
+  "pieces": 2,
+  "casting_weight_g": [
+   10,
+   30
+  ],
+  "line_lb": [
+   6,
+   14
+  ],
+  "action": "Fast",
+  "power": "M"
+ },
+ "blank": {
+  "butt_diameter": 12.4,
+  "tip_diameter": 1.7,
+  "butt_end_s": 4.0,
+  "action_exponent": {
+   "ExtraFast": 0.75,
+   "Fast": 0.85,
+   "ModerateFast": 0.92,
+   "Moderate": 1.0,
+   "Slow": 1.15
+  },
+  "profile_samples": 40,
+  "ferrule": {
+   "type": "put_over",
+   "female_s": 1380.0,
+   "overlap": 95.0,
+   "wall": 0.55,
+   "flare_run": 70.0,
+   "mouth_round": 0.35,
+   "clearance": 0.03,
+   "whip_width": 16.0,
+   "whip_thickness": 0.22
+  }
+ },
+ "handle": {
+  "butt_cap": {
+   "y0": -330.0,
+   "y1": -312.0,
+   "diameter": 25.6,
+   "end_round": 4.2,
+   "logo_pocket_d": 14.0,
+   "logo_pocket_depth": 0.8,
+   "logo_disc_t": 0.6
+  },
+  "rear_grip": {
+   "material": "cork",
+   "y0": -312.0,
+   "y1": -178.0,
+   "profile": [
+    [
+     0.0,
+     24.0
+    ],
+    [
+     0.12,
+     25.2
+    ],
+    [
+     0.3,
+     25.6
+    ],
+    [
+     0.65,
+     23.6
+    ],
+    [
+     1.0,
+     20.8
+    ]
+   ],
+   "end_round": 1.4
+  },
+  "trims": [
+   {
+    "y0": -178.0,
+    "y1": -174.0,
+    "diameter": 16.4,
+    "round": 0.6
+   },
+   {
+    "y0": -64.0,
+    "y1": -60.0,
+    "diameter": 16.0,
+    "round": 0.6
+   },
+   {
+    "y0": 144.0,
+    "y1": 148.0,
+    "diameter": 21.6,
+    "round": 0.6
+   }
+  ],
+  "lower_grip": {
+   "material": "cork",
+   "y0": -60.0,
+   "y1": 22.0,
+   "profile": [
+    [
+     0.0,
+     19.6
+    ],
+    [
+     0.25,
+     21.8
+    ],
+    [
+     0.6,
+     22.6
+    ],
+    [
+     1.0,
+     21.4
+    ]
+   ],
+   "end_round": 1.1
+  },
+  "fore_grip": {
+   "material": "cork",
+   "y0": 148.0,
+   "y1": 242.0,
+   "profile": [
+    [
+     0.0,
+     21.4
+    ],
+    [
+     0.12,
+     22.2
+    ],
+    [
+     0.35,
+     21.0
+    ],
+    [
+     0.75,
+     17.2
+    ],
+    [
+     1.0,
+     15.2
+    ]
+   ],
+   "end_round": 1.0
+  },
+  "winding_check": {
+   "y0": 242.0,
+   "y1": 250.0,
+   "d0": 15.0,
+   "d1": 12.0,
+   "round": 0.5
+  },
+  "hook_keeper": {
+   "y": 262.0,
+   "foot_length": 7.0,
+   "loop_diameter": 5.0,
+   "wire": 0.8
+  }
+ },
+ "seat": {
+  "type": "pipe_downlocking",
+  "body_y0": 22.0,
+  "body_y1": 144.0,
+  "body_diameter": 20.5,
+  "thread": {
+   "y0": 24.0,
+   "y1": 60.0,
+   "core_diameter": 17.4,
+   "major_diameter": 19.0,
+   "pitch": 1.5,
+   "flank_deg": 60.0
+  },
+  "nut": {
+   "y0": 36.0,
+   "y1": 60.0,
+   "diameter": 25.0,
+   "flutes": 24,
+   "flute_width": 1.3,
+   "flute_depth": 0.55,
+   "round": 1.2
+  },
+  "sliding_hood": {
+   "y0": 60.0,
+   "y1": 80.0,
+   "back_diameter": 22.4,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "fixed_hood": {
+   "y0": 120.0,
+   "y1": 144.0,
+   "back_diameter": 21.6,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "foot": {
+   "length": 60.0,
+   "width": 18.0,
+   "thickness": 3.2,
+   "seat_radius": 13.0,
+   "clearance": 0.25
+  },
+  "grip_grooves": {
+   "y0": 86.0,
+   "y1": 116.0,
+   "count": 7,
+   "width": 1.4,
+   "depth": 0.45,
+   "sector_deg": 150.0
+  }
+ },
+ "guides": {
+  "layout": "geometric_from_tip",
+  "stripper_from_seat": 780.0,
+  "first_gap": 110.0,
+  "sizes": [
+   25,
+   16,
+   12,
+   10,
+   8,
+   7,
+   7,
+   7
+  ],
+  "heights": [
+   36.0,
+   22.0,
+   15.5,
+   12.0,
+   9.5,
+   8.0,
+   7.5,
+   7.0
+  ],
+  "frames": [
+   "two_leg",
+   "two_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg"
+  ],
+  "insert_id_ratio": 0.62,
+  "band_ratio": 0.085,
+  "ring_width_ratio": 0.1,
+  "foot_length_ratio": 0.5,
+  "foot_width_ratio": 0.16,
+  "foot_thickness": 0.55,
+  "leg_section": [
+   1.45,
+   0.85
+  ],
+  "tip_top": {
+   "size": 7,
+   "tube_length": 9.0,
+   "tube_wall": 0.3
+  }
+ },
+ "whipping": {
+  "thread_coat": 0.16,
+  "before_toe": 2.0,
+  "leg_gap": 0.8,
+  "shoulder_deg": 28.0,
+  "trim_band": 1.2,
+  "end_taper": 0.6
+ },
+ "line_path_check": {
+  "reel_line_exit_rig_mm": [
+   0.0,
+   140.0,
+   -62.4
+  ],
+  "note": "approx. top of the factory reel V0.2's spool lip on this seat (ReelFoot at ReelMount z -10.25, spool axis 77 mm below the foot, lip radius 24.8, lip ~40 mm ahead of the seat centre); checked again when the reel is fitted"
+ },
+ "wear": "new",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 80000,
+  "lod1": 20000,
+  "lod2": 6000,
+  "lod3": 1500
+ },
+ "tessellation": {
+  "master": [
+   0.01,
+   0.1
+  ],
+  "game": [
+   0.05,
+   0.3
+  ],
+  "game_small": [
+   0.08,
+   0.6
+  ],
+  "small_materials": [
+   "metal_frame",
+   "ceramic",
+   "thread",
+   "thread_trim"
+  ],
+  "note": "[linear mm, angular rad]; the B-rep is re-meshed from scratch for each (OCC keeps the first triangulation otherwise)"
+ },
+ "textures": {
+  "bake": 4096,
+  "game": 2048,
+  "decal": [
+   1024,
+   128
+  ]
+ },
+ "animation": {
+  "bend": "RodBendModel joints Seg0..Seg9 (game), guides children of their section",
+  "nut_turn_per_mm": "1/pitch"
+ },
+ "references": "No product data copied. Proportions: typical 2.7 m 10-30 g two-piece spinning rods (S). Own brand BOREALIS (project brand), model GLIMT (invented)."
+}

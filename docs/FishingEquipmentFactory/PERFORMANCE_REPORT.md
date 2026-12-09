@@ -21,3 +21,27 @@ Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez
 - Podział budżetu hero jest dziś prosty: korpus dostaje do 40 %, reszta proporcjonalnie, a części poniżej 3000 trójkątów zostają całe. Pokrętło hamulca (40,7 tys.) jest przeważone. Następny krok: wagi według widoczności z pierwszej osoby (gałka, rolka, krawędź szpuli i kabłąk ważniejsze niż spód korpusu).
 - LOD1–3 (70k / 20k / 4k) jeszcze nie powstają.
 - W grze nie było jeszcze pomiaru (model niepodpięty). Dla porównania: dzisiejsze kołowrotki Meshy mają 0,54–0,8 mln trójkątów, więc hero 180 tys. to 3–4× mniej.
+
+## rod_spin_270_bench V0.1 (wędka)
+
+Build B-rep ~80 s (venv, build123d/OCCT). Rendery clay: pełny zestaw ok. 3 min (Blender 5.3 bez okna, 96 spp).
+
+| Węzeł GLB gry | Trójkąty |
+|---|---|
+| Handle (rękojeść, uchwyt, zaślepka) | 39 694 |
+| Seg0 (przelotka 0, zaczep, blank) | 3 770 |
+| Seg1 | 168 |
+| Seg2 | 7 132 |
+| Seg3 | 1 364 |
+| Seg4 | 7 810 |
+| Seg5 | 6 610 |
+| Seg6 (nasuwka) | 4 590 |
+| Seg7 | 5 449 |
+| Seg8 | 10 118 |
+| Seg9 (szczytowa) | 9 081 |
+| **Razem** | **95 668** (budżet hero 80 000: **+20 %**) |
+
+- Master: 4 324 721 trójkątów. GLB gry: 3,1 MB bez tekstur.
+- Największe części: SeatThread 8 232 (w większości ukryty pod nakrętką), SeatBody 6 370, ramy przelotek 2,6–4,2 tys. każda, Nut 4 084, kaptury 3,7–4,1 tys.
+- Odchudzenie w V0.2: gwint tylko w widocznym odcinku, grubsza teselacja ram małych przelotek. LOD1–3 (20k / 6k / 1,5k) jeszcze nie powstają.
+- W grze nie było pomiaru (model niepodpięty). Dla porównania: wędki Meshy w grze mają 58–120 tys. trójkątów.

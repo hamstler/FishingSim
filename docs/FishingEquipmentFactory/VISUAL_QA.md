@@ -67,3 +67,60 @@ Wciąż amatorskie, do zrobienia w V0.3:
 4. Kabłąk: bryła drutu nieważna w OCC (przeciąganie z przejściem ROUND); do przebudowy jako rura po krzywej z naprawą ścian.
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
+
+## Wędki: rod_spin_270_bench V0.1 (2026-12-09), clay
+
+Arkusze w repo (zmniejszone):
+- [renders/rod_spin_270_v0.1_full.jpg](renders/rod_spin_270_v0.1_full.jpg): cała wędka z boku i 3/4, GLB z gry prosty i zgięty po 4° na staw;
+- [renders/rod_spin_270_v0.1_views.jpg](renders/rod_spin_270_v0.1_views.jpg): rękojeść i uchwyt;
+- [renders/rod_spin_270_v0.1_details.jpg](renders/rod_spin_270_v0.1_details.jpg): nakrętka z gwintem, wylot kaptura, zaślepka, przelotka zbierająca z boku i z przodu, omotka, mała przelotka, szczytowa, nasuwka;
+- [renders/rod_spin_270_v0.1_wire.jpg](renders/rod_spin_270_v0.1_wire.jpg): siatki i zaczep.
+
+Pełne PNG są w `X:\Gra\equipment-factory-builds\rod_v01\clay\final\`. Wszystkie ujęcia to Blender Cycles (headless, przez heavy-queue), jednolita szarość, bez materiałów.
+
+### Iteracja 1 (it01)
+- Stopka przelotki kończyła się kwadratowym klockiem, a nogi były do niego doklejone. Wyglądało to jak model z primitive'ów, nie jak tłoczona rama.
+- Rowki chwytu biegły dookoła korpusu uchwytu, także pod stopką kołowrotka.
+- Omotki Guide5 i Guide6 były bryłami nieważnymi (OCC), ShapeFix nie pomógł.
+- Blank nie był pocięty na sekcje: cały dolnik w Seg0, cała szczytówka w Seg6, Seg1 pusty.
+
+### Iteracja 2 (it02 i final)
+- Rama przelotki to jeden pas blachy: stopka przechodzi w nogę po krzywej. Dwie nogi przy dwóch największych przelotkach, potem jedna. Nogi pogrubione ([1,45, 0,85] mm).
+- Rowki chwytu tylko na górze (sektor 150°).
+- Wszystkie 65 brył są ważne.
+- `split_blank` tnie blank płaszczyznami stawów.
+- Teselacja: czyszczenie triangulacji OCC przed każdym przebiegiem. GLB gry spadł z 702 tys. do 95,7 tys. trójkątów.
+
+### Sprawdzenie GLB gry
+- Import w Blenderze: drzewo `Handle`, `Seg0..Seg9`, punkty. RodRoot, ReelMount, GripPoint, RodTip i LineGuidePoint0..7 zgadzają się z JSON-em do 0,0004 mm.
+- Test gięcia (każdy staw −4°): przelotki, omotki i nasuwka idą za swoimi sekcjami, przelotki leżą po wklęsłej stronie.
+- Na stawach widać lekkie załamania, bo sekcje są sztywne. W grze gięcie robi ten sam łańcuch stawów co dla modeli Meshy.
+
+### Uczciwa ocena V0.1
+
+Co działa:
+- Sylwetka i proporcje czytają się jak współczesny spinning: dzielony korek, uchwyt rurowy, długi smukły blank, malejące przelotki.
+- Gwint jest prawdziwą helisą, a nakrętka ma frezowane rowki.
+- Przelotki mają osobne oprawy i wkłady, a omotki są powłoką z żywicznymi ramionami, nie walcem.
+- Kontrola przebiegu żyłki i dopasowania stopki kołowrotka przechodzi.
+
+Czego brakuje do poziomu premium:
+1. **Przelotka zbierająca**: nogi to cienkie druty. Prawdziwa rama typu K/KL ma szerokie, tłoczone ramię z przetłoczeniem i trzecią podporę. Oprawa jest zbyt prostym torusem.
+2. **Przejście omotki w nogę**: przy końcu omotki widać mały „ząbek” pasa i lekkie wgniecenie powłoki nad stopką (zbliżenie `guide_whip`). Omotka powinna schodzić na nogę żywicznym klinem.
+3. **Zaczep na haczyk**: pięta stopki nadal kończy się klockiem.
+4. **Korpus uchwytu** to walec. Brak płaskiego kanału pod stopkę, brak okna podglądu blanku. Kaptury to własny projekt (W) bez porównania ze zdjęciami.
+5. **Brak drobnych szczegółów**: napisów i grafik na blanku (marka, model, ciężar wyrzutu), mikrostruktury nici, pierścieni z tworzywa przy kapsle.
+6. **Budżet**: 95,7 tys. trójkątów wobec 80 tys. hero. Nie ma LOD1–3, bake'a ani materiałów.
+7. **Referencje**: żaden wymiar nie jest (D). Proporcje nie zostały sprawdzone na zdjęciach wolnych licencyjnie, jak przy kołowrotku (REFERENCE_STUDY.md).
+8. **Gięcie**: sztywne sekcje dają załamania na stawach. Do rozważenia skinning (kość na staw) zamiast sztywnych sekcji.
+
+### Lista na V0.2 wędki (po ocenie użytkownika)
+1. Studium referencji: zdjęcia CC0/CC BY wędek spinningowych i przelotek (proporcje, wysokości ram, długości omotek).
+2. Rama zbierająca KL: szeroka tłoczona noga z przetłoczeniem, podpora, grubsza oprawa z fazą.
+3. Klin żywicy omotki na nogę. Stopki bez ząbka (pas wychodzi z omotki stycznie).
+4. Korpus uchwytu z płaskim kanałem pod stopkę i oknem na blank. Kaptury dopasowane do zdjęć.
+5. Zaczep z zaokrągloną piętą.
+6. Odchudzenie: gwint tylko w widocznym odcinku, mniej segmentów w drobnych częściach. Cel 70 tys. hero, potem LOD1–3.
+7. Materiały: karbon pod lakierem, korek, anodowane aluminium, ceramika, nić z żywicą, napisy (decale).
+8. Złożenie z kołowrotkiem V0.2 (stopka w uchwycie, żyłka z rzeczywistego wylotu szpuli).
+9. Ścieżka w Unity: sekcje fabryczne z k = 1, własne przelotki zamiast `DressRod`.

@@ -1,5 +1,15 @@
 # Changelog fabryki
 
+## Wędki 0.1.0 (2026-12-09), generator wędki spinningowej B-rep
+- `cad/rod_spin.py`: wędka spinningowa ze specu (`specs/rod_spin_270_bench.json`, BOREALIS GLIMT 270 S).
+  - Blank z prawem zwężania według akcji, nasuwka z omotką.
+  - Rękojeść dzielona (korek), zaślepka z logo.
+  - Uchwyt rurowy z gwintem helisą, nakrętką i kapturami.
+  - 8 przelotek (rama z pasa blachy, wkład, omotka-powłoka), szczytowa, zaczep.
+  - Blank pocięty na 10 sekcji gięcia ramy RodRig.
+- `cad/rod_build.py` i `cad/rod_glb.py`: części, GLB gry z hierarchią `Handle`/`Seg0..9` i punktami montażowymi, JSON z kontrolą przebiegu żyłki i stopki kołowrotka. Teselacja z czyszczeniem triangulacji OCC (`BRepTools.Clean_s`).
+- `cad/rod_clay.py`, `rod_render.sh`, `rod_render_set.sh`: rendery clay i test gięcia GLB w Blenderze headless.
+
 ## 0.2.0 (2026-12-09), przebudowa geometrii: B-rep zamiast siatek z primitive'ów
 - V0.1 zabezpieczone: tag `factory-reel-v0.1`, generator v0.1 bez zmian w `efactory/`.
 - Nowy generator `tools/equipment_factory/cad/` (build123d / OpenCASCADE), spec `specs/reel_spin_3000_v02.json`:
