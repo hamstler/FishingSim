@@ -79,7 +79,8 @@ def open_edge(faces, P):
     return bw[weld]
 
 
-def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002, mine=None, poke_mm=12.0, skin=None, sink=0.0):
+def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002, mine=None, poke_mm=12.0, skin=None, sink=0.0,
+               surface=False, gap_factor=0.0):
     """The inner surface under the outer layer: vertices within reach, behind it, whose nearest outer points are not
     on its open edge. Those farther than margin from the outer layer's open edge are never seen: their faces go (as
     MakeHuman's delete_verts does for the skin; marked in inner["hidden"], removed by the caller after all pairs). The
@@ -121,13 +122,26 @@ def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002,
         inner["P"][used_i[sel]] -= (depth[sel] + sink)[:, None] * nrm[sel]
         sunk = int(sel.sum())
     hidden = np.zeros(len(inner["P"]), bool)
-    hidden[used_i[(covered | poke) & (de > margin)]] = True
+    # where the outer layer stands off (a vest's front panels hanging off the chest) one looks in under its edge
+    # farther: the margin grows with the gap between the layers
+    hidden[used_i[(covered | poke) & (de > margin + gap_factor * np.maximum(-depth, 0))]] = True
     w = 1.0 / np.maximum(d, 1e-6) ** 2
     w /= w.sum(1, keepdims=True)
     Wf = np.einsum("vk,vkb->vb", w, outer["W"][used_o[j]])
     fol = used_i[under]                 # at an armhole's or a cuff's lip too: the lip carries what is under it
-    inner["W"][fol] = Wf[under]
+    if surface and under.any():
+        # exactly the weights of the outer surface's point over it (its triangle's barycentric blend)
+        tri = np.array([t for i in outer["keep"] for t in fan(outer["faces"][i])], np.int64)
+        cand = cl.candidates(tri, outer["P"], Pi[under])
+        t, bary = cl.partner(Pi[under], outer["P"], tri, cand)
+        Wf_s = np.einsum("vk,vkb->vb", bary, outer["W"][tri[t]])
+        inner["W"][fol] = Wf_s
+    else:
+        inner["W"][fol] = Wf[under]
     inner["hidden"] = inner.get("hidden", np.zeros(len(inner["P"]), bool)) | hidden
+    under_all = np.zeros(len(inner["P"]), bool)
+    under_all[used_i[under]] = True
+    inner["under_any"] = inner.get("under_any", np.zeros(len(inner["P"]), bool)) | under_all
     ed = inner.get("edge_dist", np.full(len(inner["P"]), np.inf))
     mine_i = (d[:, 0] < reach) & (mine[used_i] if mine is not None else True)   # only the edge of the layer over it
     ed[used_i[mine_i]] = np.minimum(ed[used_i[mine_i]], de[mine_i])
@@ -173,6 +187,33 @@ def tuck_under(inner, outer, skinP, skinN, clear=0.005):
     return {"tucked_vertices": int((move > 0).sum()), "max_tuck_mm": round(float(move.max() * 1000), 1)}
 
 
+def covered_by_ray(P, N, tris, reach=0.08):
+    """Which points have a layer over them: the ray from the point along its outward normal meets one of the
+    triangles (A, B, C arrays) within reach. Skin above a collar looks up past it and is not covered."""
+    A, B, C = tris
+    e1, e2 = B - A, C - A
+    cen = (A + B + C) / 3
+    tree = cKDTree(cen)
+    out = np.zeros(len(P), bool)
+    for k in range(len(P)):
+        idx = tree.query_ball_point(P[k], reach + 0.05)
+        if not idx:
+            continue
+        idx = np.asarray(idx)
+        a, f1, f2 = A[idx], e1[idx], e2[idx]
+        pv = np.cross(N[k], f2)
+        det = np.einsum("ij,ij->i", f1, pv)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        tv = P[k] - a
+        u = np.einsum("ij,ij->i", tv, pv) * inv
+        qv = np.cross(tv, f1)
+        v = (qv @ N[k]) * inv
+        t = np.einsum("ij,ij->i", f2, qv) * inv
+        out[k] = bool((ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > -0.002) & (t < reach)).any())
+    return out
+
+
 def fan(f):
     return [(f[0], f[k], f[k + 1]) for k in range(1, len(f) - 1)]
 
@@ -194,6 +235,95 @@ def remap(W, names, mapping):
                 W[:, k] -= moved
                 break
     return W
+
+
+def tighten_cuffs(g, skinP, names, length=0.06, gap_mm=4.0, bones=("lowerarm", "hand"), skinW=None, follow=0.0,
+                  follow_length=0.03, close=True):
+    """Finds the cuff one sees: the sleeve's end along the arm (g["cuff_rim"], what the skin is kept inside of).
+    With close, a buttoned cuff: the sleeve's last `length` closes in round the wrist (gap_mm off the skin at the rim,
+    easing back to the sleeve's own width at `length` from it), and with follow its end takes part of the hand's
+    weights. Tried and not used by angler_v02: the back of the hand came through the closed cuff whenever the wrist
+    bent (up to 15 mm)."""
+    gap = gap_mm / 1000
+    used = np.unique(np.concatenate([np.asarray(g["faces"][i]) for i in g["keep"]]))
+    # the sleeve's end along the arm (its open edge is the turned-back hem's, ~7 cm up inside the sleeve; the cuff
+    # one sees is the fold beyond it)
+    sel_l, s_l, rim_l = [], [], []
+    for side in ("_l", "_r"):
+        cols = [k for k, nm in enumerate(names) if nm.startswith(tuple(bones)) and nm.endswith(side)]
+        S = used[g["W"][used][:, cols].sum(1) > 0.5]
+        if len(S) < 10:
+            continue
+        X = g["P"][S]
+        c = X.mean(0)
+        ax = np.linalg.svd(X - c, full_matrices=False)[2][0]
+        if ax[0] * (1 if side == "_l" else -1) < 0:      # towards the hand: away from the body's middle
+            ax = -ax
+        t = (X - c) @ ax
+        end = np.percentile(t, 99.5)
+        k = t > end - length
+        sel_l.append(S[k])
+        s_l.append(np.clip((end - t[k]) / length, 0, 1))
+        rim_l.append(S[t > end - 0.01])
+        info = g.setdefault("cuff_info", {})
+        info[side] = {"end": [round(float(x), 3) for x in c + ax * end], "axis": [round(float(x), 2) for x in ax],
+                      "n": int(k.sum())}
+    if not sel_l:
+        return {"vertices": 0}
+    sel, s, rim = np.concatenate(sel_l), np.concatenate(s_l), np.concatenate(rim_l)
+    g["cuff_rim"] = rim                  # the cuff one sees (the fold), for the skin kept inside it
+    s_raw = s.copy()
+    s = s * s * (3 - 2 * s)
+    tree = cKDTree(skinP)
+    moved = np.zeros(len(sel))
+    for _ in range(4 if close else 0):  # the nearest skin point changes as the cloth comes in: a few small steps
+        ds, js = tree.query(g["P"][sel])
+        target = gap + np.maximum(ds - gap, 0) * s
+        mv = np.maximum(ds - target, 0) * 0.5
+        dirn = (skinP[js] - g["P"][sel]) / np.maximum(ds, 1e-9)[:, None]
+        g["P"][sel] += dirn * mv[:, None]
+        moved += mv
+    if skinW is not None and follow > 0 and close:
+        # the cuff's end is pushed about by the hand: over its last follow_length it takes up to `follow` of the
+        # skin's own weights under it (the hand's), the rest stays with the forearm
+        d_end = s_raw * length                              # distance from the end along the arm
+        h = follow * np.clip(1 - d_end / follow_length, 0, 1)
+        g["cuff_follow"] = (sel, h)       # applied once the layers have set the sleeve's weights
+    ds, _ = tree.query(g["P"][rim])
+    return {"sides": g.get("cuff_info"), "vertices": int(len(sel)), "max_move_mm": round(float(moved.max() * 1000), 1),
+            "rim_gap_mm": [round(float(ds.min() * 1000), 1), round(float(np.median(ds) * 1000), 1)]}
+
+
+def subdivide(g, P, keep):
+    """One linear subdivision of the kept faces (an n-gon -> n quads through its edges' middles and its centre, UVs
+    alike). The shape stays; the new vertices get their own place off the layers under them and their own weights, so
+    a coarse garment over a finer one bends with it (a vest's big quads cut chords through the shirt over the belly
+    when the body bent)."""
+    P = [p for p in P]
+    VT = [t for t in g["VT"]]
+    mid_p, mid_t = {}, {}
+
+    def mid(store, arr, a, b):
+        k = (min(a, b), max(a, b))
+        if k not in store:
+            store[k] = len(arr)
+            arr.append((np.asarray(arr[a], float) + np.asarray(arr[b], float)) / 2)
+        return store[k]
+    faces, fuv = [], []
+    for i in keep:
+        f, t = g["faces"][i], g["fuv"][i]
+        n = len(f)
+        c = len(P)
+        P.append(np.mean([P[v] for v in f], 0))
+        ct = len(VT)
+        VT.append(np.mean([VT[v] for v in t], 0))
+        mp = [mid(mid_p, P, f[k], f[(k + 1) % n]) for k in range(n)]
+        mt = [mid(mid_t, VT, t[k], t[(k + 1) % n]) for k in range(n)]
+        for k in range(n):
+            faces.append([f[k], mp[k], c, mp[k - 1]])
+            fuv.append([t[k], mt[k], ct, mt[k - 1]])
+    g.update(faces=faces, fuv=fuv, VT=np.array(VT))
+    return np.array(P), list(range(len(faces)))
 
 
 def smooth_cut_edge(g, before_keep, iterations=12):
@@ -336,6 +466,8 @@ def build(spec_path, out_dir, size):
         if "components" in item:
             lab = cl.components(g["faces"], len(P))
             keep = [i for i in keep if lab[g["faces"][i][0]] in item["components"]]
+        for _ in range(item.get("subdivide", 0)):
+            P, keep = subdivide(g, P, keep)
         W = cl.skin_weights_at(P, V, Wb, nbody)
         cut_from = None
         if "cut" in item:              # by the skin's own weights (before any reweight below)
@@ -348,6 +480,10 @@ def build(spec_path, out_dir, size):
         g.update(P=P, W=W, keep=keep)
         if cut_from is not None:
             report.setdefault("cut_edge_smoothed", {})[item["id"]] = smooth_cut_edge(g, cut_from)
+            P = g["P"]
+        if "tighten_cuffs" in item:
+            report.setdefault("cuffs_tightened", {})[item["id"]] = tighten_cuffs(g, V[:nbody], ctx["names"], skinW=Wb[:nbody],
+                                                                                 **item["tighten_cuffs"])
             P = g["P"]
         tv, _ = tx.triangles([g["faces"][i] for i in keep], [g["fuv"][i] for i in keep])
         g["N"] = vertex_normals(P, tv)
@@ -398,11 +534,15 @@ def build(spec_path, out_dir, size):
             report.setdefault("layers", []).append({"outer": gid, "inner": inner_id, "pushed_vertices": n,
                                                      "max_push_mm": round(mx, 2)})
         outer["W"] = weights_under(outer["P"])
+        W_under = outer["W"].copy()
         item = next(it for it in spec["items"] if it["id"] == gid)
         if "reweight" in item:
             outer["W"] = remap(outer["W"], ctx["names"], item["reweight"])
         if item.get("smooth_weights"):
             smooth_garment_weights(outer, item["smooth_weights"])
+        if "cuff_follow" in outer:
+            sel, h = outer["cuff_follow"]
+            outer["W"][sel] = (1 - h)[:, None] * outer["W"][sel] + h[:, None] * W_under[sel]
         tv, _ = tx.triangles([outer["faces"][i] for i in outer["keep"]], [outer["fuv"][i] for i in outer["keep"]])
         outer["N"] = vertex_normals(outer["P"], tv)
         under[gid] = {"P": outer["P"][ou], "N": outer["N"][ou], "W": outer["W"][ou],
@@ -428,17 +568,77 @@ def build(spec_path, out_dir, size):
     # MakeHuman's lists were made for the whole outfit (the suit's own collar sits higher than this shirt's): skin
     # within the keep band of a worn garment's open edge stays, and the hiding below decides about it
     band = spec.get("keep_band", {}).get("Body", 0.0)
+    rim_d = np.full(nbody, np.inf)
     if band > 0:
         rims = []
         for item in spec["items"]:
             if item["id"] in spec.get("keep_band_rims_of", []):
                 g = garments[item["id"]]
                 e = open_edge([g["faces"][i] for i in g["keep"]], g["P"])
+                if "cuff_rim" in g:
+                    # a sleeve's open edge is its turned-back hem, inside the sleeve: the cuff's rim is the fold
+                    armw = g["W"][:, [k for k, nm in enumerate(ctx["names"]) if nm.startswith(("lowerarm", "hand"))]].sum(1)
+                    e &= armw <= 0.5
                 rims.append(g["P"][e])
         rim_d, _ = cKDTree(np.concatenate(rims)).query(V[:nbody])
         kept_back = dele[:nbody] & (rim_d < band)
         dele[:nbody] &= ~kept_back
         report["delete_verts_kept_at_rims"] = int(kept_back.sum())
+    # cuffs: the skin stays further into a sleeve (seen up an open cuff, a forearm that ends 2.5 cm in leaves a dark
+    # hollow); a rim vertex counts as a cuff's when its garment follows the forearm or the hand there
+    cuff_band = spec.get("cuff_band", 0.0)
+    cuff_d = np.full(nbody, np.inf)
+    if cuff_band > 0:
+        arm = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(("lowerarm", "hand"))]
+        cuffs = []
+        for item in spec["items"]:
+            if item["id"] in spec.get("keep_band_rims_of", []):
+                g = garments[item["id"]]
+                if "cuff_rim" in g:
+                    cuffs.append(g["P"][g["cuff_rim"]])
+                    continue
+                e = np.where(open_edge([g["faces"][i] for i in g["keep"]], g["P"]))[0]
+                e = e[g["W"][e][:, arm].sum(1) > 0.5]
+                cuffs.append(g["P"][e])
+        if cuffs and len(np.concatenate(cuffs)):
+            cuff_d, _ = cKDTree(np.concatenate(cuffs)).query(V[:nbody])
+    # the collar: its open edge is the turned-down collar's lower edge, outside and ~5 cm below the opening one looks
+    # into (the fold on top of the collar stand, like a cuff's); the skin stays within collar_band of that fold, i.e.
+    # of the garment's highest point in each direction round the neck
+    collar_band = spec.get("collar_band", 0.0)
+    collar_d = np.full(nbody, np.inf)
+    if collar_band > 0:
+        neck = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(spec.get("collar_bones", ["neck"])))]
+        skin_neck = V[:nbody][Wb[:nbody][:, neck].sum(1) > 0.5]
+        cx, cz = skin_neck[:, 0].mean(), skin_neck[:, 2].mean()
+        y0 = skin_neck[:, 1].min() - 0.06
+        tops = []
+        for item in spec["items"]:
+            if item["id"] in spec.get("keep_band_rims_of", []):
+                g = garments[item["id"]]
+                u = np.unique(np.concatenate([np.asarray(g["faces"][i]) for i in g["keep"]]))
+                Q = g["P"][u]
+                r = np.hypot(Q[:, 0] - cx, Q[:, 2] - cz)
+                Q = Q[(r < 0.13) & (Q[:, 1] > y0)]
+                sector = ((np.arctan2(Q[:, 2] - cz, Q[:, 0] - cx) + np.pi) / (2 * np.pi) * 48).astype(int) % 48
+                for k in np.unique(sector):
+                    q = Q[sector == k]
+                    tops.append(q[np.argmax(q[:, 1])])
+        if tops:
+            collar_d, _ = cKDTree(np.array(tops)).query(V[:nbody])
+            report["collar_fold"] = {"points": len(tops), "y": [round(float(min(t[1] for t in tops)), 3),
+                                                                 round(float(max(t[1] for t in tops)), 3)]}
+    # MakeHuman's list goes only where a layer of this outfit really lies over the skin (decided with the pairs below)
+    only_under = spec.get("delete_only_under", [])
+    mh_dele = None
+    if only_under:
+        mh_dele = np.zeros(nbody, bool)
+        for item in spec["items"]:
+            if item["source"] in only_under:
+                dv = np.asarray(garments[item["id"]]["delete"], int)
+                mh_dele[dv[dv < nbody]] = True
+        mh_dele &= dele[:nbody]
+        dele[:nbody] &= ~mh_dele
     keep_body = [i for i, f in enumerate(ctx["faces"]) if max(f) < nbody and not dele[f].any()]
     P_body = V[:nbody] if ctx["bind_modelled"] else ctx["posed"]
     body_g = {"P": V[:nbody], "faces": ctx["faces"], "keep": keep_body, "W": Wb.copy()}
@@ -456,16 +656,59 @@ def build(spec_path, out_dir, size):
         outs = [o for i, o in spec.get("hide", []) if i == inner_id]
         D = np.stack([near(allg[o], allg[inner_id]["P"]) for o in outs])
         nearest[inner_id] = (outs, D.argmin(0))
+    nh = spec.get("never_hide_bones")
+    W_bare = None
+    if nh:
+        cols = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(nh))]
+        bare_w = body_g["W"][:, cols].sum(1) > 0.5
+        W_bare = body_g["W"][bare_w].copy()
     for inner_id, outer_id in spec.get("hide", []):
         outs, arg = nearest[inner_id]
         r = hide_under(allg[inner_id], allg[outer_id], mine=arg == outs.index(outer_id),
                        reach=spec.get("hide_reach", {}).get(outer_id, 0.05),
                        margin=spec.get("hide_margin", {}).get(f"{inner_id}>{outer_id}", 0.03),
+                       gap_factor=spec.get("hide_gap_factor", {}).get(f"{inner_id}>{outer_id}", 0.0),
                        skin=None if inner_id == "Body" else body_g["P"],
-                       sink=spec.get("sink", {}).get(f"{inner_id}>{outer_id}", 0.0))
+                       sink=spec.get("sink", {}).get(f"{inner_id}>{outer_id}", 0.0),
+                       surface=f"{inner_id}>{outer_id}" in spec.get("surface_weights", []))
         report.setdefault("hidden", []).append(dict(inner=inner_id, outer=outer_id, **r))
+    if W_bare is not None:
+        # hands and head keep their own weights too (a hand's skin under a cuff followed the forearm while the rest
+        # of the hand followed the hand: the thumb's root tore)
+        body_g["W"][bare_w] = W_bare
     # the faces go only now, after every pair has been weighed (a shirt hidden under the vest still decides how the
     # skin under it moves)
+    body_cov = None
+    if mh_dele is not None or spec.get("body_hide_by_ray", False):
+        # skin goes only where a layer of this outfit really lies over it: MakeHuman's list, and our own hiding too (a
+        # turned-down collar's faces point every way and hid the nape above it)
+        tvb = np.array([t for i in body_g["keep"] for t in fan(body_g["faces"][i])], np.int64)
+        Nb = vertex_normals(body_g["P"], tvb)
+        tris = [[], [], []]
+        for gid2, g2 in garments.items():
+            if gid2 in ("Hair", "Brows", "Lashes", "Eyes"):
+                continue
+            tg = np.array([t for i in g2["keep"] for t in fan(g2["faces"][i])], np.int64)
+            for k in range(3):
+                tris[k].append(g2["P"][tg[:, k]])
+        tris = [np.concatenate(x) for x in tris]
+        want = body_g.get("hidden", np.zeros(nbody, bool)).copy()
+        if mh_dele is not None:
+            want |= mh_dele
+        sel = np.where(want)[0]
+        body_cov = np.zeros(nbody, bool)
+        body_cov[sel] = covered_by_ray(body_g["P"][sel], Nb[sel], tris)
+        if mh_dele is not None:
+            mh_cov = mh_dele & body_cov
+            report["mh_delete_list"] = {"listed": int(mh_dele.sum()), "covered_and_removed": int(mh_cov.sum())}
+        if spec.get("body_hide_by_ray", False):
+            h0 = int(body_g["hidden"].sum())
+            # only at the neck and the forearms, by the openings (in folds, an armpit, the skin's normal runs along the
+            # cloth and misses it); a turned-down collar or a cuff's fold made skin beyond them look covered
+            ray_b = tuple(spec.get("ray_bones", ["neck", "head"]))
+            neck = body_g["W"][:, [k for k, nm in enumerate(ctx["names"]) if nm.startswith(ray_b)]].sum(1) > 0.2
+            body_g["hidden"] &= body_cov | ~neck
+            report["body_hidden_kept_uncovered"] = h0 - int(body_g["hidden"].sum())
     for gid, g in allg.items():
         if "hidden" in g:
             n0 = len(g["keep"])
@@ -476,11 +719,51 @@ def build(spec_path, out_dir, size):
             # brim: one ring of faces more would open a hole one sees into)
             band = spec.get("keep_band", {}).get(gid, 0.0)
             near_rim = g["edge_dist"] < band
-            g["keep"] = [i for i in g["keep"]
-                         if not ((g["hidden"][g["faces"][i]].all() if whole else g["hidden"][g["faces"][i]].any())
-                                 and not near_rim[g["faces"][i]].any())]
+            hid = g["hidden"]
+            # MakeHuman's list (skin with a layer really over it) is kept back only at the visible rims: the shirt's
+            # collar and cuffs (a trousers' waistband lies under the shirt; its skin goes)
+            mh = mh_cov if (gid == "Body" and mh_dele is not None) else np.zeros(len(hid), bool)
+            if gid == "Body" and spec.get("never_hide_bones"):
+                # always bare: the hands and the head (a sleeve's cuff or a hat's brim reaching over them removed
+                # skin one sees)
+                cols = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(spec["never_hide_bones"]))]
+                bare = g["W"][:, cols].sum(1) > 0.5
+                hid = hid & ~bare
+                if mh_dele is not None:
+                    mh_cov = mh_cov & ~bare
+            if gid == "Body":
+                if spec.get("body_rims_only", False):
+                    # only the openings one looks into (collar, neckline, cuffs); an edge inside the clothes (a
+                    # waistband under the shirt, a hem inside a sleeve) protects nothing
+                    near_rim = (rim_d < band) | (cuff_d < cuff_band) | (collar_d < collar_band)
+                else:
+                    near_rim = near_rim | (cuff_d < cuff_band) | (collar_d < collar_band)
+            mh_keep = (rim_d < band) | (cuff_d < cuff_band) | (collar_d < collar_band) if gid == "Body" else near_rim
+            # a face reaching out from under the layer over it stays (a big shirt quad with one corner deep under the
+            # vest and the others outside it left a hole one saw into beside the vest's edge)
+            out_keep = g.get("under_any", np.ones(len(hid), bool)) if gid in spec.get("keep_faces_reaching_out", [])                 else np.ones(len(hid), bool)
+            def gone(f):
+                return (((hid[f].all() if whole else (hid[f].any() and out_keep[f].all())) and not near_rim[f].any())
+                        or (mh[f].any() and not mh_keep[f].any()))
+            g["keep"] = [i for i in g["keep"] if not gone(g["faces"][i])]
             report.setdefault("faces_hidden", {})[gid] = n0 - len(g["keep"])
     keep_body = body_g["keep"]
+    # skin left under the clothes (the ring of faces at a rim reaches in past the band, and the band itself) sinks in,
+    # deeper the further it lies from the opening: unseen, and it keeps inside as the cloth and the limb turn apart
+    sink_b = spec.get("under_sink", {}).get("Body", 0.0)
+    if sink_b > 0 and ctx["bind_modelled"]:
+        tvb = np.array([t for i in keep_body for t in fan(body_g["faces"][i])], np.int64)
+        Nb = vertex_normals(P_body, tvb)
+        hidb = body_g.get("hidden", np.zeros(nbody, bool)).copy()
+        if mh_dele is not None:
+            hidb |= mh_cov
+        into = np.minimum(body_g.get("edge_dist", np.full(nbody, np.inf)), np.minimum(rim_d, cuff_d))
+        amt = sink_b * np.clip(into / max(band, 1e-6), 0, 1) * hidb
+        if spec.get("under_sink_bones"):
+            cols = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(spec["under_sink_bones"]))]
+            amt = amt * np.clip(body_g["W"][:, cols].sum(1), 0, 1)
+        P_body = P_body - Nb * amt[:, None]
+        report["under_sink"] = {"vertices": int((amt > 0).sum()), "max_mm": round(float(amt.max() * 1000), 1)}
     meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     skin = spec["skin"]
     images = []
@@ -489,7 +772,7 @@ def build(spec_path, out_dir, size):
     images.append((skin_png, "image/png"))
     materials = [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0,
                                                             "roughnessFactor": skin["roughness"]}}]
-    report["body"] = {"faces_kept": len(keep_body), "vertices_deleted": int(dele[:nbody].sum())}
+    report["body"] = {"faces_kept": len(keep_body), "mh_delete_list_vertices": int(dele[:nbody].sum())}
 
     for item in spec["items"]:
         g = garments[item["id"]]

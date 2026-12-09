@@ -23,7 +23,7 @@ POSES = [("Idle_Loop", 0.0), ("Walk_Loop", 0.25), ("Walk_Loop", 0.75), ("Idle_Fo
 
 
 # ------------------------------------------------------------------ Blender side
-def blender_main(npz, compare, out):
+def blender_main(npz, compare, out, closeups=False):
     import bpy
     import numpy as np
     from mathutils import Vector
@@ -231,6 +231,34 @@ def blender_main(npz, compare, out):
             bpy.data.objects.remove(x, do_unlink=True)
 
     os.makedirs(out, exist_ok=True)
+    if closeups:
+        # perspective close-ups of the modelled pose: where clothes meet skin and hair (rims, brim, collar, cuffs)
+        o = make_set(labels[0], 0)
+        lo, hi = bounds(o)
+        cx, cy, top = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]
+        cam.data.type = "PERSP"
+        cam.data.lens = 85
+        sc.render.resolution_x, sc.render.resolution_y = 900, 900
+        head = Vector((cx, cy, top - 0.13))
+        neck = Vector((cx, cy, top - 0.30))
+        wrist = Vector((lo[0] + 0.09 * (hi[0] - lo[0]), cy, top - 0.80))     # the left cuff (Blender -X)
+        feet = Vector((cx, cy, 0.08))
+        shots = [("head_front", head, (0, -1, 0.05), 0.9), ("head_side", head, (1, 0, 0.05), 0.9),
+                 ("head_back", head, (0, 1, 0.1), 0.9), ("head_below", head, (0.3, -1, -0.45), 0.9),
+                 ("collar_front", neck, (0.25, -1, 0.15), 1.0), ("collar_back", neck, (-0.2, 1, 0.2), 1.0),
+                 ("cuff", wrist, (-0.2, -1, -0.1), 0.8), ("boots", feet, (0.5, -1, 0.35), 1.6)]
+        sun.rotation_euler = (np.radians(50), 0, np.radians(30))
+        for name, at, dirn, dist in shots:
+            d_ = Vector(dirn).normalized()
+            cam.location = at + d_ * dist
+            cam.rotation_euler = (at - cam.location).to_track_quat("-Z", "Y").to_euler()
+            wall = backdrop("wall", 0, plain)
+            wall.location = at - d_ * 1.5
+            wall.rotation_euler = (-d_).to_track_quat("Z", "Y").to_euler()
+            sc.render.filepath = os.path.join(out, f"close_{name}.png")
+            bpy.ops.render.render(write_still=True)
+            bpy.data.objects.remove(wall, do_unlink=True)
+        return
     for k, label in enumerate(labels):
         o = make_set(label, k)
         views = ("front", "side", "back") if label in ("modelled", "rest") else ("three",)
@@ -322,14 +350,31 @@ def prepare(model_path, out, npz_name="poses.npz", textured=False):
     return [p[0] for p in poses]
 
 
-def sheets(out, labels, title, textured=False):
-    from PIL import Image, ImageDraw, ImageFont
+def closeup_sheet(out, title):
+    from PIL import Image, ImageDraw
+    names = ["head_front", "head_side", "head_back", "head_below", "collar_front", "collar_back", "cuff", "boots"]
+    ims = [Image.open(os.path.join(out, f"close_{n}.png")).convert("RGB") for n in names]
+    w, h = ims[0].size
+    sheet = Image.new("RGB", (w * 4, h * 2 + 50), (245, 245, 245))
+    dr = ImageDraw.Draw(sheet)
+    dr.text((12, 10), f"{title}: close-ups of the modelled pose (Cycles)", fill=(20, 20, 20), font=font(30))
+    for i, (im, n) in enumerate(zip(ims, names)):
+        x, y = (i % 4) * w, 50 + (i // 4) * h
+        sheet.paste(im, (x, y))
+        dr.text((x + 10, y + 8), n, fill=(30, 30, 30), font=font(22))
+    sheet.save(os.path.join(out, "sheet_closeups.png"))
 
-    def font(size):
-        for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):
-            if os.path.exists(f):
-                return ImageFont.truetype(f, size)
-        return ImageFont.load_default()
+
+def font(size):
+    from PIL import ImageFont
+    for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):
+        if os.path.exists(f):
+            return ImageFont.truetype(f, size)
+    return ImageFont.load_default()
+
+
+def sheets(out, labels, title, textured=False):
+    from PIL import Image, ImageDraw
 
     def join(files, names, path, head):
         ims = [Image.open(os.path.join(out, f)).convert("RGB") for f in files]
@@ -370,7 +415,7 @@ def sheets(out, labels, title, textured=False):
 def main():
     if "--" in sys.argv:            # inside Blender
         args = sys.argv[sys.argv.index("--") + 1:]
-        blender_main(args[0], args[1] if args[1] != "-" else None, args[2])
+        blender_main(args[0], args[1] if args[1] != "-" else None, args[2], len(args) > 3 and args[3] == "closeups")
         return
     import argparse
     ap = argparse.ArgumentParser()
@@ -381,7 +426,15 @@ def main():
     ap.add_argument("--title", default="angler_v01")
     ap.add_argument("--reference", default="mh_male_worker", help="a villager id rendered in the same frames ('' = none)")
     ap.add_argument("--textured", action="store_true", help="every mesh with its pictures (MODEL's textures/ folder)")
+    ap.add_argument("--closeups", action="store_true", help="only close-ups of the modelled pose (head, collar, cuff, boots)")
     a = ap.parse_args()
+    if a.closeups:
+        prepare(a.model, a.out, textured=a.textured)
+        subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
+                        os.path.join(a.out, "poses.npz"), "-", a.out, "closeups"], check=True)
+        closeup_sheet(a.out, a.title)
+        print("[render] close-ups in", a.out)
+        return
     labels = prepare(a.model, a.out, textured=a.textured)
     if a.reference:
         prepare(a.reference, a.out, "poses_ref.npz")

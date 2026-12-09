@@ -235,7 +235,12 @@ def main():
                 if through.any():
                     r["frames_through"] += 1
                 if worst > r["worst_mm"]:
-                    r.update(worst_mm=round(worst, 2), worst_at=f"{name}@{f:.2f}", worst_count=int(through.sum()))
+                    r.update(worst_mm=round(worst, 2), worst_at=f"{name}@{f:.2f}", worst_count=int(through.sum()),
+                             worst_where=[round(float(x), 3) for x in bind[p["inner"]][0][p["idx"][int(depth.argmax())]]])
+                if through.any():
+                    spots = r.setdefault("spots", {})
+                    for v in p["idx"][through]:
+                        spots[int(v)] = max(spots.get(int(v), 0.0), round(float(depth[list(p["idx"]).index(v)] * 1000), 1))
     ok = all(r["worst_mm"] <= LIMIT_MM and r["through_in_modelled_pose"] == 0 for r in rows.values())
     rep = {"model": a.model, "frames_per_animation": a.frames, "animations": len(anims.by_name),
            "through_mm": THROUGH * 1000, "limit_mm": LIMIT_MM, "pass": ok, "pairs": rows}

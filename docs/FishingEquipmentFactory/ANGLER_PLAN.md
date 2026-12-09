@@ -29,9 +29,16 @@ Specyfikacja JSON → własny deterministyczny generator → ten sam wynik za ka
 ## Dalej (każde po akceptacji poprzedniego)
 
 - **V0.2 ubranie wędkarza**: koszula flanelowa, kamizelka z kieszeniami, spodnie, czapka, buty. Ubrania CC0 MakeHuman dopasowane do ciała albo własne powłoki (offset od skóry + szwy). QA: przenikanie skóra–tkanina w każdej pozie (0 przy 1 mm).
-  **Stan V0.2 (2026-12-09)**: zbudowane, czeka na akceptację, opis: [ANGLER_V02.md](ANGLER_V02.md). Ubrania CC0 MakeHumana dopasowane własnym kodem (`outfit.py`). Test przenikania: 10 z 11 par bez przebić > 1 mm (23 animacje × 12 klatek, poza modelowa), w dużej części dzięki usunięciu niewidocznej powierzchni pod ubraniem; skóra pod koszulą nad obojczykami wychodzi do 8,1 mm w 49 klatkach (FAIL). Rozciągnięcia spodni i kamizelki w skłonach i przysiadach (rig_qa do 8 %) czekają na korekty w V0.4.
+  **Stan V0.2 (2026-12-09)**: zbudowane, czeka na akceptację, opis: [ANGLER_V02.md](ANGLER_V02.md). Ubrania CC0 MakeHumana dopasowane własnym kodem (`outfit.py`). Test przenikania: 10 z 11 par bez przebić > 1 mm (23 animacje × 12 klatek, poza modelowa), w dużej części dzięki usunięciu niewidocznej powierzchni pod ubraniem; skóra wychodzi na brzeg kołnierza w jednym miejscu do 7,8 mm w 45 klatkach (FAIL). Po pierwszym pokazie naprawione dziury: czoło pod rondem, kark, mankiety, bok szyi pod kołnierzem. Otwarte: szczeliny na wylot przy przednich brzegach kamizelki. Rozciągnięcia spodni i kamizelki w skłonach i przysiadach (rig_qa do 8 %) czekają na korekty w V0.4.
 - **V0.3 w grze**: wędkarze nad wodą i ciało gracza zamiast modeli Meshy, LOD, smoke i rendery.
 - **V0.4 animacje wędkarskie**: rzut, zwijanie, zacięcie, hol. Ruch sterowany fizyką wędki (obroty korbki = zwinięta żyłka, łuk rzutu = siła). Kontakty dłoni z rękojeścią i gałką mierzone w mm, kolizje palców z kołowrotkiem w każdym kącie korbki.
+  Wymaganie użytkownika (2026-12-09): „efekt końcowy wizualny musi być idealny i mieć pełne animacje rzutów, zwijania, skręcania hamulca z przodu, z tyłu, otwierania kabłąka, zamykania itp.” Lista do zrobienia (każda z pomiarem kontaktu dłoni i palców z częścią kołowrotka):
+  - rzut znad głowy i z boku: palec wskazujący zbiera żyłkę z rolki, otwarcie kabłąka, zamach, puszczenie żyłki we właściwej fazie, lot;
+  - zamknięcie kabłąka ręką i obrotem korbki;
+  - zwijanie: lewa dłoń na gałce korbki (kołowrotek z korbką z lewej), prawa trzyma rękojeść, tempo z prędkości zwijania w grze;
+  - regulacja hamulca: przedniego (gałka na szpuli) i tylnego (gałka z tyłu korpusu), obrót palcami o kąt zgodny z ustawieniem w grze;
+  - zacięcie, hol (pompowanie wędką), podbieranie; odkładanie na podpórkę i podnoszenie.
+  Kołowrotek z hamulcem tylnym wymaga modelu z tylną gałką: fabryczny `reel_spin_3000` ma hamulec przedni; nowe rodziny kołowrotków to etap 3 fabryki, który rusza tylko na polecenie użytkownika.
 
 ## Co jest potrzebne przed startem (zgoda użytkownika)
 
