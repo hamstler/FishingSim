@@ -1,0 +1,1167 @@
+{
+ "id": "rod_fjern_450",
+ "generator": "cad/rod_spin.py",
+ "generator_version": "0.4.0",
+ "type": "rod",
+ "category": "feeder",
+ "display": {
+  "brand": "BOREALIS",
+  "model": "FJERN DISTANCE FEEDER",
+  "label": "FJERN DISTANCE FEEDER 450 H",
+  "markings": [
+   "4.50 m",
+   "65-165 g",
+   "FAST",
+   "3 pcs",
+   "LINE 8-15 lb"
+  ]
+ },
+ "seed": 0,
+ "lod": "master",
+ "units": "mm",
+ "dimension_status": "(S) typical of the category (ROD_MARKET_STUDY.md), no maker's drawing; (W) blank diameters from the bend solver (rod_bend); (P) the generator's own choice",
+ "frame": {
+  "note": "The game's RodRig frame (Fishing.cs: ButtY, BlankStart, SegmentLength): blank along +Y, guides and the reel at -Z, mm. Exported GLB = this frame in metres (glTF +Y up, same handedness as Godot's rig; glTFast mirrors x, the rod is symmetric).",
+  "butt_y": -330.0,
+  "seat_centre_y": 100.0,
+  "blank_start_y": 250.0,
+  "joints": 10
+ },
+ "rod": {
+  "length": 4500.0,
+  "pieces": 3,
+  "casting_weight_g": [
+   65.0,
+   165.0
+  ],
+  "test_curve_lb": null,
+  "line_lb": [
+   8,
+   15
+  ],
+  "action": "Fast",
+  "power": "H"
+ },
+ "blank": {
+  "butt_diameter": 17.57,
+  "tip_diameter": 1.1,
+  "butt_end_s": 4.0,
+  "profile_samples": 40,
+  "profile": [
+   [
+    0.0,
+    17.568
+   ],
+   [
+    0.0167,
+    17.337
+   ],
+   [
+    0.0333,
+    17.106
+   ],
+   [
+    0.05,
+    16.875
+   ],
+   [
+    0.0667,
+    16.643
+   ],
+   [
+    0.0833,
+    16.411
+   ],
+   [
+    0.1,
+    16.179
+   ],
+   [
+    0.1167,
+    15.946
+   ],
+   [
+    0.1333,
+    15.712
+   ],
+   [
+    0.15,
+    15.479
+   ],
+   [
+    0.1667,
+    15.244
+   ],
+   [
+    0.1833,
+    15.01
+   ],
+   [
+    0.2,
+    14.775
+   ],
+   [
+    0.2167,
+    14.539
+   ],
+   [
+    0.2333,
+    14.303
+   ],
+   [
+    0.25,
+    14.067
+   ],
+   [
+    0.2667,
+    13.83
+   ],
+   [
+    0.2833,
+    13.593
+   ],
+   [
+    0.3,
+    13.355
+   ],
+   [
+    0.3167,
+    13.116
+   ],
+   [
+    0.3333,
+    12.877
+   ],
+   [
+    0.35,
+    12.638
+   ],
+   [
+    0.3667,
+    12.398
+   ],
+   [
+    0.3833,
+    12.157
+   ],
+   [
+    0.4,
+    11.916
+   ],
+   [
+    0.4167,
+    11.674
+   ],
+   [
+    0.4333,
+    11.432
+   ],
+   [
+    0.45,
+    11.188
+   ],
+   [
+    0.4667,
+    10.944
+   ],
+   [
+    0.4833,
+    10.7
+   ],
+   [
+    0.5,
+    10.455
+   ],
+   [
+    0.5167,
+    10.208
+   ],
+   [
+    0.5333,
+    9.962
+   ],
+   [
+    0.55,
+    9.714
+   ],
+   [
+    0.5667,
+    9.465
+   ],
+   [
+    0.5833,
+    9.216
+   ],
+   [
+    0.6,
+    8.966
+   ],
+   [
+    0.6167,
+    8.714
+   ],
+   [
+    0.6333,
+    8.462
+   ],
+   [
+    0.65,
+    8.209
+   ],
+   [
+    0.6667,
+    7.954
+   ],
+   [
+    0.6833,
+    7.698
+   ],
+   [
+    0.7,
+    7.441
+   ],
+   [
+    0.7167,
+    7.183
+   ],
+   [
+    0.7333,
+    6.924
+   ],
+   [
+    0.75,
+    6.662
+   ],
+   [
+    0.7667,
+    6.4
+   ],
+   [
+    0.7833,
+    6.135
+   ],
+   [
+    0.8,
+    5.869
+   ],
+   [
+    0.8167,
+    5.6
+   ],
+   [
+    0.8333,
+    5.329
+   ],
+   [
+    0.85,
+    5.056
+   ],
+   [
+    0.8667,
+    4.78
+   ],
+   [
+    0.8833,
+    4.42
+   ],
+   [
+    0.9,
+    3.946
+   ],
+   [
+    0.9167,
+    3.472
+   ],
+   [
+    0.9333,
+    2.997
+   ],
+   [
+    0.95,
+    2.523
+   ],
+   [
+    0.9667,
+    2.049
+   ],
+   [
+    0.9833,
+    1.574
+   ],
+   [
+    1.0,
+    1.1
+   ]
+  ],
+  "ferrules": [
+   {
+    "type": "put_over",
+    "female_s": 1430.0,
+    "overlap": 140.0,
+    "wall": 0.97,
+    "flare_run": 110.0,
+    "mouth_round": 0.35,
+    "clearance": 0.03,
+    "whip_width": 28.3,
+    "whip_thickness": 0.22
+   },
+   {
+    "type": "put_over",
+    "female_s": 2948.3,
+    "overlap": 103.4,
+    "wall": 0.6,
+    "flare_run": 71.6,
+    "mouth_round": 0.35,
+    "clearance": 0.03,
+    "whip_width": 17.5,
+    "whip_thickness": 0.22
+   }
+  ],
+  "tip_paint": {
+   "length": 380.0,
+   "material": "blank_tip"
+  }
+ },
+ "handle": {
+  "butt_cap": {
+   "y0": -330.0,
+   "y1": -312.0,
+   "diameter": 25.2,
+   "end_round": 4.2,
+   "logo_pocket_d": 14.0,
+   "logo_pocket_depth": 0.8,
+   "logo_disc_t": 0.6
+  },
+  "rear_grip": {
+   "material": "cork",
+   "y0": -312.0,
+   "y1": 22.0,
+   "profile": [
+    [
+     0,
+     23.6
+    ],
+    [
+     0.12,
+     24.6
+    ],
+    [
+     0.6,
+     23.4
+    ],
+    [
+     1,
+     21.0
+    ]
+   ],
+   "end_round": 1.2
+  },
+  "lower_grip": null,
+  "fore_grip": {
+   "material": "cork",
+   "y0": 148.0,
+   "y1": 202.0,
+   "profile": [
+    [
+     0,
+     21.0
+    ],
+    [
+     0.3,
+     20.6
+    ],
+    [
+     1,
+     19.42387231256979
+    ]
+   ],
+   "end_round": 1.2
+  },
+  "trims": [],
+  "winding_check": {
+   "y0": 202.0,
+   "y1": 210.0,
+   "d0": 19.9,
+   "d1": 17.3,
+   "round": 0.5
+  },
+  "hook_keeper": {
+   "y": 222.0,
+   "foot_length": 7.0,
+   "loop_diameter": 5.0,
+   "wire": 0.8
+  }
+ },
+ "seat": {
+  "type": "pipe_downlocking",
+  "body_y0": 22.0,
+  "body_y1": 144.0,
+  "body_diameter": 20.5,
+  "thread": {
+   "y0": 24.0,
+   "y1": 60.0,
+   "core_diameter": 17.4,
+   "major_diameter": 19.0,
+   "pitch": 1.5,
+   "flank_deg": 60.0,
+   "hidden_run": 1.5
+  },
+  "nut": {
+   "y0": 36.0,
+   "y1": 60.0,
+   "diameter": 25.0,
+   "flutes": 24,
+   "flute_width": 1.3,
+   "flute_depth": 0.55,
+   "round": 1.2
+  },
+  "sliding_hood": {
+   "y0": 60.0,
+   "y1": 80.0,
+   "back_diameter": 22.4,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "fixed_hood": {
+   "y0": 120.0,
+   "y1": 144.0,
+   "back_diameter": 21.6,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "foot": {
+   "length": 60.0,
+   "width": 18.0,
+   "thickness": 3.2,
+   "seat_radius": 13.0,
+   "clearance": 0.25
+  },
+  "grip_grooves": {
+   "y0": 86.0,
+   "y1": 116.0,
+   "count": 7,
+   "width": 1.4,
+   "depth": 0.45,
+   "sector_deg": 150.0
+  },
+  "channel": {
+   "depth": 0.6,
+   "note": "trough for the foot (R seat_radius) between the hoods, (W)"
+  },
+  "window": {
+   "y0": 91.0,
+   "y1": 111.0,
+   "width": 6.5,
+   "edge_round": 0.35,
+   "note": "blank shows through the barrel top, (W)"
+  }
+ },
+ "guides": {
+  "layout": "geometric_from_tip",
+  "stripper_from_seat": 1170.0,
+  "first_gap": 129.1,
+  "sizes": [
+   30,
+   25,
+   20,
+   16,
+   16,
+   12,
+   10,
+   10,
+   10,
+   10,
+   10,
+   10
+  ],
+  "heights": [
+   43.5,
+   36.2,
+   26.5,
+   19.6,
+   19.6,
+   13.5,
+   10.8,
+   10.8,
+   10.8,
+   10.8,
+   10.8,
+   10.8
+  ],
+  "frames": [
+   "two_leg",
+   "two_leg",
+   "two_leg",
+   "two_leg",
+   "two_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg"
+  ],
+  "insert_id_ratio": 0.62,
+  "band_ratio": 0.085,
+  "ring_width_ratio": 0.1,
+  "foot_length_ratio": 0.5,
+  "foot_width_ratio": 0.16,
+  "foot_thickness": 0.55,
+  "leg_section": [
+   1.45,
+   0.85
+  ],
+  "tip_top": {
+   "size": 10,
+   "tube_length": 9.0,
+   "tube_wall": 0.3
+  },
+  "leg_width": [
+   0.12,
+   0.4
+  ],
+  "two_leg_width": [
+   0.06,
+   0.7
+  ],
+  "two_leg_psi": 52,
+  "rib": 0.35,
+  "note_v02": "frames: one stamped strip (foot -> leg); two_leg = KL-like web with a pressed rib splitting into two legs (W)"
+ },
+ "whipping": {
+  "thread_coat": 0.16,
+  "before_toe": 2.0,
+  "leg_gap": 0.8,
+  "shoulder_deg": 28.0,
+  "trim_band": 1.2,
+  "end_taper": 0.6,
+  "resin_run": 0.35
+ },
+ "line_path_check": {
+  "reel_line_exit_rig_mm": [
+   0.0,
+   140.0,
+   -61.8
+  ],
+  "note": "approx. top of the factory reel V0.2's spool lip on this seat (ReelFoot at ReelMount z -10.25, spool axis 77 mm below the foot, lip radius 24.8, lip ~40 mm ahead of the seat centre); checked again when the reel is fitted"
+ },
+ "wear": "new",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 80000,
+  "lod1": 20000,
+  "lod2": 6000,
+  "lod3": 1500
+ },
+ "tessellation": {
+  "master": [
+   0.01,
+   0.1
+  ],
+  "game": [
+   0.05,
+   0.3
+  ],
+  "game_small": [
+   0.1,
+   0.75
+  ],
+  "small_materials": [
+   "metal_frame",
+   "ceramic",
+   "thread",
+   "thread_trim",
+   "epoxy"
+  ],
+  "note": "[linear mm, angular rad]; the B-rep is re-meshed from scratch for each (OCC keeps the first triangulation otherwise)",
+  "overrides": {
+   "SeatBody": [
+    0.06,
+    0.45
+   ],
+   "HookKeeper_Frame": [
+    0.12,
+    0.9
+   ],
+   "HookKeeper_Whip": [
+    0.12,
+    0.9
+   ]
+  }
+ },
+ "textures": {
+  "bake": 4096,
+  "game": 2048,
+  "decal": [
+   1024,
+   128
+  ]
+ },
+ "animation": {
+  "bend": "RodBendModel joints Seg0..Seg9 (game), guides children of their section",
+  "nut_turn_per_mm": "1/pitch"
+ },
+ "references": "No product data copied. Category ranges (S): ROD_MARKET_STUDY.md. Own brand BOREALIS (P).",
+ "lods": [
+  {
+   "suffix": "_lod1",
+   "game": [
+    0.4,
+    0.8
+   ],
+   "game_small": [
+    0.6,
+    1.3
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*"
+   ]
+  },
+  {
+   "suffix": "_lod2",
+   "game": [
+    1.6,
+    1.2
+   ],
+   "game_small": [
+    2.6,
+    1.9
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip"
+   ],
+   "lathe": {
+    "segments": 12,
+    "tol": 0.2
+   }
+  },
+  {
+   "suffix": "_lod3",
+   "game": [
+    3.0,
+    1.5
+   ],
+   "game_small": [
+    3.0,
+    1.5
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip",
+    "Guide*_Frame",
+    "TipTop_*",
+    "Nut",
+    "SlidingHood",
+    "FixedHood"
+   ],
+   "lathe": {
+    "segments": 10,
+    "tol": 0.4
+   }
+  }
+ ],
+ "materials": {
+  "blank": {
+   "baseColorFactor": [
+    0.0023,
+    0.0039,
+    0.0134,
+    1
+   ],
+   "roughnessFactor": 0.18,
+   "metallicFactor": 0.0
+  },
+  "thread": {
+   "baseColorFactor": [
+    0.5071,
+    0.5382,
+    0.6038,
+    1
+   ]
+  },
+  "blank_tip": {
+   "baseColorFactor": [
+    0.89,
+    0.6383,
+    0.0331,
+    1
+   ]
+  }
+ },
+ "look": {
+  "blank": [
+   0.03,
+   0.05,
+   0.12
+  ],
+  "finish": 0,
+  "whip": [
+   0.74,
+   0.76,
+   0.8
+  ],
+  "tip": [
+   0.95,
+   0.82,
+   0.2
+  ],
+  "grip": "cork"
+ },
+ "game": {
+  "Kind": 2,
+  "KindName": "Bottom",
+  "Length": 4.5,
+  "MaxLoad": 7.48,
+  "Action": 0.208,
+  "ShockAbsorb": 0.127,
+  "CastMult": 1.397,
+  "BlankColor": [
+   0.03,
+   0.05,
+   0.12
+  ],
+  "BlankFinish": 0,
+  "WhipColor": [
+   0.74,
+   0.76,
+   0.8
+  ],
+  "TipColor": [
+   0.95,
+   0.82,
+   0.2,
+   1.0
+  ],
+  "FoamGrip": false,
+  "JointStiffness": [
+   635.833,
+   454.178,
+   313.332,
+   207.065,
+   129.562,
+   75.439,
+   39.764,
+   18.072,
+   2.184,
+   0.041
+  ]
+ },
+ "bend": {
+  "test_curve_N": 9.838,
+  "test_curve_lb": 2.212,
+  "test_curve_kg": 1.003,
+  "test_angle_deg": 80.0,
+  "top_third_share": 0.721,
+  "half_rotation_point": 0.817,
+  "action_measured": "Fast",
+  "butt_diameter": 17.57,
+  "tip_diameter": 1.1,
+  "taper_exponent": 0.907,
+  "wall_butt": 2.35,
+  "wall_tip": 0.576,
+  "solid_tip_mm": 556.0019919954178,
+  "fibre": "carbon_im8",
+  "tip_fibre": "glass",
+  "quiver": [
+   556.0,
+   1.1
+  ],
+  "quiver_rating_oz": 1.5,
+  "top_third_share_with_quiver": 0.925,
+  "test_curve_reached": 1.0,
+  "blank_mass_g": 329.1,
+  "joint_stiffness_Nm_per_rad": [
+   635.833,
+   454.178,
+   313.332,
+   207.065,
+   129.562,
+   75.439,
+   39.764,
+   18.072,
+   2.184,
+   0.041
+  ],
+  "ei_Nm2": [
+   291.2493,
+   255.66108,
+   223.33103,
+   194.06699,
+   167.6815,
+   143.99183,
+   122.82005,
+   103.99309,
+   87.34282,
+   72.70609,
+   59.92484,
+   48.84614,
+   39.32232,
+   31.21105,
+   24.37541,
+   18.68402,
+   14.01115,
+   10.23686,
+   7.2471,
+   4.93389,
+   3.19547,
+   0.46478,
+   0.14779,
+   0.02948
+  ],
+  "curves_m": {
+   "25": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.1633,
+     -0.0004
+    ],
+    [
+     0.3267,
+     -0.0017
+    ],
+    [
+     0.49,
+     -0.004
+    ],
+    [
+     0.6533,
+     -0.0073
+    ],
+    [
+     0.8165,
+     -0.0118
+    ],
+    [
+     0.9798,
+     -0.0176
+    ],
+    [
+     1.143,
+     -0.0248
+    ],
+    [
+     1.306,
+     -0.0336
+    ],
+    [
+     1.469,
+     -0.0441
+    ],
+    [
+     1.6319,
+     -0.0565
+    ],
+    [
+     1.7946,
+     -0.0712
+    ],
+    [
+     1.957,
+     -0.0883
+    ],
+    [
+     2.1191,
+     -0.1081
+    ],
+    [
+     2.2808,
+     -0.1311
+    ],
+    [
+     2.442,
+     -0.1577
+    ],
+    [
+     2.6024,
+     -0.1885
+    ],
+    [
+     2.7618,
+     -0.2239
+    ],
+    [
+     2.9199,
+     -0.2648
+    ],
+    [
+     3.0763,
+     -0.3119
+    ],
+    [
+     3.2304,
+     -0.3661
+    ],
+    [
+     3.3807,
+     -0.4297
+    ],
+    [
+     3.515,
+     -0.5219
+    ],
+    [
+     3.6109,
+     -0.6527
+    ],
+    [
+     3.6468,
+     -0.8111
+    ]
+   ],
+   "50": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.1633,
+     -0.0008
+    ],
+    [
+     0.3266,
+     -0.0033
+    ],
+    [
+     0.4899,
+     -0.0076
+    ],
+    [
+     0.6531,
+     -0.0138
+    ],
+    [
+     0.8162,
+     -0.0223
+    ],
+    [
+     0.9792,
+     -0.0331
+    ],
+    [
+     1.142,
+     -0.0466
+    ],
+    [
+     1.3045,
+     -0.0629
+    ],
+    [
+     1.4667,
+     -0.0824
+    ],
+    [
+     1.6284,
+     -0.1054
+    ],
+    [
+     1.7895,
+     -0.1324
+    ],
+    [
+     1.9498,
+     -0.1637
+    ],
+    [
+     2.109,
+     -0.1998
+    ],
+    [
+     2.267,
+     -0.2414
+    ],
+    [
+     2.4232,
+     -0.289
+    ],
+    [
+     2.5772,
+     -0.3434
+    ],
+    [
+     2.7283,
+     -0.4053
+    ],
+    [
+     2.8758,
+     -0.4755
+    ],
+    [
+     3.0185,
+     -0.5548
+    ],
+    [
+     3.1555,
+     -0.6437
+    ],
+    [
+     3.2842,
+     -0.7441
+    ],
+    [
+     3.3845,
+     -0.8722
+    ],
+    [
+     3.4385,
+     -1.0255
+    ],
+    [
+     3.4502,
+     -1.1882
+    ]
+   ],
+   "100": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.1633,
+     -0.0014
+    ],
+    [
+     0.3266,
+     -0.0059
+    ],
+    [
+     0.4897,
+     -0.0137
+    ],
+    [
+     0.6527,
+     -0.0251
+    ],
+    [
+     0.8153,
+     -0.0403
+    ],
+    [
+     0.9775,
+     -0.0598
+    ],
+    [
+     1.139,
+     -0.0838
+    ],
+    [
+     1.2997,
+     -0.1127
+    ],
+    [
+     1.4594,
+     -0.1471
+    ],
+    [
+     1.6177,
+     -0.1874
+    ],
+    [
+     1.7742,
+     -0.2341
+    ],
+    [
+     1.9284,
+     -0.2878
+    ],
+    [
+     2.0799,
+     -0.349
+    ],
+    [
+     2.2277,
+     -0.4184
+    ],
+    [
+     2.3711,
+     -0.4965
+    ],
+    [
+     2.509,
+     -0.5839
+    ],
+    [
+     2.6402,
+     -0.6811
+    ],
+    [
+     2.7634,
+     -0.7883
+    ],
+    [
+     2.8771,
+     -0.9055
+    ],
+    [
+     2.9802,
+     -1.0321
+    ],
+    [
+     3.0705,
+     -1.1681
+    ],
+    [
+     3.1275,
+     -1.3207
+    ],
+    [
+     3.1484,
+     -1.4824
+    ],
+    [
+     3.1508,
+     -1.6457
+    ]
+   ]
+  },
+  "test_curve_nominal_lb": 4.95
+ },
+ "catalog": {
+  "series": "fjern",
+  "existing_in_game": false,
+  "family": "feeder",
+  "category": "feeder dystansowy",
+  "description": "Długi feeder na bardzo dalekie łowiska: rzut ciężkim koszem ponad 80 m.",
+  "length_m": 4.5,
+  "fibre": "carbon_im8",
+  "tip": "quiver",
+  "handle": "feeder_cork",
+  "guides": "feeder_heavy"
+ }
+}

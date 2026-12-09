@@ -1,5 +1,28 @@
 # Changelog fabryki
 
+## Wędki 0.4.0 (2026-12-09), katalog 70 serii / 198 wędek
+- Badanie rynku (ROD_MARKET_STUDY.md): typowe zakresy dla 20 kategorii z publicznych stron sklepów i producentów, bez kopiowania danych konkretnych produktów.
+- `catalog/rod_series.py`: 27 serii z gry (te same id, marki i długości) + 43 nowe serie (ultralekkie, pstrągowe, drop shot, jig, big bait, sandaczowe pionowe, morskie, pilkery, szczupakowe, teleskopy, pickery, feedery dalekie i rzeczne, węgorzowe, linowe, sumowe gruntowe, markerówki, spodówki, odległościówki, bolonki do 8 m, surf).
+- `cad/rod_bend.py`: model gięcia blanku. Elastica dużych ugięć liczona strzałem od szczytu. Krzywa testowa przy 80° pochylenia szczytu, akcja jako udział górnej 1/3 w obrocie przy 10 % TC. `solve_blank` dobiera średnicę szczytu, dolnika i wykładnik zbieżności tak, żeby osiągnąć TC i akcję w granicach uchwytu (rdzeń gwintu 17,4 mm). Szczytówki szklane dopasowywane osobno. Raport gięcia, sztywności 10 przegubów gry.
+- `cad/rod_catalog.py`: specy `specs/catalog/*.json` (zapis tylko przy zmianie treści), indeks `catalog/rod_catalog.json`, wykresy gięcia, tabela w ROD_CATALOG.md.
+- Generator (`rod_spin.py`):
+  - profil blanku ze specu (`blank.profile`);
+  - N części: nasuwki z omotką albo teleskop (gniazda z pierścieniem);
+  - nazwy `Blank_Butt/Tip`, `Blank_One`, `Blank_P<i>`;
+  - malowany szczyt (`blank_tip`);
+  - opcjonalne odcinki rękojeści;
+  - przelotki odsunięte od stref łączeń (`guide_moves`).
+- `rod_build.py`:
+  - materiały ze specu (`materials`), nowe klasy `shrink` i `blank_tip`;
+  - `--no-master` (bez brył części);
+  - w `<id>.json` bloki `catalog`, `bend`, `game_rod_data`.
+- `rod_catalog_build.py` (budowa wsadowa: 1500 s na wędkę i druga próba, bo OCC bywa niedeterministyczny), `rod_catalog_build.sh` (grupy przez kolejkę), `rod_catalog_stats.py`, `rod_lineup.py` + `rod_lineup_label.py` + `rod_lineup_all.sh` (zestawienia GLB w skali 1:1).
+- Poprawki z budowy 198 wędek:
+  - przelotka szczytowa: zaokrąglenie tulejki zaczyna się 0,04 mm pod oprawą pierścienia, bo przy rozmiarze 10 ścianki w jednej płaszczyźnie wieszały albo psuły fuse; ponowienie z przesunięciem oprawy;
+  - zaczep: omotka próbuje kolejnych miejsc (do +15 mm), gdy loft OCC zawiedzie;
+  - strefa łączenia dla przelotek to tylko wylot nasuwki z omotką, a nie cała zakładka. Przelotka benchmarku stoi tam, gdzie w V0.3.
+- Wszystkie 198 wędek zbudowane. Regresja benchmarku: punkty montażowe identyczne z V0.3.
+
 ## Wędki 0.3.0 (2026-12-09), otwarte punkty V0.2
 - Normalne z powierzchni B-rep: `rod_build.tessellate` liczy normalną wierzchołka z płata OCC w jego węźle UV (`BRepGProp_Face.Normal`), zamiast uśredniać ją z długich, cienkich trójkątów. Normalne trafiają do części, GLB gry i LOD-ów (`rod_glb`), a `rod_clay` renderuje części z normalnymi z pliku.
 - Omotka:

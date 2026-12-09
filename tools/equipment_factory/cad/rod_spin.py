@@ -113,14 +113,18 @@ class SpinningRod:
         self.tip_y = self.butt + self.L
         bl = spec["blank"]
         self.db, self.dt = bl["butt_diameter"], bl["tip_diameter"]
-        self.q = bl["action_exponent"][rod["action"]]
-        self.fe = bl["ferrule"]
+        self.q = bl["action_exponent"][rod["action"]] if "action_exponent" in bl else 1.0
+        # catalogue rods: the bend solver's diameters [[t, d]] (rod_bend.Blank.profile), quiver tips included
+        self.prof = np.array(bl["profile"], float) if bl.get("profile") else None
+        self.ferrules = self.ferrule_list(bl)
+        self.fe = self.ferrules[0] if self.ferrules else None
         self.section = (self.tip_y - self.blank0) / self.joints
         self.parts = {}
         self.proxies = {}        # name -> a plainer solid for the LODs (no grooves, flutes, window)
         self.profiles = {}       # name -> closed (r, y) profile of a part of revolution (LODs lathe it as a mesh)
         self._last_profile = None
         self.points = {}
+        self.guide_moves = []
         self.guides = []
         self.log = []
 
@@ -130,15 +134,34 @@ class SpinningRod:
         """The blank profile's radius at y: d = tip + (butt - tip) (1 - t)^q, t = s / L (q < 1: the taper
         steepens towards the tip, a faster action)."""
         t = np.clip((np.asarray(y, float) - self.butt) / self.L, 0.0, 1.0)
+        if self.prof is not None:
+            return 0.5 * np.interp(t, self.prof[:, 0], self.prof[:, 1])
         return 0.5 * (self.dt + (self.db - self.dt) * (1.0 - t) ** self.q)
 
-    def female_outer(self, y):
-        """The tip section's outer radius: the profile plus the female ferrule's wall over the overlap, easing back
-        into the profile over flare_run."""
-        f = self.fe
+    @staticmethod
+    def ferrule_list(bl):
+        """The joints between the pieces, butt first: bl["ferrules"] (catalogue: put_over or put_in), else the
+        benchmark's single bl["ferrule"]; [] = a one-piece rod."""
+        if "ferrules" in bl:
+            return [dict(f) for f in bl["ferrules"]]
+        f = dict(bl["ferrule"])
+        f.setdefault("type", "put_over")
+        return [f]
+
+    def female_outer(self, y, f=None):
+        """A put-over ferrule's female piece: the profile plus its wall over the overlap, easing back into the
+        profile over flare_run."""
+        f = f or self.fe
         y_m = self.butt + f["female_s"] + f["overlap"]
         add = f["wall"] + f["clearance"]
         return self.rb(y) + add * (1.0 - smoothstep((y - y_m) / f["flare_run"]))
+
+    def mouth_outer(self, y, f):
+        """A put-in (telescopic) joint's lower piece: thickened to a lip at its mouth so the next piece slides
+        out of it."""
+        y_j = self.butt + f["joint_s"]
+        add = f["wall"] + f["clearance"]
+        return self.rb(y) + add * smoothstep((y - (y_j - f["lip_run"])) / f["lip_run"])
 
     # ------------------------------------------------------------------ lathe helpers
 
@@ -209,44 +232,121 @@ class SpinningRod:
 
     # ------------------------------------------------------------------ blank
 
+    def piece_names(self):
+        n = len(self.ferrules) + 1
+        if n == 2 and self.ferrules[0]["type"] == "put_over":
+            return ["Blank_Butt", "Blank_Tip"]
+        if n == 1:
+            return ["Blank_One"]
+        return ["Blank_P%d" % i for i in range(n)]
+
     def build_blank(self):
-        f = self.fe
+        """The blank's pieces. put_over: the upper piece's female end slides over the lower's male end (bench);
+        put_in: telescopic, each upper piece slides out of the lower one's thickened mouth."""
         bl = self.spec["blank"]
         ya = self.butt + bl["butt_end_s"]
-        y_f = self.butt + f["female_s"]
-        y_m = y_f + f["overlap"]
         c = 0.4
-        # butt section: from inside the butt cap to the male end (inside the tip section's bore)
-        ys = np.linspace(ya + c, y_m - c, 56)
-        outer = [(float(self.rb(y)), float(y)) for y in ys]
-        butt = self.revolve_runs([("L", [(0, ya), (float(self.rb(ya)) - c, ya), outer[0]]), ("S", outer),
-                                  ("L", [outer[-1], (float(self.rb(y_m)) - c, y_m), (0, y_m), (0, ya)])])
-        self.add("Blank_Butt", butt, "blank", (ya + y_m) / 2)
-        # tip section: the female ferrule's bore over the male end, the flare, the profile to the tip
-        cl = f["clearance"]
-        mr = f["mouth_round"]
-        y_be = y_m + 2.5
-        rin_f = float(self.rb(y_f)) + cl
-        ys = np.unique(np.concatenate([np.linspace(y_f + mr, y_m + f["flare_run"] * 1.2, 26),
-                                       np.linspace(y_m + f["flare_run"] * 1.2, self.tip_y - 0.3, 40)]))
-        outer = [(float(self.female_outer(y)), float(y)) for y in ys]
-        rt = float(self.rb(self.tip_y))
-        inner = [(float(self.rb(y)) + cl, float(y)) for y in np.linspace(y_be, y_f, 6)]
-        tip = self.revolve_runs([
-            ("L", [(rin_f, y_f), (float(self.female_outer(y_f)) - mr, y_f), outer[0]]),
-            ("S", outer),
-            ("L", [outer[-1], (rt - 0.15, self.tip_y), (0, self.tip_y), (0, y_be + 1.2), inner[0]]),
-            ("S", inner)])
-        self.add("Blank_Tip", tip, "blank", (y_f + self.tip_y) / 2)
-        # the female end's reinforcing whipping (thread under epoxy) and a trim band at its mouth
-        w, t = f["whip_width"], f["whip_thickness"]
-        fo = lambda y: float(self.female_outer(y)) + t  # noqa: E731
-        fi = lambda y: float(self.female_outer(y))  # noqa: E731
-        y0 = y_f + 0.8
-        self.add("Ferrule_Whip", self.lathe_part(y0 + 1.4, y0 + w, fo, fi, 0.0, 0.25), "thread", y0 + w / 2)
-        self.add("Ferrule_WhipTrim", self.lathe_part(y0, y0 + 1.4, fo, fi, 0.2, 0.0), "thread_trim", y0 + 0.7)
-        self.points["FerruleFemale"] = [0.0, y_f, 0.0]
-        self.points["FerruleMaleEnd"] = [0.0, y_m, 0.0]
+        F = self.ferrules
+        names = self.piece_names()
+        for i, name in enumerate(names):
+            below = F[i - 1] if i > 0 else None
+            above = F[i] if i < len(F) else None
+            # extent
+            if below is None:
+                y_lo = ya
+            elif below["type"] == "put_over":
+                y_lo = self.butt + below["female_s"]
+            else:
+                y_lo = self.butt + below["joint_s"] - below["overlap"]
+            if above is None:
+                y_hi = self.tip_y
+            elif above["type"] == "put_over":
+                y_hi = self.butt + above["female_s"] + above["overlap"]
+            else:
+                y_hi = self.butt + above["joint_s"]
+
+            def outer_r(y, below=below, above=above):
+                r = self.rb(y)
+                if below is not None and below["type"] == "put_over":
+                    r = self.female_outer(y, below)
+                if above is not None and above["type"] == "put_in":
+                    r = r + (self.mouth_outer(y, above) - self.rb(y))
+                return float(r)
+            # samples: dense near the ends where the flares and lips are
+            e_lo = below["mouth_round"] if below is not None and below["type"] == "put_over" else c
+            e_hi = 0.3 if above is None else (above["mouth_round"] if above["type"] == "put_in" else c)
+            yy = [np.linspace(y_lo + e_lo, y_hi - e_hi, 48)]
+            if below is not None and below["type"] == "put_over":
+                y_m = y_lo + below["overlap"]
+                yy.append(np.linspace(y_lo + e_lo, min(y_hi - e_hi, y_m + 1.2 * below["flare_run"]), 26))
+            if above is not None and above["type"] == "put_in":
+                yy.append(np.linspace(max(y_lo + e_lo, y_hi - 1.3 * above["lip_run"]), y_hi - e_hi, 18))
+            ys = np.unique(np.round(np.concatenate(yy), 4))
+            outer = [(outer_r(y), float(y)) for y in ys]
+            runs = []
+            # bottom end
+            if below is not None and below["type"] == "put_over":
+                cl = below["clearance"]
+                rin_f = float(self.rb(y_lo)) + cl
+                y_be = y_lo + below["overlap"] + 2.5
+                inner = [(float(self.rb(y)) + cl, float(y)) for y in np.linspace(y_be, y_lo, 6)]
+                start = [(rin_f, y_lo), (outer_r(y_lo) - below["mouth_round"], y_lo), outer[0]]
+            else:
+                inner = None
+                start = [(0, y_lo), (outer_r(y_lo) - c, y_lo), outer[0]]
+            runs.append(("L", start))
+            runs.append(("S", outer))
+            # top end
+            if above is None:
+                rt = float(self.rb(self.tip_y))
+                axis_top = self.tip_y
+                runs.append(("L", [outer[-1], (rt - 0.15, self.tip_y), (0, self.tip_y)]))
+            elif above["type"] == "put_over":
+                axis_top = y_hi
+                runs.append(("L", [outer[-1], (float(self.rb(y_hi)) - c, y_hi), (0, y_hi)]))
+            else:
+                cl = above["clearance"]
+                mr = above["mouth_round"]
+                y_bb = y_hi - above["overlap"] - 2.5
+                bore = [(float(self.rb(y)) + cl, float(y)) for y in np.linspace(y_hi, y_bb, 6)]
+                runs.append(("L", [outer[-1], (outer_r(y_hi) - mr, y_hi), bore[0]]))
+                runs.append(("S", bore))
+                axis_top = y_bb - 1.2
+                runs.append(("L", [bore[-1], (0, axis_top)]))
+            # back down the axis (and up the female bore)
+            if inner is not None:
+                runs.append(("L", [(0, axis_top), (0, inner[0][1] + 1.2), inner[0]]))
+                runs.append(("S", inner))
+            else:
+                runs.append(("L", [(0, axis_top), (0, y_lo)]))
+            self.add(name, self.revolve_runs(runs), "blank", (max(y_lo, self.butt) + y_hi) / 2)
+
+        for j, f in enumerate(F):
+            sfx = "" if j == 0 else str(j)
+            if f["type"] == "put_over":
+                # the female end's reinforcing whipping (thread under epoxy) and a trim band at its mouth
+                y_f = self.butt + f["female_s"]
+                w, t = f["whip_width"], f["whip_thickness"]
+                fo = lambda y, f=f, t=t: float(self.female_outer(y, f)) + t  # noqa: E731
+                fi = lambda y, f=f: float(self.female_outer(y, f))  # noqa: E731
+                y0 = y_f + 0.8
+                self.add("Ferrule%s_Whip" % sfx, self.lathe_part(y0 + 1.4, y0 + w, fo, fi, 0.0, 0.25), "thread",
+                         y0 + w / 2)
+                self.add("Ferrule%s_WhipTrim" % sfx, self.lathe_part(y0, y0 + 1.4, fo, fi, 0.2, 0.0), "thread_trim",
+                         y0 + 0.7)
+                self.points["FerruleFemale" + sfx] = [0.0, y_f, 0.0]
+                self.points["FerruleMaleEnd" + sfx] = [0.0, y_f + f["overlap"], 0.0]
+            else:
+                # a telescopic mouth: a painted band just under the lip
+                y_j = self.butt + f["joint_s"]
+                t = f.get("band_thickness", 0.12)
+                y1 = y_j - f["mouth_round"] - 0.6
+                y0 = y1 - f.get("band_width", 3.0)
+                fo = lambda y, f=f, t=t: float(self.mouth_outer(y, f)) + t  # noqa: E731
+                fi = lambda y, f=f: float(self.mouth_outer(y, f))  # noqa: E731
+                self.add("Ferrule%s_WhipTrim" % sfx, self.lathe_part(y0, y1, fo, fi, 0.1, 0.1), "thread_trim",
+                         (y0 + y1) / 2)
+                self.points["TeleMouth" + sfx] = [0.0, y_j, 0.0]
 
     # ------------------------------------------------------------------ handle
 
@@ -277,7 +377,9 @@ class SpinningRod:
         self.points["RodRoot"] = [0.0, y0, 0.0]
 
         for key, name in (("rear_grip", "RearGrip"), ("lower_grip", "LowerGrip"), ("fore_grip", "ForeGrip")):
-            g = h[key]
+            g = h.get(key)
+            if not g:
+                continue
             fn = self.profile_fn(g["profile"], g["y0"], g["y1"])
             self.add(name, self.lathe_part(g["y0"], g["y1"], fn, self.bore(), g["end_round"], g["end_round"]),
                      g["material"], (g["y0"] + g["y1"]) / 2)
@@ -458,6 +560,25 @@ class SpinningRod:
         dist = [a * (q ** k - 1) / (q - 1) for k in range(1, n + 1)]      # from the tip, nearest first
         ys = [self.tip_y - d for d in reversed(dist)]                     # from the butt: the stripper first
         self.guide_ratio = q
+        # a guide's foot never sits on a joint's mouth (the female's whipped mouth, a telescope's lip): moved below
+        # it (towards the butt). Over the rest of a put-over overlap a guide is fine (the benchmark has one there)
+        zones = []
+        for f in self.ferrules:
+            if f["type"] == "put_over":
+                y_f = self.butt + f["female_s"]
+                zones.append((y_f - 4.0, y_f + f.get("whip_width", 16.0) + 4.0))
+            else:
+                y_j = self.butt + f["joint_s"]
+                zones.append((y_j - f["lip_run"] - 4.0, y_j + 6.0))
+        self.guide_moves = []
+        for k, (y, size, h) in enumerate(zip(ys, g["sizes"], g["heights"])):
+            lo = y - 0.25 * h - (2.0 + g["foot_length_ratio"] * size) - 3.0
+            hi = y + 0.6 * max(1.0, g["ring_width_ratio"] * size) + 2.0
+            for z0, z1 in zones:
+                if lo < z1 and hi > z0:
+                    ny = y - (hi - z0)
+                    self.guide_moves.append((k, round(y, 1), round(ny, 1)))
+                    ys[k] = y = ny
         return ys
 
     def foot_section(self, y, half_w, t, n=40):
@@ -850,11 +971,12 @@ class SpinningRod:
         tl = tt["tube_length"]
         ri = float(self.rb(y_end - tl)) + 0.02
         ro = ri + tt["tube_wall"]
-        # the tube over the blank's end, its nose closed and rounded
+        # the tube over the blank's end, its nose closed and rounded. The rounding starts 0.04 mm below the ring
+        # holder's lower face (y_end + 0.25): with the two in one plane OCC's fuse failed or hung (size-10 rings)
         nose = []
         for k in range(8):
             ph = math.pi / 2 * k / 7
-            nose.append((ro - 0.35 + 0.35 * math.cos(ph), y_end + 0.25 + 0.35 * math.sin(ph) - 0.35 * 0))
+            nose.append((ro - 0.35 + 0.35 * math.cos(ph), y_end + 0.21 + 0.35 * math.sin(ph)))
         tube = self.revolve_runs([("L", [(ri, y_end - tl), (ro - 0.12, y_end - tl), (ro, y_end - tl + 0.25),
                                          nose[0]]), ("S", nose),
                                   ("L", [nose[-1], (0, nose[-1][1]), (0, y_end + 0.01), (ri - 0.02, y_end),
@@ -879,7 +1001,23 @@ class SpinningRod:
         pts, tan = S.bezier(p0, p1, p2, 8)
         secs = [S.rounded_rect(1.3 - 0.4 * i / 7, 0.5, 0.15, 28) for i in range(8)]
         gus = S.loft_along(pts, tan, secs, up=(1, 0, 0))
-        frame = tube.fuse(holder).fuse(gus)
+        frame = None
+        # OCC's fuse returns a null shape when the holder's side face grazes the tube's rounded nose (seen with a
+        # size-10 ring on a 1.8 mm tip): the ring then moves a few hundredths of a mm along the rod
+        for dy in (0.0, 0.05, 0.1, -0.05):
+            h = holder.translate((0, dy, 0)) if dy else holder
+            try:
+                frame = tube.fuse(h).fuse(gus)
+                if frame.volume > 0:
+                    if dy:
+                        insert = insert.translate((0, dy, 0))
+                        y_r += dy
+                    break
+            except ValueError:
+                pass
+            frame = None
+        if frame is None:
+            raise RuntimeError("tip-top frame: no valid fuse")
         self.add("TipTop_Frame", frame, "metal_frame", y_end, guide="tip")
         self.add("TipTop_Insert", insert, "ceramic", y_end, guide="tip")
         self.points["RodTip"] = [0.0, y_r, zc]
@@ -887,9 +1025,19 @@ class SpinningRod:
                             "insert_id": round(2 * rid, 2), "centre_z": round(zc, 2)})
 
     def build_hook_keeper(self):
+        # OCC's loft of the whipping fails now and then over a short stretch of blank (seen on a catalogue rod 12 mm
+        # past its winding check, fine 10 mm further up): the keeper then moves up the blank, a few mm at a time
+        err = None
+        for dy in (0.0, 0.5, 2.0, 5.0, 10.0, 15.0):
+            try:
+                return self._hook_keeper(self.spec["handle"]["hook_keeper"]["y"] + dy)
+            except Exception as e:  # noqa: BLE001 (OCP raises its own StdFail types)
+                err = e
+        raise err
+
+    def _hook_keeper(self, y):
         hk = self.spec["handle"]["hook_keeper"]
         w = self.spec["whipping"]
-        y = hk["y"]
         fl = hk["foot_length"]
         half_w, tf = 0.9, 0.45
         y_toe, y_heel = y - fl / 2, y + fl / 2
@@ -928,15 +1076,28 @@ class SpinningRod:
         otherwise: it goes with the section its middle lies in)."""
         cuts = [self.butt - 50.0] + [self.blank0 + i * self.section for i in range(self.joints + 1)]
         cuts[-1] = self.tip_y + 50.0
-        for name in ("Blank_Butt", "Blank_Tip"):
+        # a painted quiver tip: its own material over the last tip_paint.length mm (an extra cut)
+        tp = self.spec["blank"].get("tip_paint")
+        y_paint = self.tip_y - tp["length"] if tp else None
+        spans = []
+        for i in range(len(cuts) - 1):
+            a, b = cuts[i], cuts[i + 1]
+            tag = "Handle" if i == 0 else "S%d" % (i - 1)
+            if y_paint is not None and a < y_paint < b:
+                spans += [(a, y_paint, tag, "blank"), (y_paint, b, tag + "t", tp.get("material", "blank_tip"))]
+            else:
+                spans.append((a, b, tag, tp.get("material", "blank_tip") if y_paint is not None and a >= y_paint
+                              else "blank"))
+        for name in self.piece_names():
             p = self.parts.pop(name)
-            for i in range(len(cuts) - 1):
-                a, b = cuts[i], cuts[i + 1]
-                piece = one(p.solid.intersect(Box(60, b - a, 60).translate((0, (a + b) / 2, 0))))
+            for a, b, tag, mat in spans:
+                piece = one(p.solid.intersect(Box(80, b - a, 80).translate((0, (a + b) / 2, 0))))
                 if piece is None or (hasattr(piece, "volume") and piece.volume < 1e-6):
                     continue
-                tag = "Handle" if i == 0 else "S%d" % (i - 1)
-                self.add("%s_%s" % (name, tag), piece, "blank", (max(a, self.butt) + min(b, self.tip_y)) / 2)
+                y_mid = (max(a, self.butt) + min(b, self.tip_y)) / 2
+                if tag.endswith("t"):
+                    y_mid = min(max(y_mid, y_paint + 0.5), self.tip_y)
+                self.add("%s_%s" % (name, tag), piece, mat, y_mid)
 
     def segment_of(self, y):
         """-1 = the handle (below the exposed blank), else the bending section 0 .. joints-1."""

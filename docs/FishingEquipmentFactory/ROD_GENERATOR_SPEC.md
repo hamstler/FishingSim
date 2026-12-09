@@ -148,6 +148,22 @@ Blank jest pocięty płaszczyznami stawów, a przelotki, omotki i nasuwka należ
   - `proxies` (uproszczone bryły z generatora).
   Pliki `<id>_lod1..3.glb` mają tę samą hierarchię i punkty co hero. Pomiar V0.2: 75 926 / 18 149 / 7 855 / 3 058 trójkątów (V0.3: 77 293 / 17 996 / 5 821 / 1 332).
 
-## Warianty z jednego specu (zaplanowane, niesprawdzone)
+## V0.4: katalog (ROD_CATALOG.md)
+
+Spec katalogowy (`specs/catalog/rod_<seria>_<cm>.json`, `generator_version` 0.4.0) ma ten sam układ co benchmark. Różnice:
+- `blank.profile`: [[t, d mm]] z `rod_bend.solve_blank` (61 próbek). `rb()` interpoluje ten profil zamiast prawa zwężania benchmarku.
+- `blank.ferrules`: lista łączeń.
+  - `put_over`: nasuwka z omotką `Ferrule<i>_Whip/_WhipTrim` na żeńskiej części.
+  - `put_in`: teleskop, czyli gniazdo z pierścieniem `Ferrule<i>_WhipTrim` i punktem `TeleMouth<i>`.
+  - Benchmark z jednym `ferrule` czyta się jak jedna nasuwka.
+- Części blanku: `Blank_Butt`/`Blank_Tip` (2 części), `Blank_One` (1), `Blank_P<i>` (3+, teleskop). Malowany szczyt (`blank.tip_paint`, długość mm) to osobny kawałek z materiałem `blank_tip`, w GLB jako sekcja `S9t`.
+- `handle`: każdy odcinek (`rear_grip`, `lower_grip`, `fore_grip`) jest opcjonalny. Rękojeści: split cork/EVA, pełna, pstrągowa, jerkowa, feederowa, karpiowa skrócona i z koszulką termokurczliwą (`shrink`), matchowa, teleskopowa, surfowa.
+- `guides`: rozmiary, wysokości i odstępy z presetów rodzin (`rod_catalog.GUIDES`). Przelotka, która wypada na strefę łączenia, przesuwa się poza nią (`guide_moves` w `<id>.json`).
+- `materials`: kolory serii (sRGB → liniowe) nadpisują `MATERIALS` w GLB.
+- `bend`, `catalog`, `game`: raport gięcia, dane katalogowe i RodData z sztywnościami przegubów. `rod_build.py` przepisuje je do `<id>.json` (`game_rod_data`).
+
+Rama gry się nie zmienia: ButtY −330, BlankStart 250, SegmentLength = (L − 580)/10, węzły Handle i Seg0..Seg9. Uchwyt jest wspólny dla wszystkich wędek, więc blank musi przejść przez rdzeń gwintu (17,4 mm). To ogranicza najmocniejsze wędki (surf, sum: dolnik do 17,9 mm na samym końcu, pod uchwytem, 352–360 mm od końca, najwyżej 16,6 mm). Prawdziwe surfy mają grubsze dolniki i inne uchwyty, co jest zapisane w ROD_CATALOG.md jako uproszczenie.
+
+## Warianty z jednego specu (V0.4: zrobione dla katalogu, poza castingiem, muchą i podlodówką)
 
 Długość i liczba sekcji, moc (średnice), akcja (q), rozmiary i wysokości przelotek, typ ramy, materiał rękojeści i jej odcinki, typ uchwytu, kolory. Dziś generator zna jedną architekturę: spinning z uchwytem rurowym dokręcanym od dołu i nasuwką. Casting, feeder (wymienne szczytówki), karp, match, bolonka, mucha, surf, teleskop i podlodowa wymagają własnych modułów `cad/rod_<typ>.py`.

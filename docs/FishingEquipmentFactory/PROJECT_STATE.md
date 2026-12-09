@@ -1,5 +1,24 @@
 # Project Precision: stan projektu
 
+## Wędki: katalog V0.4 (2026-12-09), 70 serii / 198 wędek, **czeka na ocenę użytkownika**
+
+Prośba użytkownika: „~70 różnych wędek, każda w kilku długościach, ze swoją specyfiką gięcia, po analizie sklepów”. Co jest zrobione:
+- **Badanie rynku:** ROD_MARKET_STUDY.md (typowe zakresy, źródła).
+- **Katalog:** ROD_CATALOG.md.
+  - 27 serii z gry: te same id, długości i marki.
+  - 43 nowe serie: spinning UL/pstrąg/finesse/jig/big bait/morski, feedery i pickery, gruntówki, sumowe, karpiowe, spod/marker, odległościówki, bolonki do 8 m, teleskopy, surf.
+- **Model gięcia:** `cad/rod_bend.py`, elastica dużych ugięć, krzywa testowa przy 80°, akcja z udziału górnej 1/3. Każda wędka osiąga zadaną krzywą testową i deklarowaną akcję.
+- **Wykresy gięcia:** `X:\Gra\equipment-factory-builds\rod_catalog\charts\` (5 arkuszy).
+- **Generator V0.4:** profil blanku ze specu, N części (nasuwki, teleskop), malowany szczyt, opcjonalne odcinki rękojeści, przelotki z dala od wylotów łączeń.
+- **Budowa:** `X:\Gra\equipment-factory-builds\rod_catalog\<id>\` (GLB gry + LOD1–3 + `<id>.json` z blokiem `game_rod_data`). Liczby są w PERFORMANCE_REPORT.md (V0.4).
+- **Zestawienia:** `rod_catalog\lineups\` (GLB gry w skali 1:1).
+
+Czego nie ma:
+- **Materiały.** Kolory serii są tylko współczynnikami PBR (bez tekstur, etap materiałów jeszcze nie ruszył).
+- **Podpięcie w grze.** Unity i RodData bez zmian. Blok `game` czeka na decyzję, czy gra ma czytać `JointStiffness`.
+- **Kategorie bez generatora:** casting, mucha, podlodówka.
+- **Wspólny uchwyt.** Wszystkie wędki mają uchwyt benchmarku. Karpiówki i surfy na rynku mają inne uchwyty (np. skręcane nakrętki 20+ mm) i grubsze dolniki. Tutaj blank musi zmieścić się w rdzeniu gwintu 17,4 mm.
+
 ## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.3, **zaakceptowane przez użytkownika (2026-12-09)**
 
 V0.3 (otwarte punkty V0.2):

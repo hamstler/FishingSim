@@ -144,6 +144,37 @@ Co z listy V0.2 jest zrobione:
 
 Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, napisów i złożenia z kołowrotkiem.
 
+## Wędki: katalog V0.4 (2026-12-09), zestawienia GLB gry
+
+Arkusze w `renders/rod_catalog_v0.4_*.jpg`. Każdy arkusz ma środkową długość z każdej serii, w skali 1:1, obok siebie, prowadnice w dół, Cycles, kolory serii jako współczynniki PBR. Są dwa ujęcia: `*_full` (cała długość) i `*_handle` (pierwsze 1,25 m). Arkusze:
+- spinning_light_1, spinning_1, spinning_heavy_1;
+- feeder_1;
+- carp_1–2;
+- bottom_1;
+- float_1–2;
+- surf_1.
+
+Wykresy gięcia: `rod_catalog_v0.4_bend_01..05.jpg`, krzywe 25/50/100 % TC dla każdej długości. Ocena moja, użytkownik jeszcze nie oceniał.
+
+Co widać:
+- **Rękojeści** odpowiadają rodzajom:
+  - split cork (spinning, karp Kaminari);
+  - pełny korek albo EVA (feeder, karp);
+  - skrócona z koszulką (podchodówki);
+  - EVA z długim dolnikiem (bolonki, teleskopy).
+- **Kolory blanków i omotek** różnią serie. Szczyt malowany przy szczytówkach jest widoczny w ujęciu pełnym.
+- **Przelotki:**
+  - 13–14 małych na odległościówkach;
+  - 5–7 dużych na karpiówkach (rama zbierająca 40–50 mm leży poza kadrem `handle`);
+  - 6–7 na bolonkach.
+- **Teleskopy** mają pierścienie na wylotach części. Przelotki są odsunięte od wylotów (42 wędki, `guide_moves`).
+
+Uproszczenia, które widać:
+- **Jeden uchwyt kołowrotka (benchmarku) na każdej wędce.** Karpiówki, surfy i sumowe mają na rynku większe uchwyty, często skręcane.
+- **Dolnik mocnych wędek ograniczony** rdzeniem gwintu: pod uchwytem do 16,6 mm.
+- **Koszulka termokurczliwa** różni się od EVA tylko materiałem (`shrink`), bez faktury. Faktury przyjdą z etapem materiałów.
+- **Jedna akcja na serię.** Długości w serii różnią się mocą i zbieżnością blanku. Akcja zostaje (tak deklaruje rynek).
+
 ## Wędki: rod_spin_270_bench V0.3 (2026-12-09), otwarte punkty V0.2, clay
 
 Arkusze: [full](renders/rod_spin_270_v0.3_full.jpg), [views](renders/rod_spin_270_v0.3_views.jpg), [details](renders/rod_spin_270_v0.3_details.jpg), [wire](renders/rod_spin_270_v0.3_wire.jpg), [lods](renders/rod_spin_270_v0.3_lods.jpg). Ocena moja. Użytkownik zaakceptował V0.3 (2026-12-09). Iteracje v03–v11 w `X:\Gra\equipment-factory-builds\rod_v02\clay\`.

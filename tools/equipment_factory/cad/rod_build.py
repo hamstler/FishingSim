@@ -38,7 +38,17 @@ MATERIALS = {
     "thread": {"baseColorFactor": [0.03, 0.03, 0.032, 1], "metallicFactor": 0.0, "roughnessFactor": 0.18},
     "thread_trim": {"baseColorFactor": [0.55, 0.45, 0.22, 1], "metallicFactor": 0.0, "roughnessFactor": 0.18},
     "epoxy": {"baseColorFactor": [0.03, 0.03, 0.032, 1], "metallicFactor": 0.0, "roughnessFactor": 0.1},
+    "shrink": {"baseColorFactor": [0.025, 0.025, 0.027, 1], "metallicFactor": 0.0, "roughnessFactor": 0.6},
+    "blank_tip": {"baseColorFactor": [0.9, 0.45, 0.1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.25},
 }
+
+
+def materials_for(spec):
+    """The GLB's materials: the defaults with the spec's own colours (catalogue rods: spec["materials"])."""
+    out = {k: dict(v) for k, v in MATERIALS.items()}
+    for k, v in spec.get("materials", {}).items():
+        out.setdefault(k, {}).update(v)
+    return out
 
 
 def tessellate(solid, tol, ang):
@@ -213,12 +223,13 @@ def write_game(path, spec, rod, game_mesh):
     tree = {"name": spec["id"], "children": kids,
             "extras": {"generator": spec["generator"], "generator_version": spec["generator_version"],
                        "section_length_m": rod.section / 1000}}
-    return write_assembly(path, tree, MATERIALS)
+    return write_assembly(path, tree, materials_for(spec))
 
 
 def main():
     spec_path, out = sys.argv[1], sys.argv[2]
     game = "--no-game" not in sys.argv
+    master = "--no-master" not in sys.argv        # catalogue builds: game GLB + LODs only, no per-part masters
     spec = json.load(open(spec_path, encoding="utf-8"))
     pdir = os.path.join(out, "parts")
     os.makedirs(pdir, exist_ok=True)
@@ -233,8 +244,11 @@ def main():
                "overrides": tess.get("overrides", {})}] + spec.get("lods", [])
     meshes = [{} for _ in levels]     # per level: (section, material) -> [(P_m local, T)]
     for name, p in parts.items():
-        V, T, Nm = tessellate(p.solid, mt, ma)
-        n = write_part(os.path.join(pdir, name + ".glb"), name, V, T, Nm)
+        if master:
+            V, T, Nm = tessellate(p.solid, mt, ma)
+            n = write_part(os.path.join(pdir, name + ".glb"), name, V, T, Nm)
+        else:
+            n = 0
         bb = p.solid.bounding_box()
         seg = rod.segment_of(p.y)
         manifest[name] = {"material": p.material, "section": seg, "y": round(p.y, 2), "valid": bool(p.solid.is_valid),
@@ -289,7 +303,8 @@ def main():
             "triangles_master": sum(v["triangles_master"] for k, v in manifest.items() if not k.startswith("_")),
             "triangles_game_by_section": {("Handle" if k < 0 else "Seg%d" % k): v for k, v in sorted(sec_tris.items())},
             "invalid_parts": [k for k, v in manifest.items() if not k.startswith("_") and not v["valid"]],
-            "log": rod.log}
+            "guide_moves": rod.guide_moves, "catalog": spec.get("catalog"), "bend": spec.get("bend"),
+            "game_rod_data": spec.get("game"), "log": rod.log}
     st = spec["seat"]
     slot_len = (st["fixed_hood"]["y0"] + st["fixed_hood"]["depth"]) - (st["sliding_hood"]["y1"] - st["sliding_hood"]["depth"])
     info["reel_foot_fit"] = {"foot_length": st["foot"]["length"], "slot_to_slot": round(slot_len, 2),
