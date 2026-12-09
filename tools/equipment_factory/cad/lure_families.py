@@ -1125,19 +1125,50 @@ def frog(spec):
     hm = merge(paths, hk.get("mat", "hook_black_nickel"), "DoubleHook")
     asm.node("DoubleHook", model, (0, 0, 0), None, [hm], {"size": hk.get("size", "3/0"), "status": "S"})
     e = spec["eye"]
-    place_eyes(asm, model, body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.3))
-    # legs: two bunches of strands out of the rear, back and a little out
+    if e.get("mound"):
+        # a frog's eyes sit on raised mounds of the moulded skin: a flattened ellipsoid of the body's plastic
+        # under each eye, half sunk into the head
+        mr = e["diameter"] * e["mound"] / 2
+        for sgn in (1.0, -1.0):
+            phi = body.phi_at_height(e["t"], e["h"])
+            phi = phi if sgn > 0 else 2 * math.pi - phi
+            pe, ne = body.point(e["t"], phi), body.normal(e["t"], phi)
+            z = ne
+            x = np.array([0, 0, 1.0]) - z * z[2]
+            x /= np.linalg.norm(x)
+            Rm = np.stack([x, np.cross(z, x), z], 1)
+            prof = [(mr * math.sin(q), mr * 0.62 * math.cos(q)) for q in np.linspace(0, math.pi, 24)]
+            prof[0] = (0.0, prof[0][1])
+            prof[-1] = (0.0, prof[-1][1])
+            mm = lb.revolve_mesh(prof, 48 if not LOD_REBUILD else 16, "soft_hollow", "EyeMound")
+            mm.V = mm.V @ Rm.T + (pe - ne * mr * 0.2)
+            asm.node("EyeMound" + ("L" if sgn > 0 else "R"), model, (0, 0, 0), None, [mm],
+                     {"lod_rebuild": True, "lod_normal_from_master": True})
+    # on a mound the eye stands out of the mound's top (its top is 0.42 mr over the skin)
+    place_eyes(asm, model, body, e["t"], e["h"], e["diameter"],
+               sink=e.get("sink", 0.3) - (0.42 * mr if e.get("mound") else 0.0))
+    # legs: two bunches of silicone strands from the rear corners, splayed outwards (each its own node, pivot at the
+    # body: sway or kick in the engine)
     lg = spec["legs"]
-    sp = hw.skirt(lg.get("collar_r", 2.0), lg["length"], lg.get("strands", 24), lg.get("width", 1.0),
-                  lg.get("thick", 0.35), lg.get("flare_deg", 16.0), lg.get("sag", 0.05), lg.get("band", 1.5),
-                  seed=spec.get("seed", 1), spread=[(0.0, 9.0), (180.0, 9.0)], name="Legs")
-    tl, bl, _, _ = body.sizes(np.array([0.96]))
-    asm.node("Legs", model, (0, 0.5 * (tl[0] + bl[0]), body.nose_z - 0.93 * L), None, sp.meshes,
-             {"skinned_hint": "strands sway: a cloth or bone chain in the engine", **sp.info})
+    tl, bl, hl, _ = body.sizes(np.array([0.9]))
+    a_sp = math.radians(lg.get("splay_deg", 22.0))
+    for sgn, side in ((1.0, "L"), (-1.0, "R")):
+        sp = hw.skirt(lg.get("collar_r", 1.3), lg["length"], max(6, lg.get("strands", 24) // 2), lg.get("width", 1.0),
+                      lg.get("thick", 0.35), lg.get("flare_deg", 9.0), lg.get("sag", 0.03), lg.get("band", 1.5),
+                      seed=spec.get("seed", 1) + (0 if sgn > 0 else 7), name="Leg" + side)
+        zax = np.array([-sgn * math.sin(a_sp), 0.0, math.cos(a_sp)])
+        yax = np.array([0.0, 1.0, 0.0])
+        xax = np.cross(yax, zax)
+        Rl = np.stack([xax, yax, zax], 1)
+        pos = (sgn * hl[0] * lg.get("corner", 0.55), 0.5 * (tl[0] + bl[0]) + lg.get("dy", 0.0) * L,
+               body.nose_z - lg.get("root_t", 0.9) * L)
+        asm.node("Leg" + side, model, pos, Rl, sp.meshes,
+                 {"skinned_hint": "strands sway: a cloth or bone chain in the engine", "joint": "hinge",
+                  **sp.info})
     asm.point("CentreOfBody", model, (0, 0, body.nose_z - 0.45 * L))
     asm.notes.append("frog body %.1f mm (hollow, wall %.1f mm, shell %.1f g S); double hook %s, wire %.2f mm; legs %d "
                      "strands %.0f mm" % (L, sb.get("wall", 0.9), sb.get("shell_mass_g", 6.0), hk.get("size", "3/0"), d,
-                                         sp.info["strands"], lg["length"]))
+                                         2 * sp.info["strands"], lg["length"]))
     return asm
 
 

@@ -17,7 +17,8 @@
     "hook/spread": 8.0,
     "legs/length": 24.0,
     "legs/strands": 20,
-    "body/shell_mass_g": 4.2
+    "body/shell_mass_g": 4.2,
+    "eye/diameter": 5.2
    }
   },
   {
@@ -39,7 +40,8 @@
     "hook/spread": 11.3,
     "legs/length": 33.0,
     "legs/strands": 28,
-    "body/shell_mass_g": 8.0
+    "body/shell_mass_g": 8.0,
+    "eye/diameter": 6.8
    }
   }
  ],
@@ -60,7 +62,13 @@
       "#5a2a9a",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#0c0c0c",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#e6e2d6",
+    "soft_belly_to": -0.0025,
+    "soft_spots": null
    }
   },
   {
@@ -75,7 +83,18 @@
       "#ff7a14",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#c88a10",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#fff2b8",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#5a3a10",
+     "mm": 2.2,
+     "amount": 0.5,
+     "size": 0.38
+    }
    }
   },
   {
@@ -90,7 +109,18 @@
       "#c8140c",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#d6d4ca",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#ffffff",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#8a8a80",
+     "mm": 2.2,
+     "amount": 0.35,
+     "size": 0.38
+    }
    }
   },
   {
@@ -105,7 +135,18 @@
       "#d9a040",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#3a2612",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#e6d0a0",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#1a1008",
+     "mm": 2.2,
+     "amount": 0.55,
+     "size": 0.38
+    }
    }
   },
   {
@@ -120,7 +161,18 @@
       "#141414",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#2e8a10",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#f4f0a8",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#163a06",
+     "mm": 2.2,
+     "amount": 0.5,
+     "size": 0.38
+    }
    }
   },
   {
@@ -135,7 +187,18 @@
       "#141414",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#3a5222",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#d8d8aa",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#14180c",
+     "mm": 2.2,
+     "amount": 0.55,
+     "size": 0.38
+    }
    }
   },
   {
@@ -150,7 +213,18 @@
       "#141414",
       0.4
      ]
-    ]
+    ],
+    "soft_back": "#8a4a14",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#f0d8a0",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#2e1608",
+     "mm": 2.2,
+     "amount": 0.5,
+     "size": 0.38
+    }
    }
   }
  ]

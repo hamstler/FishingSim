@@ -338,7 +338,10 @@ X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/l
 - **Żaba** (`frog`):
   - pusta guma (materiał `soft_hollow`; masa powłoki S w specu, liczona osobno);
   - podwójny hak: trzon w środku wzdłuż brzucha, oczko wystaje z nosa, łuki wychodzą z tyłu, a groty leżą na grzbiecie po obu stronach;
-  - oczy 3D, nogi z dwóch pęczków spódniczki.
+  - kształt (poprawiony na uwagę użytkownika, że żaba „nie wygląda jak prawdziwa przynęta”): z góry kropla, czyli wąski zaokrąglony pyszczek, najszerzej w 60–80 % długości i szeroki tył między nogami; z boku niski kopulasty grzbiet i płaski brzuch (superelipsa 2,4–2,9);
+  - oczy 3D na kopczykach z tej samej gumy (`eye/mound`), wysoko na głowie (`eye/h` 0,82);
+  - nogi: dwa osobne pęczki pasków ze spódniczki (`LegL`, `LegR`), wychodzące z tylnych narożników i rozchylone na zewnątrz (`legs/splay_deg`), każdy z osią przy korpusie;
+  - malowanie (`soft_plastic`, 0.7.0): ciemniejszy grzbiet (`soft_back`), jasny brzuch (`soft_belly`, `soft_belly_to`), nieregularne plamy na grzbiecie i bokach (`soft_spots`: kolor, wielkość w mm, udział komórek), brodawkowata skóra (`skin_mm`).
 
 ## Ograniczenia 0.7.0 (uczciwie)
 
@@ -353,6 +356,7 @@ X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/l
 - Paski spódniczki i nogi żaby są sztywne (w manifeście `skinned_hint`): kołysanie zostaje po stronie silnika (tkanina albo łańcuch kości).
 - Paletka willow (spinnerbait) i blacha cykady: fazka B-rep udaje się nie zawsze (`try_fillet`); przy porażce krawędź zostaje ostra. Przy grubości 0,35–0,9 mm i tłoczeniu tak też bywa w prawdziwych przynętach, ale nie jest to zamierzone.
 - Masa żaby: builder liczy hak i nogi, a powłokę (S) i wewnętrzne obciążenie tylko zapisuje; ciężaru wewnątrz nie modeluje.
+- Żaba nie ma szwu formy ani łap przednich; jej grzbiet jest gładką superelipsą, a skóra ma brodawki tylko w mapie normalnych.
 - Cykada: masa blachy w kontroli masy liczona gęstością mosiądzu (8,5), dobór ołowiu stalą (7,85); różnica ok. 0,3 g przy 14 g.
 - Blachy (wahadłówki, obrotówka) mieszczą się w tolerancji kontroli „z odległości gry” tylko na LOD1: tekstury LOD2–3 (256 / 128 px) rozmywają paski i odblask (błąd koloru 6–11 %).
 - Gumy na LOD3 są kanciaste (6–8 boków): przy 40–320 px błąd koloru 5–8 %, więc w praktyce kończą na LOD2.

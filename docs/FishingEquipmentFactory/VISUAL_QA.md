@@ -356,3 +356,38 @@ Proponowane progi przełączania (szerokość przynęty na ekranie):
 2. Hero i LOD1 gładkich gum (stick, worm) budowane od nowa z przekroju zamiast decymacji (smugi przy gięciu); LOD3 gum z 10–12 bokami.
 3. Brakujące rodziny: craw, frog, tail-spinner, spinnerbait, cykada, główka offsetowa jako osobny produkt.
 4. Maska holo i Unity po akceptacji benchmarku.
+
+## v0.7 (2026-12-09): serie, rozmiary, kolorystyki, nowe rodziny, gumy na główce offsetowej
+
+Rendery (Cycles, środkowy rozmiar w każdej kolorystyce, ostatni wiersz: rozmiary w jednej skali):
+- przegląd wszystkich serii: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg);
+- arkusz na serię: `renders/lure_v0.7_<seria>_catalog.jpg` (20 plików), np. [renders/lure_v0.7_softbait_craw_catalog.jpg](renders/lure_v0.7_softbait_craw_catalog.jpg). Arkusze gum mają pod rozmiarami wiersze „· główka offsetowa N g”;
+- żaba po przeróbce: [renders/lure_v0.7_frog_detail.jpg](renders/lure_v0.7_frog_detail.jpg) i [renders/lure_v0.7_frog_catalog.jpg](renders/lure_v0.7_frog_catalog.jpg).
+
+| Punkt | Zrobione | Stan |
+|---|---|---|
+| Rozmiary | 3–4 rozmiary na serię (blachy, woblery, gumy), 74 geometrie | wszystkie zbudowane, wypalone i wyrenderowane bez błędów |
+| Kolorystyki | 6–10 na serię, w tym kolory z dwóch warstw i plamy | tekstury kolorystyk wypalone dla każdego rozmiaru (`<id>_textures/<kolorystyka>/`) |
+| Nowe rodziny | tail-spinner, bladebait (cykada), spinnerbait, craw, frog, główka offsetowa jako produkt | zbudowane i wyrenderowane |
+| Gumy na główce offsetowej (prośba użytkownika) | rodzina `softbait_offset`, pole `rigs` w serii; craw, ripper, twister, worm, stick: 18 zestawów | hak dobierany automatycznie do długości i grubości gumy, grot pod grzbietem (zestaw skin-hooked) albo wyprowadzony (Texposed); notka w manifeście mówi który |
+| Żaba („nie wygląda jak prawdziwa przynęta”) | korpus-kropla z płaskim brzuchem, oczy na kopczykach, dwie nogi z tylnych narożników, ciemny grzbiet w plamy, jasny brzuch, brodawkowata skóra | przed: fasola z oczami po bokach, jedna kępka nóg z tyłu, jednolity kolor; po: render wyżej. Do oceny użytkownika |
+
+### Automatyczna kontrola (budżety trójkątów), stan po tej partii
+
+Tabela w ASSET_REGISTRY.md (kolumna „Uwagi”). Wynik: 52 poziomy LOD2/LOD3 ponad budżetem o więcej niż 3 %. Hero i LOD1 mieszczą się wszędzie. Przyczyną są części budowane od nowa na niższej teselacji (druty, haki, nogi, gumy), które same przekraczają budżet:
+- żaba: LOD3 2,3–2,4 tys. przy budżecie 1,2 tys. (+93–103 %), LOD2 +22–33 %. Nogi (24–28 pasków spódniczki) i podwójny hak zajmują cały budżet;
+- bladebait: LOD2 +12 %, LOD3 +14 % we wszystkich rozmiarach;
+- gumy na główce offsetowej: LOD2 do +27 %, LOD3 do +34 % (craw, ripper 14, stick 13, worm 12). Hak offsetowy i główka dochodzą do gumy;
+- najdłuższe gumy bez zestawu (ripper 14, worm 12, stick 13, craw 10): LOD2 +8–21 %, LOD3 +3–18 %. Liczba pierścieni gumy rośnie z długością;
+- tail-spinner LOD3 +6 %.
+
+To nie przechodzi kontroli i jest pierwsze do poprawy (budżety dla gum liczone razem z hakiem, mniej pasków nóg żaby na LOD2–3, LOD3 bladebaita).
+
+### Ocena (moja, nie użytkownika)
+
+- Kolorystyki czytają się dobrze w studio. Tail-spinner w kolorze srebrnym ma ciemne pióro (lustro bez otoczenia odbija szare tło studia); w grze zależy od nieba.
+- Główka jigowa craw ma stały brązowy kolor we wszystkich kolorystykach; tak bywa w sklepach, ale to wybór, nie pomiar.
+- Lineupy blach były w widoku z boku i pokazywały same krawędzie. Teraz są z góry.
+- Spódniczki (spinnerbait, żaba) są sztywne: paski nie mają kości, gną się tylko w renderze statycznym.
+- Masa: woblery puste, builder jej nie liczy. Główka craw 10 cm ma 12,9 g przy 14 g w grze (reszta to guma).
+- Nie sprawdzałem: kontroli „z odległości gry” (lodcheck) dla nowych rodzin i rozmiarów, widoku spod wody, gięcia gum z hakiem offsetowym.

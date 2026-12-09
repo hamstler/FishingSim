@@ -21,6 +21,7 @@
   - `skirt`, `lead_body`, `lead_plate`, `soft_hollow`;
   - ołów: `head_rough`, `head_coat`.
 - Nowe rodziny: `offset_head`, `tailspinner`, `bladebait`, `spinnerbait`, `frog`, rak w `softbait_jig`; część `skirt`, `blade_part`; `offset_hook(neck)`; `JIG_HOOKS` #6, #4.
+- Żaba przerobiona na uwagę użytkownika: korpus-kropla z płaskim brzuchem, oczy na kopczykach na czubku głowy, dwie nogi z tylnych narożników, ciemny grzbiet w plamy i jasny brzuch (`soft_belly`, `soft_spots`, `skin_mm` w `soft_plastic`).
 - Gumy na główce offsetowej (`softbait_offset`, na prośbę użytkownika): rak, ripper, twister, robak i stick nawleczone bezzaczepowo na główkę offsetową. 18 wariantów `<id>_offset` z pola serii `rigs`. Hak dobierany automatycznie do długości i grubości gumy, grot pod skórą grzbietu albo na grzbiecie (Texposed). `OFFSET_HOOKS` #4, #2. Wspólny kod gumy (`_soft_body`) i główki (`_offset_head_parts`); istniejące gumy i główki budują się identycznie (sprawdzone: trójkąty, wymiary, masa).
 - Poprawione:
   - kropki blach: promień w mm porównywany z odległością voronoi liczoną w komórkach dawał kropkę na całą blachę;

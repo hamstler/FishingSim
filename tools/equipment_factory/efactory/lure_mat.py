@@ -502,6 +502,40 @@ def soft_plastic(finish, name="soft_plastic"):
         up = math_node(nt, 'MULTIPLY_ADD', wob, 0.0012, sepo.outputs['Z'])
         lo_, hi_ = f.get("soft_back_from", -0.0012), f.get("soft_back_to", 0.0022)
         col = mix_rgb(nt, smoothstep(nt, up, lo_, hi_), col, f["soft_back"])
+    belly = None
+    if f.get("soft_belly"):
+        # a light belly (frogs): below soft_belly_to (object Z, metres) the colour turns to soft_belly, the border
+        # wandering a little
+        sepb = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(oc, sepb.inputs[0])
+        wob = noise(nt, oc, 500.0, 2.0, 0.5)
+        zb = math_node(nt, 'MULTIPLY_ADD', wob, 0.0008, sepb.outputs['Z'])
+        bt = f.get("soft_belly_to", -0.002)
+        belly = smoothstep(nt, zb, bt + 0.0012, bt - 0.0004)
+        col = mix_rgb(nt, belly, col, f["soft_belly"])
+    sp = f.get("soft_spots")
+    if sp:
+        # irregular dark spots on the back and flanks (frogs, craws): voronoi cells of ~mm size on coordinates bent
+        # by noise, a share `amount` of the cells shows a spot, none on the belly
+        nz = nt.nodes.new('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = 300.0
+        nz.inputs['Detail'].default_value = 2.0
+        nt.links.new(oc, nz.inputs['Vector'])
+        off = nt.nodes.new('ShaderNodeVectorMath')
+        off.operation = 'MULTIPLY_ADD'
+        nt.links.new(nz.outputs['Color'], off.inputs[0])
+        off.inputs[1].default_value = (sp.get("wobble", 0.6) * sp["mm"] * 0.001,) * 3
+        nt.links.new(oc, off.inputs[2])
+        sc = 1.0 / (sp["mm"] * 0.001 * 2.2)
+        vd = voronoi(nt, off.outputs[0], sc, 'F1', 1.0, '3D', 'Distance')
+        vc = voronoi(nt, off.outputs[0], sc, 'F1', 1.0, '3D', 'Color')
+        sepc = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(vc, sepc.inputs[0])
+        keep = smoothstep(nt, sepc.outputs[0], sp.get("amount", 0.6), sp.get("amount", 0.6) - 0.02)
+        spot = math_node(nt, 'MULTIPLY', smoothstep(nt, vd, sp.get("size", 0.42), sp.get("size", 0.42) - 0.1), keep)
+        if belly is not None:
+            spot = math_node(nt, 'MULTIPLY', spot, math_node(nt, 'SUBTRACT', 1.0, belly))
+        col = mix_rgb(nt, spot, col, sp["colour"])
     # pearl: a soft sheen that shifts with the view
     lw = nt.nodes.new('ShaderNodeLayerWeight')
     lw.inputs['Blend'].default_value = 0.3
@@ -523,6 +557,10 @@ def soft_plastic(finish, name="soft_plastic"):
     # micro pores of the moulding and flakes' edges
     pores = noise(nt, oc, 18000.0, 2.0, 0.5)
     h = math_node(nt, 'MULTIPLY_ADD', flake, 0.4, pores)
+    if f.get("skin_mm"):
+        # warty skin (frogs): soft bumps of ~skin_mm
+        sk = noise(nt, oc, 1.0 / (f["skin_mm"] * 0.001), 2.0, 0.45)
+        h = math_node(nt, 'MULTIPLY_ADD', sk, f.get("skin_depth", 6.0), h)
     bump(nt, b, h, 0.08, 0.00002)
     return m
 

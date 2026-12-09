@@ -30,11 +30,20 @@ def font(size):
     return ImageFont.load_default()
 
 
+def lineup_of(build, sp, prefix):
+    """The size lineup render of a spec: from above (plates: spoons, spinners) when there is one, else the side."""
+    for v in ("top", "side"):
+        p = os.path.join(build, "renders", sp["id"], prefix + "lineup_%s.png" % v)
+        if os.path.exists(p):
+            return p
+    return os.path.join(build, "renders", sp["id"], prefix + "lineup_side.png")
+
+
 def sheet(series, out, build, view, prefix):
     sr, specs = expand(os.path.join(SERIES, series + ".json"))
     keys = [c["key"] for c in specs[0]["colourways"]]
     names = {c["key"]: c["name"] for c in specs[0]["colourways"]}
-    lineup = [os.path.join(build, "renders", sp["id"], prefix + "lineup_side.png") for sp in specs]
+    lineup = [lineup_of(build, sp, prefix) for sp in specs]
     has_lineup = all(os.path.exists(p) for p in lineup)
     W = LEFT + CELL[0] * len(keys)
     H = HEAD + (CELL[1] + 22) * len(specs) + (CELL[1] + 22 if has_lineup else 0)
@@ -46,7 +55,10 @@ def sheet(series, out, build, view, prefix):
     missing = 0
     for i, sp in enumerate(specs):
         y = HEAD + i * (CELL[1] + 22)
-        dr.text((10, y + CELL[1] // 2 - 8), sp["display"].get("size_label", sp["size"]), fill=(230, 230, 230), font=f1)
+        # a rig's label (size · rig) on two lines: the column is narrow
+        for k, part in enumerate(sp["display"].get("size_label", sp["size"]).split(" · ", 1)):
+            dr.text((10, y + CELL[1] // 2 - 8 + 18 * k), part, fill=(230, 230, 230) if not k else (235, 200, 90),
+                    font=f1)
         game = {c["key"]: c["game_item"] for c in sp["colourways"]}
         for j, k in enumerate(keys):
             x = LEFT + j * CELL[0]
@@ -111,7 +123,7 @@ def overview(series_list, out, build, view, prefix, name="catalog_overview.jpg",
             dr.text((x + 4, y + cell[1] + 1), c["name"][:30] + (" [gra]" if c.get("game_item") else ""),
                     fill=(235, 200, 90) if c.get("game_item") else (190, 190, 190), font=f2)
         x = LEFT + 30 + ncol * cell[0] + 6
-        lineup = [os.path.join(build, "renders", s2["id"], prefix + "lineup_side.png") for s2 in specs]
+        lineup = [lineup_of(build, s2, prefix) for s2 in specs]
         ims = [Image.open(q).convert("RGB") for q in lineup if os.path.exists(q)]
         if ims:
             # crop each lineup frame to its middle third (same camera distance: the sizes keep their scale)

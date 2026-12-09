@@ -1,6 +1,10 @@
 # Project Precision: stan projektu
 
-## Przynęty spinningowe: stan na 2026-12-09, generator 0.6.0, **niezaakceptowane**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.0, **niezaakceptowane**
+
+- **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawka w toku.
+
+### Wcześniej (0.6.0)
 
 Użytkownik ocenił 0.1.0 i 0.2.0 i kazał poprawiać według list v0.2–v0.5 z VISUAL_QA.md. Lista v0.6 (punkty 1–2) jest zrobiona, maska holo czeka na Unity. Dodano pierwsze nowe rodziny (crank, jerk, vib, pencil, shad, twister, worm, stick na zestawie Texas); warianty serii i Unity są celowo poza tym krokiem.
 

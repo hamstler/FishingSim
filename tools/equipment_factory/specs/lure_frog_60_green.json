@@ -20,52 +20,66 @@
  "mass_note": "hollow body: the builder counts the hook and legs; the shell (S 6 g) and the internal weight make up the game's 14 g",
  "body": {
   "length": 52.0,
-  "nose_round": 0.1,
-  "tail_round": 0.12,
+  "nose_round": 0.07,
+  "tail_round": 0.09,
   "wall": 0.9,
   "shell_mass_g": 6.0,
   "stations": [
    [
     0.0,
-    0.08,
-    -0.06,
-    0.1,
-    2.2
+    0.05,
+    -0.03,
+    0.05,
+    2.4
    ],
    [
-    0.15,
+    0.07,
+    0.11,
+    -0.06,
+    0.11,
+    2.5
+   ],
+   [
     0.2,
-    -0.13,
-    0.22,
-    2.4
+    0.175,
+    -0.09,
+    0.18,
+    2.7
    ],
    [
     0.4,
-    0.27,
-    -0.17,
-    0.3,
-    2.6
+    0.215,
+    -0.1,
+    0.25,
+    2.9
    ],
    [
-    0.65,
-    0.27,
-    -0.17,
-    0.32,
-    2.6
+    0.62,
+    0.23,
+    -0.105,
+    0.31,
+    2.9
    ],
    [
-    0.85,
-    0.22,
-    -0.15,
-    0.28,
-    2.4
+    0.8,
+    0.21,
+    -0.1,
+    0.315,
+    2.8
+   ],
+   [
+    0.93,
+    0.15,
+    -0.08,
+    0.26,
+    2.6
    ],
    [
     1.0,
-    0.1,
-    -0.08,
-    0.14,
-    2.2
+    0.08,
+    -0.05,
+    0.18,
+    2.4
    ]
   ]
  },
@@ -77,38 +91,43 @@
   "split": 1.2,
   "spread": 9.5,
   "bend_t": 0.9,
-  "point_t": 0.5,
-  "phi": 0.62,
+  "point_t": 0.45,
+  "phi": 0.55,
   "mat": "hook_black_nickel"
  },
  "eye": {
-  "t": 0.2,
-  "h": 0.62,
-  "diameter": 6.5,
+  "t": 0.22,
+  "h": 0.82,
+  "diameter": 6.0,
   "dimple": 0.0,
-  "sink": 0.3
+  "sink": 0.9,
+  "mound": 1.3
  },
  "legs": {
-  "collar_r": 2.0,
+  "collar_r": 1.3,
   "length": 28.0,
   "strands": 24,
   "width": 1.1,
   "thick": 0.4,
-  "flare_deg": 18.0,
-  "sag": 0.03,
-  "band": 1.5
+  "flare_deg": 9.0,
+  "sag": 0.04,
+  "band": 1.5,
+  "splay_deg": 24.0,
+  "corner": 0.5,
+  "root_t": 0.92,
+  "dy": 0.01
  },
  "finish": {
   "kind": "soft",
   "soft_colour": [
-   0.07,
-   0.17,
-   0.03
+   0.0782,
+   0.1746,
+   0.0194
   ],
   "soft_back": [
-   0.02,
-   0.06,
-   0.01
+   0.016,
+   0.0395,
+   0.0048
   ],
   "pearl": 0.03,
   "pearl_colour": [
@@ -141,7 +160,27 @@
     ],
     0.4
    ]
-  ]
+  ],
+  "soft_back_from": -0.0005,
+  "soft_back_to": 0.004,
+  "soft_belly": [
+   0.7913,
+   0.7157,
+   0.3231
+  ],
+  "soft_belly_to": -0.0025,
+  "soft_spots": {
+   "colour": [
+    0.0056,
+    0.0091,
+    0.003
+   ],
+   "mm": 2.2,
+   "amount": 0.55,
+   "size": 0.38
+  },
+  "skin_mm": 1.1,
+  "skin_depth": 5.0
  },
  "wear": "new",
  "lod": "master",
