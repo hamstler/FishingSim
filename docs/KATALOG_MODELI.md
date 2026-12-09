@@ -23,10 +23,27 @@ Wędki i kołowrotki budujemy we własnej fabryce proceduralnej (**Project Preci
 |---|---|---|
 | **PROC** | Geometria w kodzie gry w czasie działania. Unity: `MeshKit` (rury, bryły, czworokąty), tak jak dziś spławik, śruciny i haczyk w `FloatRig`. W Godot był do tego pełny generator przynęt, `LureMesh`/`LureModels`/`LurePainter`. Jest w historii git: `git show e991450^:LEGACY/src/Fishing/LureMesh.cs`, `LureModels.cs` (795 linii), `Graphics/LurePainter.cs`. | 0 zł, czas programisty |
 | **FAB** | Fabryka Project Precision: Blender headless (bpy/bmesh, Cycles) z parametrów JSON → high-poly, LOD-y, wypalone mapy, `.glb`. Dla wędek i kołowrotków oraz innych precyzyjnych części metalowych. | 0 zł, czas maszyny (kolejka `heavy-queue`) |
+| **CAD** | Parametryczny CAD (B-rep): **build123d 0.14** (na OpenCascade) w venv projektu `X:/Gra/FishingSim/build/venv`, **FreeCAD 26.3** bez okna (`freecadcmd -c`). Skrypt Pythona z wymiarami w mm, dokładne obroty, przeciągnięcia, booleany, zaokrąglenia, gwinty, eksport GLB (`export_gltf`) i STEP. Dla twardych, wymiarowych brył: spławiki, ciężarki, krętliki, agrafki, koszyki, okucia, obudowy elektroniki, skrzynki, ramy. Ten sam skrypt zapisuje też profil (punkty tokarki) dla PROC w grze. | 0 zł, czas programisty; budowa części w ułamku sekundy |
 | **BAZA** | Jeden model bazowy (FAB, Meshy albo CC0) plus warianty parametryczne: skala osi, kolor, materiał, wymienne części. | koszt jednej bazy |
 | **CC0** | Poly Haven, ambientCG (materiały), Quaternius. Tylko licencja CC0. Każdą paczkę sprawdzić przed pobraniem i wpisać do CREDITS. | 0 zł |
 | **MESHY** | Image/text-to-3D na koncie użytkownika (dziś ok. 11 kredytów: **nic nie generujemy bez zgody**). | kredyty, patrz niżej |
 | **GRAFIK** | Zamówienie u freelancera. Tylko tam, gdzie nic tańszego nie daje jakości (rig zwierząt z animacją). | zł, patrz niżej |
+
+### Droga CAD: pomiar z 2026-12-09
+Próba w build123d: cztery części drobnicy z parametrów, wynik w GLB.
+
+| Część | Wymiary (P) | Budowa | GLB przy linear/angular deflection 0,02/0,2 mm·rad → 0,05/0,35 → 0,2/0,6 |
+|---|---|---|---|
+| Waggler z korpusem 250 mm | korpus Ø 14 × 60 mm, antenka Ø 4 mm, oczko | 0,07 s | 11 930 → 4 232 → 1 636 trójkątów |
+| Oliwka przelotowa 20 g (ołów) | 13,4 × 18,8 mm z wymiaru masy, przelot Ø 1,8 mm | 0,03 s | 1 156 → 458 → 254 |
+| Krętlik baryłkowy z dwoma kółkami | 16 × 4,9 mm, drut 0,7 mm | 0,06 s | 20 156 → 6 620 → 2 188 |
+| Method feeder z 6 żebrami i tulejką | 58 × 32 × 13 mm | 0,02 s | 800 (bryły płaskie) |
+
+Wnioski:
+- **Dokładność wymiarów** jest pełna, a czas budowy pomijalny. GLB jest w metrach.
+- **Siatkowanie trzeba dobrać do klasy budżetu.** Krętlik w klasie D (40–600) wymaga własnego niskiego toru kółek albo decymacji; spławik i oliwka mieszczą się w W/B już przy 0,2/0,6.
+- **Eksport daje jeden prymityw na każdą ścianę B-rep** (waggler: 10), bez materiałów, z UV z parametryzacji ścian. Potrzebny jest więc krok scalający: Blender w kolejce albo import w Unity. Ten krok scala ściany według materiału (korpus, antenka, oczko), nadaje materiał z TS-* i robi LOD-y.
+- Najlepszy podział ról: **CAD jako jedno źródło wymiarów.** Skrypt rodziny daje (a) GLB do studia sklepu i bliskich ujęć oraz (b) profil/parametry dla PROC w grze. W wodzie, w setkach kopii, zostaje lekka bryła z `MeshKit`.
 
 ### Założenia kosztowe (do sprawdzenia przed decyzją: ceny się zmieniają)
 - **Meshy.** Image-to-3D z teksturą PBR (meshy-6) kosztuje 30 kr. Smart topology (meshy-t2) z teksturą: 15 kr. Obraz koncepcyjny: 3–9 kr. Remesh: 5 kr. Zwykle trzeba 2 prób na model, więc liczę **ok. 60 kr na przyjęty model** (40 kr przy smart topology). Przelicznik: plan Pro to ok. 1000 kr miesięcznie za ok. 20 USD, czyli **1 kr ≈ 0,08 zł**. Cennik: docs.meshy.ai/en/api/pricing.
@@ -201,7 +218,20 @@ Istniejące przypony w danych: jedwab z drutem, jelito, mosiądz, stal, włosie 
 
 ## 5. Drobnica terminalna
 
-Wszystko poniżej to PROC: bryły obrotowe (tokarka po profilu), rury, kule z `MeshKit` plus kolor wierzchołka. Tak już działają śruciny i haczyk w `FloatRig`. Jeden generator na rodzinę, a parametry (masa, średnica, kolor) dają setki pozycji w sklepie bez nowego modelu. Meshy nie ma tu sensu: 20 tys. trójkątów na spławik to ok. 40 razy za dużo, a kształty są czysto obrotowe.
+Droga: **CAD + PROC.** Każda rodzina ma jeden skrypt build123d (`tools/equipment_factory/cad/<rodzina>.py`, do napisania) z tablicą rozmiarów w mm. Daje on:
+- GLB do studia, sklepu i bliskich ujęć (klasa B), po kroku scalania i LOD-ach;
+- profil i parametry dla gry, gdzie ta sama bryła powstaje lekko z `MeshKit` (tokarka, rury, kule plus kolor wierzchołka), jak dziś śruciny i haczyk w `FloatRig` (klasy W i D).
+
+Jeden skrypt na rodzinę, a parametry (masa, średnica, kolor) dają setki pozycji w sklepie bez nowego modelu. Meshy nie ma tu sensu: 20 tys. trójkątów na spławik to ok. 40 razy za dużo, a kształty są czysto obrotowe i wymiarowe. Pomiar drogi CAD jest w §0.
+
+Szacunek pracy (czas agenta, 0 zł):
+- skrypt rodziny spławików z 18 profilami: 4–6 h;
+- ciężarki (15): 3–4 h;
+- koszyki (8): 4–6 h, siatka koszyka jako prawdziwe pręty w B, w grze alfa;
+- łączniki (21): 6–8 h, krętliki, agrafki i kółka z drutu po ścieżce;
+- wspólny krok scalania i LOD-ów w Blenderze: 3–4 h jednorazowo.
+
+Razem ok. 20–28 h zamiast ok. 3700 kr Meshy (62 modele × 60 kr ≈ 300 zł), przy lepszej dokładności i budżecie.
 
 ### 5.1 Spławiki (generator profilu: tokarka + antenka + kil/drucik + oczka)
 Wszystkie spławiki mają wspólne cechy:
@@ -467,12 +497,12 @@ Wspólne zasady:
 | Model | Metoda | Wymiary (S) | Materiały | Ruchome | Trójkąty | Droga | Prio | Stan |
 |---|---|---|---|---|---|---|---|---|
 | Podpórka widełki leszczynowe | Grunt (bez akcesorium) | 60–90 cm | Drewno z korą | — | W 1–2 tys. | PROC (już w Godot `RodRest`) | P0 | Meshy `rodrest_fork` |
-| Bank stick teleskopowy + główka V / U / gumowa | Grunt, karp | 30–90 cm | Alu anodowane, gwint 3/8″ | Wysuw | W 1–3 tys. | PROC/FAB | P0 | brak |
-| Rod pod (2–4 wędki) | Karp | rama 60–110 cm, nogi 40–60 cm | Alu, nierdzewka | Nogi składane, poprzeczki | W 6–12 tys. | FAB (rury + przeguby) | P1 | Meshy `rodpod_bell` |
+| Bank stick teleskopowy + główka V / U / gumowa | Grunt, karp | 30–90 cm | Alu anodowane, gwint 3/8″ | Wysuw | W 1–3 tys. | CAD (gwint 3/8″, główki) + PROC | P0 | brak |
+| Rod pod (2–4 wędki) | Karp | rama 60–110 cm, nogi 40–60 cm | Alu, nierdzewka | Nogi składane, poprzeczki | W 6–12 tys. | CAD (rury, przeguby, zaciski) | P1 | Meshy `rodpod_bell` |
 | Buzz bar (2, 3 wędki) | Karp | 20–40 cm | Alu | — | 1–2 tys. | PROC | P1 | brak |
-| Tripod (trójnóg) | Karp, skarpy | nogi 60–100 cm | Alu | składany | 4–8 tys. | FAB | P2 | brak |
-| Sygnalizator elektroniczny | Karp, feeder | 90 × 30 × 35 mm | Plastik mat, kółko z rowkiem, dioda (emisja), gwint | Kółko obraca się z żyłką, dioda mruga | B 4–8 tys. | MESHY baza + kolory diod | P0 | brak |
-| Centralka (odbiornik w ręce) | Karp | 70 × 40 × 20 mm | Plastik, diody | diody | B 2 tys. | MESHY | P3 | brak |
+| Tripod (trójnóg) | Karp, skarpy | nogi 60–100 cm | Alu | składany | 4–8 tys. | CAD | P2 | brak |
+| Sygnalizator elektroniczny | Karp, feeder | 90 × 30 × 35 mm | Plastik mat, kółko z rowkiem, dioda (emisja), gwint | Kółko obraca się z żyłką, dioda mruga | B 4–8 tys. | CAD (obudowa, kółko z rowkiem, gwint, okienko diody) + kolory diod | P0 | brak |
+| Centralka (odbiornik w ręce) | Karp | 70 × 40 × 20 mm | Plastik, diody | diody | B 2 tys. | CAD | P3 | brak |
 | Swinger (ramię z ciężarkiem) | Karp | ramię 15–25 cm | Ramię ze stali, głowica, ciężarek | Ramię obraca się na sworzniu | B 2–3 tys. | PROC | P1 | brak |
 | Hanger (bobbin na łańcuszku lub sznurku) | Karp, grunt | 30–50 mm + 20–40 cm | Plastik fluo, łańcuszek | Wahadło | D 600 | PROC | P1 | `SetIndicator` (bobbin na sznurku jest) |
 | Dzwonek na szczytówkę (klips) | Grunt | 20–30 mm | Mosiądz, sprężyna | Dźwięk, kołysanie | D 600 | PROC | P0 | jest przy rest „metalowym” |
@@ -484,14 +514,14 @@ Wspólne zasady:
 | Model | Metoda | Wymiary (S) | Materiały | Ruchome | Trójkąty | Droga | Prio | Stan |
 |---|---|---|---|---|---|---|---|---|
 | Wypychacz | Odhaczanie | 150 mm | Plastik z wycięciem | — | D 300 | PROC | P1 | dane `wypychacz` |
-| Kleszczyki (prosto, zagięte) | Odhaczanie | 140–200 mm | Stal nierdzewna, blokada | Ramiona na zawiasie | B 2–3 tys. | FAB (CAD) | P1 | brak |
-| Szczypce wędkarskie | Kółka, przypony | 150–180 mm | Alu, rączki gumowe | zawias | B 3 tys. | FAB | P2 | brak |
-| Nożyczki do plecionki | Ekwipunek | 110 mm | Stal, plastik | zawias | B 2 tys. | FAB | P2 | brak |
+| Kleszczyki (prosto, zagięte) | Odhaczanie | 140–200 mm | Stal nierdzewna, blokada | Ramiona na zawiasie | B 2–3 tys. | CAD (ramiona, zamek, zawias jako pivot) | P1 | brak |
+| Szczypce wędkarskie | Kółka, przypony | 150–180 mm | Alu, rączki gumowe | zawias | B 3 tys. | CAD | P2 | brak |
+| Nożyczki do plecionki | Ekwipunek | 110 mm | Stal, plastik | zawias | B 2 tys. | CAD | P2 | brak |
 | Miarka / mata miarowa | Mierzenie ryby | 100–150 cm, szer. 30 cm | PCV z podziałką (tekstura z kodu) | rozwijanie | W 1 tys. | PROC | P1 | brak |
-| Waga cyfrowa wisząca | Ważenie | 120 × 60 × 30 mm | Plastik, wyświetlacz (emisja), hak | Hak, wyświetlacz | B 3 tys. | MESHY | P1 | jest Meshy `hanging_scale` (sprężynowa) |
+| Waga cyfrowa wisząca | Ważenie | 120 × 60 × 30 mm | Plastik, wyświetlacz (emisja), hak | Hak, wyświetlacz | B 3 tys. | CAD (obudowa, okno wyświetlacza, hak) | P1 | jest Meshy `hanging_scale` (sprężynowa) |
 | Osełka / pilnik diamentowy | Ostrzenie | 60–100 mm | Kamień (tekstura) / metal | — | D 300 | PROC | P1 | dane `oselka` |
 | Pudełko na drobnicę (przegródki) | Ekwipunek | 200 × 120 × 35 mm | Plastik przezroczysty, zawiasy | Wieczko na zawiasie | B 2–4 tys. | PROC | P1 | Meshy `tackle_box` |
-| Skrzynka wędkarska z szufladami | Stanowisko | 400 × 220 × 250 mm | Plastik | Szuflady, wieko | W 6 tys. | MESHY | P2 | brak |
+| Skrzynka wędkarska z szufladami | Stanowisko | 400 × 220 × 250 mm | Plastik | Szuflady, wieko | W 6 tys. | CAD (szuflady jako osobne części z prowadnicą) | P2 | brak |
 | Pojemnik na robaki | Stanowisko | Ø 100 × 80 mm | Plastik, wieczko z otworami | wieczko | B 1 tys. | PROC | P1 | Meshy `worm_tin` |
 | Wiadro zanętowe 17 / 25 l z pokrywą | Zanęta | Ø 300 × 320 mm | Plastik mat, rączka | rączka, pokrywa | W 2–3 tys. | PROC | P0 | Meshy `groundbait_bucket` |
 | Kuweta zanętowa (miska prostokątna) | Zanęta | 400 × 300 × 120 mm | Plastik | — | W 600 | PROC | P1 | brak |
@@ -499,10 +529,10 @@ Wspólne zasady:
 | Kula zanętowa (lepiona) | Nęcenie ręczne | Ø 50–80 mm | Grudkowata, kolor zanęty | Rzut, rozpad | D 300 | PROC | P0 | brak |
 | Worek zanęty (opakowanie) | Sklep | 1 kg: 300 × 200 × 60 mm | Papier/folia, etykieta z kodu | — | B 400 | PROC | P1 | brak |
 | Puszka kukurydzy, słoik dodatków | Sklep, stanowisko | Ø 75 × 110 mm | Metal / szkło | — | B 600 | PROC | P2 | brak |
-| Proca zanętowa | Nęcenie | Y 180 mm + guma 250 mm | Rama plastik, gumy (kości), koszyczek | Naciąg gumy (animacja) | B 3–5 tys. | FAB (rama) + PROC guma | P1 | brak |
+| Proca zanętowa | Nęcenie | Y 180 mm + guma 250 mm | Rama plastik, gumy (kości), koszyczek | Naciąg gumy (animacja) | B 3–5 tys. | CAD (rama, koszyczek) + PROC guma | P1 | brak |
 | Rura do kulek (throwing stick) | Nęcenie kulkami | 600–900 mm, Ø 25 mm | Karbon/plastik | — | W 600 | PROC | P1 | brak |
 | Łyżka zanętowa na sztycy | Nęcenie precyzyjne | łyżka 100 × 60 mm + sztyca | Plastik, alu | — | W 1 tys. | PROC | P2 | brak |
-| Rakieta zanętowa (spod) | Nęcenie z daleka | 150–250 mm | Plastik, wypornik w nosku, stateczniki | Otwarcie przy wodzie | B 2–4 tys. | FAB | P2 | brak |
+| Rakieta zanętowa (spod) | Nęcenie z daleka | 150–250 mm | Plastik, wypornik w nosku, stateczniki | Otwarcie przy wodzie | B 2–4 tys. | CAD (korpus, stateczniki, nosek) | P2 | brak |
 | Pompka do powietrza (zig) i igła do kulek, wiertełko | Karp | 60–120 mm | Metal, plastik | — | D 300 | PROC | P3 | brak |
 | Atraktor (butelka) | Zanęta | 250 ml | Plastik | nakrętka | B 600 | PROC | P2 | brak |
 
@@ -510,11 +540,11 @@ Wspólne zasady:
 | Model | Metoda | Wymiary (S) | Materiały | Ruchome | Trójkąty | Droga | Prio | Stan |
 |---|---|---|---|---|---|---|---|---|
 | Krzesełko składane | Siedzenie (już mechanika) | 450 × 450 × 700 mm | Rama alu/stal, płótno | Składanie | W 4–8 tys. | MESHY (jest `camp_chair`) + kolory | P1 | Meshy + CC0 stołki |
-| Fotel karpiowy (regulowane nogi) | Karp | 600 × 600 × 900 mm | Rama, pianka, płótno | Nogi | W 8 tys. | MESHY | P2 | brak |
-| Kosz / platforma (seatbox) | Spławik zawodniczy | 450 × 400 × 600 mm + moduły | Plastik, nogi teleskopowe | Szuflady, nogi | W 8–15 tys. | MESHY baza + PROC moduły | P2 | brak |
+| Fotel karpiowy (regulowane nogi) | Karp | 600 × 600 × 900 mm | Rama, pianka, płótno | Nogi | W 8 tys. | CAD (rama z rur, przeguby) + PROC (płótno, pianka) | P2 | brak |
+| Kosz / platforma (seatbox) | Spławik zawodniczy | 450 × 400 × 600 mm + moduły | Plastik, nogi teleskopowe | Szuflady, nogi | W 8–15 tys. | CAD (korpus, szuflady, nogi teleskopowe) + PROC moduły | P2 | brak |
 | Parasol wędkarski | Deszcz | Ø 2,2–2,5 m | Nylon (TS-TKANINA), druty, maszt z tuleją | Otwieranie (żebra z kości) | W 4–8 tys. | PROC (stożek + żebra) | P1 | brak |
 | Namiot karpiowy (bivvy) | Noc, deszcz | 2,5 × 2,8 × 1,4 m | Płótno, pałąki | — | W 10–20 tys. | MESHY | P3 | jest `camping_tent` |
-| Łóżko polowe i śpiwór | Noc | 2 × 0,8 m | Rama, tkanina | — | W 6 tys. | MESHY (śpiwór jest) | P3 | `sleeping_bag` |
+| Łóżko polowe i śpiwór | Noc | 2 × 0,8 m | Rama, tkanina | — | W 6 tys. | CAD (rama) + PROC (tkanina), śpiwór Meshy jest | P3 | `sleeping_bag` |
 | Torba na akcesoria (carryall) | Ekwipunek | 600 × 350 × 350 mm | Nylon, suwaki | — | W 4–8 tys. | MESHY | P2 | plecak Meshy jest |
 | Pokrowiec na wędki (quiver / holdall) | Ekwipunek | 1,3–2 m | Nylon | Suwak | W 4 tys. | MESHY | P2 | brak |
 | Kamizelka wędkarska | Odzież, kieszenie | rozmiar L | Siatka i nylon, kieszenie | — | W 8 tys. | MESHY | P3 | kamizelka ratunkowa CC0 |
@@ -522,7 +552,7 @@ Wspólne zasady:
 | Wodery (spodniobuty) | Brodzenie (dane `wodery`) | L | Neopren / PVC, guma butów | Kości nóg | W 8 tys. | MESHY | P1 (widać przy brodzeniu, ręce/nogi FP) | brak |
 | Czapka z daszkiem / kapelusz | Odzież | — | Bawełna | — | 2 tys. | CC0 (kapelusz jest) | P3 | `fishermans_hat` |
 | Okulary polaryzacyjne | Dane `okulary_polaryzacyjne` | 140 mm | Oprawki, szkła z gradientem | Zauszniki | B 3 tys. | FAB | P2 | brak |
-| Latarka czołowa | Noc (dane) | 60 × 40 mm + opaska | Plastik, LED | Pochylenie | B 2 tys. | MESHY | P2 | brak |
+| Latarka czołowa | Noc (dane) | 60 × 40 mm + opaska | Plastik, LED | Pochylenie | B 2 tys. | CAD (obudowa, zawias pochylenia) + PROC (opaska) | P2 | brak |
 | Termos, kubek, kociołek | Obóz | — | — | — | — | jest | — | Meshy |
 
 ### 9.5 Łódź
@@ -531,9 +561,9 @@ Wspólne zasady:
 | Łódź wiosłowa | Pływanie (`Boat`) | 3,5–4,2 m | Drewno klinkier | Wiosła | — | jest | — | Meshy `rowboat` (150 tys.) + `Everyday.Rowboat` |
 | Wiosła | jw. | 2,1–2,4 m | Drewno | Dulki | — | jest | — | Meshy `oar` |
 | Kotwica (grzybek / składana) | `Act.Anchor` | 3–8 kg | Żeliwo malowane / stal ocynk | Ramiona składane | W 1–3 tys. | jest Meshy `anchor_iron`; wariant grzybek PROC | P1 | jest |
-| Echosonda (wyświetlacz + przetwornik + mocowanie burtowe) | Dane `echosonda` | ekran 4–7″, przetwornik 100 × 50 mm | Plastik, ekran (emisja, render tekstury), drążek alu | Uchwyt obrotowy | B 4–8 tys. | MESHY baza (ekran to render UI) | P1 | tylko HUD |
+| Echosonda (wyświetlacz + przetwornik + mocowanie burtowe) | Dane `echosonda` | ekran 4–7″, przetwornik 100 × 50 mm | Plastik, ekran (emisja, render tekstury), drążek alu | Uchwyt obrotowy | B 4–8 tys. | CAD (obudowa, przetwornik, ramię burtowe; ekran to render UI) | P1 | tylko HUD |
 | Uchwyt wędki na burtę | Łódź | 200–300 mm | Alu/plastik | Obrót | B 2 tys. | FAB | P2 | brak |
-| Silnik elektryczny zaburtowy | Łódź (nowa mechanika) | 1 m | Plastik, alu | Śruba, obrót steru | W 8–15 tys. | MESHY | P3 | brak |
+| Silnik elektryczny zaburtowy | Łódź (nowa mechanika) | 1 m | Plastik, alu | Śruba, obrót steru | W 8–15 tys. | CAD (głowica, kolumna, gondola, śruba: łopaty jako przeciągnięcie) | P3 | brak |
 | Siedzisko obrotowe, kamizelka, bosak | Łódź | — | — | — | — | MESHY / CC0 (kamizelka jest) | P3 | częściowo |
 | Kotwica dryfowa / worek dryfowy | Łódź | Ø 1 m | Tkanina | Rozwija się w wodzie | 2 tys. | PROC | P3 | brak |
 
@@ -630,23 +660,24 @@ Wariant wieku (młode smuklejsze, stare masywne) robi już logika proporcji mode
 | Wędki | 12 profili + ok. 30 komponentów (1 fabryka) | ok. 200 | FAB | 0 | 0 |
 | Kołowrotki | 6 architektur + biblioteka mikrodetali | ok. 150 | FAB | 0 | 0 |
 | Żyłki, przypony | 6 generatorów | ok. 150 | PROC | 0 | 0 |
-| Spławiki | 18 profili (1 generator) | ok. 150 | PROC | 0 | 0 |
-| Ciężarki, śruciny | 15 | ok. 200 | PROC | 0 | 0 |
-| Koszyki | 8 | ok. 60 | PROC (+ Meshy już jest) | 0 | 0 |
-| Drobnica łącząca | 21 | ok. 120 | PROC | 0 | 0 |
+| Spławiki | 18 profili (1 skrypt) | ok. 150 | CAD + PROC | 0 | 0 |
+| Ciężarki, śruciny | 15 | ok. 200 | CAD + PROC | 0 | 0 |
+| Koszyki | 8 | ok. 60 | CAD + PROC (+ Meshy już jest) | 0 | 0 |
+| Drobnica łącząca | 21 | ok. 120 | CAD + PROC | 0 | 0 |
 | Haczyki | 1 generator, 12 wzorów | ok. 150 | PROC | 0 | 0 |
 | Przynęty naturalne | 18 | ok. 40 | PROC | 0 | 0 |
 | Przynęty sztuczne | 1 generator, 45 kształtów | ok. 600 | PROC (port z Godota) | 0 | 0 |
-| Akcesoria PROC/FAB | ok. 40 | ok. 120 | PROC/FAB | 0 | 0 |
-| Akcesoria, odzież, łódź (Meshy) | 17 (sygnalizator, centralka, mata, fotel, seatbox, skrzynka, torba, pokrowiec, kamizelka, kurtka, wodery, latarka, echosonda, silnik, waga cyfrowa, namiot karpiowy, łóżko) | ok. 60 (kolory) | MESHY | 0 | ok. 1000 |
+| Akcesoria PROC/CAD | ok. 40 | ok. 120 | PROC/CAD | 0 | 0 |
+| Akcesoria twarde z Meshy na CAD | 10 (sygnalizator, centralka, waga cyfrowa, skrzynka, fotel (rama), seatbox, łóżko (rama), latarka, echosonda, silnik) | ok. 40 (kolory) | CAD (+ PROC tkaniny) | 0 | 0 |
+| Akcesoria, odzież (Meshy) | 7 (mata, torba, pokrowiec, kamizelka, kurtka, wodery, namiot karpiowy): miękkie, szyte, bez wymiarów do odtworzenia w CAD | ok. 20 (kolory) | MESHY | 0 | ok. 420 |
 | Rośliny i drzewa | 17 | — | generator roślin | 0 | 0 |
 | Budynki | 6 | — | MESHY | 0 | ok. 360 |
 | Zwierzęta | ok. 14 statycznych | — | MESHY + PROC ruch | 0 | ok. 840 |
 | Ryby (braki) | 6 gatunków + ok. 6 przemalowań | — | MESHY | 0 | ok. 420 |
 | Opcja: ptaki i ssaki z rigiem i animacją | 2–3 | — | GRAFIK | 3000–8000 | 0 |
-| **Razem** | **ok. 280 modeli bazowych i generatorów** | **ok. 2000 pozycji w sklepie** | | **0 zł** obowiązkowo, **3–8 tys. zł** opcjonalnie | **ok. 2600 kr ≈ 210 zł** |
+| **Razem** | **ok. 280 modeli bazowych i generatorów** | **ok. 2000 pozycji w sklepie** | | **0 zł** obowiązkowo, **3–8 tys. zł** opcjonalnie | **ok. 2160 kr ≈ 175 zł** (przed CAD: ok. 2760 kr; suma z CSV) |
 
-Kredyty Meshy wymagają zakupu: dziś saldo to ok. 11 kr, a plan Pro daje ok. 1000 kr miesięcznie. Najtańszy wariant to trzy miesiące Pro (ok. 240 zł) albo rozłożenie tych prac w czasie. Wszystkie pozycje P0 i większość P1 nie potrzebują ani złotówki.
+Kredyty Meshy wymagają zakupu: dziś saldo to ok. 11 kr, a plan Pro daje ok. 1000 kr miesięcznie. Najtańszy wariant to dwa–trzy miesiące Pro (ok. 160–240 zł) albo rozłożenie tych prac w czasie. Droga CAD (build123d, FreeCAD) zabrała z listy Meshy 10 twardych akcesoriów (ok. 600 kr ≈ 50 zł). Zostały w niej rzeczy miękkie i organiczne: tkaniny szyte, zwierzęta, ryby, budynki. Wszystkie pozycje P0 i większość P1 nie potrzebują ani złotówki.
 
 ### 11.2 Kolejność prac
 1. **Fabryka Project Precision, benchmark:**
@@ -654,10 +685,15 @@ Kredyty Meshy wymagają zakupu: dziś saldo to ok. 11 kr, a plan Pro daje ok. 10
    - wędka spinningowa 270 cm, 10–30 g, Fast;
    - oba zintegrowane z Unity w miejsce modeli Meshy w ręce.
 2. **Port generatora przynęt z Godota** (`LureMesh`, `LureModels`, `LurePainter`) i haczyków/kotwiczek. Daje 175 przynęt w wodzie i w studiu, potem rozszerzenie do 600.
-3. **Drobnica P0:** spławiki (generator profilu, zamiast spławika Meshy 20 tys.), gruszki, inline, klips, krętliki, kółka, method feeder i koszyk otwarty.
+3. **Drobnica P0 przez CAD + PROC:**
+   - wspólny krok scalania i LOD-ów;
+   - skrypty build123d: spławiki (zamiast spławika Meshy 20 tys.), gruszki, inline, klips, krętliki, kółka, method feeder i koszyk otwarty;
+   - profile z tych skryptów dla `MeshKit` w grze.
 4. **Fabryka, profile P0:** feeder, karpiowa, kołowrotki z wolnym biegiem. Potem match, bolonka, casting, multiplikator i big pit (P1).
-5. **Akcesoria P0/P1 PROC:** podbierak, siatka, bank sticki, buzz bar, swinger, kule i wiadro zanętowe, miarka, parasol.
+5. **Akcesoria P0/P1:**
+   - PROC: podbierak, siatka, swinger, kule i wiadro zanętowe, miarka, parasol;
+   - CAD: bank sticki z gwintem, buzz bar, sygnalizator elektroniczny, kleszczyki, waga cyfrowa.
 6. **Przynęty naturalne** z shaderem ruchu (robaki, kulki, pellet, kukurydza).
 7. **Świat P1:** olsza, pałka, kosaciec, turzyce, grzybień, rośliny zanurzone, stanowisko z desek.
-8. **Meshy (po zgodzie i zakupie kredytów):** sygnalizator elektroniczny, echosonda, wodery, krzesło/fotel, ptaki wodne, braki ryb.
+8. **Meshy (po zgodzie i zakupie kredytów):** wodery, kamizelka, torba, ptaki wodne, braki ryb. Echosonda, fotel i silnik idą przez CAD.
 9. **P3:** namiot nocny, silnik, zwierzęta z rigiem (grafik), podlodowe tylko razem z zimą.
