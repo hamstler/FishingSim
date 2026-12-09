@@ -4,7 +4,7 @@ renders control views and macros, and exports the game GLB.
 
     blender -b --factory-startup --python tools/equipment_factory/efactory/lure_blender.py -- \
         BUILD_DIR LURE_ID OUT_DIR [--mode clay|mat|game] [--glb OTHER.glb] [--views side,top,q34,...] [--res 1600x1000] [--samples 128]
-        [--prefix x_] [--export GAME.glb] [--blend MASTER.blend] [--wire] [--scale]
+        [--prefix x_] [--export GAME.glb] [--blend MASTER.blend] [--wire] [--scale] [--yaw DEG]
 
 Views (the lure's frame after import: nose -Y, up +Z, left +X):
   side (from the left), side_r, top, bottom, front, back, q34, q34_back, q34_low
@@ -38,7 +38,7 @@ SMOOTH_ANGLE = {"default": 35.0, "steel_wire": 70.0, "hook_black_nickel": 70.0, 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
     o = {"mode": "clay", "views": "side,top,q34", "res": "1600x1000", "samples": 128, "prefix": "", "export": None,
-         "blend": None, "wire": False, "scale": False, "hide": ""}
+         "blend": None, "wire": False, "scale": False, "hide": "", "yaw": "0"}
     pos = []
     i = 0
     while i < len(a):
@@ -304,6 +304,15 @@ def main():
     for ob in meshes:
         if ob.name.split(".")[0] in hide:
             ob.hide_render = True
+    yaw = float(o["yaw"])
+    if yaw:
+        # pose the hinged segments (Seg1, Seg2, ...: hinge axis = the node's local glTF Y = Blender local Z)
+        for ob in bpy.data.objects:
+            nm = ob.name.split(".")[0]
+            if nm.startswith("Seg") and nm[3:].isdigit() and int(nm[3:]) > 0:
+                ob.rotation_mode = 'XYZ'
+                ob.rotation_euler[2] += math.radians(yaw)
+        bpy.context.view_layer.update()
     if o["mode"] != "game":     # game: the GLB's own (baked) materials, as the game will show them
         assign(meshes, o["mode"], spec_finish)
     arms = skin_soft(manifest) if o["mode"] == "mat" or o["export"] else None

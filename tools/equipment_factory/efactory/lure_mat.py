@@ -347,6 +347,31 @@ def plate_paint(finish, name="spoon_paint"):
     edge = math_node(nt, 'ABSOLUTE', math_node(nt, 'SUBTRACT', u, 0.5))
     col = mix_rgb(nt, smoothstep(nt, v, 0.55, 0.95), main, acc)
     col = mix_rgb(nt, math_node(nt, 'MULTIPLY', smoothstep(nt, edge, 0.25, 0.45), 0.5), col, acc)
+    st = f.get("sticker")
+    smask = None
+    if st:
+        # a holographic prism-foil sticker inset from the edge: fine cells (laser-cut prism pattern) each throwing
+        # its own hue, shifting with the view; metallic, smoother than the paint; a 0.08 mm step at its edge
+        inset = st.get("inset", 0.07)
+        smask = smoothstep(nt, edge, 0.5 - inset, 0.5 - inset - 0.012)
+        smask = math_node(nt, 'MULTIPLY', smask, smoothstep(nt, v, st.get("v0", 0.07), st.get("v0", 0.07) + 0.012))
+        smask = math_node(nt, 'MULTIPLY', smask, smoothstep(nt, v, st.get("v1", 0.93), st.get("v1", 0.93) - 0.012))
+        oc0 = obj_coord(nt)
+        cell = voronoi(nt, oc0, 1.0 / (st.get("cell_mm", 0.45) * 0.001), 'F1', 1.0, out='Color')
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(cell, sep.inputs[0])
+        lw = nt.nodes.new('ShaderNodeLayerWeight')
+        lw.inputs['Blend'].default_value = 0.5
+        hue = math_node(nt, 'MULTIPLY_ADD', sock(lw, "Facing", out=True), 1.3,
+                        math_node(nt, 'MULTIPLY_ADD', sep.outputs['Red'], 0.35, math_node(nt, 'MULTIPLY', v, 0.9)))
+        hue = math_node(nt, 'FRACT', hue)
+        cc = nt.nodes.new('ShaderNodeCombineColor')
+        cc.mode = 'HSV'
+        nt.links.new(hue, cc.inputs[0])
+        cc.inputs[1].default_value = st.get("saturation", 0.5)
+        cc.inputs[2].default_value = 0.95
+        tint = mix_rgb(nt, st.get("silver", 0.45), cc.outputs[0], (0.93, 0.94, 0.96))
+        col = mix_rgb(nt, smask, col, tint)
     if f.get("pattern") == "bars":
         n = f.get("bars", 5)
         nz = noise(nt, combine(nt, math_node(nt, 'MULTIPLY', u, 12.0), math_node(nt, 'MULTIPLY', v, 18.0)), 1.0, 3, 0.6)
@@ -357,11 +382,24 @@ def plate_paint(finish, name="spoon_paint"):
         band = math_node(nt, 'MULTIPLY', band, smoothstep(nt, v, 0.1, 0.16))
         band = math_node(nt, 'MULTIPLY', band, smoothstep(nt, v, 0.9, 0.82))
         band = math_node(nt, 'MULTIPLY', band, smoothstep(nt, edge, 0.47, 0.3))
-        col = mix_rgb(nt, math_node(nt, 'MULTIPLY', band, 0.85), col, f.get("bar_colour", (0.05, 0.07, 0.03)))
+        bar_op = f.get("bar_opacity", 0.85)
+        col = mix_rgb(nt, math_node(nt, 'MULTIPLY', band, bar_op), col, f.get("bar_colour", (0.05, 0.07, 0.03)))
+    else:
+        band = None
     nt.links.new(col, b.inputs['Base Color'])
     set_in(b, rough=0.24, coat=1.0, coat_rough=0.015)
     oc = obj_coord(nt)
-    bump(nt, b, noise(nt, oc, 3000.0, 2.0, 0.5), 0.03, 0.00002)
+    relief = noise(nt, oc, 3000.0, 2.0, 0.5)
+    if smask is not None:
+        # the foil shows where no bar is printed over it
+        metal = smask if band is None else math_node(nt, 'MULTIPLY', smask, math_node(
+            nt, 'SUBTRACT', 1.0, math_node(nt, 'MULTIPLY', band, f.get("bar_opacity", 0.85))))
+        nt.links.new(metal, b.inputs['Metallic'])
+        nt.links.new(math_node(nt, 'MULTIPLY_ADD', metal, -0.14, 0.24), b.inputs['Roughness'])
+        # sticker edge step (0.08 mm) + a faint emboss of the prism cells
+        relief = math_node(nt, 'MULTIPLY_ADD', smask, 4.0, relief)
+        relief = math_node(nt, 'MULTIPLY_ADD', math_node(nt, 'MULTIPLY', smask, sep.outputs['Green']), 0.6, relief)
+    bump(nt, b, relief, 0.03, 0.00002)
     return m
 
 
@@ -494,6 +532,21 @@ def make(key, finish):
         return metal(key, (0.8, 0.62, 0.3), 0.22, 0.0, None)
     if key == "nickel_polished":
         return metal(key, (0.92, 0.92, 0.94), 0.06, 0.0, None)
+    if key == "leader_coated":
+        # nylon-coated 7x7 wire: a dark glossy coat over the strands' helix (object space: the leader hangs along
+        # the node's -Y on x = z = 0, Blender's Y = -glTF Z, so the wire's axis is Blender Z)
+        m, nt, b = new(key)
+        set_in(b, base=f.get("leader_colour", (0.06, 0.055, 0.05)), metal=0.25, rough=0.22, coat=0.8,
+               coat_rough=0.05)
+        oc = obj_coord(nt)
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(oc, sep.inputs[0])
+        ang = math_node(nt, 'ARCTAN2', sep.outputs['Y'], sep.outputs['X'])
+        lay = math_node(nt, 'MULTIPLY_ADD', sep.outputs['Z'], 2 * 3.14159 / 0.0021, math_node(nt, 'MULTIPLY', ang, 7.0))
+        bump(nt, b, math_node(nt, 'SINE', lay), 0.18, 0.000015)
+        return m
+    if key == "crimp_black":
+        return metal(key, (0.07, 0.07, 0.075), 0.32, 0.0, 2500.0)
     if key == "bead_red":
         m, nt, b = new(key)
         set_in(b, base=(0.7, 0.02, 0.015), rough=0.08, trans=0.3, ior=1.5)

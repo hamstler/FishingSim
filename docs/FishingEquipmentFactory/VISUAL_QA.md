@@ -178,3 +178,54 @@ Budżety LOD2–3 podniosłem w specach:
    - decyzja o kółkach na LOD3.
 3. Brakujące rodziny (punkt 6 listy v0.2).
 4. Warianty serii i Unity: po akceptacji benchmarku.
+
+## Przynęty spinningowe: v0.3 (generator lure_factory 0.3.0, 2026-12-09)
+
+Poprawki według listy v0.3 powyżej (użytkownik: „Dalej: v0.3”). Rodziny i warianty serii nie wchodzą w ten krok. Arkusze:
+- [renders/lure_v0.3_pockets.jpg](renders/lure_v0.3_pockets.jpg), clay: kieszeń steru minnowa (od dołu i z boku), swimbait wygięty o 28° na obu przegubach (z góry i z bliska na kieszeń ogniwa);
+- [renders/lure_v0.3_hardware.jpg](renders/lure_v0.3_hardware.jpg): wahadłówka z naklejką holo (3/4 i z góry), arkusz osprzętu z krętlikami łożyskowymi, przypon stalowy (cały w clay, krętlik i agrafka w materiale);
+- [renders/lure_v0.3_lod.jpg](renders/lure_v0.3_lod.jpg): GLB z gry z własnymi materiałami, LOD2 i LOD3 (obrotówka, minnow, swimbait, ripper, popper).
+
+| Punkt listy | Zrobione | Stan na renderze |
+|---|---|---|
+| Kieszeń steru | `HardBody.add_slot`: wciśnięcie powierzchni w oknie wokół nasady steru, 0,7 mm u wylotu, ścianki miękkie 0,28 mm | czyta się jako wklejony ster: wąski cień wokół nasady. Pierwsza wersja (ścianki 0,12 mm, głębokość = cała wsuwka) rwała powierzchnię w piłę, bo rzędy siatki są co ok. 0,3 mm |
+| Kieszeń ogniwa swimbaita | szczelina w czapce nosa tylnego segmentu (wysokość = drut + 0,9 mm, szerokość do skrętu granicznego) | przy wygięciu 28° widać ciemną szczelinę, w której ogniwo ma miejsce. Nowa opcja renderu `--yaw` |
+| Naklejka holo | wariant `lure_spoon_classic_18_holo`: komórki 0,45 mm, odcień od kąta patrzenia, 0,08 mm uskoku na brzegu, półprzezroczyste paski na wierzchu | z góry widać tęczowe komórki i brzeg naklejki. W 3/4 efekt jest słaby: przy tym świetle dominuje srebro. Naklejka jest prostokątna z zaokrągleniami, a nie wycięta po obrysie blachy |
+| Krętlik łożyskowy | `bearing_swivel` #1–#4: korpus z beczułką, fazkami i zawiniętym kapturkiem, trzpienie z oczkami, kółka zgrzewane | proporcje i budowa czytelne z bliska. W materiale polerowany korpus wychodzi prawie czarny: lustro odbija ciemną podłogę studia. W grze zależy to od otoczenia |
+| Przypon stalowy | `steel_leader` / rodzina `leader`: krętlik, drut w powłoce przez kółko i tulejkę, tulejka dolna, agrafka; węzły Swivel / Wire / Snap, punkty LineTie / LureClip | drut i tulejki czytelne. Drut wisi prosto (poza spoczynkowa), giąć ma go gra |
+| LOD: normal high→low | normal mapa wypalana na każdy poziom osobno z mastera na zdecymowaną siatkę | smugi na paletce obrotówki zniknęły. Na lustrzanej paletce LOD2 widać płaskie trójkąty w odbiciu, na LOD3 falisty brzeg młotkowania przy krawędzi |
+| LOD: paletka z obrysem | decymacja z poprawką współczynnika według zmierzonej liczby trójkątów, min. 24 na część | obrys paletki zostaje |
+| LOD3: kółka | decyzja: 1 zwój zamiast 2 na LOD3 (drugi jest poniżej piksela) | z odległości LOD3 nie do odróżnienia |
+
+Eksport do gry (trójkąty z odczytu GLB; w nawiasie budżet, gdy przekroczony):
+
+| Przynęta | Master | Hero | LOD1 | LOD2 | LOD3 |
+|---|---|---|---|---|---|
+| minnow 90 | 268 162 | 59 986 | 11 995 | 4 511 (4 500) | 2 417 (2 400) |
+| wahadłówka 18 g okoń | 204 272 | 29 994 | 6 000 | 1 894 (1 800) | 986 (900) |
+| wahadłówka 18 g holo | 204 272 | 29 994 | 6 000 | 1 894 (1 800) | 986 (900) |
+| obrotówka nr 3 | 205 328 | 39 994 | 7 995 | 2 511 (2 500) | 1 238 (1 200) |
+| ripper 10 cm | 105 964 | 39 993 | 7 996 | 1 996 | 668 (500) |
+| swimbait 160 | 396 806 | 79 987 | 16 079 | 6 037 (6 000) | 3 022 (3 000) |
+| popper 60 | 214 230 | 39 993 | 8 011 | 4 017 (4 000) | 2 228 (2 200) |
+
+LOD3 mieści się teraz w budżecie z dokładnością do 3 % u minnowa, obrotówki, swimbaita i poppera (w v0.2: 25–50 % ponad). Wyjątki:
+- wahadłówka +10 %: 2 kółka i kotwica to już 672 z 900 trójkątów;
+- ripper +34 %: sam hak jigowy to 492 z 500. Budżet 500 dla rippera jest nierealny. Propozycja: 900.
+
+### Ocena (moja, nie użytkownika)
+
+- Wszystkie brakujące elementy listy v0.2 są w modelu.
+- Najlepiej wypadły:
+  - kieszeń steru;
+  - krętlik łożyskowy.
+- Najsłabiej:
+  - naklejka holo, z bliska z góry przekonuje, w 3/4 ledwo widać;
+  - ripper na LOD3, główka jigowa robi się ośmiościanem, a guma kanciasta. Z odległości LOD3 to kilka pikseli, ale tego w grze nie sprawdziłem.
+- Normal mapa high→low usunęła smugi. Lustrzana paletka nadal zdradza płaskie trójkąty na LOD2: tego normal mapa nie ukryje bez gęstszej siatki paletki.
+
+### Do następnej wersji (v0.4), propozycja
+1. Naklejka holo wycięta po obrysie blachy i mocniejsza tęcza przy skośnym świetle.
+2. Ripper: budżet LOD3 900 albo główka jigowa z buildu `LURE_TESS` (jak druty) zamiast decymacji.
+3. Paletka obrotówki na LOD2–3 z buildu `LURE_TESS` zamiast decymacji.
+4. Brakujące rodziny (punkt 6 listy v0.2), warianty serii i Unity po akceptacji benchmarku.

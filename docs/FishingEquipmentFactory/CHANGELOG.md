@@ -1,5 +1,23 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.3.0 (2026-12-09), lista v0.3
+- `HardBody.add_slot` / `apply_slots`: kieszenie wciśnięte w powierzchnię korpusu.
+  - Kieszeń steru w woblerach (`lip_pose`, `lip_slot`; `lip.pocket`, `lip.pocket_depth`).
+  - Kieszeń ogniwa w nosie segmentu swimbaita (`cut["slot"]` w czapce `segment_mesh`, `link_slot_clearance`).
+- Wahadłówka z naklejką holo: nowy spec `lure_spoon_classic_18_holo`, `finish.sticker` i `bar_opacity` w `lure_mat.plate_paint`.
+- Osprzęt:
+  - krętlik łożyskowy z kółkami zgrzewanymi (`bearing_swivel`, `BEARING_SWIVELS` #1–#4);
+  - przypon stalowy (`steel_leader`, `LEADER_WIRES`, tulejki zaciskowe), nowa rodzina `leader` i spec `lure_leader_steel_20_12kg`;
+  - drut agrafki wydzielony do `snap_wire` (agrafka z krętlikiem bez zmian);
+  - materiały `leader_coated` (powłoka nad splotem 7×7), `crimp_black`;
+  - arkusz osprzętu z krętlikami #3 i #1.
+- Eksport do gry:
+  - normal mapa wypalana na każdy poziom high→low (kopia mastera, Cycles selected-to-active, `<część>_normal_lodN.png`);
+  - decymacja poprawia współczynnik według zmierzonej liczby trójkątów (do 3 razy), min. 24 trójkąty na część;
+  - kółka łącznikowe na LOD3 z jednym zwojem.
+- `lure_blender.py --yaw DEG`: wygina segmenty swimbaita do renderu.
+- Naprawiona ścieżka `lures\tess\tNNN\` w LURE_GENERATOR_SPEC.md (znaki `\t` zamieniły się w tabulatory).
+
 ## Przynęty spinningowe 0.2.0 (2026-12-09), poprawki według listy v0.2
 - Swimbait:
   - segmenty budowane przez `HardBody.segment_mesh`;

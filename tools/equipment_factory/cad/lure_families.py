@@ -26,6 +26,7 @@ MAT_DENSITY = {
     "spoon_paint": "brass", "spoon_metal": "brass", "blade_face": "brass", "blade_back": "brass",
     "lip_clear": "polycarbonate", "soft_plastic": "plastisol", "lead_paint": "lead", "lead_eye": "lead",
     "bead_red": "abs", "eye_iris": "epoxy", "eye_pupil": "epoxy", "eye_dome": "epoxy",
+    "leader_coated": "steel", "crimp_black": "brass",
 }
 
 
@@ -253,6 +254,27 @@ def lip_mesh(lip):
     return m
 
 
+def lip_pose(body, lip, raise_default):
+    """The lip's plate frame (columns: across, into the body, plate normal) and root point, in the body frame."""
+    if not lip:
+        return None
+    a = math.radians(lip["angle_deg"])
+    dvec = np.array([0, -math.sin(a), math.cos(a)])
+    R = np.stack([np.array([1.0, 0, 0]), -dvec, np.cross([1.0, 0, 0], -dvec)], 1)
+    root_p = body.point(lip["t"], math.pi) + np.array([0, lip.get("raise", raise_default), 0])
+    return R, root_p
+
+
+def lip_slot(body, lip, R, root_p):
+    """The lip's moulded pocket in the chin: a rounded slot ~0.2 mm wider and ~0.35 mm thicker than the plate's root,
+    0.7 mm deep at its mouth (the plate goes on inside the body; S: a pocket for a glued-in lip). The mesh rows are
+    ~0.3 mm apart, so the slot's walls are soft (0.28 mm): sharper walls tore the surface into a saw edge."""
+    if lip.get("pocket", True) is False:
+        return
+    body.add_slot(root_p, R[:, 0], R[:, 2], R[:, 1], lip["root_width"] / 2 + 0.2, lip["thickness"] / 2 + 0.18,
+                  lip.get("pocket_depth", 0.7), reach=lip["insert"] + 2.5, soft=0.28)
+
+
 def wobbler(spec):
     asm = Assembly(spec)
     body = hard_body_from(spec)
@@ -281,6 +303,9 @@ def wobbler(spec):
     tow_w = tie_p + R_tie @ eye_part.hang_point
     model = asm.node("Model", root, -tow_w)
     asm.frame = model
+    lip_frame = lip_pose(body, spec.get("lip"), 1.2)
+    if lip_frame:
+        lip_slot(body, spec["lip"], *lip_frame)
     nb = asm.node("Body", model, (0, 0, 0), None, [body.mesh(spec.get("mesh", {}).get("nu", 260),
                                                              spec.get("mesh", {}).get("nv", 120))])
     asm.mass_parts.append(("body", "hollow ABS: not counted"))
@@ -291,14 +316,8 @@ def wobbler(spec):
     asm.point("LineTie", ti, eye_part.hang_point)
     place_eyes(asm, model, body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.18))
     # lip
-    if spec.get("lip"):
-        lip = spec["lip"]
-        a = math.radians(lip["angle_deg"])
-        dvec = np.array([0, -math.sin(a), math.cos(a)])
-        R = np.stack([np.array([1.0, 0, 0]), -dvec, np.cross([1.0, 0, 0], -dvec)], 1)
-        root_p = body.point(lip["t"], math.pi)
-        root_p = root_p + np.array([0, lip.get("raise", 1.2), 0])
-        asm.add_body("Lip", model, R, root_p, [lip_mesh(lip)])
+    if lip_frame:
+        asm.add_body("Lip", model, lip_frame[0], lip_frame[1], [lip_mesh(spec["lip"])])
     # hook hangers and chains
     trail = pose(spec).get("hook_trail_deg", 10.0)
     for k, h in enumerate(spec["hooks"], 1):
@@ -363,6 +382,9 @@ def swimbait(spec):
     link = spec.get("link", {"inner_d": 1.3, "wire_d": 0.7})
     # ball-and-socket joints: the rear segment's nose is a vertical cylinder of radius R about the hinge axis, the
     # front segment's socket one of R + g about the same axis, so the gap stays g whichever way the joint yaws
+    lip_frame = lip_pose(body, spec.get("lip"), 1.5)
+    if lip_frame:
+        lip_slot(body, spec["lip"], *lip_frame)
     joints = []
     for k in range(1, len(segs)):
         tj = segs[k][0]
@@ -372,7 +394,17 @@ def swimbait(spec):
         zh = zj - g / 2 - R
         joints.append({"zh": zh, "R": R, "yc": 0.5 * (top[0] + bot[0]), "zj": zj})
     for k, (t0, t1) in enumerate(segs):
-        cut0 = dict(zh=joints[k - 1]["zh"], R=joints[k - 1]["R"]) if k else None
+        cut0 = None
+        if k:
+            # the link's pocket: a horizontal slot in the rear segment's nose where the front eye's stem swings
+            # (+-limit about the hinge axis), down to just past the eye on the axis
+            jt = joints[k - 1]
+            lim = math.radians(spec.get("joint_limit_deg", 32))
+            ri_l = link["inner_d"] / 2 + link["wire_d"] / 2
+            cut0 = dict(zh=jt["zh"], R=jt["R"],
+                        slot=dict(h=link["wire_d"] + spec.get("link_slot_clearance", 0.9),
+                                  xw=(jt["R"] + g) * math.sin(lim) + link["wire_d"],
+                                  depth=jt["R"] - ri_l * 1.2, soft=0.2))
         cut1 = dict(zh=joints[k]["zh"], R=joints[k]["R"] + g) if k < len(segs) - 1 else None
         m = body.segment_mesh(t0, t1, cut0, cut1, 220, 120, edge_r=edge_r, name="Seg%d" % k)
         if k == 0:
@@ -412,13 +444,8 @@ def swimbait(spec):
         asm.chain(len(asm.nodes) - 2, eye_part.hang_point, (1, 0, 0), np.array([0, 0, 1.0]),
                   [hw.split_ring(tie["ring"])], "Line")
     place_eyes(asm, seg_nodes[0], body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.2))
-    lip = spec.get("lip")
-    if lip:
-        a = math.radians(lip["angle_deg"])
-        dvec = np.array([0, -math.sin(a), math.cos(a)])
-        R = np.stack([np.array([1.0, 0, 0]), -dvec, np.cross([1.0, 0, 0], -dvec)], 1)
-        rp = body.point(lip["t"], math.pi) + np.array([0, lip.get("raise", 1.5), 0])
-        asm.add_body("Lip", seg_nodes[0], R, rp, [lip_mesh(lip)])
+    if lip_frame:
+        asm.add_body("Lip", seg_nodes[0], lip_frame[0], lip_frame[1], [lip_mesh(spec["lip"])])
     trail = pose(spec).get("hook_trail_deg", 10.0)
     for k, h in enumerate(spec["hooks"], 1):
         si = seg_nodes[h["segment"]]
@@ -757,6 +784,8 @@ def hardware_sheet(spec):
             p = hw.split_ring(size)
         elif kind == "snap_swivel":
             p = hw.snap_swivel(size)
+        elif kind == "bearing_swivel":
+            p = hw.bearing_swivel(size)
         elif kind == "jig_hook":
             p, _ = hw.jig_hook(size)
         else:
@@ -772,3 +801,28 @@ def hardware_sheet(spec):
 
 
 BUILDERS["hardware_sheet"] = hardware_sheet
+
+
+def leader(spec):
+    """A steel spinning leader as its own item: Swivel (the ball-bearing swivel: spins about the line), Wire (wire and
+    crimps, rest pose straight down), Snap (hinged in the wire's bottom loop). Origin = the swivel ring's inner top
+    (pt_LineTie, where the main line is tied); pt_LureClip = the snap's bend, where the lure's line tie hangs."""
+    asm = Assembly(spec)
+    root = asm.node("Lure")
+    lp = spec["leader"]
+    p = hw.steel_leader(lp["length"], lp["strength"], lp.get("swivel", "#3"), lp.get("snap", "#2"))
+    by = {m.name: m for m in p.meshes}
+    sw = asm.node("Swivel", root, (0, 0, 0), None, [by["Housing"], by["Rings"]],
+                  {"joint": "spin", "axis": [0, 1, 0]})
+    asm.joints.append({"node": "Swivel", "type": "spin", "axis": [0, 1, 0], "parent": "Lure"})
+    asm.node("Wire", root, (0, 0, 0), None, [by["Wire"], by["Crimps"]], {"joint": "fixed",
+                                                                          "note": "rest pose; the game bends it"})
+    asm.node("Snap", root, (0, 0, 0), None, [by["Snap"]], {"joint": "ball"})
+    asm.joints.append({"node": "Snap", "type": "ball", "parent": "Wire"})
+    asm.point("LineTie", root, (0, 0, 0))
+    asm.point("LureClip", root, p.hang_point)
+    asm.mass_parts.append(("leader", "wire %.2f mm, %s" % (p.info["wire_mm"], p.info["strength"])))
+    return asm
+
+
+BUILDERS["leader"] = leader

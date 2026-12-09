@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.2.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) była oceniona i użytkownik kazał poprawiać według listy v0.2 (VISUAL_QA.md).
+Wersja generatora **0.3.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2 i v0.3 (VISUAL_QA.md).
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -121,6 +121,16 @@ Hak jigowy 90° (trzonek / prześwit / drut, mm):
 
 Agrafka z krętlikiem: #3, #2, #1 (18/21/24 mm). Wykonanie prototypowe.
 
+Krętlik łożyskowy z kółkami zgrzewanymi (`bearing_swivel`; korpus długość / średnica, kółko śr. zewn. / drut, mm):
+- #1: 5,6 / 2,6, kółko 4,2 / 0,6
+- #2: 6,4 / 3,0, kółko 4,8 / 0,7
+- #3: 7,2 / 3,4, kółko 5,4 / 0,8
+- #4: 8,2 / 3,9, kółko 6,2 / 0,9
+
+Korpus: polerowana stal, lekka beczułka, fazki, zawinięty kapturek na dole z rowkiem zaciskowym. Z każdego końca wychodzi trzpień z małym oczkiem obróconym o 90° względem swojego kółka.
+
+Przypon stalowy (`steel_leader`, rodzina `leader`): drut 7×7 w powłoce, średnica według wytrzymałości (S): 9 kg 0,36, 12 kg 0,45, 18 kg 0,54, 27 kg 0,64 mm. Tulejki zaciskowe 5 mm (6 mm od 0,5 mm drutu), owalne z dwoma wgnieceniami. Na górze krętlik łożyskowy, na dole agrafka (`snap_wire`, ten sam drut co w agrafce z krętlikiem). Drut wisi prosto: to poza spoczynkowa, wygięcie robi gra. Węzły: `Swivel` (obrót wokół osi Y), `Wire` (drut i tulejki), `Snap` (przegub kulowy); punkty `pt_LineTie` (wiązanie żyłki) i `pt_LureClip` (wpięcie przynęty).
+
 Masy z objętości zamkniętych siatek razy gęstość materiału (`DENSITY` w `lure_families.py`: ołów 11,34, mosiądz 8,5, stal 7,85, guma 1,1 g/cm³ …). Korpusy twardych woblerów są puste (ABS), więc ich masy się nie liczy. Grubość blachy wahadłówki wynika z masy w grze.
 
 ## Benchmarki etapu 1
@@ -133,7 +143,9 @@ Masy z objętości zamkniętych siatek razy gęstość materiału (`DENSITY` w `
 | `lure_ripper_100_pearl` | ripper 88 mm + ogonek łopatkowy na główce 15 g (kula 12,97 mm z gęstości ołowiu), hak 2/0 | ripper 10 cm, główka 15 g | korpus i łopatka (P) | główka + hak 14,6 g / 15 g; guma 8,8 g osobno |
 | `lure_swimbait_160_trout` | swimbait 3-częściowy 128 mm + miękki ogon 24 mm, 2 przeguby, ster 32°, 2 × kotwica #2 na kółkach #4 | swimbait 16 cm, 45 g | klasa 160 (S), segmenty (P) | balast wewnętrzny niemodelowany |
 | `lure_popper_60_white_red` | popper 60 mm z miseczką, hol w miseczce, 2 × kotwica #8 | popper 6 cm, 9 g | klasa 60 (S) | korpus pusty |
-| `lure_hardware_sheet` | arkusz kontrolny: kotwice #10–#2, kółka #2–#4, agrafka #2, hak 2/0 | — | (S) | — |
+| `lure_hardware_sheet` | arkusz kontrolny: kotwice #10–#2, kółka #2–#4, agrafka #2, krętliki łożyskowe #3 i #1, hak 2/0 | — | (S) | — |
+| `lure_spoon_classic_18_holo` (0.3) | wahadłówka jak okoniowa, srebrna z naklejką holo i 5 półprzezroczystymi paskami | — | jak wyżej | 18,5 g |
+| `lure_leader_steel_20_12kg` (0.3) | przypon stalowy 20 cm 12 kg, krętlik łożyskowy #3, agrafka #2 | — | (S) | 1,1 g |
 
 ## Polecenia
 
@@ -148,7 +160,15 @@ bash tools/equipment_factory/cad/lure_render.sh lure_ripper_100_pearl game q34 1
 
 Widoki: side, side_r, top, bottom, front, back, q34, q34_back, q34_low, q34_top oraz `macro:<nazwa>:<obiekt>:<dx/dy/dz kierunek kamery>:<promień kadru mm>`. Kamera ma obiektyw 100 mm i kadr dobrany automatycznie do bryły.
 
-## Eksport do gry (0.2.0)
+## Kieszenie i naklejka (0.3.0)
+
+- `HardBody.add_slot(centre, e_width, e_normal, e_in, half_width, half_thick, depth, reach, soft)`: wciska powierzchnię korpusu wzdłuż `e_in` w prostokątnym oknie (szerokość × grubość) z miękką krawędzią `soft`. Działa po dołkach, w `mesh()` i w `segment_mesh`.
+- Kieszeń steru (`lure_families.lip_slot`): szczelina o 0,2 mm szersza i ok. 0,35 mm grubsza od nasady steru, 0,7 mm głęboka u wylotu (`lip.pocket_depth`; `lip.pocket: false` ją wyłącza). Siatka korpusu ma rzędy co ok. 0,3 mm, więc ścianki są miękkie (0,28 mm): ostrzejsze rwały powierzchnię w piłę.
+- Kieszeń ogniwa w nosie segmentu swimbaita: czapka cięcia z `cut["slot"]` (wysokość = drut ogniwa + `link_slot_clearance` 0,9 mm, szerokość do skrętu granicznego, głębokość do promienia czoła minus oczko). Ogniwo ma miejsce przy pełnym skręcie.
+- Naklejka holo na wahadłówce (`finish.sticker`, `lure_mat.plate_paint`): komórki Voronoi 0,45 mm, odcień od kąta patrzenia i komórki, wymieszany ze srebrem; krawędź naklejki 0,08 mm uskoku. Paski (`bar_opacity`) leżą na naklejce.
+- `lure_blender.py --yaw DEG` wygina segmenty swimbaita (Seg1, Seg2, …) wokół osi zawiasu.
+
+## Eksport do gry (0.2.0, LOD poprawione w 0.3.0)
 
 `efactory/lure_game.py` działa w Blenderze headless, przez `cad/lure_game.sh`.
 
@@ -165,7 +185,7 @@ Bez tekstur:
 
 LOD:
 - Hero: jeden współczynnik kolapsu dla wszystkich części (`DECIMATE`, zachowuje szwy UV, stoi przed armaturą). Każda część zachowuje min. 48 trójkątów.
-- LOD1–3: części drutowe (kotwice, kółka, oczka, trzonek) nie są decymowane. Biorą siatkę tego samego węzła z buildu generatora o mniejszej gęstości: `LURE_TESS` 0,15 / 0,08 / 0,05 w `cad/lure_mesh.py`, buildy w `lures	ess	NNN\`, robi je `cad/lure_game.sh`.
+- LOD1–3: części drutowe (kotwice, kółka, oczka, trzonek) nie są decymowane. Biorą siatkę tego samego węzła z buildu generatora o mniejszej gęstości: `LURE_TESS` 0,15 / 0,08 / 0,05 w `cad/lure_mesh.py`, buildy w `lures\tess\tNNN\`, robi je `cad/lure_game.sh`.
   - `LURE_TESS` działa tak:
     - ścieżka drutu: udział punktów według indeksu, więc gięcia zostają gęstsze;
     - boki przekroju: √TESS (min. 5, poniżej 0,15 min. 4);
@@ -175,19 +195,18 @@ LOD:
   - Decymacja zwijała drut 0,3 mm w czarne płetwy.
 - Korpusy dzielą to, co druty zostawią z budżetu (min. 35 % budżetu).
 - Budżety ze spec `budgets` (hero, lod1, lod2, lod3). LOD2–3 w 0.2.0 są podniesione do tego, co mieści osprzęt (VISUAL_QA.md).
+- Od 0.3.0:
+  - minimum na część to 24 trójkąty, a decymacja poprawia współczynnik do 3 razy według zmierzonej liczby trójkątów (kolaps chybia przy małych współczynnikach);
+  - kółka łącznikowe na LOD3 (`LURE_TESS` < 0,06) mają 1 zwój zamiast 2;
+  - normal mapa jest wypalana na każdy poziom osobno, high→low: kopia mastera z materiałami proceduralnymi (geometria + relief shaderów), Cycles selected-to-active na zdecymowaną siatkę tego poziomu, w jej własnej przestrzeni stycznej (`<część>_normal_lodN.png`, rozmiar tekstury / 2^N, min. 128). Mapa z mastera nałożona na zdecymowaną siatkę dawała smugi na cienkich blachach (paletka obrotówki).
 
 Wynik:
 - `<id>.glb` (hero), `<id>_lod1..3.glb`, `<id>_textures\`;
 - raport `<id>_game.json`: trójkąty na poziom, obrazy, skóry, punkty `pt_*`, węzły z przegubami. Raport powstaje z odczytu JSON-a gotowego GLB.
 
-## Ograniczenia 0.2.0 (uczciwie)
+## Ograniczenia 0.3.0 (uczciwie)
 
-- LOD3 przekracza budżet o 25–50 % (minimum trójkątów na część i na korpusy).
-
-- Mapy normal pochodzą z reliefu shaderów na masterze, nie z wypalania high→low. Detal geometrii, który decymacja zgubi (pierścienie gumy na LOD2–3), nie przechodzi do normal mapy.
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
-- Swimbait:
-  - ogniwa przegubu siedzą w nosie tylnego segmentu bez wyciętej szczeliny na skręt;
-  - balast wewnętrzny nie jest modelowany.
-- Kieszeń steru (szczelina wokół nasady) nie jest modelowana.
+- Swimbait: balast wewnętrzny nie jest modelowany.
+- Przypon wisi prosto (poza spoczynkowa); gięcie drutu jest po stronie gry.
 - Reszta rodzin (crank, jerk, vib, pencil, shad, twister, worm, craw, stick, frog, spinnerbait, cykada, tail-spinner, offset) nie ma jeszcze ani specu, ani buildera.

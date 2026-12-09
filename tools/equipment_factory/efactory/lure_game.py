@@ -31,6 +31,8 @@ BAKE_KEYS = {"body_paint", "spoon_paint", "spoon_metal", "soft_plastic", "soft_t
 # 0.3 mm wire's tube flattens hooks into black fins long before the body shows any loss
 TESS = {"lod1": 0.15, "lod2": 0.08, "lod3": 0.05}
 _FACTOR = {}
+HIGH = {}           # baked object name -> its master copy (procedural materials) for the high -> low normal bakes
+NORMAL_NODES = {}   # baked object name -> the game materials' normal-map image nodes
 
 
 def factor_material(key, finish):
@@ -155,6 +157,15 @@ def bake_object(ob, finish, size, tex_dir, samples):
         pm.node_tree.nodes.active = tn
         mats.append((slot, k, pm, tn))
         slot.material = pm
+    # the high copy for the per-level normal bakes (high -> low): master mesh, procedural materials (their relief),
+    # master UVs; kept out of the scene until a bake links it
+    hi = ob.copy()
+    hi.data = ob.data.copy()
+    hi.name = ob.name.split(".")[0] + "__high"
+    hi.modifiers.clear()
+    hi.parent = None
+    hi.matrix_world = ob.matrix_world.copy()
+    HIGH[ob.name] = hi
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.samples = samples
@@ -227,6 +238,7 @@ def bake_object(ob, finish, size, tex_dir, samples):
         to.image = saved["orm"]
         tnm = nt.nodes.new('ShaderNodeTexImage')
         tnm.image = saved["normal"]
+        NORMAL_NODES.setdefault(ob.name, []).append(tnm)
         for t in (ta, to, tnm):
             nt.links.new(uvn.outputs[0], t.inputs['Vector'])
         nt.links.new(ta.outputs['Color'], b.inputs['Base Color'])
@@ -253,22 +265,77 @@ def bake_object(ob, finish, size, tex_dir, samples):
     return {c: os.path.basename(saved[c].filepath_raw) for c in saved}
 
 
+def bake_level_normals(ob, size, tex_dir, lvl):
+    """Bakes the master's normals (its geometry and the shaders' relief) onto this level's decimated mesh, in the
+    level mesh's own tangent space (a map baked on the master and reused on a decimated mesh smeared on thin plates
+    such as a spinner blade). Writes <part>_normal[_lvl].png and points the game materials at it."""
+    hi = HIGH.get(ob.name)
+    if hi is None:
+        return None
+    sc = bpy.context.scene
+    sc.collection.objects.link(hi)
+    hi.matrix_world = ob.matrix_world.copy()
+    part = ob.name.split(".")[0]
+    nm = "%s_normal%s" % (part, "" if lvl == "hero" else "_" + lvl)
+    im = bpy.data.images.new(nm, size, size, alpha=False)
+    im.colorspace_settings.name = 'Non-Color'
+    tmp = []
+    for sl in ob.material_slots:
+        m = sl.material
+        if m is None or not m.use_nodes:
+            continue
+        tn = m.node_tree.nodes.new('ShaderNodeTexImage')
+        tn.image = im
+        m.node_tree.nodes.active = tn
+        tmp.append((m, tn))
+    bpy.ops.object.select_all(action='DESELECT')
+    hi.select_set(True)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bk = sc.render.bake
+    bk.use_selected_to_active = True
+    bk.use_cage = False
+    bk.cage_extrusion = 0.0003
+    bk.max_ray_distance = 0.002
+    bk.normal_space = 'TANGENT'
+    bk.margin = 4
+    bpy.ops.object.bake(type='NORMAL')
+    bk.use_selected_to_active = False
+    for m, tn in tmp:
+        m.node_tree.nodes.remove(tn)
+    sc.collection.objects.unlink(hi)
+    path = os.path.join(tex_dir, nm + ".png")
+    im.filepath_raw = path
+    im.file_format = 'PNG'
+    im.save()
+    for tnode in NORMAL_NODES.get(ob.name, []):
+        tnode.image = im
+    return nm
+
+
 def decimate_all(meshes, target):
-    """One collapse ratio for every part (the hooks, rings and wires are as over-tessellated as the bodies),
-    each part keeping at least a floor of triangles; modifier first in the stack (before the tail's armature)."""
+    """One collapse ratio for every part, each part keeping at least a floor of triangles; modifier first in the stack
+    (before the tail's armature). The collapse misses small ratios on small parts, so the ratio is corrected up to
+    three times against the measured count."""
     total = sum(len(ob.data.polygons) for ob in meshes)
     ratio = min(1.0, target / max(total, 1))
-    for ob in meshes:
-        mod = ob.modifiers.get("LOD") or ob.modifiers.new("LOD", 'DECIMATE')
-        n = len(ob.data.polygons)
-        floor = min(n, 48)
-        mod.ratio = max(ratio, floor / max(n, 1))
-        mod.use_collapse_triangulate = True
-        mod.delimit = {'UV', 'SEAM'}
-        i = ob.modifiers.find("LOD")
-        if i > 0:
-            ob.modifiers.move(i, 0)
-    return ratio, tris_of(meshes)
+    tris = 0
+    for _ in range(4):
+        for ob in meshes:
+            mod = ob.modifiers.get("LOD") or ob.modifiers.new("LOD", 'DECIMATE')
+            n = len(ob.data.polygons)
+            floor = min(n, 24)
+            mod.ratio = min(1.0, max(ratio, floor / max(n, 1)))
+            mod.use_collapse_triangulate = True
+            mod.delimit = {'UV', 'SEAM'}
+            i = ob.modifiers.find("LOD")
+            if i > 0:
+                ob.modifiers.move(i, 0)
+        tris = tris_of(meshes)
+        if tris <= target * 1.02 or ratio >= 1.0:
+            break
+        ratio *= target / tris
+    return ratio, tris
 
 
 def check(path):
@@ -328,6 +395,10 @@ def main():
         wire_tris = tris_of(wires)
         # the bodies share what the wires leave of the budget (at least 35 % of it: an over-budget level is reported)
         ratio, tris = decimate_all(pool, max(target - wire_tris, 0.35 * target))
+        nsize = max(128, size >> {"hero": 0, "lod1": 1, "lod2": 2, "lod3": 3}.get(lvl, 0))
+        for ob in meshes:
+            if ob.name in HIGH:
+                bake_level_normals(ob, nsize, tex_dir, lvl)
         name = o["id"] + ("" if lvl == "hero" else "_" + lvl) + ".glb"
         path = os.path.join(o["out"], name)
         bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_extras=True, export_skins=True,

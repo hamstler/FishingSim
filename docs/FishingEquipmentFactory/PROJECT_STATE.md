@@ -1,44 +1,33 @@
 # Project Precision: stan projektu
 
-## Przynęty spinningowe: stan na 2026-12-09, generator 0.2.0, **niezaakceptowane**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.3.0, **niezaakceptowane**
 
-Użytkownik po etapie 1 (0.1.0) kazał poprawiać według listy v0.2 z VISUAL_QA.md. Punkty 1–5 listy są zrobione (z wyjątkami niżej), 6–7 nie.
+Użytkownik ocenił 0.1.0 i 0.2.0 i kazał poprawiać według list v0.2 i v0.3 z VISUAL_QA.md. Lista v0.3 jest zrobiona bez rodzin, wariantów serii i Unity: to celowo poza tym krokiem.
 
 Zrobione:
 - **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`, `lure_game.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
-- **6 benchmarków** i arkusz kontrolny osprzętu: minnow 90 (okoń), wahadłówka classic 18 g, obrotówka round nr 3, ripper 10 cm na główce 15 g, swimbait łamany 160, popper 60.
-- **v0.2, geometria i wygląd**:
-  - swimbait z przegubami kula–gniazdo, stałą szczeliną i ciągłym obrysem;
-  - twarde korpusy z wypukłą pokrywą skrzelową, kołnierzami oczek drutowych, linią podziału formy i folią z łusek;
-  - wahadłówka z gołą fazką brzegu i cieńszym lakierem;
-  - nowa agrafka z krętlikiem baryłkowym i zatrzaskiem.
-- **v0.2, gra**:
-  - wypalone tekstury (albedo, ORM, normal; 1024, swimbait 2048);
-  - hero i LOD1–3 jako osobne GLB, druty LOD-ów z generatora o mniejszej gęstości;
-  - skóra ogonów, przezroczysty ster jako transmisja;
-  - kontrola po odczycie: punkty, przeguby i kości zachowane na każdym poziomie.
+- **Benchmarki**: minnow 90 (okoń), wahadłówka classic 18 g (okoń i holo), obrotówka round nr 3, ripper 10 cm na główce 15 g, swimbait łamany 160, popper 60, przypon stalowy 20 cm 12 kg i arkusz kontrolny osprzętu.
+- **v0.2**: swimbait z przegubami kula–gniazdo, pokrywa skrzelowa, kołnierze oczek, linia podziału formy, łuski folii, goła fazka wahadłówki, agrafka z krętlikiem; eksport do gry (wypalone tekstury, hero + LOD1–3, skóra ogonów, kontrola po odczycie).
+- **v0.3**:
+  - kieszeń steru w woblerach i kieszeń ogniwa w nosie segmentu swimbaita;
+  - wahadłówka z naklejką holo;
+  - krętlik łożyskowy z kółkami zgrzewanymi i przypon stalowy z tulejkami i agrafką;
+  - normal mapy LOD-ów wypalane high→low, decymacja trafiająca w budżet, kółka z jednym zwojem na LOD3: LOD3 mieści się w budżecie z dokładnością do 3 % (poza wahadłówką +10 % i ripperem +34 %).
 - **Rendery**:
-  - [renders/lure_v0.2_mat_1.jpg](renders/lure_v0.2_mat_1.jpg) i [renders/lure_v0.2_mat_2.jpg](renders/lure_v0.2_mat_2.jpg): master w Cycles;
-  - [renders/lure_v0.2_game.jpg](renders/lure_v0.2_game.jpg): GLB z gry z własnymi materiałami, hero / LOD2 / LOD3;
-  - etap 1: `renders/lure_v0.1_*.jpg`;
+  - v0.3: [renders/lure_v0.3_pockets.jpg](renders/lure_v0.3_pockets.jpg), [renders/lure_v0.3_hardware.jpg](renders/lure_v0.3_hardware.jpg), [renders/lure_v0.3_lod.jpg](renders/lure_v0.3_lod.jpg);
+  - wcześniejsze: `renders/lure_v0.1_*.jpg`, `renders/lure_v0.2_*.jpg`;
   - pełne PNG: `X:\Gra\equipment-factory-builds\lures\renders\`, GLB do gry: `X:\Gra\equipment-factory-builds\lures\game\`.
 
 Uczciwa ocena (szczegóły w VISUAL_QA.md):
-- Swimbait przestał wyglądać jak beczułki.
-- Minnow ma rzeźbę głowy i łuski.
-- Wersje do gry trzymają wygląd mastera na hero i LOD1.
-- Na LOD2–3 widać ograniczenia:
-  - paletka obrotówki ma smugi normal mapy;
-  - ripper na LOD3 jest kanciasty;
-  - LOD3 przekracza budżet o 25–50 % (patrz VISUAL_QA).
+- kieszeń steru i krętlik łożyskowy wyglądają dobrze;
+- naklejka holo przekonuje z góry, w 3/4 ledwo widać;
+- smugi na paletce obrotówki zniknęły, ale lustrzana paletka na LOD2 pokazuje płaskie trójkąty;
+- ripper na LOD3 jest kanciasty, a jego budżet 500 jest nierealny (sam hak ma 492 trójkąty).
 
 Nie zrobione:
-- kieszeń steru, wariant „naklejka holo” wahadłówki;
-- krętlik łożyskowy, przypon stalowy;
-- pozostałe rodziny (punkt 6 listy);
-- warianty serii i Unity (punkt 7: dopiero po akceptacji benchmarku).
-
-Czekamy na ocenę użytkownika.
+- pozostałe rodziny (punkt 6 listy v0.2);
+- warianty serii i Unity (dopiero po akceptacji benchmarku);
+- propozycje v0.4 w VISUAL_QA.md.
 
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 

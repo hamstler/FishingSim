@@ -136,7 +136,7 @@ def split_ring(size="#3", mat="steel_ring", seg_round=360, start_deg=-60.0):
     od, w, t = SPLIT_RINGS[size]
     ri = od / 2 - w
     Rc = ri + w / 2
-    turns = 2.0
+    turns = 2.0 if TESS >= 0.06 else 1.0     # LOD3: one turn (the second is under a pixel there)
     corner = 4
     if TESS < 1.0:          # game LODs (cad/lure_mesh.py LURE_TESS)
         seg_round = max(12, int(round(seg_round * TESS ** 1.5)))
@@ -372,8 +372,19 @@ def snap_swivel(size="#2", mat="steel_wire", brass="brass_swivel"):
     meshes.append(tube(arc_points((0, yc_low, 0), (0, 1, 0), (1, 0, 0), Re, 0.0, 2 * math.pi, 64), r, 12,
                        caps=(None, None)))
     # the snap: its loop (YZ plane) round the bottom eye's wire, through the eye
-    ys = yc_low - Re                                   # the bottom eye's wire centre at its bottom
-    rl = Re * 0.85
+    path, hang = snap_wire(yc_low - Re, Re * 0.85, Ls, d)
+    meshes.append(tube(path, r, 12, caps=("round", "round")))
+    m = merge(meshes, mat, "Snap")
+    return Part("SnapSwivel", [m, merge(brass_m, brass, "Barrel")], hang_point=hang,
+                info={"kind": "snap_swivel", "size": size, "snap_mm": Ls, "swivel_mm": Lb, "wire_mm": d,
+                      "status": "S"})
+
+
+def snap_wire(ys, rl, Ls, d):
+    """Centreline of a safety snap hung on a wire whose centre is at (0, ys, 0) running along X: its loop (YZ plane,
+    radius rl) round that wire, leg A down, a round bend at the bottom, leg B up with an outward bow, and the latch,
+    a small hook that wraps leg A from behind. Returns (path, hang point = the bend's inner bottom)."""
+    r = d / 2
     loop_c = np.array([0, ys - r * 0.2 - rl + r, 0.0])
     loop = arc_points(loop_c, (0, 1, 0), (0, 0, -1), rl, -0.6, 2 * math.pi - 0.9, 60)
     H = Ls
@@ -400,12 +411,7 @@ def snap_swivel(size="#2", mat="steel_wire", brass="brass_swivel"):
     curl = arc_points((0, y_latch + 0.5, zA_l), (1, 0, 0), (0, 0, -1), rc, 0.0, math.pi * 1.25, 30)
     path, jn = join(loop, legA, bend, legB, cross, curl)
     path = smooth_joins(path, jn, 0.5)
-    meshes.append(tube(path, r, 12, caps=("round", "round")))
-    hang = np.array([0, yb - rb - r, 0.0])
-    m = merge(meshes, mat, "Snap")
-    return Part("SnapSwivel", [m, merge(brass_m, brass, "Barrel")], hang_point=hang,
-                info={"kind": "snap_swivel", "size": size, "snap_mm": Ls, "swivel_mm": Lb, "wire_mm": d,
-                      "status": "S"})
+    return path, np.array([0, yb - rb - r, 0.0])
 
 
 def smooth_profile_pts(points, n=12):
@@ -421,6 +427,140 @@ def smooth_profile_pts(points, n=12):
     out.append(P[-1])
     return [tuple(map(float, p)) for p in out]
 
+
+
+# ball-bearing swivel with welded rings (S): body length, body diameter, ring outer diameter, ring wire
+BEARING_SWIVELS = {"#1": (5.6, 2.6, 4.2, 0.6), "#2": (6.4, 3.0, 4.8, 0.7), "#3": (7.2, 3.4, 5.4, 0.8),
+                   "#4": (8.2, 3.9, 6.2, 0.9)}
+
+
+def _torus(c, n1, n2, R, r, seg_big=64, seg=12):
+    """A closed ring (welded): centre c, plane spanned by n1, n2, centreline radius R, wire radius r."""
+    return tube(arc_points(c, n1, n2, R, 0.0, 2 * math.pi, seg_big), r, seg, caps=(None, None))
+
+
+def _revolve(prof, y0, n=40):
+    """A closed body of revolution about Y from an (r, dy) profile starting at the axis (poles at both ends)."""
+    from cad.lure_mesh import grid
+    ang = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    G = np.array([[[rad * math.cos(t), y0 + yy, rad * math.sin(t)] for t in ang] for rad, yy in prof])
+    m = grid(G, True, True, True)
+    if m.volume() < 0:
+        m.F = m.F[:, ::-1]
+    return m
+
+
+def bearing_swivel(size="#3", mat="nickel_polished", ring_mat="steel_ring"):
+    """A ball-bearing swivel with welded rings (kretlik lozyskowy): a polished stainless housing (a slight barrel,
+    chamfered ends, the rolled cap at the bottom with its crimp groove), a pin with a small eye out of each end and
+    a welded ring through each eye. Top ring in the YZ plane with its inner top at the origin, the pins' eyes turned
+    90 deg to their rings, bottom ring in the XY plane; hang point = the bottom ring's inner bottom."""
+    Lb, Db, Dr, w = BEARING_SWIVELS[size]
+    rw = w / 2
+    Rr = Dr / 2 - rw                    # ring centreline radius
+    ri = Dr / 2 - w                     # ring inner radius
+    rings, steel, housing = [], [], []
+    # top ring (YZ plane): inner top at y = 0
+    yc1 = -ri
+    rings.append(_torus((0, yc1, 0), (0, 1, 0), (0, 0, 1), Rr, rw))
+    y_rw = yc1 - Rr                      # the ring wire's centre at its bottom (a YZ ring: the wire runs along Z there)
+    # pin eye (XY plane) hooked over the ring's bottom wire
+    wp = 0.62 * w                        # pin eye wire
+    e_in = w * 1.35
+    Re = e_in / 2 + wp / 2
+    ye = y_rw + rw - e_in / 2            # eye inner top on the ring wire's top
+    steel.append(_torus((0, ye, 0), (0, 1, 0), (1, 0, 0), Re, wp / 2, 40, 10))
+    y_pin0 = ye - Re
+    rb = Db / 2
+    y_b0 = y_pin0 - 0.55                 # housing top
+    steel.append(tube(np.array([[0, y_pin0 + wp * 0.3, 0], [0, y_b0 - 0.3, 0]]), wp * 0.62, 12, ("flat", "flat")))
+    # housing: chamfered top, a slight barrel, the rolled cap at the bottom with a groove above it
+    L = Lb
+    prof = smooth_profile_pts([(0.0, 0.0), (wp * 0.7, 0.0), (rb * 0.72, -0.05), (rb * 0.92, -0.22), (rb, -0.55),
+                               (rb * 1.015, -L * 0.45), (rb, -L * 0.68), (rb * 0.9, -L * 0.71), (rb * 0.9, -L * 0.75),
+                               (rb * 0.97, -L * 0.78), (rb * 0.95, -L + 0.35), (rb * 0.8, -L + 0.08),
+                               (wp * 0.7, -L), (0.0, -L)], 8)
+    housing.append(_revolve(prof, y_b0, 48))
+    y_b1 = y_b0 - L
+    # bottom pin and eye (YZ plane), bottom ring (XY plane) through it
+    y_pin1 = y_b1 - 0.55
+    ye2 = y_pin1 - Re
+    steel.append(tube(np.array([[0, y_b1 + 0.3, 0], [0, y_pin1 - wp * 0.3, 0]]), wp * 0.62, 12, ("flat", "flat")))
+    steel.append(_torus((0, ye2, 0), (0, 1, 0), (0, 0, 1), Re, wp / 2, 40, 10))
+    y_rw2 = ye2 - e_in / 2 + rw          # ring 2's top wire resting in the eye's inner bottom
+    yc2 = y_rw2 - Rr
+    rings.append(_torus((0, yc2, 0), (0, 1, 0), (1, 0, 0), Rr, rw))
+    hang = np.array([0, yc2 - ri, 0.0])
+    meshes = [merge(housing, mat, "Housing"), merge(steel + rings, ring_mat, "Rings")]
+    return Part("BearingSwivel", meshes, hang_point=hang,
+                info={"kind": "bearing_swivel", "size": size, "body_mm": [Lb, Db], "ring_od_mm": Dr, "ring_wire_mm": w,
+                      "length_mm": round(-hang[1], 2), "status": "S"})
+
+
+# steel leader (S): nylon-coated 7x7 wire; crimp sleeve length, wall
+LEADER_WIRES = {"9kg": 0.36, "12kg": 0.45, "18kg": 0.54, "27kg": 0.64}
+
+
+def _crimp(y_top, y_bot, half_a, half_b, axis_a, flare=1.08):
+    """A crimp sleeve along -Y: an oval section (half_a along axis_a, half_b across), flared and rounded ends,
+    two crimp dents across the middle."""
+    P = np.array([[0, y, 0] for y in np.linspace(y_top, y_bot, 28)])
+    k = 20
+    ang = np.linspace(0, 2 * math.pi, k, endpoint=False)
+    S = []
+    n = len(P)
+    for i in range(n):
+        u = i / (n - 1)
+        f = 1 + (flare - 1) * (max(0, 1 - u / 0.12) ** 2 + max(0, 1 - (1 - u) / 0.12) ** 2)
+        dent = 1 - 0.1 * (math.exp(-((u - 0.35) / 0.07) ** 2) + math.exp(-((u - 0.65) / 0.07) ** 2))
+        S.append(np.stack([half_b * f * np.cos(ang), half_a * f * dent * np.sin(ang)], 1))
+    Nvec = np.broadcast_to(np.asarray(axis_a, float), P.shape).copy()
+    return _sweep_with_normals(P, np.array(S), Nvec, caps=("flat", "flat"))
+
+
+def steel_leader(length=200.0, strength="12kg", swivel="#3", snap="#2", mat="leader_coated", crimp_mat="crimp_black"):
+    """A spinning leader (przypon stalowy): a ball-bearing swivel at the top, the coated wire looped through its
+    bottom ring and crimped, the wire down to a loop crimped through a safety snap's loop. length = from the swivel's
+    ring to the snap's loop (mm). The wire hangs straight (rest pose): the game draws a bending leader itself.
+    Origin = the swivel ring's inner top; hang point = the snap's bend (where the lure's line tie sits)."""
+    d = LEADER_WIRES[strength]
+    r = d / 2
+    sw = bearing_swivel(swivel)
+    _, _, Dr, w = BEARING_SWIVELS[swivel]
+    y_ring_wire = sw.hang_point[1] - w / 2        # bottom ring's wire centre at its bottom (runs along X there)
+    rho = w / 2 + r + 0.04                        # loop radius round that wire
+    cl = 5.0 if d < 0.5 else 6.0                  # crimp length
+    ca, cb = d + 0.22, r + 0.22                   # crimp half sizes: two wires side by side along the loop's plane
+    # top loop in the YZ plane round the ring wire (which runs along X)
+    yt0 = y_ring_wire - rho - 2.2                 # crimp top
+    yt1 = yt0 - cl
+    loop_t = arc_points((0, y_ring_wire, 0), (0, 0, 1), (0, 1, 0), rho, -math.radians(55), math.radians(235), 50)
+    tag_t = np.array([[0, yt1 - 1.0, r * 1.05], [0, yt0, r * 1.05]])
+    leg_in = np.array([[0, yt0, r * 1.05], [0, y_ring_wire - rho * 0.6, rho * 0.75]])
+    leg_out = np.array([[0, y_ring_wire - rho * 0.6, -rho * 0.75], [0, yt0, -r * 1.05], [0, yt1, -r * 1.05]])
+    # main span, easing from z = -r to x = -r for the bottom loop (XY plane)
+    yb_c0 = -length + 2.2 + cl                    # bottom crimp top (the snap's loop wire sits at y = -length)
+    span = np.array([[-r * 1.05 * q, y, -r * 1.05 * (1 - q)] for q, y in
+                     zip(np.linspace(0, 1, 60) ** 2, np.linspace(yt1 - 0.5, yb_c0 + 0.5, 60))])
+    yb_c1 = yb_c0 - cl
+    y_snap_wire = -length
+    rho2 = r + d * 0.6 + 0.6                      # the snap's loop wire is thinner than a ring: a looser loop
+    leg_b_in = np.array([[-r * 1.05, yb_c0, 0], [-r * 1.05, yb_c1, 0], [-rho2 * 0.75, y_snap_wire + rho2 * 0.6, 0]])
+    loop_b = arc_points((0, y_snap_wire, 0), (-1, 0, 0), (0, -1, 0), rho2, -math.radians(55), math.radians(235), 50)
+    leg_b_out = np.array([[rho2 * 0.75, y_snap_wire + rho2 * 0.6, 0], [r * 1.05, yb_c1, 0], [r * 1.05, yb_c0 + 1.0, 0]])
+    path, jn = join(tag_t, leg_in, loop_t, leg_out, span, leg_b_in, loop_b, leg_b_out)
+    path = smooth_joins(path, jn, d * 1.2, step=d / 4)
+    wire = tube(path, r, 10, caps=("flat", "flat"))
+    crimps = [_crimp(yt0, yt1, ca, cb, (0, 0, 1)), _crimp(yb_c0, yb_c1, ca, cb, (1, 0, 0))]
+    # the snap: its loop round the leader's bottom loop wire (an XY-plane loop: its wire runs along X at the bottom)
+    Ls, _, ds = SNAP_SWIVELS[snap]
+    sp, hang = snap_wire(y_snap_wire - rho2, ds * 1.6, Ls, ds)
+    snap_m = tube(sp, ds / 2, 12, caps=("round", "round"))
+    meshes = sw.meshes + [merge([wire], mat, "Wire"), merge(crimps, crimp_mat, "Crimps"),
+                          merge([snap_m], "steel_wire", "Snap")]
+    return Part("SteelLeader", meshes, hang_point=hang,
+                info={"kind": "steel_leader", "length_mm": length, "strength": strength, "wire_mm": d,
+                      "swivel": swivel, "snap": snap, "crimp_mm": cl, "status": "S"})
 
 # ------------------------------------------------------------------ chains
 

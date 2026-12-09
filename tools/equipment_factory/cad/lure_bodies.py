@@ -74,6 +74,7 @@ class HardBody:
         self.nose_z = nose_z
         self.cup = cup              # popper mouth: dict(depth (of L), rim (of the local half size))
         self.dimples = []           # (t, phi, radius_mm, depth_mm)
+        self.slots = []             # plate pockets (lip): see add_slot
         self.gill = None            # moulded gill cover: dict(u, bulge, height mm, edge (of L))
 
     def sizes(self, t):
@@ -149,6 +150,26 @@ class HardBody:
     def add_dimple(self, t, phi, radius, depth):
         self.dimples.append((t, phi, radius, depth))
 
+    def add_slot(self, centre, e_width, e_normal, e_in, half_width, half_thick, depth, reach=3.0, soft=0.12):
+        """A moulded pocket for a plate (the lip): the surface within half_thick of the plate's mid-plane
+        (normal e_normal through centre) and half_width across it (along e_width), within reach of the centre
+        along the plate (e_in, pointing into the body), is pushed depth mm into the body along e_in, so the plate
+        stands in a slot a little wider than itself instead of piercing a smooth skin."""
+        self.slots.append(tuple(np.asarray(v, float) for v in (centre, e_width, e_normal, e_in))
+                          + (half_width, half_thick, depth, reach, soft))
+
+    def apply_slots(self, G):
+        for (c, ew, en, ei, a, b, d, reach, sw) in self.slots:
+            q = G - c
+            sx, sn, si = q @ ew, q @ en, q @ ei
+
+            def box(v, h):
+                m = np.clip((h + sw - np.abs(v)) / (2 * sw), 0, 1)
+                return m * m * (3 - 2 * m)
+            m = box(sx, a) * box(sn, b) * box(si, reach)
+            G = G + (m * d)[..., None] * ei
+        return G
+
     def mesh(self, nu=240, nv=112, t0=0.0, t1=1.0, round0=None, round1=None, mat="body_paint", name="Body"):
         """The surface from t0 to t1. round0/round1 (in units of L) round a cut end (segments of a jointed body)."""
         s = np.linspace(0, 1, nu)
@@ -186,6 +207,7 @@ class HardBody:
             dist = np.linalg.norm(G - cpt, axis=-1)
             w = np.clip(1 - (dist / rd) ** 2, 0, 1) ** 2
             G = G - (w * dd)[..., None] * nrm
+        G = self.apply_slots(G)
         u_all = np.concatenate([np.zeros(len(rows_pre)), t]) if rows_pre else t
         uu, vv = np.meshgrid(u_all, np.linspace(0, 1, nv + 1), indexing="ij")
         pole_s = not rows_pre and t0 == 0.0 and not round0 and self.nose_round > 0
@@ -256,18 +278,28 @@ class HardBody:
         P = self.relief(np.stack([X, Y, Z], -1), T, phi)
         UV = np.stack([T, np.broadcast_to(np.linspace(0, 1, nv + 1)[None, :-1], T.shape)], -1)
 
-        def cap(row, uvrow, cut, centre_z):
-            """Rows from the edge loop to the face's centre, on the face."""
+        def cap(row, uvrow, cut, centre_z, inward):
+            """Rows from the edge loop to the face's centre, on the face. cut["slot"] = dict(h, xw, depth, soft) cuts
+            a horizontal slot into the face round its centre height (the link's pocket: the wire of the other
+            segment's eye swings in it), `inward` = the z direction into this segment."""
             c = row.mean(axis=0)
             c[2] = centre_z
+            slot = cut.get("slot") if cut else None
+            n = ncap * 3 if slot else ncap
             rows, uvs = [], []
-            for j in range(1, ncap + 1):
-                q = 1 - j / ncap
+            for j in range(1, n + 1):
+                q = 1 - j / n
                 pr = c + (row - c) * q
                 if cut:
                     pr[:, 2] = face_z(cut, pr[:, 0])
                 else:
                     pr[:, 2] = row[:, 2]
+                if slot:
+                    sw = slot.get("soft", 0.25)
+                    my = np.clip((slot["h"] / 2 + sw - np.abs(pr[:, 1] - c[1])) / (2 * sw), 0, 1)
+                    mx = np.clip((slot["xw"] + sw - np.abs(pr[:, 0])) / (2 * sw), 0, 1)
+                    m = (my * my * (3 - 2 * my)) * (mx * mx * (3 - 2 * mx))
+                    pr[:, 2] += inward * slot["depth"] * m
                 rows.append(pr)
                 uvs.append(uvrow)
             return rows, uvs
@@ -279,14 +311,14 @@ class HardBody:
         uvr = list(UV)
         pole0 = pole1 = False
         if cut0 or flat0:
-            cr, cu = cap(P[0], UV[0], cut0, face_z(cut0, np.array([0.0]))[0] if cut0 else P[0, 0, 2])
+            cr, cu = cap(P[0], UV[0], cut0, face_z(cut0, np.array([0.0]))[0] if cut0 else P[0, 0, 2], -1.0)
             rows = cr[::-1] + rows
             uvr = cu[::-1] + uvr
             pole0 = True
         else:
             pole0 = True       # the nose's own rounding ends in a point
         if cut1 or flat1:
-            cr, cu = cap(P[-1], UV[-1], cut1, face_z(cut1, np.array([0.0]))[0] if cut1 else P[-1, 0, 2])
+            cr, cu = cap(P[-1], UV[-1], cut1, face_z(cut1, np.array([0.0]))[0] if cut1 else P[-1, 0, 2], 1.0)
             rows = rows + cr
             uvr = uvr + cu
             pole1 = True
@@ -300,6 +332,7 @@ class HardBody:
             dist = np.linalg.norm(G - cpt, axis=-1)
             wgt = np.clip(1 - (dist / rd) ** 2, 0, 1) ** 2
             G = G - (wgt * dd)[..., None] * nrm
+        G = self.apply_slots(G)
         uv = np.array(uvr)
         uv = np.concatenate([uv, np.stack([uv[:, :1, 0], np.ones((len(uv), 1))], -1)], 1)
         m = grid(G, True, pole0, pole1, uv)
