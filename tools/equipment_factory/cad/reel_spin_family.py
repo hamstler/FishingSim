@@ -50,9 +50,6 @@ def merge(a, b):
     return out
 
 
-ROTOR_BACK_EXTRA = 0.4    # base mm, see base_spec
-
-
 def base_spec(spec):
     base = json.load(open(os.path.join(HERE, spec['base_spec']), encoding='utf-8'))
     s = merge(base, spec.get('overrides', {}))
@@ -66,17 +63,13 @@ def base_spec(spec):
     dww = ww - base['spool']['winding_width']
     s['rotor']['pivot_y'] = round(base['rotor']['pivot_y'] + dww + d.get('pivot_extra', 0.0), 2)
     s['gear']['oscillation_stroke'] = round(ww - 2.0, 2)
-    # the rotor's back plate: V0.4.1 puts it 0.4 clear of the housing's front (y 1.2), but the arms' root loft
-    # (19.5 mm wide where it leaves the cup) bows back to y ~1.2 and passes the housing's top edge 0.005 mm clear
-    # once a turn; 0.4 further forwards gives the root the clearance the back plate was meant to have
-    if 'back_y' not in spec.get('overrides', {}).get('rotor', {}):
-        s['rotor']['back_y'] = round(s['rotor'].get('back_y', 1.6) + ROTOR_BACK_EXTRA, 2)
     return s, scale
 
 
 class SpinFamilyReel(FrontDragReel):
     ROTOR_CLEAR = 0.2      # base mm: the bail wire from the rotor, rest and opening (V0.4.1's own end: 0.35)
     HUB_CLEAR = 0.45       # base mm: the free-spool lever's hub from the housing
+    ROOT_TRIM = 0.05       # base mm: the rotor arms' roots trimmed this far behind the back plate (housing 0.4 behind)
     def __init__(self, spec):
         self.family = spec
         b, self.scale = base_spec(spec)
@@ -471,8 +464,41 @@ class SpinFamilyReel(FrontDragReel):
         return out
 
     def c_rotor(self):
+        """V0.4.1's rotor with the arms' roots trimmed flat ROOT_TRIM behind the back plate: the root loft (19.5 mm
+        wide where it leaves the cup) bows back past the back plate to y ~1.2 and once a turn met the housing's top
+        edge (radius ~24, front y 1.2): 0.005 mm on the sampled mesh, a 0.4 mm3 overlap to the boolean, caught only
+        after family_qa's pair loop was mended. Moving the back plate forwards (back_y 2.0) squeezed the cup's back
+        corner between its fillets (the arm's fuse came out null on R014) and moving the housing's front back made
+        the body's fuse with the foot null, so the trim cuts the overhang alone: a ring behind y = back_y - ROOT_TRIM
+        outside the back plate (radius > cup - 4), nothing of the cup's own profile lies there."""
         out = super().c_rotor()
-        self.swept_solids = [out['Rotor'][0]]
+        rotor, pivot = out['Rotor']
+        ro = self.s['rotor']
+        y1 = ro.get('back_y', 1.6) - self.ROOT_TRIM
+        pl = Plane(origin=(0, y1 - 4.0, 0), z_dir=(0, 1, 0))
+        ring = Solid.make_cylinder(ro['arm_radius'] + 12.0, 4.0, pl).cut(
+            Solid.make_cylinder(ro['cup_radius'] - 4.0, 4.0, pl))
+        v = common_volume(rotor, ring)
+        if v > 1e-4:
+            trimmed = S.one_solid(rotor.cut(ring).clean())
+            # checked on the mesh: OCC's volume of these lofts is ~4 % off (R001 4000: 8905 vs 9292 mm3 at 0.01 mm
+            # chord), so a volume balance of the cut against the common does not close
+            ok = trimmed is not None and trimmed.is_valid
+            if ok:
+                def mesh(sh):
+                    V, T, _ = tessellate(sh, 0.02, 0.2)
+                    return V, np.einsum('ij,ij->i', V[T[:, 0]], np.cross(V[T[:, 1]], V[T[:, 2]])).sum() / 6.0
+                V0, m0 = mesh(rotor)
+                V1, m1 = mesh(trimmed)
+                out_r = np.hypot(V1[:, 0], V1[:, 2]) > ro['cup_radius'] - 4.0
+                ok = V1[out_r, 1].min() >= y1 - 0.02 and 0.5 * v <= m0 - m1 <= 1.5 * v
+            if not ok:
+                raise RuntimeError("rotor root trim failed (overhang %.3f mm3)" % v)
+            print("[family] rotor arm roots trimmed at y %.2f: %.1f base mm3 (mesh %.1f)" % (y1, v, m0 - m1),
+                  flush=True)
+            rotor = trimmed
+            out['Rotor'] = (rotor, pivot)
+        self.swept_solids = [rotor]
         return out
 
     def components(self):
