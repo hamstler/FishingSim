@@ -281,7 +281,8 @@ namespace FishingSim.Game
             yield return new WaitForSecondsRealtime(6f);
             var side = Vector3.Cross(Vector3.up, ahead).normalized;
             foreach (var (hook, bait) in new[] { ("hak5", "worm"), ("h_hokuto_curve_6", "boilie"), ("h_ironwood_worm_2_0", "worm"),
-                         ("h_ostoja_krysztal_14", "maggot"), ("h_fjordline_chinu_10", "corn"), ("h_kaminari_feeder_12", "boilie") })
+                         ("h_ostoja_krysztal_14", "maggot"), ("h_fjordline_chinu_10", "corn"), ("h_kaminari_feeder_12", "boilie"), ("hak5", "rosowka"), ("h_borealis_aberdeen_8", "rosowka"),
+                         ("hak5", "maggot") })
             {
                 Rod.Profile.Owned.Add(hook);
                 Rod.Profile.Hook = hook;
@@ -319,6 +320,52 @@ namespace FishingSim.Game
                 SaveFull(shot, $"hook_{hook}_{Rod.Profile.Bait}");
                 Destroy(shot);
             }
+            // the bait models in the air on the bank (the same camera, beside the angler): a fault in the model or its
+            // material shows here too, the underwater light does not; and the materials as glTFast made them
+            var shelf = Player.Camera.transform.position + ahead * 0.6f + Vector3.down * 0.25f;
+            foreach (string id in new[] { "worm", "rosowka", "maggot", "corn", "boilie" })
+            {
+                string mid = "baits/" + id;
+                ModelLibrary.Start(mid);
+                float waited = 0f;
+                while (!ModelLibrary.Settled(mid) && waited < 10f)
+                {
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                var go = ModelLibrary.Spawn(mid);
+                if (go == null)
+                    continue;
+                go.transform.SetPositionAndRotation(shelf, Quaternion.identity);
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    var m = r.sharedMaterial;
+                    if (m == null)
+                        continue;
+                    string Tex(string prop) => m.HasProperty(prop) && m.GetTexture(prop) is { } t ? $"{t.name} {t.width}" : "-";
+                    float F(string prop) => m.HasProperty(prop) ? m.GetFloat(prop) : float.NaN;
+                    Debug.Log($"SMOKE hooks material {id}/{r.name}: shader {m.shader.name}, base {(m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.clear)}, "
+                        + $"map {Tex("_BaseColorMap")}, mask {Tex("_MaskMap")}, normal {Tex("_NormalMap")}, smooth {F("_Smoothness"):0.00} "
+                        + $"({F("_SmoothnessRemapMin"):0.00}-{F("_SmoothnessRemapMax"):0.00}), metal {F("_Metallic"):0.00}, "
+                        + $"emissive {(m.HasProperty("_EmissiveColor") ? m.GetColor("_EmissiveColor") : Color.clear)}, keywords {string.Join(" ", m.shaderKeywords)}");
+                }
+                var b = new Bounds(shelf, Vector3.zero);
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                    b.Encapsulate(r.bounds);
+                float reach = Mathf.Max(b.extents.magnitude, 0.004f);
+                for (int i = 0; i < 10; i++)
+                {
+                    var from = b.center + side * reach * 3.2f + Vector3.up * reach * 0.6f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(b.center - from, Vector3.up));
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                var air = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(air, $"bait_air_{id}");
+                Destroy(air);
+                Destroy(go);
+            }
+
             Rod.SmokeNoBites = false;
             Rod.Reset();
             Rod.FloatDepth = keepDepth;

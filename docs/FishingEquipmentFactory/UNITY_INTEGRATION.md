@@ -82,6 +82,13 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
   - w wodzie widać kształty i kolory (kamuflaż, niebieski offset, brąz);
   - sklep pokazuje miniatury serii i obracany model haczyka.
 - **Nie sprawdzone**: kadr podglądu dla haczyka #24 (4,8 mm).
-- **Do poprawy**:
-  - z bliska pod wodą czerwie i kukurydza są prześwietlone (jasne albedo przy automatycznej ekspozycji ciemnego kadru);
-  - rosówka na haczyku innym niż ten, na którym ją zrobiono, zbiera się przy łuku, a trzonek zostaje goły.
+- **Poprawione po smoke'u** (2026-12-09):
+  - pod wodą czerwie, kukurydza i rosówka były białe: Underwater.shader dodawał rozproszone światło wody jako stałą
+    do bufora HDRP, który jest już przemnożony przez ekspozycję, więc tło nie jaśniało, a automatyczna ekspozycja
+    rosła do granicy i przynęty oświetlone prawdziwym słońcem się przepalały. Teraz rozproszone światło jest
+    w jednostkach fizycznych (`_UWLight`: HdLook.LuxPerUnit / pi w dzień, księżyc w nocy) razy
+    GetCurrentExposureMultiplier(); dodatkowo pod wodą odbicia nieba na przedmiotach są stłumione do 5 %
+    (WaterLook: Volume `UnderwaterLight`, IndirectLightingController), bo niebo widać spod wody tylko w oknie Snella.
+    Skutek uboczny: woda z bliska jest jaśniejsza, a dno znika wcześniej niż przedtem;
+  - „robak przy łuku" okazał się fałszywym alarmem: dendrobena (`worm`) jest z założenia zakładana za głowę
+    (head_twice); rosówka (`rosowka`, nawleczona) na hak5 i aberdeen #8 kryje trzonek.
