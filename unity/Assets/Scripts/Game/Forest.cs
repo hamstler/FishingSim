@@ -796,7 +796,7 @@ namespace FishingSim.Game
                 float ox = Mathf.Max(lake.XMin - st.x, st.x - lake.XMax, 0f), oz = Mathf.Max(lake.ZMin - st.z, st.z - lake.ZMax, 0f);
                 float outside = Mathf.Sqrt(ox * ox + oz * oz);
                 // fewer and bigger far off (the haze hides them), fewer on the lower plant settings
-                float thin = outside > 1500f ? 0.3f : outside > 300f ? 0.5f : 1f;
+                float thin = outside > 1500f ? 0.55f : outside > 300f ? 0.7f : 1f;
                 if (outside > reach || keep > share * thin)
                     continue;
                 s *= outside > 1500f ? 1.45f : outside > 300f ? 1.25f : 1f;
