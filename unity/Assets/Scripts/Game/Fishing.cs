@@ -711,8 +711,31 @@ namespace FishingSim.Game
                 {
                     foreach (var r in model.GetComponentsInChildren<Renderer>())
                         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    var frames = ModelLibrary.Json(reelId) is { } json ? JsonUtility.FromJson<ReelFrame>(json) : null;
-                    if (frames != null && frames.rotor is { Length: 3 } && frames.hub is { Length: 3 })
+                    var frames = FactoryReel.Is(reelId) ? null
+                        : ModelLibrary.Json(reelId) is { } json ? JsonUtility.FromJson<ReelFrame>(json) : null;
+                    if (FactoryReel.Is(reelId))
+                    {
+                        // Project Precision: the reel at its real size with its own pivots (FactoryReel)
+                        var rig = FactoryReel.Assemble(model.transform, reelId, line);
+                        _modelledReel = rig.Rotor != null && rig.Crank != null;
+                        _mountFoot = (-rig.FootHalf, rig.FootHalf);
+                        _mountScale = reelScale;
+                        (_rotor, _crank, _bail) = (rig.Rotor, rig.Crank, rig.Bail);
+                        _bailAxis = rig.BailAxis;
+                        (_spoolLine, _spoolRenderer, _spoolMover) = (rig.SpoolLine, rig.SpoolRenderer, rig.SpoolMove);
+                        _spoolMoverRot = Quaternion.identity;
+                        _rotorLocal = Vector3.zero;
+                        _spoolStroke = rig.Stroke;
+                        _spoolBand = rig.Band;
+                        _lineExit = rig.LineExit;
+                        if (_crank != null)
+                        {
+                            GripLeft.SetParent(_crank, false);
+                            GripLeft.localPosition = KnobCentre(_crank) ?? rig.Knob;
+                            Debug.Log($"REEL knob {reelId}: {GripLeft.localPosition} (pivot {rig.Knob})");
+                        }
+                    }
+                    else if (frames != null && frames.rotor is { Length: 3 } && frames.hub is { Length: 3 })
                     {
                         _modelledReel = true;
                         _mountFoot = ReelMount.Foot(model.transform);
@@ -1058,7 +1081,7 @@ namespace FishingSim.Game
         private static readonly Dictionary<string, Mesh> WoundMeshes = new();
 
         /// <summary>A cylinder of wound line round the y axis, rounded off over the last millimetre at each lip.</summary>
-        private static Mesh WoundLine(float radius, float y0, float y1)
+        internal static Mesh WoundLine(float radius, float y0, float y1)
         {
             string key = $"{radius:0.00000}|{y0:0.00000}|{y1:0.00000}";
             if (WoundMeshes.TryGetValue(key, out var m))

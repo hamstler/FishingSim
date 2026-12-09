@@ -152,6 +152,11 @@ namespace FishingSim.Game
                 if (!dressed)
                     tint = new Color(rod.ModelTint.R, rod.ModelTint.G, rod.ModelTint.B);
             }
+            else if (item is ReelData factory && FactoryReel.Is(_modelId))
+            {
+                FactoryReel.Dress(model);
+                TackleLook.DressTextured(model, new Color(factory.ModelTint.R, factory.ModelTint.G, factory.ModelTint.B));
+            }
             else if (item is ReelData reel)
             {
                 TackleLook.DressTextured(model, new Color(reel.ModelTint.R, reel.ModelTint.G, reel.ModelTint.B));

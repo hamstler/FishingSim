@@ -3629,8 +3629,20 @@ namespace FishingSim.Game
         private IEnumerator FactoryReelShots()
         {
             var root = Rod.ReelModelRoot.Find("FactoryReel");
+            if (root == null && FactoryReel.Is(Rod.ShownReelId) && Rod.ReelModelRoot.childCount > 0)
+                root = Rod.ReelModelRoot.GetChild(0);
             if (root == null)
                 yield break;
+            if (root.GetComponent<LODGroup>() is { } lodGroup)
+            {
+                var lods = lodGroup.GetLODs();
+                var counts = new int[lods.Length];
+                for (int l = 0; l < lods.Length; l++)
+                    foreach (var r in lods[l].renderers)
+                        if (r != null && r.GetComponent<MeshFilter>()?.sharedMesh is { } mesh)
+                            counts[l] += (int)(mesh.GetIndexCount(0) / 3);
+                Debug.Log($"SMOKE FACTORY LODs: {string.Join(", ", counts)} triangles, scale {root.lossyScale.x:0.000}");
+            }
             var b = new Bounds(root.position, Vector3.zero);
             foreach (var r in root.GetComponentsInChildren<Renderer>())
                 if (r.enabled)
@@ -3644,7 +3656,7 @@ namespace FishingSim.Game
             cam.depthTextureMode |= DepthTextureMode.Depth;
             cam.gameObject.AddComponent<PostFx>();
             Debug.Log($"SMOKE FACTORY reel bounds {b.center} size {b.size}, eye {eye.position}, distance {Vector3.Distance(eye.position, b.center):0.000} m");
-            if (root.Find("Knob") is { } knob && knob.GetComponentInChildren<Renderer>() is { } kr)
+            if ((root.Find("Knob") ?? ModelLibrary.Find(root, "Crank")) is { } knob && knob.GetComponentInChildren<Renderer>() is { } kr)
             {
                 // the crank's side as the angler sees it (the camera's right, flattened to the horizontal)
                 var right = Vector3.ProjectOnPlane(Player.Camera.transform.right, Vector3.up).normalized;
@@ -3699,6 +3711,23 @@ namespace FishingSim.Game
                     || GripArms.ShowAngler && (!ModelLibrary.Has("characters/player_angler") || GameObject.Find("AnglerArms") == null))
                    && Time.realtimeSinceStartup - since < 60f)
                 yield return null;
+            // Project Precision in the game (FISHSIM_SMOKE_FACTORY_ITEM=<reel item>): the shop's factory reel on the rod
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FACTORY_ITEM") is { Length: > 0 } factoryItem
+                && Tackle.Reel(factoryItem) is { } factoryReel)
+            {
+                Rod.Profile.Reel = factoryItem;
+                ModelLibrary.Start(factoryReel.Model);
+                float wait = Time.realtimeSinceStartup + 60f;
+                while (!ModelLibrary.Has(factoryReel.Model) && Time.realtimeSinceStartup < wait)
+                    yield return null;
+                Rod.ApplyTackle();
+                while (Rod.ShownReelId != factoryReel.Model && Time.realtimeSinceStartup < wait)
+                {
+                    Rod.ApplyTackle();
+                    yield return null;
+                }
+                Debug.Log($"SMOKE FACTORY item {factoryItem}: shown {Rod.ShownReelId}");
+            }
             Rod.ApplyTackle();
             Player.Place(Player.World.Lake.StartPoint, 180f);
             Player.Look(180f, 22f);
@@ -3713,7 +3742,7 @@ namespace FishingSim.Game
             var shot = ScreenCapture.CaptureScreenshotAsTexture();
             SaveFull(shot, "hands");
             Destroy(shot);
-            if (FactoryReelPreview.Folder != null)
+            if (FactoryReelPreview.Folder != null || FactoryReel.Is(Rod.ShownReelId))
                 yield return FactoryReelShots();
             if (GameObject.Find("AnglerArms")?.GetComponent<GripArms>() is { } gripArms)
                 Debug.Log($"SMOKE arms: {gripArms.Report()}");

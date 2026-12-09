@@ -1,5 +1,11 @@
 # Changelog fabryki
 
+## 0.5.0 (2026-12-09), kołowrotek w grze: LOD, skala 1:1, ruch
+- `cad/build_cad.py` zapisuje obok każdego GLB bryłę `.brep` (OCC BRepTools).
+- `cad/game_reel.py PARTS OUT.glb --spec SPEC`: grupy ruchome Body / Spool / Rotor / Bail / Crank (węzły w punktach obrotu, siatki względem nich), wykończenia złączone w obrębie grupy (gunmetal, rubber, graphite, copper, satin, steel), trzy LOD teselowane z B-rep (0,05/0,3; 0,2/0,6; 0,5/1,0; L2 bez części < 4,5 mm). Ramka GLB = ramka generatora w metrach (x y z), więc po imporcie glTFast Unity ma (−x, y, z). Wynik `assets/models/factory/reel_spin_3000.glb` (9,3 MB) + `.json`.
+- Unity: `FactoryReel.cs` (Dress: materiały FS/Lit + LODGroup 0,35 / 0,05 / 0,003; Assemble: stopka na `ReelMount.FootDatum`, kabłąk pod rotorem, `SpoolMove` z nawojem, `LineExit`), gałąź w `Fishing.ApplyTackle` dla `factory/*`, `TacklePreview` ubiera model, pozycja sklepu `r_kaminari_raiden_3000.json`, smoke `FISHSIM_SMOKE_FACTORY_ITEM`.
+- Bake AO pominięty (powód w PROJECT_STATE V0.5).
+
 ## 0.4.1 (2026-12-09), ogon i boki skrzyni
 - **Zaakceptowane przez użytkownika** (geometria benchmarku).
 - Spec `specs/reel_spin_3000_v041.json` (V0.4 dalej buduje się z `reel_spin_3000_v04.json`, tag `factory-reel-v0.4`).

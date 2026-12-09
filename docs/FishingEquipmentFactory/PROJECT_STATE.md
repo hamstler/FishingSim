@@ -1,5 +1,22 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-09, V0.5 (kołowrotek w grze: LOD, skala, ruch)
+
+Użytkownik po akceptacji V0.4.1: etapy „1. LOD i bake”, „2. stałe podpięcie w Unity”; „3. kolejne rodziny” dopiero na jego polecenie (nie zaczęte).
+
+Zrobione (szczegóły w CHANGELOG 0.5.0 i UNITY_INTEGRATION V0.5):
+- **LOD z B-rep**: `cad/game_reel.py` teseluje każdą bryłę od nowa w trzech dokładnościach: L0 0,05 mm / 0,3 rad (246 tys. trójkątów), L1 0,2 mm / 0,6 rad (70 tys.), L2 0,5 mm / 1,0 rad bez części poniżej 4,5 mm (31 tys.). Wcześniej podgląd miał 1,2 mln trójkątów. Plik `assets/models/factory/reel_spin_3000.glb` (9,3 MB) + `.json` (punkty obrotu, stopka, nawój, skok oscylacji).
+- **W grze na stałe**: nowa pozycja w sklepie `r_kaminari_raiden_3000` („Kaminari Raiden 3000”, Model `factory/reel_spin_3000`, ModelScale 1). `FactoryReel.cs` składa model w punkty obrotu, które `Fishing` napędza tak jak kołowrotki Meshy: rotor 5,2 obrotu na obrót korbki, korbka, kabłąk otwierany (F, rzut), szpula ±7,5 mm z korbką, nawój żyłki maleje z wypełnieniem, lewa dłoń na gałce.
+- **Skala**: 1:1 (ok. 9 × 12 × 11 cm w ręce). Podgląd V0.3–V0.4.1 dziedziczył skalę założonego kołowrotka (Hokuto Sora 1000, 0,794), stąd 7–9 cm.
+- Smoke `FISHSIM_SMOKE_FACTORY_ITEM=r_kaminari_raiden_3000`: model pokazany, LOD 246126/69788/30932, skala 1,000, korbka LEFT, oscylacja ±7,5 mm, dłonie 0 mm od uchwytu i gałki. Ujęcia: `renders/reel_spin_3000_v0.5_game_*.jpg`.
+
+Uczciwie, czego nie ma:
+- **Bake AO nie zrobiony.** Kołowrotek nie ma UV ani tekstur, a shadery gry (FS/Lit, FS/TackleTex) nie czytają koloru wierzchołków, więc bake do wierzchołków wymagałby zmiany wspólnego shadera. Zacienienie daje dziś SSAO z HDRP. Do decyzji, czy ruszać shader.
+- Kołowrotek nie rzuca cienia (jak modele Meshy w ręce, Fishing wyłącza cienie).
+- Brak miniatury w sklepie (atlas `gear.txt` nie ma wpisu `factory/reel_spin_3000`).
+- Statystyki pozycji (hamulec 6,2 kg, prędkość 3,36, 165 m żyłki 0,25) to wartości gry dla klasy 3000. 165 m policzone z objętości nawoju generatora (404 m przy 0,16 mm). HUD pokazuje „na szpuli 565 m” z tabeli gry `SpoolCapacity` dla rozmiaru 3000, a nie z geometrii. Rozbieżność do ujednolicenia.
+- Nawój w grze to walec gry (`Fishing.WoundLine`), a nie stożkowy `LineWindingMesh` z V0.3.
+
 ## Stan na 2026-12-09, V0.4.1 (ogon i boki), **ZAAKCEPTOWANE** przez użytkownika (2026-12-09)
 
 Geometria benchmarku (skrzynia, szyjka, stopka, rotor, szpula, kabłąk, korbka po lewej) jest przyjęta. Od tej wersji wolno przejść do kolejnych etapów: LOD i bake pod grę, stałe podpięcie w Unity (skala, mechanika korbki), potem kolejne rodziny kołowrotków i wędka.

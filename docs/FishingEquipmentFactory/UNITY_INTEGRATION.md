@@ -63,6 +63,19 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
 - V0.3 dawał części skalę (1, 1, −1) po obrocie `LookRotation(up, forward)`: to odbicie, korbka lądowała po prawej (widać w ujęciu `factory_eye_noon` V0.3). V0.4: skala (−1, 1, −1) = obrót o 180° wokół Y. Punkt stopki z `_points.ReelFoot` dostaje to samo (x → −x).
 - Smoke wypisuje `SMOKE FACTORY crank knob LEFT/RIGHT of the reel` (rzut środka gałki na prawą stronę kamery gracza).
 
+## V0.5: kołowrotek z fabryki jako przedmiot w grze
+
+- Model: `assets/models/factory/reel_spin_3000.glb` + `.json` (z `cad/game_reel.py`). CI kopiuje go do `StreamingAssets/Models/factory/` jak inne modele (`tools/unity/convert_glb.py` przenosi też `.json`). Lokalnie skopiowany ręcznie.
+- Pozycja sklepu: `StreamingAssets/data/tackle/reels/r_kaminari_raiden_3000.json`, `Model` = `factory/reel_spin_3000`, `ModelScale` 1 (model ma rzeczywisty rozmiar w mm, nie jest skalowaną kopią innego rozmiaru; `ReelSizes` go nie zmienia).
+- `FactoryReel.Assemble` (wołane z `Fishing` zamiast `AssembleReel`/`DressSpool` Meshy):
+  - węzeł modelu przesunięty tak, że punkt stopki `foot` leży na `ReelMount.FootDatum`; `_mountFoot` = ±połowa `foot_length` (26 mm);
+  - `Rotor` obraca się wokół lokalnej osi Y (przełożenie 5,2 w `SetCrank`), `Bail` jest jego dzieckiem i obraca się wokół `bail_open_sign × M(bail_axis)` (= +X Unity), `Crank` wokół lokalnej X przez `HandlePivot`;
+  - `SpoolMove` w początku układu (oś rotora): szpula + `SpoolLine` (walec `Fishing.WoundLine` o promieniu `max_radius` od `start` do `end`, kurczony przez `Fishing` z wypełnieniem); skok `oscillation_stroke/2`; pas nawoju `_spoolBand` = start..end;
+  - `LineExit` na górze nawoju w miejscu rolki; lewa dłoń: `KnobCentre(_crank)`.
+- `M(a) = (−a0, a1, a2)`: ta sama zamiana co w json kołowrotków Meshy. Kierunek otwierania kabłąka: obrót w ramce prawoskrętnej `Rot(a, θ)` po odbiciu x to `Rot(Sa, −θ)`, stąd znak z `bail_open_sign`.
+- LOD: L1 (cięciwa 0,2 mm) zajmuje kadr z oka wędkarza: piksel na odległości 0,46 m to ok. 0,5 mm, więc błąd jest poniżej piksela. L0 tylko z bliska (sklep), L2 na podpórce w oddali.
+- Smoke: `FISHSIM_SMOKE_FACTORY_ITEM=r_kaminari_raiden_3000` (z `FISHSIM_SMOKE_HANDS=1`). Log: `SMOKE FACTORY LODs: 246126, 69788, 30932 triangles, scale 1,000`, `reel bounds … size (0.09, 0.12, 0.11)`, `crank knob LEFT`, `reel pose … stroke 7,5 mm`.
+
 ## V0.3: podgląd kołowrotka z fabryki w grze
 
 - `FactoryReelPreview.cs`: zmienna `FISHSIM_FACTORY_REEL=<folder parts>` wczytuje GLB części V0.3 przez glTFast. Każda część trafia na swój pivot z `parts.json`, a całość jest kładziona pod siedzisko wędki (`ReelMount.FootDatum`). Podgląd ukrywa model Meshy i dodaje `LineWindingMesh` z parametrami `_winding`.

@@ -1,0 +1,83 @@
+{
+ "generator": "cad/game_reel.py",
+ "frame": "generator (m): +Y spool axis forwards, +Z towards the foot, crank -X",
+ "pivots": {
+  "Body": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "Spool": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "Rotor": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "Bail": [
+   0.0,
+   0.029500000000000002,
+   0.0
+  ],
+  "Crank": [
+   0.0,
+   -0.0175,
+   -0.0025
+  ]
+ },
+ "foot": [
+  0.0,
+  0.005,
+  0.08020000000000001
+ ],
+ "knob": [
+  -0.0305761088932285,
+  -0.0175,
+  0.0495
+ ],
+ "line_exit": [
+  0.02625,
+  0.0391,
+  0.0039
+ ],
+ "bail_axis": [
+  1.0,
+  0.0,
+  0.0
+ ],
+ "bail_open_sign": -1.0,
+ "winding": {
+  "core_radius": 0.018000000000000002,
+  "max_radius": 0.023,
+  "start": 0.0249,
+  "end": 0.039299999999999995,
+  "taper": 0.00035,
+  "capacity_m": 404.1,
+  "capacity_line_mm": 0.16
+ },
+ "oscillation_stroke": 0.015,
+ "foot_length": 0.052000000000000005,
+ "gear_ratio": 5.2,
+ "triangles": {
+  "L0": 246126,
+  "L1": 69788,
+  "L2": 30932
+ },
+ "levels": [
+  {
+   "chord_mm": 0.05,
+   "angle_rad": 0.3
+  },
+  {
+   "chord_mm": 0.2,
+   "angle_rad": 0.6
+  },
+  {
+   "chord_mm": 0.5,
+   "angle_rad": 1.0
+  }
+ ]
+}
