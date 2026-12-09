@@ -127,6 +127,7 @@ Nowe przynęty (17 specyfikacji). Sposób budowy: `bait_more.py`, każda częś�
 | bait_pedrak | baitholder #4 | pedrak | Pędrak chrabąszcza (L3): ciało zwinięte w C (255°), 3 + 10 segmentów, fałdy na grzbiecie, ciemny worek tylny, przetchlinki, pomarańczowa puszka głowowa z czarnymi żuwaczkami, 3 pary nóg. Przebity raz z boku. | 34 × 8,6 mm **(S)** |
 | bait_jetka | sode #12 | jetka | Jętka (Ephemera danica): tułów, 10 segmentów odwłoka zagiętego w górę, 3 długie przysadki, pionowe skrzydła z żyłkami i plamami, małe skrzydła tylne, 6 nóg, duże oczy. Przebita przez tułów w poprzek. | ciało 20 mm, skrzydło 17 mm **(S)** |
 | bait_chrabaszcz | iseama #6 | chrabaszcz | Chrabąszcz majowy (samiec): rudobrązowe pokrywy ze szwem, żeberkami i nalotem, czarne boki z białymi trójkątami, spiczaste pygidium, czarne przedplecze i głowa, czułki z 7 blaszkami, 6 nóg (golenie przednie z zębami, stopy 5-członowe). Przebity przez tułów w poprzek. | 26 mm **(S)** |
+| bait_konik | chinu #10 | insect | Konik polny (Chorthippus, samica): siodłowate przedplecze z jasnymi listewkami, głowa ze skośną twarzą, duże oczy, czułki nitkowate, głaszczki, skórzaste pokrywy wzdłuż grzbietu, tylne uda maczugowate z jodełką i ciemnym kolanem, złożona goleń z kolcami, 4 mniejsze nogi. Przebity przez tułów pod przedpleczem w poprzek. | 20 mm **(S)** |
 | bait_kulka_czosnkowa | iseama #6 | kulka_czosnkowa | Kulka 15 mm czosnkowa (kremowa) na włosie. | Ø 15 mm **(S)** |
 | bait_kulka_plywajaca | iseama #6 | kulka_plywajaca | Pop-up 12 mm, fluo żółta, gładsza. JSON: `buoyant: true`. W wodzie zestaw jest odwrócony: kulka na górze, haczyk pod nią. Ciężarka na przyponie nie modeluję. | Ø 12 mm **(S)** |
 | bait_livebait_ukleja_dorsal | livebait #2 | (livebait) | Ukleja przez grzbiet: dno łuku 2,2 mm pod grzbietem przed płetwą grzbietową, haczyk stoi na rybie, ostrze wychodzi przez grzbiet (powyżej kręgosłupa). | 90 mm **(S)** |
@@ -207,6 +208,7 @@ Trójkąty: haczyk LOD0, przynęta master, przynęta LOD0 (budżet), przynęta L
 | bait_pedrak | pedrak | #4 | 738 | 20472 | 5000 | 1500 | 1.47 |
 | bait_jetka | jetka | #12 | 454 | 42208 | 5000 | 1500 | 1.25 |
 | bait_chrabaszcz | chrabaszcz | #6 | 662 | 20136 | 6000 | 1500 | 1.48 |
+| bait_konik | insect | #10 | 694 | 19060 | 6000 | 1500 | 1.60 |
 | bait_kulka_czosnkowa | kulka_czosnkowa | #6 | 662 | 34962 | 3500 | 800 | 0.71 |
 | bait_kulka_plywajaca | kulka_plywajaca | #6 | 662 | 33866 | 3500 | 800 | 0.68 |
 | bait_livebait_ukleja_dorsal | livebait | #2 | 758 | 30000 | 30000 | – | 2.69 |
@@ -215,6 +217,11 @@ Trójkąty: haczyk LOD0, przynęta master, przynęta LOD0 (budżet), przynęta L
 Żywiec i martwa rybka to model ryby z gry bez zmian (30 tys. tr., jego własne tekstury).
 
 ## Jak uruchomić
+
+Automatyczne QA po buildzie (exit 1, gdy coś nie przechodzi; `--sheet` robi arkusz renderów do wysłania zbiorczo):
+```
+python -I tools/equipment_factory/cad/bait_qa.py X:/Gra/equipment-factory-builds/bait [id...] [-v] [--sheet OUT.jpg]
+```
 
 ```
 bash tools/equipment_factory/cad/bait_run.sh X:/Gra/equipment-factory-builds/bait clay,mat,scale,wire 1400x1050 128
@@ -236,7 +243,7 @@ Wyjście trafia do `X:/Gra/equipment-factory-builds/bait/<id>/`:
 ## v0.2: co zrobione z listy
 
 1. Bake tekstur do GLB: **zrobione** (512/1024 px, opis wyżej).
-2. Brakujące przynęty: **zrobione** wszystkie z listy (dendrobena, pinkie, ochotka, konopie, groch, kasza, ciasto, pellet, pop-up, skórka, pędrak, jętka, chrabąszcz, martwa rybka) plus kulka czosnkowa. Brakuje konika polnego (`insect`).
+2. Brakujące przynęty: **zrobione** wszystkie z listy (dendrobena, pinkie, ochotka, konopie, groch, kasza, ciasto, pellet, pop-up, skórka, pędrak, jętka, chrabąszcz, martwa rybka) plus kulka czosnkowa. Konik polny (`insect`): **zrobione** w 0.3.0.
 3. Sposoby zakładania robaka: `head_twice` z renderem, `once` w pęczku, nowy `head_once` (ochotka). Pęczek: **zrobione**.
 4. Żywiec przez grzbiet: **zrobione** (ostrze 2,2 mm pod grzbietem, nad kręgosłupem).
 5. LOD1 i lżejszy LOD0 haczyka: **zrobione**.
@@ -274,11 +281,11 @@ Model w grze to rura po linii środkowej drutu: 10 boków, pierścień co 7° ł
 
 ## Na następną wersję (v0.4)
 
-1. Konik polny (`insect`).
+1. ~~Konik polny (`insect`)~~: zrobione (przynęty 0.3.0).
 2. Shader ruchu z TEXCOORD_1 w Unity (HDRP Shader Graph) i amplituda z `BaitWear.Appeal`.
 3. Przynęta dopasowana do linii drutu haczyka z ekwipunku. Od v0.3 gra chowa haczyk modelu przynęty i przesuwa przynętę na łuk właściwego haczyka (`BendBottom`), ale kształt przynęty zostaje z haczyka, na którym ją zrobiono.
-4. Jętka: węższe, bardziej trójkątne skrzydła (dziś za szerokie, trochę „ćmie”) i przezroczystość w grze (alfa w bake'u).
-5. Chrabąszcz: matowe pokrywy z włoskami (dziś nadal trochę błyszczące) i owłosienie przedplecza.
+4. Jętka: ~~węższe, bardziej trójkątne skrzydła~~ (zrobione w 0.3.0); zostaje przezroczystość w grze (alfa w bake'u).
+5. Chrabąszcz: ~~matowe pokrywy z włoskami~~ (materiał `hairy`, 0.3.0); geometrycznych włosków na przedpleczu nie ma.
 6. Ochotka: puszka głowowa i posuwki.
 7. Miąższ skórki chleba i płatka: pory jako tekstura wysokości, a nie przemieszczenie siatki (przy niższej gęstości siatki brzeg robi się kanciasty).
 8. Pęczek robaków: kontakt między ciałami jak u czerwi.

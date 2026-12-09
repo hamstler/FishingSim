@@ -35,6 +35,7 @@ INSTALL = {
     "pedrak": "bait_pedrak",
     "jetka": "bait_jetka",
     "chrabaszcz": "bait_chrabaszcz",
+    "insect": "bait_konik",
     "livebait": "bait_livebait_ukleja",
     "martwa_rybka": "bait_martwa_rybka",
 }

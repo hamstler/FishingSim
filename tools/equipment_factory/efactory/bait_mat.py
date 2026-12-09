@@ -356,6 +356,9 @@ def library_more():
                          bump_scale=2200.0, bump=0.15, bump_dist=0.00006, sheen=0.2),
         "chitin": organic("Chitin", rough=0.45, coat=0.22, coat_rough=0.25, bump_scale=12000.0, bump=0.08, spec=0.5,
                           sheen=0.15),
+        # cockchafer elytra and pronotum: matt under a felt of fine hairs (sheen), hardly any coat
+        "hairy": organic("ChitinHairy", rough=0.74, coat=0.03, coat_rough=0.5, bump_scale=22000.0, bump=0.12,
+                         spec=0.38, sheen=0.6),
         "grub": organic("Grub", rough=0.4, coat=0.35, coat_rough=0.2, sss=1.0, sss_radius=(1.0, 0.85, 0.6),
                         sss_scale=0.002, bump_scale=14000.0, bump=0.06),
         "soft": organic("SoftInsect", rough=0.45, coat=0.25, sss=0.6, sss_radius=(1.0, 0.8, 0.5), sss_scale=0.0008,

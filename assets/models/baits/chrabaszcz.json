@@ -102,7 +102,7 @@
  "notes": [
   "Melolontha melolontha 26 mm, hooked through the thorax from side to side"
  ],
- "size_mb": 1.475,
+ "size_mb": 1.552,
  "baked": {
   "bait_chrabaszcz_Bait": {
    "col": "textures/bait_chrabaszcz_Bait_col.png",
@@ -114,7 +114,7 @@
  "lod1": {
   "file": "bait_chrabaszcz_lod1.glb",
   "triangles_bait": 1500,
-  "size_mb": 1.315
+  "size_mb": 1.392
  },
  "installed_as": "chrabaszcz"
 }

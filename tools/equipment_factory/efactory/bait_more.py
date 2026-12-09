@@ -545,16 +545,23 @@ def grub_on_hook(spec, hook, coll, mats):
 
 # ---------------------------------------------------------------- mayfly (jętka)
 
-def _wing(base, costa, back, length, chord, ns, nc, cols, spots, seed):
-    """A wing sheet: costa = the leading edge's direction, back = towards the trailing edge."""
+def _wing(base, costa, back, length, chord, ns, nc, cols, spots, seed, shape="paddle"):
+    """A wing sheet: costa = the leading edge's direction, back = towards the trailing edge. shape "paddle": broad
+    from a quarter of the way out, rounded tip (tegmina, hind wings); "tri": a mayfly's forewing, a triangle widening
+    steadily from the narrow base to the long outer margin, whose apex rounds off quickly."""
     V = np.zeros((ns, nc, 3))
     C = np.zeros((ns, nc, 3))
     memb, vein, costal, spot = cols
     for i in range(ns):
         u = i / (ns - 1)
-        cw = chord * (0.16 + 0.84 * bc.smoothstep(0.0, 0.75, u) ** 0.7)
-        if u > 0.72:
-            cw *= math.sqrt(max(0.0, 1 - ((u - 0.72) / 0.28) ** 2)) * 0.97 + 0.03
+        if shape == "tri":
+            cw = chord * (0.1 + 0.9 * u ** 0.85)
+            if u > 0.84:
+                cw *= math.sqrt(max(0.0, 1 - ((u - 0.84) / 0.16) ** 2)) * 0.94 + 0.06
+        else:
+            cw = chord * (0.16 + 0.84 * bc.smoothstep(0.0, 0.75, u) ** 0.7)
+            if u > 0.72:
+                cw *= math.sqrt(max(0.0, 1 - ((u - 0.72) / 0.28) ** 2)) * 0.97 + 0.03
         tipback = 0.25 * chord * bc.smoothstep(0.7, 1.0, u)           # the apex rounds back
         for j in range(nc):
             v = j / (nc - 1)
@@ -654,8 +661,8 @@ def mayfly_on_hook(spec, hook, coll, mats):
         back = np.array([-1.0, sgn * 0.12, 0.0])
         back -= costa * (costa @ back)
         back /= np.linalg.norm(back)
-        Vw, Cw = _wing(base, costa, back, wl, wl * 0.44, 30, 14, wcols,
-                       [(0.42, 0.45, 0.05), (0.58, 0.55, 0.045), (0.7, 0.35, 0.04)], seed)
+        Vw, Cw = _wing(base, costa, back, wl, wl * g.get("wing_chord", 0.36), 30, 14, wcols,
+                       [(0.42, 0.45, 0.05), (0.58, 0.55, 0.045), (0.7, 0.35, 0.04)], seed, "tri")
         parts.append(("Wing" + "LR"[sgn > 0], (Vw, Cw), mats["wing"]))
         hb = base + np.array([-th_len * 0.45, sgn * 0.1, -0.2])
         hcos = np.array([-0.4, sgn * 0.3, 1.0])
@@ -745,12 +752,13 @@ def chafer_on_hook(spec, hook, coll, mats):
             else:
                 c = black * 0.7 + hair * 0.3 * max(0.0, noise.noise(Vector(p) * 3 + off))
         return cA + p, c
-    parts = [("Abdomen", blob(fa, 64, 48), mats["chitin"])]
+    parts = [("Abdomen", blob(fa, 64, 48), mats.get("hairy", mats["chitin"]))]
     pc = np.array([3.8 * s, 0, 0.4 * s])
 
     def fp(d, p):
         return black * (1 + 0.25 * max(0.0, noise.noise(Vector(p) * 2.5 + off))) + hair * 0.08
-    parts.append(("Pronotum", ellipsoid(pc, 2.9 * s, 4.3 * s, 2.7 * s, black, 36, 24, fp, 0.02, seed), mats["chitin"]))
+    parts.append(("Pronotum", ellipsoid(pc, 2.9 * s, 4.3 * s, 2.7 * s, black, 36, 24, fp, 0.02, seed),
+                  mats.get("hairy", mats["chitin"])))
     hc = np.array([7.3 * s, 0, -0.1 * s])
     parts.append(("Head", ellipsoid(hc, 1.9 * s, 2.3 * s, 1.7 * s, black, 24, 18), mats["chitin"]))
     eye_c = lin((0.12, 0.08, 0.05))
@@ -805,5 +813,184 @@ def chafer_on_hook(spec, hook, coll, mats):
             "notes": ["Melolontha melolontha %.0f mm, hooked through the thorax from side to side" % L]}
 
 
+# ---------------------------------------------------------------- grasshopper (konik polny)
+
+def grasshopper_on_hook(spec, hook, coll, mats):
+    """Chorthippus-type field grasshopper (local: head +X, back +Z): segmented abdomen with a pale belly, the
+    saddle-shaped pronotum with its pale lateral keels, a big head with the face sloping down and back, large eyes,
+    short thread antennae, leathery forewings (tegmina) lying along the back, small fore and middle legs and the
+    jumping hind legs: a club-shaped femur with the herringbone pattern and a dark knee, the thin spined tibia folded
+    under it. Hooked through the thorax under the pronotum from side to side."""
+    g = spec["grasshopper"]
+    seed = spec.get("seed", 1)
+    L = g["length_mm"]
+    s = L / 20.0
+    off = Vector((seed * 1.7, 0.3, 0.9))
+    body, belly, dark, keel = (lin(g["colour_body"]), lin(g.get("colour_belly", (0.72, 0.68, 0.42))),
+                               lin(g.get("colour_dark", (0.16, 0.12, 0.07))), lin(g.get("colour_keel", (0.8, 0.76, 0.6))))
+    # abdomen + thorax as one tube, head end first
+    n = 80
+    x0, x1 = 4.6 * s, -11.0 * s
+    xs = np.linspace(x0, x1, n)
+    zs = np.where(xs < -7.0 * s, 0.05 * (xs + 7.0 * s) ** 2 / s, 0.0)
+    P = np.stack([xs, np.zeros(n), zs], axis=1)
+
+    def radius(i, si, th):
+        x = xs[i]
+        if x > 0:
+            r = 2.0 * s
+        else:
+            q = -x / (11.0 * s)
+            r = s * (2.0 - 1.15 * q ** 1.4)
+            ph = (q * 9) % 1.0
+            r *= 1 - 0.07 * math.exp(-(min(ph, 1 - ph) / 0.07) ** 2)
+        return r * 0.9, r * 1.08
+    tube = bc.tube_surface(P, radius, 24, up=(0, 0, 1))
+    tube.pole_a = P[0] + np.array([0.6 * s, 0, 0])
+    tube.pole_b = P[-1] - np.array([0.5 * s, 0, 0])
+    col = np.ones((tube.n, tube.k, 4))
+    for i in range(tube.n):
+        x = xs[i]
+        for jj in range(tube.k):
+            d = tube.V[i, jj] - P[i]
+            d /= max(np.linalg.norm(d), 1e-9)
+            c = body * (1 + 0.12 * noise.noise(Vector(tube.V[i, jj]) * 0.9 + off))
+            if d[2] < -0.35:
+                c = c * 0.35 + belly * 0.65
+            if x < 0:
+                ph = ((-x / (11.0 * s)) * 9) % 1.0
+                if ph > 0.86:
+                    c = c * 0.75
+                if abs(d[2]) < 0.35 and abs(d[1]) > 0.8:                      # dark flank line
+                    c = c * 0.55 + dark * 0.45
+            col[i, jj, :3] = c
+    tube.col = col
+    tube.col_a = (*body, 1)
+    tube.col_b = (*dark, 1)
+    parts = [("Body", tube, mats["soft"])]
+    # pronotum: a boxy saddle over the thorax with pale keels where the back turns into the sides
+    pc = np.array([2.8 * s, 0, 0.55 * s])
+
+    def fpro(d):
+        p = superq(d, 2.3 * s, 2.35 * s, 2.35 * s, 1.0, 0.45)
+        if d[2] < -0.2:
+            p[2] *= 0.6
+        p[2] += 0.25 * s * (d[0] ** 2) * (d[2] > 0)                        # the saddle: front and back raised
+        c = body * (0.95 + 0.15 * noise.noise(Vector(p) * 1.4 + off))
+        side = abs(d[1]) / (abs(d[1]) + abs(d[2]) + 1e-9)
+        if d[2] > 0 and 0.42 < side < 0.56:
+            c = keel
+        elif d[2] > 0 and side > 0.56:
+            c = c * 0.6 + dark * 0.4
+        return pc + p, c
+    parts.append(("Pronotum", blob(fpro, 40, 28), mats["chitin"]))
+    # head: tall, the face slanting down and back
+    hc = np.array([6.0 * s, 0, 0.5 * s])
+
+    def fhead(d):
+        p = d / math.sqrt((d[0] / (1.8 * s)) ** 2 + (d[1] / (1.75 * s)) ** 2 + (d[2] / (2.4 * s)) ** 2)
+        p[0] += -0.55 * p[2]                                                 # face leans back towards the mouth
+        c = body * (1.0 + 0.1 * noise.noise(Vector(p) * 1.5 + off))
+        if d[2] < -0.6:
+            c = c * 0.6 + belly * 0.4
+        if abs(d[1]) > 0.6 and d[0] < 0.1 and d[2] > -0.2:                 # dark band behind the eye
+            c = c * 0.5 + dark * 0.5
+        return hc + p, c
+    parts.append(("Head", blob(fhead, 28, 20), mats["chitin"]))
+    eye_c = lin(g.get("colour_eye", (0.3, 0.22, 0.13)))
+    for sgn in (-1, 1):
+        ec = hc + np.array([0.55 * s, sgn * 1.45 * s, 0.85 * s])
+        parts.append(("Eye" + "LR"[sgn > 0], ellipsoid(ec, 0.75 * s, 0.55 * s, 1.05 * s, eye_c, 16, 12),
+                      mats["chitin"]))
+        a0 = hc + np.array([1.25 * s, sgn * 0.6 * s, 1.35 * s])
+        al = g.get("antenna_mm", 8.0) * s * 20.0 / L
+        pts = [a0, a0 + np.array([0.45 * al, sgn * 0.12 * al, 0.32 * al]),
+               a0 + np.array([0.82 * al, sgn * 0.3 * al, 0.42 * al]), a0 + np.array([1.0 * al, sgn * 0.42 * al, 0.36 * al])]
+        parts.append(("Antenna" + "LR"[sgn > 0], limb(pts, 0.17 * s, 0.1 * s, body * 0.7, 6, 8, 14, 0.18),
+                      mats["chitin"]))
+        # palps under the face
+        m0 = hc + np.array([0.2 * s, sgn * 0.6 * s, -2.1 * s])
+        parts.append(("Palp" + "LR"[sgn > 0], limb([m0, m0 + np.array([0.5 * s, sgn * 0.3 * s, -0.5 * s]),
+                                                   m0 + np.array([0.7 * s, sgn * 0.4 * s, -1.0 * s])],
+                                                  0.14 * s, 0.1 * s, belly, 6, 4), mats["chitin"]))
+    # tegmina: narrow leathery forewings along the back, edges over the flanks
+    tcols = (lin(g.get("colour_wing", (0.42, 0.38, 0.22))), lin(g.get("colour_vein", (0.24, 0.2, 0.11))),
+             lin(g.get("colour_costal", (0.55, 0.52, 0.32))), dark)
+    for sgn in (-1, 1):
+        base = np.array([1.0 * s, sgn * 0.35 * s, 1.95 * s])
+        costa = np.array([-1.0, sgn * 0.05, -0.1])
+        costa /= np.linalg.norm(costa)
+        back = np.array([0.0, sgn * 0.55, -1.0])
+        back -= costa * (costa @ back)
+        back /= np.linalg.norm(back)
+        Vw, Cw = _wing(base, costa, back, g.get("wing_mm", 11.0) * s * 20.0 / L, 2.6 * s, 26, 8, tcols,
+                       [(0.35, 0.55, 0.05), (0.55, 0.5, 0.04), (0.72, 0.6, 0.035)], seed)
+        Vw = Vw + np.array([0, sgn * 0.15 * s, 0])
+        parts.append(("Tegmen" + "LR"[sgn > 0], (Vw, Cw), mats["chitin"]))
+    # fore and middle legs
+    leg_c = body * 0.85
+    for k, (lx, fw) in enumerate(((4.0 * s, 1.0), (1.6 * s, 0.2))):
+        for sgn in (-1, 1):
+            b0 = np.array([lx, sgn * 1.2 * s, -1.6 * s])
+            knee = b0 + np.array([fw * 1.2 * s, sgn * 2.2 * s, 0.4 * s])
+            ankle = knee + np.array([fw * 1.4 * s, sgn * 0.8 * s, -2.4 * s])
+            end = ankle + np.array([fw * 1.6 * s + 0.4 * s, sgn * 0.5 * s, -0.5 * s])
+            parts.append(("Femur%d%s" % (k, "LR"[sgn > 0]), limb([b0, (b0 + knee) / 2 + np.array([0, 0, 0.2 * s]),
+                                                                 knee], 0.38 * s, 0.3 * s, leg_c, 8, 5),
+                          mats["chitin"]))
+            parts.append(("Tibia%d%s" % (k, "LR"[sgn > 0]), limb([knee, (knee + ankle) / 2, ankle], 0.22 * s,
+                                                                 0.2 * s, leg_c, 8, 5, 4, 0.25), mats["chitin"]))
+            parts.append(("Tarsus%d%s" % (k, "LR"[sgn > 0]), limb([ankle, (ankle + end) / 2, end], 0.16 * s,
+                                                                  0.09 * s, leg_c * 0.8, 6, 5, 3, 0.3),
+                          mats["chitin"]))
+    # hind legs: club femur up along the flank to the knee near the abdomen's end, tibia folded under it
+    fem_c = lin(g.get("colour_femur", g["colour_body"]))
+    tib_c = lin(g.get("colour_tibia", (0.5, 0.36, 0.16)))
+    for sgn in (-1, 1):
+        b0 = np.array([0.2 * s, sgn * 1.7 * s, -1.0 * s])
+        knee = np.array([-9.6 * s, sgn * 2.5 * s, 1.5 * s])
+        fem = limb([b0, b0 + (knee - b0) * 0.35 + np.array([0, sgn * 0.5 * s, 0.4 * s]), knee], 1.2 * s, 0.42 * s,
+                   fem_c, 14, 8)
+        # herringbone: chevrons along the outer face, darker underside, the black knee crescent
+        for i in range(fem.n):
+            q = i / max(fem.n - 1, 1)
+            for jj in range(fem.k):
+                th = TAU * jj / fem.k
+                c = fem_c * (1 + 0.1 * noise.noise(Vector(fem.V[i, jj]) * 1.2 + off))
+                chev = (q * 11 + 0.9 * abs(math.cos(th))) % 1.0
+                if chev < 0.16:
+                    c = c * 0.62
+                if math.sin(th) * sgn < -0.55:
+                    c = c * 0.55 + belly * 0.45
+                if q > 0.9:
+                    c = dark
+                fem.col[i, jj, :3] = c
+        fem.col_b = (*dark, 1)
+        parts.append(("HindFemur" + "LR"[sgn > 0], fem, mats["chitin"]))
+        ankle = np.array([-0.6 * s, sgn * 2.75 * s, -1.9 * s])
+        parts.append(("HindTibia" + "LR"[sgn > 0], limb([knee, knee + (ankle - knee) * 0.5 + np.array([0, sgn * 0.3 * s,
+                                                                                                    -0.4 * s]), ankle],
+                                                       0.3 * s, 0.24 * s, tib_c, 8, 8, 12, 0.28), mats["chitin"]))
+        end = ankle + np.array([2.2 * s, sgn * 0.3 * s, -0.4 * s])
+        parts.append(("HindTarsus" + "LR"[sgn > 0], limb([ankle, (ankle + end) / 2, end], 0.2 * s, 0.1 * s,
+                                                        tib_c * 0.85, 6, 5, 3, 0.3), mats["chitin"]))
+    A = np.array([g.get("hook_x_mm", 2.6) * s, 0, g.get("hook_z_mm", -0.3) * s])
+    p, t, Z = hook_frame(hook, spec["place"])
+    fmv = mover(A, (0, 1, 0), (0, 0, 1), p, t, Z)
+    objs = []
+    for name, sf, m in parts:
+        if isinstance(sf, tuple):
+            Vw, Cw = sf
+            Vw = fmv(Vw.reshape(-1, 3)).reshape(Vw.shape)
+            objs.append(bc.to_object("%s_%s" % (spec["id"], name), sheet(Vw, Cw), coll, (m,)))
+            continue
+        move(sf, fmv)
+        motion(sf, p, 0.0 if name in ("Body", "Pronotum", "Head") else 0.3, 0.02)
+        objs.append(emit(spec, name, sf, coll, m))
+    return {"objects": objs, "points": {"BaitHeld": p},
+            "notes": ["Chorthippus-type field grasshopper %.0f mm, hooked through the thorax under the pronotum" % L]}
+
+
 BUILDERS = {"seeds": seeds_on_hook, "paste": paste_on_hook, "crust": crust_on_hook, "grub": grub_on_hook,
-            "mayfly": mayfly_on_hook, "chafer": chafer_on_hook}
+            "mayfly": mayfly_on_hook, "chafer": chafer_on_hook,
+            "grasshopper": grasshopper_on_hook}

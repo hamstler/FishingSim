@@ -42,7 +42,8 @@ Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikac
 | bait_skorka_chleba | #10 | 3000 | 800 | 694 | 1.71 | nie (wariant) |
 | bait_pedrak | #4 | 5000 | 1500 | 738 | 1.47 | `assets/models/baits/pedrak.glb` |
 | bait_jetka | #12 | 5000 | 1500 | 454 | 1.25 | `assets/models/baits/jetka.glb` |
-| bait_chrabaszcz | #6 | 6000 | 1500 | 662 | 1.48 | `assets/models/baits/chrabaszcz.glb` |
+| bait_chrabaszcz | #6 | 6000 | 1500 | 662 | 1.55 | `assets/models/baits/chrabaszcz.glb` |
+| bait_konik | #10 | 6000 | 1500 | 694 | 1.60 | `assets/models/baits/insect.glb` |
 | bait_kulka_czosnkowa | #6 | 3500 | 800 | 662 | 0.71 | `assets/models/baits/kulka_czosnkowa.glb` |
 | bait_kulka_plywajaca | #6 | 3500 | 800 | 662 | 0.68 | `assets/models/baits/kulka_plywajaca.glb` |
 | bait_livebait_ukleja_dorsal | #2 | 30000 | – | 758 | 2.69 | nie (wariant) |

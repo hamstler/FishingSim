@@ -91,7 +91,7 @@
   "Ephemera adult: body 20 mm, wings 17 mm, tails 23 mm; hooked through the thorax",
   "wings are opaque in the game's export (no alpha baked yet)"
  ],
- "size_mb": 1.253,
+ "size_mb": 1.266,
  "baked": {
   "bait_jetka_Bait": {
    "col": "textures/bait_jetka_Bait_col.png",
@@ -103,7 +103,7 @@
  "lod1": {
   "file": "bait_jetka_lod1.glb",
   "triangles_bait": 1500,
-  "size_mb": 1.136
+  "size_mb": 1.148
  },
  "installed_as": "jetka"
 }

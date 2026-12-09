@@ -1,5 +1,13 @@
 # Changelog fabryki
 
+## Przynęty na haczyk 0.3.0 (2026-12-09): konik polny, automatyczne QA, jętka i chrabąszcz poprawione
+- Nowa zasada użytkownika: partia, która przejdzie automatyczne QA z progami, idzie do gry bez czekania na ocenę; rendery idą zbiorczo, a odrzucone rzeczy są poprawiane.
+- `cad/bait_qa.py`: progi dla każdej przynęty: pliki, budżet LOD0 i LOD1, GLB ≤ 3 MB, pozycje skończone, rozmiar 4–160 mm, LOD1 ≤ 5 % różnicy rozmiaru od LOD0 (część odrzucona przez decymację), kolor nie płaski i w zakresie jasności, mapa normalnych z reliefem. Przynęty z rybą gry (bez bake'u) pomijają LOD1 i bake. Kalibracja: 18 zaakceptowanych przynęt przechodzi; test negatywny (płaski kolor, wierzchołek LOD1 wyrzucony o 0,5 m) daje FAIL. Nie sprawdza dziur bake'u wewnątrz wysp UV (bez rasteryzacji UV nie odróżnia ich od czarnego tła) ani kształtu: to nadal oko na renderach.
+- `efactory/bait_more.py`: konik polny (`grasshopper`, gra `insect`): Chorthippus 20 mm, siodłowate przedplecze z jasnymi listewkami, głowa ze skośną twarzą, oczy, czułki nitkowate, głaszczki, pokrywy skórzaste wzdłuż grzbietu, przednie i środkowe nogi, tylne uda maczugowate z jodełką i ciemnym kolanem, złożona golenią z kolcami. Przebity przez tułów pod przedpleczem, haczyk chinu #10.
+- Jętka: przednie skrzydła trójkątne (`_wing(shape="tri")`, cięciwa 0,36 długości zamiast 0,44): rozszerzają się od wąskiej nasady do długiego brzegu zewnętrznego, już nie „ćmie”. Nadal nieprzezroczyste w grze.
+- Chrabąszcz: pokrywy i przedplecze matowe pod włoskami (materiał `hairy`: chropowatość 0,74, prawie bez lakieru, połysk włosków), bake niesie to do gry.
+- Instalacja: 19 modeli, 19,1 MB.
+
 ## Haczyki gry 0.4.0 (2026-12-09): zużyty haczyk rozgina się na modelu (etap C)
 - `cad/hook_series.py` 0.4.0: każdy GLB ma cel morfingu (blend shape) „open”, czyli ten sam haczyk zużyty do końca (`HookQuality.WornOut`). Od początku łuku każde załamanie linii drutu traci 25 % kąta (`OPEN_KEEP` 0,75, wchodzi łagodnie przez pierwsze 15 % łuku), a drut układa się na nowo wzdłuż tej linii. Oczko i trzonek zostają na miejscu, a ostrze odchyla się od trzonka o 41–59° (mediana 43°; najwięcej circle, bo zawinięte ostrze rozkręca się najbardziej). JSON: `open` (kąt, położenie grotu).
 - `cad/bait_hook.py`: `lod0_mesh` zapisuje, do którego punktu linii drutu należy każdy wierzchołek (`lod0_src`), a zadziory punkt, na którym siedzą; kształt modeli bez zmian.
