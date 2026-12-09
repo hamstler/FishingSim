@@ -398,22 +398,24 @@ def paddle(centre, width, height, thick, tilt_deg=0.0, nv=72, nr=20, mat="soft_p
 
 # ------------------------------------------------------------------ stamped blanks (B-rep)
 
+# half-width of each outline kind over the length (u 0 front .. 1 rear): 0.5 x width x sin(pi u^a)^b
+OUTLINES = {"classic": (0.78, 0.62), "narrow": (0.85, 0.72), "wide": (0.9, 0.5), "round_blade": (0.72, 0.5),
+            "willow_blade": (1.0, 0.85)}
+
+
+def outline_halfwidth(u, kind):
+    """The outline's half-width as a share of the width at u (0 front .. 1 rear)."""
+    a, b = OUTLINES[kind]
+    return 0.5 * np.sin(math.pi * np.asarray(u, float) ** a) ** b
+
+
 def outline_spoon(length, width, kind="classic", n=120):
     """A spoon/blade outline in the plate's XY plane: length along -Y from y = 0 (the front), width along X.
     kind: classic (teardrop, widest behind the middle), narrow, wide, round_blade (French), willow_blade."""
-    u = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, n))
-    if kind == "classic":
-        hw = 0.5 * width * np.sin(math.pi * u ** 0.78) ** 0.62
-    elif kind == "narrow":
-        hw = 0.5 * width * np.sin(math.pi * u ** 0.85) ** 0.72
-    elif kind == "wide":
-        hw = 0.5 * width * np.sin(math.pi * u ** 0.9) ** 0.5
-    elif kind == "round_blade":
-        hw = 0.5 * width * np.sin(math.pi * u ** 0.72) ** 0.5
-    elif kind == "willow_blade":
-        hw = 0.5 * width * np.sin(math.pi * u) ** 0.85
-    else:
+    if kind not in OUTLINES:
         raise ValueError(kind)
+    u = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, n))
+    hw = width * outline_halfwidth(u, kind)
     y = -u * length
     right = np.stack([hw, y], 1)
     left = np.stack([-hw[::-1], y[::-1]], 1)
@@ -444,6 +446,58 @@ def blank(outline, thickness, holes=(), edge_r=None, tol=0.006, ang=0.1):
             solid, ok = try_fillet(solid, flat, r * 0.6, "blank")
     m = from_shape(solid, tol, ang)
     return m, solid
+
+
+def blank_lod(outline, thickness, n_around, n_rings):
+    """A game-LOD blank with the same outline as blank(): the outline resampled by arc length to n_around points,
+    each face a fan of n_rings rings shrinking to the centroid (evenly spread vertices, so press() keeps the cup and
+    a mirror face reflects smoothly); the last but one ring lies 0.6 x thickness inside the outline (an edge strip:
+    the outline's vertices are shared with the rim and their normals lean 45 deg out, which tilted the bake rays
+    over the whole last ring and baked it black), then a square rim. No holes (under a pixel at LOD2-3: the bake rays find no metal
+    there and leave the hole dark). Same frame and z range as blank()."""
+    P = np.asarray(outline, float)
+    seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1)
+    s = np.concatenate([[0], np.cumsum(seg)])
+    q = np.linspace(0, s[-1], n_around, endpoint=False)
+    Pc = np.concatenate([P, P[:1]], 0)
+    O = np.stack([np.interp(q, s, Pc[:, 0]), np.interp(q, s, Pc[:, 1])], 1)
+    c = O.mean(axis=0)
+    r_mean = float(np.mean(np.linalg.norm(O - c, axis=1)))
+    n_rings = max(3, n_rings)
+    rings = [(k / (n_rings - 1)) ** 0.85 for k in range(1, n_rings - 1)] + [1.0 - 0.6 * thickness / r_mean, 1.0]
+    V, F = [], []
+    for z, up in ((thickness, True), (0.0, False)):
+        base = len(V)
+        V.append([c[0], c[1], z])
+        for f in rings:
+            for p in O:
+                V.append([c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f, z])
+
+        def ix(k, i):
+            return base if k == 0 else base + 1 + (k - 1) * n_around + i % n_around
+        for k in range(n_rings):
+            for i in range(n_around):
+                a, b, cc, d = ix(k, i), ix(k, i + 1), ix(k + 1, i), ix(k + 1, i + 1)
+                tri = [(a, cc, d)] if k == 0 else [(a, cc, d), (a, d, b)]
+                for t in tri:
+                    F.append(t if not up else (t[0], t[2], t[1]))
+    nv = 1 + n_rings * n_around
+    for i in range(n_around):
+        t0, t1 = nv - n_around + i, nv - n_around + (i + 1) % n_around
+        b0, b1 = t0 + nv, t1 + nv
+        F += [(t0, t1, b1), (t0, b1, b0)]
+    m = Mesh(np.array(V, float), np.array(F, np.int64), None, "default", "blank_lod")
+    if m.volume() < 0:
+        m.F = m.F[:, ::-1]
+    return m
+
+
+def resample_profile(profile, n):
+    """An (r, z) profile resampled to n points by arc length, ends kept (game LODs of turned parts)."""
+    P = np.asarray(profile, float)
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    q = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(q, s, P[:, 0]), np.interp(q, s, P[:, 1])], 1)
 
 
 def press(mesh, dish, thickness):

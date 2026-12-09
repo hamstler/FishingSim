@@ -229,3 +229,37 @@ LOD3 mieści się teraz w budżecie z dokładnością do 3 % u minnowa, obrotów
 2. Ripper: budżet LOD3 900 albo główka jigowa z buildu `LURE_TESS` (jak druty) zamiast decymacji.
 3. Paletka obrotówki na LOD2–3 z buildu `LURE_TESS` zamiast decymacji.
 4. Brakujące rodziny (punkt 6 listy v0.2), warianty serii i Unity po akceptacji benchmarku.
+
+## v0.4 (2026-12-09), lista v0.4 punkty 1–3
+
+Rendery:
+- [renders/lure_v0.4_holo.jpg](renders/lure_v0.4_holo.jpg): wahadłówka holo v0.3 i v0.4 w 3/4 i z góry (master, materiał, v0.4 z `--floor 0.2`), hero GLB z gry, arkusz osprzętu w materiale z `--floor 0.2`;
+- [renders/lure_v0.4_lod.jpg](renders/lure_v0.4_lod.jpg): GLB z gry LOD2 i LOD3 (obrotówka, ripper, wahadłówka okoń, wahadłówka holo). Do porównania v0.3: [renders/lure_v0.3_lod.jpg](renders/lure_v0.3_lod.jpg).
+
+| Punkt listy | Zrobione | Stan na renderze |
+|---|---|---|
+| 1. Naklejka holo po obrysie, mocniejsza tęcza | brzeg naklejki liczony z półszerokości obrysu w każdym przekroju (margines 6 % szerokości), nasycenie rośnie i srebro maleje przy skośnym widoku | z góry naklejka idzie po obrysie i zwęża się do końców; z przodu i z tyłu kończy się prostym cięciem przed otworem. W 3/4 tęcza jest teraz wyraźna (fiolet, zieleń, błękit w komórkach). Hero GLB z gry: tęcza znika, zostaje srebro z paskami (wypiek utrwala jeden kąt) |
+| 2. Ripper LOD3 | budżet 900, główka jigowa z buildu `LURE_TESS` (12 boków, 8 punktów profilu) zamiast decymacji | główka okrągła z okiem (v0.3: ośmiościan); 902 trójkąty. Guma nadal kanciasta: decymacja do ok. 270 trójkątów |
+| 3. Paletka obrotówki LOD2–3 | paletka (i blacha wahadłówek) z `lb.blank_lod`, wypiekana na własnej siatce | obrys równy, młotkowanie i odbicie gładkie, bez płaskich trójkątów w lustrze (v0.3: płaskie ściany na LOD2, falisty brzeg na LOD3). Pierwsza próba (wypiek z mastera selected-to-active) dała czarne obrzeże: opis w LURE_GENERATOR_SPEC.md |
+| Lustra w studiu | `--floor 0.2` w `lure_blender.py` | krętliki łożyskowe czytają się jako polerowany nikiel zamiast czarnych brył; brzeg blachy wahadłówki jasny |
+
+Eksport do gry (zmienione przynęty; reszta jak w v0.3):
+
+| Przynęta | Hero | LOD1 | LOD2 | LOD3 |
+|---|---|---|---|---|
+| wahadłówka 18 g okoń / holo | 29 994 | 6 000 | 1 792 | 984 (900) |
+| obrotówka nr 3 | 39 994 | 7 995 | 2 494 | 1 324 (1 200) |
+| ripper 10 cm | 39 993 | 7 996 | 1 998 | 902 (900) |
+
+### Ocena (moja, nie użytkownika)
+
+- Najlepiej: paletka obrotówki na LOD2–3 i blachy wahadłówek. Obrys i odbicie są czyste, a wcześniejsze błędy decymacji zniknęły.
+- Naklejka holo w masterze jest teraz przekonująca także w 3/4. W grze bez własnego shadera będzie srebrna z paskami.
+- Najsłabiej: guma rippera na LOD3. Z odległości LOD3 to kilka pikseli, ale w grze tego nie sprawdzałem.
+- LOD3 obrotówki i wahadłówek nadal ponad budżetem o 9–10 %: osprzęt to większość trójkątów.
+
+### Do następnej wersji (v0.5), propozycja
+1. Guma rippera (i ogon swimbaita) na LOD2–3 z buildu `LURE_TESS` zamiast decymacji, z zachowaniem skóry ogona.
+2. Korpus obrotówki (toczony) na LOD2–3 z buildu `LURE_TESS`; albo budżety LOD3 obrotówki 1350 i wahadłówek 1000.
+3. Maska naklejki holo w teksturze (np. kanał R w ORM zamiast stałego 1) pod shader tęczy w Unity: dopiero razem z Unity.
+4. Brakujące rodziny, warianty serii i Unity po akceptacji benchmarku.

@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.3.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2 i v0.3 (VISUAL_QA.md).
+Wersja generatora **0.4.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2, v0.3 i v0.4 (VISUAL_QA.md).
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -166,9 +166,12 @@ Widoki: side, side_r, top, bottom, front, back, q34, q34_back, q34_low, q34_top 
 - Kieszeń steru (`lure_families.lip_slot`): szczelina o 0,2 mm szersza i ok. 0,35 mm grubsza od nasady steru, 0,7 mm głęboka u wylotu (`lip.pocket_depth`; `lip.pocket: false` ją wyłącza). Siatka korpusu ma rzędy co ok. 0,3 mm, więc ścianki są miękkie (0,28 mm): ostrzejsze rwały powierzchnię w piłę.
 - Kieszeń ogniwa w nosie segmentu swimbaita: czapka cięcia z `cut["slot"]` (wysokość = drut ogniwa + `link_slot_clearance` 0,9 mm, szerokość do skrętu granicznego, głębokość do promienia czoła minus oczko). Ogniwo ma miejsce przy pełnym skręcie.
 - Naklejka holo na wahadłówce (`finish.sticker`, `lure_mat.plate_paint`): komórki Voronoi 0,45 mm, odcień od kąta patrzenia i komórki, wymieszany ze srebrem; krawędź naklejki 0,08 mm uskoku. Paski (`bar_opacity`) leżą na naklejce.
+  - Od 0.4.0 `sticker.outline` (rodzaj obrysu z `lure_bodies.OUTLINES`) wycina naklejkę po obrysie blachy: brzeg leży `inset` (udział szerokości) w głąb od obrysu w każdym przekroju; `v0` / `v1` ucinają ją prosto przed otworami.
+  - `grazing` (0–1): przy skośnym widoku nasycenie rośnie do `saturation` × (1 + `grazing`), a domieszka srebra (`silver`) maleje; `hue_turn` to obrót odcienia od kąta (domyślnie 1,3).
+  - `lure_blender.py --floor 0.2` podnosi dolną połowę świata studia (widoczną tylko w odbiciach) do szarości 0,2: lustra (krętlik, chrom) pokazują kształt zamiast czarnej podłogi.
 - `lure_blender.py --yaw DEG` wygina segmenty swimbaita (Seg1, Seg2, …) wokół osi zawiasu.
 
-## Eksport do gry (0.2.0, LOD poprawione w 0.3.0)
+## Eksport do gry (0.2.0, LOD poprawione w 0.3.0 i 0.4.0)
 
 `efactory/lure_game.py` działa w Blenderze headless, przez `cad/lure_game.sh`.
 
@@ -193,7 +196,7 @@ LOD:
     - kółka łącznikowe;
     - zadziory są pomijane poniżej 0,3.
   - Decymacja zwijała drut 0,3 mm w czarne płetwy.
-- Korpusy dzielą to, co druty zostawią z budżetu (min. 35 % budżetu).
+- Korpusy dzielą to, co druty zostawią z budżetu (min. 25 % budżetu, do 0.3.0 35 %).
 - Budżety ze spec `budgets` (hero, lod1, lod2, lod3). LOD2–3 w 0.2.0 są podniesione do tego, co mieści osprzęt (VISUAL_QA.md).
 - Od 0.3.0:
   - minimum na część to 24 trójkąty, a decymacja poprawia współczynnik do 3 razy według zmierzonej liczby trójkątów (kolaps chybia przy małych współczynnikach);
@@ -204,7 +207,17 @@ Wynik:
 - `<id>.glb` (hero), `<id>_lod1..3.glb`, `<id>_textures\`;
 - raport `<id>_game.json`: trójkąty na poziom, obrazy, skóry, punkty `pt_*`, węzły z przegubami. Raport powstaje z odczytu JSON-a gotowego GLB.
 
-## Ograniczenia 0.3.0 (uczciwie)
+- Od 0.4.0 (LOD2–3, `LURE_TESS` ≤ 0,1):
+  - węzły z `lod_rebuild` (Plate wahadłówki, Blade obrotówki, JigHead) generator buduje od nowa w niskiej rozdzielczości zamiast decymacji: `lb.blank_lod` (obrys próbkowany po długości łuku, 115·√TESS punktów, pierścienie do środka z wąskim pierścieniem fazki 0,6 grubości od obrysu, prosty rant, bez otworów), główka z profilu po długości łuku (48·TESS^0,6 punktów, 96·TESS^0,7 boków, min. 8 i 12);
+  - `lure_game.py` (`swap_wires(..., rebuild=True)`) bierze je z buildu `LURE_TESS`, nie decymuje ich i wypieka im własny atlas poziomu z materiałów proceduralnych na nowej siatce (`bake_object(..., level=...)`, `<część>_<kanał>_lodN.png`). UV planarne blach i przestrzeń obiektu są takie same jak w masterze, więc wzór się zgadza;
+  - wypiek selected-to-active z mastera nie nadaje się do blach: przy wahadłówce wygiętej na 5,5 mm cięciwy siatki LOD leżą pod licem mastera, promienie przebijały blachę i trafiały w drugą stronę (obrzeże lica srebrne lub czarne, plama farby na spodzie).
+
+## Ograniczenia 0.4.0 (uczciwie)
+
+- Tęcza holo zależy od kąta patrzenia; wypiek do gry utrwala widok na wprost, więc w GLB naklejka jest prawie srebrna. Prawdziwe holo w grze potrzebuje maski naklejki i shadera po stronie Unity.
+- Blachy LOD2–3 nie mają otworów (poniżej piksela w tych odległościach); kółko przechodzi przez pełną blachę.
+- Guma rippera na LOD2–3 jest nadal decymowana: na LOD3 (ok. 270 trójkątów) jest kanciasta.
+- LOD3 obrotówki (1324 / 1200) i wahadłówek (984 / 900) jest ponad budżetem: druty i blacha zajmują już 904 i 984 trójkąty.
 
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
 - Swimbait: balast wewnętrzny nie jest modelowany.

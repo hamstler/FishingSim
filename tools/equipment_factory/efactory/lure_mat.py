@@ -350,10 +350,21 @@ def plate_paint(finish, name="spoon_paint"):
     st = f.get("sticker")
     smask = None
     if st:
-        # a holographic prism-foil sticker inset from the edge: fine cells (laser-cut prism pattern) each throwing
-        # its own hue, shifting with the view; metallic, smoother than the paint; a 0.08 mm step at its edge
+        # a holographic prism-foil sticker cut to the plate's outline, inset by a margin (a share of the width):
+        # fine cells (laser-cut prism pattern) each throwing its own hue, shifting with the view and strongest at
+        # grazing angles (diffraction); metallic, smoother than the paint; a 0.08 mm step at its edge
         inset = st.get("inset", 0.07)
-        smask = smoothstep(nt, edge, 0.5 - inset, 0.5 - inset - 0.012)
+        outline = st.get("outline")
+        if outline:
+            from cad.lure_bodies import OUTLINES
+            a_, b_ = OUTLINES[outline]
+            # the outline's half-width at v (planar UV: u across the width, v along the length)
+            hw = math_node(nt, 'MULTIPLY', math_node(nt, 'POWER', math_node(
+                nt, 'SINE', math_node(nt, 'MULTIPLY', math_node(nt, 'POWER', v, a_), math.pi)), b_), 0.5)
+            room = math_node(nt, 'SUBTRACT', math_node(nt, 'SUBTRACT', hw, inset), edge)
+            smask = smoothstep(nt, room, 0.0, 0.012)
+        else:
+            smask = smoothstep(nt, edge, 0.5 - inset, 0.5 - inset - 0.012)
         smask = math_node(nt, 'MULTIPLY', smask, smoothstep(nt, v, st.get("v0", 0.07), st.get("v0", 0.07) + 0.012))
         smask = math_node(nt, 'MULTIPLY', smask, smoothstep(nt, v, st.get("v1", 0.93), st.get("v1", 0.93) - 0.012))
         oc0 = obj_coord(nt)
@@ -362,15 +373,21 @@ def plate_paint(finish, name="spoon_paint"):
         nt.links.new(cell, sep.inputs[0])
         lw = nt.nodes.new('ShaderNodeLayerWeight')
         lw.inputs['Blend'].default_value = 0.5
-        hue = math_node(nt, 'MULTIPLY_ADD', sock(lw, "Facing", out=True), 1.3,
+        facing = sock(lw, "Facing", out=True)
+        hue = math_node(nt, 'MULTIPLY_ADD', facing, st.get("hue_turn", 1.3),
                         math_node(nt, 'MULTIPLY_ADD', sep.outputs['Red'], 0.35, math_node(nt, 'MULTIPLY', v, 0.9)))
         hue = math_node(nt, 'FRACT', hue)
         cc = nt.nodes.new('ShaderNodeCombineColor')
         cc.mode = 'HSV'
         nt.links.new(hue, cc.inputs[0])
-        cc.inputs[1].default_value = st.get("saturation", 0.5)
+        # saturation rises towards grazing views (grazing = 1): sat x (1 - g + g x facing x 2), clamped
+        g = st.get("grazing", 0.0)
+        sat = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY_ADD', facing, 2.0 * g, 1.0 - g),
+                        st.get("saturation", 0.5), clamp=True)
+        nt.links.new(sat, cc.inputs[1])
         cc.inputs[2].default_value = 0.95
-        tint = mix_rgb(nt, st.get("silver", 0.45), cc.outputs[0], (0.93, 0.94, 0.96))
+        silver = math_node(nt, 'MULTIPLY', math_node(nt, 'MULTIPLY_ADD', facing, -g, 1.0), st.get("silver", 0.45))
+        tint = mix_rgb(nt, silver, cc.outputs[0], (0.93, 0.94, 0.96))
         col = mix_rgb(nt, smask, col, tint)
     if f.get("pattern") == "bars":
         n = f.get("bars", 5)

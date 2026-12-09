@@ -1,5 +1,18 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.4.0 (2026-12-09), lista v0.4
+- Naklejka holo:
+  - wycięta po obrysie blachy z marginesem (`finish.sticker.outline`, `inset` = margines jako udział szerokości), z prostym cięciem przed otworami (`v0`, `v1`);
+  - tęcza mocniejsza przy skośnym widoku: nasycenie rośnie, a domieszka srebra maleje z kątem (`grazing`), odcień obraca się szybciej (`hue_turn`).
+  - `lure_bodies.OUTLINES` / `outline_halfwidth`: jedna tabela obrysów dla generatora i materiału.
+- LOD2–3 bez decymacji dla blach i główek (`LURE_TESS` ≤ 0,1, węzły z `lod_rebuild`):
+  - blacha wahadłówki i paletka obrotówki: `lb.blank_lod`, obrys próbkowany po długości łuku, pierścienie do środka, wąski pierścień fazki przy obrysie, prosty rant, bez otworów;
+  - główka jigowa: profil próbkowany po długości łuku (8–10 punktów), 12–16 boków;
+  - `lure_game.py` podmienia te części z buildu `LURE_TESS` i wypieka im własne tekstury poziomu (`<część>_<kanał>_lodN.png`) z materiałów proceduralnych na nowej siatce. Wypiek selected-to-active z mastera przebijał głęboko wygiętą blachę: cięciwy siatki LOD leżą pod licem mastera, promienie trafiały w drugą stronę i obrzeże wychodziło czarne.
+- Korpusy dzielą to, co zostaje po drutach, z min. 25 % budżetu (było 35 %).
+- Ripper: budżet LOD3 900 (było 500; sam hak jigowy ma 492).
+- `lure_blender.py --floor 0.2`: jaśniejsza dolna połowa świata studia w odbiciach (lustra krętlików i blach); `studio.py` bez zmian.
+
 ## Przynęty spinningowe 0.3.0 (2026-12-09), lista v0.3
 - `HardBody.add_slot` / `apply_slots`: kieszenie wciśnięte w powierzchnię korpusu.
   - Kieszeń steru w woblerach (`lip_pose`, `lip_slot`; `lip.pocket`, `lip.pocket_depth`).

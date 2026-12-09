@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-from cad.lure_mesh import Mesh, merge, tube, sweep, arc_points, rot, basis_from, circle2d
+from cad.lure_mesh import TESS, Mesh, merge, tube, sweep, arc_points, rot, basis_from, circle2d
 from cad import lure_hardware as hw
 from cad import lure_bodies as lb
 
@@ -488,6 +488,16 @@ def swimbait(spec):
 
 # ------------------------------------------------------------------ spoons
 
+# game LOD2-3 (LURE_TESS <= 0.1): plates and turned heads are rebuilt at a low resolution instead of collapsed
+# (a collapse tore a blade's outline and left flat facets in its mirror); efactory/lure_game.py re-bakes them
+LOD_REBUILD = TESS <= 0.1
+
+
+def plate_lod_size():
+    """Points round the outline and rings (the edge strip included) of a game-LOD plate (lb.blank_lod) at this tessellation."""
+    return max(16, int(round(115 * TESS ** 0.5))), max(3, int(round(14 * TESS ** 0.5)))
+
+
 def spoon(spec):
     asm = Assembly(spec)
     s = spec["plate"]
@@ -506,7 +516,10 @@ def spoon(spec):
         th = v / (area - len(holes) * math.pi * hole_d ** 2 / 4)
         th_status = "P: from weight %.1f g, %s %.2f g/cm3, outline area %.0f mm2" % (spec["weight_g"], s["metal"],
                                                                                       DENSITY[s["metal"]], area)
-    m, solid = lb.blank(outline, th, holes, edge_r=th * s.get("edge_round", 0.3))
+    if LOD_REBUILD:
+        m = lb.blank_lod(outline, th, *plate_lod_size())
+    else:
+        m, solid = lb.blank(outline, th, holes, edge_r=th * s.get("edge_round", 0.3))
     m = lb.planar_uv(m, Lp, W)
     Rc, Rl = s["cross_radius"], s["long_radius"]
     ymid = -Lp * s.get("deepest", 0.55)
@@ -539,7 +552,8 @@ def spoon(spec):
     # the tow point: the front ring's far end; build the model with the front hole at the origin first
     model = asm.node("Model", root, (0, 0, 0))
     plate = asm.add_world("Plate", model, Rpl, -Rpl @ front_hole, [face_top, rest],
-                          {"wobble_axis": [0, 0, 1], "thickness_mm": th, "thickness_status": th_status})
+                          {"wobble_axis": [0, 0, 1], "thickness_mm": th, "thickness_status": th_status,
+                           "lod_rebuild": True})
     trail = pose(spec).get("hook_trail_deg", 75.0)
     # hole frames: a ring passes through a hole with its plane containing the plate normal (plate "plane" normal Y)
     rings = []
@@ -590,7 +604,10 @@ def spinner(spec):
     # blade: B-rep blank pressed into a cup, convex face out, hanging back at the flare angle
     Lb, Wb, th = blade["length"], blade["width"], blade["thickness"]
     out = lb.outline_spoon(Lb, Wb, blade["outline"])
-    bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3)
+    if LOD_REBUILD:
+        bm = lb.blank_lod(out, th, *plate_lod_size())
+    else:
+        bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3)
     bm = lb.planar_uv(bm, Lb, Wb)
     Rc = blade["cup_radius"]
     ym = -Lb * blade.get("deepest", 0.5)
@@ -609,7 +626,7 @@ def spinner(spec):
     Rb = np.stack([np.cross(-sdir, nin), -sdir, nin], 1)
     hinge = hole_at + np.array([0, 0.25, 0])
     bnode = asm.node("Blade", spin, hinge, Rb, [face.moved(-hole), back.moved(-hole)],
-                     {"joint": "hinge", "axis": [1, 0, 0], "flare_rest_deg": math.degrees(f)})
+                     {"joint": "hinge", "axis": [1, 0, 0], "flare_rest_deg": math.degrees(f), "lod_rebuild": True})
     asm.joints.append({"node": "Blade", "type": "hinge", "axis": [1, 0, 0], "parent": "BladeSpin"})
     asm.point("BladeHole", bnode, (0, 0, 0))
     z -= cl["span"] / 2 + 0.2
@@ -706,8 +723,14 @@ def softbait_jig(spec):
     prof += lb.smooth_profile([(R * math.sin(math.pi * 0.78), R * math.cos(math.pi * 0.78)), (cr + 0.6, zb - 0.6),
                                (cr, zb - 1.2), (cr, zb - cl + 1.6), (cr + 0.55, zb - cl + 0.9),
                                (cr - 0.3, zb - cl + 0.2), (cr * 0.55, zb - cl), (0.0, zb - cl)], 10)[1:]
-    head = lb.revolve_mesh(prof, 96, jh.get("mat", "lead_paint"), "JigHead")
-    asm.node("JigHead", model, (0, 0, 0), None, [head], {"diameter_mm": D, "diameter_status": d_status})
+    if LOD_REBUILD:
+        # LOD2-3: 16 / 12 sides, the profile by arc length (a collapse made the ball an octahedron)
+        prof = lb.resample_profile(prof, max(8, int(round(48 * TESS ** 0.6))))
+        head = lb.revolve_mesh(prof, max(12, int(round(96 * TESS ** 0.7))), jh.get("mat", "lead_paint"), "JigHead")
+    else:
+        head = lb.revolve_mesh(prof, 96, jh.get("mat", "lead_paint"), "JigHead")
+    asm.node("JigHead", model, (0, 0, 0), None, [head], {"diameter_mm": D, "diameter_status": d_status,
+                                                          "lod_rebuild": True})
     # painted eyes on the ball: discs on the surface
     for side, sgn in (("L", 1), ("R", -1)):
         a = math.radians(jh.get("eye_angle", 62))

@@ -17,7 +17,7 @@
  "hardware_mass_g": 0.55,
  "seed": 1802,
  "units": "mm; +Y up, +Z front (line ring), plate lying with its painted convex face up; root origin = the line ring's far end",
- "dimension_status": "(S) 65 x 23 mm outline of a classic 18 g casting spoon class; (P) thickness computed from the game's weight and brass density, dish radii and hole places are the generator's choice; (P) sticker inset 7 % of the half width, prism cells 0.45 mm",
+ "dimension_status": "(S) 65 x 23 mm outline of a classic 18 g casting spoon class; (P) thickness computed from the game's weight and brass density, dish radii and hole places are the generator's choice; (P) sticker cut to the outline, inset 6 % of the width, prism cells 0.45 mm",
  "plate": {
   "length": 65.0,
   "width": 23.0,
@@ -73,12 +73,15 @@
   "back_hammered": false,
   "sticker": {
    "kind": "holo_prism",
-   "inset": 0.07,
+   "outline": "classic",
+   "inset": 0.06,
    "v0": 0.07,
    "v1": 0.93,
    "cell_mm": 0.45,
-   "saturation": 0.5,
-   "silver": 0.45
+   "saturation": 0.8,
+   "grazing": 0.6,
+   "hue_turn": 1.8,
+   "silver": 0.4
   }
  },
  "wear": "new",

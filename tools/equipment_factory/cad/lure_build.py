@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cad.lure_families import BUILDERS  # noqa: E402
 from cad.lure_mesh import write_glb  # noqa: E402
 
-GENERATOR_VERSION = "0.3.0"
+GENERATOR_VERSION = "0.4.0"
 
 # factor colours of the material keys (the Blender materials of the same name carry the real look)
 BASE_MATS = {

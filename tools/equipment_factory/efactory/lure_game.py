@@ -33,6 +33,8 @@ TESS = {"lod1": 0.15, "lod2": 0.08, "lod3": 0.05}
 _FACTOR = {}
 HIGH = {}           # baked object name -> its master copy (procedural materials) for the high -> low normal bakes
 NORMAL_NODES = {}   # baked object name -> the game materials' normal-map image nodes
+GAME_MATS = {}      # baked object name -> {material key: its textured game material}
+REBUILD_FROM = 0.1  # LURE_TESS at or under which parts marked lod_rebuild (plates, jig heads) are swapped and re-baked
 
 
 def factor_material(key, finish):
@@ -64,18 +66,29 @@ def tris_of(obs):
     return n
 
 
-def swap_wires(meshes, glb, finish):
+def swap_wires(meshes, glb, finish, rebuild=False):
     """Replaces the meshes of the untextured parts by the same nodes' meshes from a lower-tessellation build.
-    Parts that became lighter (the wire parts) are marked lod_wire; the others stay in the decimation pool."""
+    Parts that became lighter (the wire parts) are marked lod_wire; the others stay in the decimation pool.
+    With rebuild, textured parts whose node is marked lod_rebuild (spoon plate, spinner blade, jig head: rebuilt
+    at a low resolution by the generator) are swapped too, marked lod_wire and lod_rebake (rebake_level)."""
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=glb)
     new = [o for o in bpy.data.objects if o not in before]
     by = {o.name.split(".")[0]: o for o in new if o.type == 'MESH'}
     for ob in meshes:
+        src = by.get(ob.name.split(".")[0])
+        if rebuild and src is not None and ob.name in GAME_MATS and (src.get("lod_rebuild") or ob.get("lod_rebuild")):
+            ob.data = src.data
+            ob["lod_wire"] = True
+            ob["lod_rebake"] = True
+            weld_and_shade(ob)
+            mod = ob.modifiers.get("LOD")
+            if mod is not None:
+                ob.modifiers.remove(mod)
+            continue
         if any(key_of(s.material) in BAKE_KEYS or s.material.name.startswith(ob.name.split(".")[0] + "_")
                for s in ob.material_slots if s.material):
             continue
-        src = by.get(ob.name.split(".")[0])
         if src is None or len(src.data.polygons) >= 0.7 * len(ob.data.polygons):
             continue
         ob.data = src.data
@@ -119,9 +132,14 @@ def output(mat):
     return next(n for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output)
 
 
-def bake_object(ob, finish, size, tex_dir, samples):
+def bake_object(ob, finish, size, tex_dir, samples, level=None):
     """Bakes the object's procedural materials into its own atlas: albedo, roughness, metallic (emission passes) and
-    the tangent normal. Returns the final (baked) materials per slot key."""
+    the tangent normal. Returns the final (baked) materials per slot key. With level (a part the generator rebuilt
+    for a game LOD, see swap_wires) the pictures and game materials carry the level's suffix and no master copy is
+    kept: the rebuilt mesh has the master's UV layout (planar for plates) and object space, so its own procedural
+    look is the master's (a selected-to-active bake from the master missed through a deeply cupped plate: the
+    low mesh's chords lie under the master's face)."""
+    sfx = "" if level is None else "_" + level
     me = ob.data
     src_uv = me.uv_layers[0].name if me.uv_layers else None
     # fresh non-overlapping layout for the bake (merged parts such as body + paddle share the master's UV range)
@@ -140,7 +158,7 @@ def bake_object(ob, finish, size, tex_dir, samples):
     part = ob.name.split(".")[0]
     imgs = {}
     for ch, cs in (("albedo", 'sRGB'), ("rough", 'Non-Color'), ("metal", 'Non-Color'), ("normal", 'Non-Color')):
-        im = bpy.data.images.new("%s_%s" % (part, ch), size, size, alpha=False, float_buffer=False)
+        im = bpy.data.images.new("%s_%s%s" % (part, ch, sfx), size, size, alpha=False, float_buffer=False)
         im.colorspace_settings.name = cs
         imgs[ch] = im
     # per-object copies of the procedural materials, reading the master UVs, with the bake target node active
@@ -159,18 +177,20 @@ def bake_object(ob, finish, size, tex_dir, samples):
         slot.material = pm
     # the high copy for the per-level normal bakes (high -> low): master mesh, procedural materials (their relief),
     # master UVs; kept out of the scene until a bake links it
-    hi = ob.copy()
-    hi.data = ob.data.copy()
-    hi.name = ob.name.split(".")[0] + "__high"
-    hi.modifiers.clear()
-    hi.parent = None
-    hi.matrix_world = ob.matrix_world.copy()
-    HIGH[ob.name] = hi
+    if level is None:
+        hi = ob.copy()
+        hi.data = ob.data.copy()
+        hi.name = ob.name.split(".")[0] + "__high"
+        hi.modifiers.clear()
+        hi.parent = None
+        hi.matrix_world = ob.matrix_world.copy()
+        HIGH[ob.name] = hi
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.samples = samples
-    sc.render.bake.margin = 6
+    sc.render.bake.margin = 6 if level is None else 3
     sc.render.bake.use_clear = True
+    sc.render.bake.use_selected_to_active = False
 
     def emit_pass(channel, image):
         saved = []
@@ -211,12 +231,12 @@ def bake_object(ob, finish, size, tex_dir, samples):
     orm = np.ones(px * 4, np.float32)
     orm[1::4] = rgh[0::4]
     orm[2::4] = met[0::4]
-    im_orm = bpy.data.images.new("%s_orm" % part, size, size, alpha=False)
+    im_orm = bpy.data.images.new("%s_orm%s" % (part, sfx), size, size, alpha=False)
     im_orm.colorspace_settings.name = 'Non-Color'
     im_orm.pixels.foreach_set(orm)
     saved = {}
     for ch, im in (("albedo", imgs["albedo"]), ("orm", im_orm), ("normal", imgs["normal"])):
-        path = os.path.join(tex_dir, "%s_%s.png" % (part, ch))
+        path = os.path.join(tex_dir, "%s_%s%s.png" % (part, ch, sfx))
         im.filepath_raw = path
         im.file_format = 'PNG'
         im.save()
@@ -226,7 +246,7 @@ def bake_object(ob, finish, size, tex_dir, samples):
         if k not in BAKE_KEYS:
             # factor material of the master (wire inside a segment, ...)
             continue
-        gm = bpy.data.materials.new("%s_%s" % (part, k))
+        gm = bpy.data.materials.new("%s_%s%s" % (part, k, sfx))
         gm.use_nodes = True
         nt = gm.node_tree
         b = principled(gm)
@@ -238,7 +258,9 @@ def bake_object(ob, finish, size, tex_dir, samples):
         to.image = saved["orm"]
         tnm = nt.nodes.new('ShaderNodeTexImage')
         tnm.image = saved["normal"]
-        NORMAL_NODES.setdefault(ob.name, []).append(tnm)
+        if level is None:
+            NORMAL_NODES.setdefault(ob.name, []).append(tnm)
+            GAME_MATS.setdefault(ob.name, {})[k] = gm
         for t in (ta, to, tnm):
             nt.links.new(uvn.outputs[0], t.inputs['Vector'])
         nt.links.new(ta.outputs['Color'], b.inputs['Base Color'])
@@ -311,6 +333,12 @@ def bake_level_normals(ob, size, tex_dir, lvl):
     for tnode in NORMAL_NODES.get(ob.name, []):
         tnode.image = im
     return nm
+
+
+def rebake_level(ob, size, tex_dir, lvl, finish, samples):
+    """A part the generator rebuilt for this level (swap_wires with rebuild): its own atlas baked from the procedural
+    materials on the rebuilt mesh, <part>_<channel>_<lvl>.png, into this level's game materials."""
+    return bake_object(ob, finish, size, tex_dir, samples, level=lvl)
 
 
 def decimate_all(meshes, target):
@@ -389,15 +417,19 @@ def main():
         if lvl in TESS:
             glb = os.path.join(o["build"], "tess", "t%03d" % round(TESS[lvl] * 100), o["id"] + ".glb")
             if os.path.exists(glb):
-                swap_wires(meshes, glb, finish)
+                swap_wires(meshes, glb, finish, rebuild=TESS[lvl] <= REBUILD_FROM)
         wires = [ob for ob in meshes if ob.get("lod_wire")]
         pool = [ob for ob in meshes if not ob.get("lod_wire")]
         wire_tris = tris_of(wires)
-        # the bodies share what the wires leave of the budget (at least 35 % of it: an over-budget level is reported)
-        ratio, tris = decimate_all(pool, max(target - wire_tris, 0.35 * target))
+        # the bodies share what the wires leave of the budget (at least 25 % of it: an over-budget level is reported)
+        ratio, tris = decimate_all(pool, max(target - wire_tris, 0.25 * target))
         nsize = max(128, size >> {"hero": 0, "lod1": 1, "lod2": 2, "lod3": 3}.get(lvl, 0))
+        rebaked = []
         for ob in meshes:
-            if ob.name in HIGH:
+            if ob.get("lod_rebake"):
+                rebake_level(ob, nsize, tex_dir, lvl, finish, int(o["samples"]))
+                rebaked.append(ob.name.split(".")[0])
+            elif ob.name in HIGH:
                 bake_level_normals(ob, nsize, tex_dir, lvl)
         name = o["id"] + ("" if lvl == "hero" else "_" + lvl) + ".glb"
         path = os.path.join(o["out"], name)
@@ -406,7 +438,7 @@ def main():
                                   export_texcoords=True, export_normals=True, export_tangents=False)
         c = check(path)
         c.update({"level": lvl, "budget": target, "ratio": round(ratio, 4), "wire_triangles": wire_tris,
-                  "tessellation": TESS.get(lvl, 1.0)})
+                  "tessellation": TESS.get(lvl, 1.0), "rebuilt": rebaked})
         report["levels"].append(c)
         print("[game] %s: %d tris (budget %d, wires %d), %d images, skins %s, %d points" % (
             name, c["triangles"], target, wire_tris, c["images"], c["skins"], len(c["points"])))

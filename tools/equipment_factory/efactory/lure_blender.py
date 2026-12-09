@@ -4,7 +4,7 @@ renders control views and macros, and exports the game GLB.
 
     blender -b --factory-startup --python tools/equipment_factory/efactory/lure_blender.py -- \
         BUILD_DIR LURE_ID OUT_DIR [--mode clay|mat|game] [--glb OTHER.glb] [--views side,top,q34,...] [--res 1600x1000] [--samples 128]
-        [--prefix x_] [--export GAME.glb] [--blend MASTER.blend] [--wire] [--scale] [--yaw DEG]
+        [--prefix x_] [--export GAME.glb] [--blend MASTER.blend] [--wire] [--scale] [--yaw DEG] [--floor 0.2]
 
 Views (the lure's frame after import: nose -Y, up +Z, left +X):
   side (from the left), side_r, top, bottom, front, back, q34, q34_back, q34_low
@@ -35,10 +35,22 @@ SMOOTH_ANGLE = {"default": 35.0, "steel_wire": 70.0, "hook_black_nickel": 70.0, 
                 "lead_paint": 60.0, "brass_polished": 50.0, "lip_clear": 40.0}
 
 
+def set_floor(level):
+    """Lifts the lower half of the studio's world (seen only in reflections; studio.py keeps it near black) to a grey
+    of this level: a polished mirror (a swivel housing, a chrome blade) then shows the shape instead of the dark
+    floor. Changes this render only; the camera still sees the studio's grey."""
+    w = bpy.context.scene.world
+    for n in w.node_tree.nodes:
+        if n.type == 'VALTORGB':
+            n.color_ramp.elements[0].color = (level, level * 1.02, level * 1.05, 1)
+            n.color_ramp.elements[0].position = 0.2
+            print("[lure] floor in reflections lifted to %.2f" % level)
+
+
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
     o = {"mode": "clay", "views": "side,top,q34", "res": "1600x1000", "samples": 128, "prefix": "", "export": None,
-         "blend": None, "wire": False, "scale": False, "hide": "", "yaw": "0"}
+         "blend": None, "wire": False, "scale": False, "hide": "", "yaw": "0", "floor": None}
     pos = []
     i = 0
     while i < len(a):
@@ -318,6 +330,8 @@ def main():
     arms = skin_soft(manifest) if o["mode"] == "mat" or o["export"] else None
     rx, ry = (int(v) for v in o["res"].split("x"))
     setup_render(int(o["samples"]), (rx, ry))
+    if o["floor"] is not None:
+        set_floor(float(o["floor"]))
     sc = bpy.context.scene
     # clear parts: rays through glass see the camera's backdrop (as on a product table), not the dark lower world
     wnt = sc.world.node_tree
