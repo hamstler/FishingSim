@@ -1,7 +1,7 @@
 {
  "id": "h_hokuto_iseama_6",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "hokuto_iseama",
  "stars": 4,
  "pattern": "iseama",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 45.5,
+  "point_tip": [
+   0.0143,
+   -0.014559,
+   -0.0
+  ],
+  "point_from_shank_mm": 13.61,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

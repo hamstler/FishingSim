@@ -1,7 +1,7 @@
 {
  "id": "h_hokuto_wide_6",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "hokuto_wide",
  "stars": 4,
  "pattern": "wide_gape",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 46.7,
+  "point_tip": [
+   0.015902,
+   -0.015157,
+   -0.0
+  ],
+  "point_from_shank_mm": 15.26,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

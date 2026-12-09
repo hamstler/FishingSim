@@ -1,7 +1,7 @@
 {
  "id": "h_wierzba_robak_8",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "wierzba_robak",
  "stars": 1,
  "pattern": "baitholder",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 42.8,
+  "point_tip": [
+   0.010469,
+   -0.01143,
+   -0.000193
+  ],
+  "point_from_shank_mm": 9.84,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

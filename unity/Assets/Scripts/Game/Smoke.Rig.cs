@@ -280,12 +280,14 @@ namespace FishingSim.Game
             cam.tag = "MainCamera";
             yield return new WaitForSecondsRealtime(6f);
             var side = Vector3.Cross(Vector3.up, ahead).normalized;
-            foreach (var (hook, bait) in new[] { ("hak5", "worm"), ("h_hokuto_curve_6", "boilie"), ("h_ironwood_worm_2_0", "worm"),
-                         ("h_ostoja_krysztal_14", "maggot"), ("h_fjordline_chinu_10", "corn"), ("h_kaminari_feeder_12", "boilie"), ("hak5", "rosowka"), ("h_borealis_aberdeen_8", "rosowka"),
-                         ("hak5", "maggot") })
+            // the last three: one hook new, half worn and worn out (stage C: its bend opens by the morph target "open")
+            foreach (var (hook, bait, bent) in new[] { ("hak5", "worm", 0f), ("h_hokuto_curve_6", "boilie", 0f), ("h_ironwood_worm_2_0", "worm", 0f),
+                         ("h_ostoja_krysztal_14", "maggot", 0f), ("h_fjordline_chinu_10", "corn", 0f), ("h_kaminari_feeder_12", "boilie", 0f), ("hak5", "rosowka", 0f), ("h_borealis_aberdeen_8", "rosowka", 0f),
+                         ("hak5", "maggot", 0f), ("h_targ_okragly_10", "boilie", 0f), ("h_targ_okragly_10", "boilie", 0.5f), ("h_targ_okragly_10", "boilie", 1f) })
             {
                 Rod.Profile.Owned.Add(hook);
                 Rod.Profile.Hook = hook;
+                Rod.Profile.HookBent[hook] = bent;
                 if (bait.Length > 0)
                 {
                     Rod.Profile.Baits[bait] = 20;
@@ -307,6 +309,11 @@ namespace FishingSim.Game
                     Debug.Log($"SMOKE hooks: {hook} not drawn from its model, or the bait's own hook shows too");
                     ok = false;
                 }
+                if (!models.Contains($"opened {100f * bent:0}%"))
+                {
+                    Debug.Log($"SMOKE hooks: {hook} worn {bent:0.0} is not opened by {100f * bent:0}%");
+                    ok = false;
+                }
                 float size = Mathf.Max(0.02f, (Tackle.Hook(hook)?.RealSize ?? 10) > 0 ? 0.045f : 0.09f);
                 for (int i = 0; i < 12; i++)
                 {
@@ -317,7 +324,8 @@ namespace FishingSim.Game
                 }
                 yield return new WaitForEndOfFrame();
                 var shot = ScreenCapture.CaptureScreenshotAsTexture();
-                SaveFull(shot, $"hook_{hook}_{Rod.Profile.Bait}");
+                SaveFull(shot, bent > 0f ? $"hook_{hook}_{Rod.Profile.Bait}_worn{100f * bent:0}" : $"hook_{hook}_{Rod.Profile.Bait}");
+                Rod.Profile.HookBent.Remove(hook);
                 Destroy(shot);
             }
             // the bait models in the air on the bank (the same camera, beside the angler): a fault in the model or its

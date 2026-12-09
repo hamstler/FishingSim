@@ -1,7 +1,7 @@
 {
  "id": "h_fjordline_chinu_14",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "fjordline_chinu",
  "stars": 5,
  "pattern": "chinu",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 44.4,
+  "point_tip": [
+   0.007238,
+   -0.006695,
+   -0.0
+  ],
+  "point_from_shank_mm": 6.81,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

@@ -1575,6 +1575,7 @@ namespace FishingSim.Game
             _line.Diameter = _inRodLine.Diameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
             _floatRig.LineColour = _line.Color;
             _floatRig.LineDiameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
+            _floatRig.Bent = Profile.BentOf(Profile.Hook);
             _floatRig.Dress(Hook, Profile.Bait);
             if (_frame != null)
             {
@@ -2775,6 +2776,7 @@ namespace FishingSim.Game
             string id = Profile.Hook;
             float bent = Profile.BentOf(id), now = Mathf.Min(bent + wear, HookQuality.WornOut);
             Profile.HookBent[id] = now;
+            _floatRig.Bent = now;
             if (bent < 0.4f && now >= 0.4f)
                 Said?.Invoke($"Haczyk się wygina ({hook.Label}): trzyma już słabiej.");
         }

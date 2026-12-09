@@ -1,5 +1,12 @@
 # Changelog fabryki
 
+## Haczyki gry 0.4.0 (2026-12-09): zużyty haczyk rozgina się na modelu (etap C)
+- `cad/hook_series.py` 0.4.0: każdy GLB ma cel morfingu (blend shape) „open”, czyli ten sam haczyk zużyty do końca (`HookQuality.WornOut`). Od początku łuku każde załamanie linii drutu traci 25 % kąta (`OPEN_KEEP` 0,75, wchodzi łagodnie przez pierwsze 15 % łuku), a drut układa się na nowo wzdłuż tej linii. Oczko i trzonek zostają na miejscu, a ostrze odchyla się od trzonka o 41–59° (mediana 43°; najwięcej circle, bo zawinięte ostrze rozkręca się najbardziej). JSON: `open` (kąt, położenie grotu).
+- `cad/bait_hook.py`: `lod0_mesh` zapisuje, do którego punktu linii drutu należy każdy wierzchołek (`lod0_src`), a zadziory punkt, na którym siedzą; kształt modeli bez zmian.
+- 176 modeli od nowa: 7,9 MB (było 5,3: przesunięcia i normalne celu morfingu), wszystkie bryły poprawne.
+- Gra: `FloatRig.Bent` (z `Profile.HookBent`, także w trakcie holu w `WearHook`) ustawia wagę „open” = zużycie × 100 %; sklep (`TacklePreview.HookBent`) pokazuje własny haczyk gracza w jego stanie.
+- Render: `renders/hooks_open_v0.4.png` (kontury 16 wzorów: nowy, w połowie, zużyty).
+
 ## Haczyki gry 0.3.0 (2026-12-09): 176 modeli w 16 kształtach i 10 wykończeniach
 - `specs/bait_hooks.json`: 11 nowych wzorów obok sode, chinu, iseama, livebait i baitholder: okrągły, sproat (parabola), kryształ (kanciasty), limerick (łuk ostry za ostrzem), aberdeen (długi trzonek), kirbed (ostrze w bok 16°), octopus (krótki, oczko odgięte do tyłu), circle (ostrze zawinięte 66°), szeroki łuk, wygięty trzonek, offset (podwójne załamanie pod oczkiem, nowy parametr `crank`).
 - `cad/bait_hook.py` 0.3.0: oczko z danych przedmiotu (`eye` nadpisuje wzór), `crank`.

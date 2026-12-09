@@ -31,6 +31,41 @@ namespace FishingSim.Game
         private string? _hookModelPending;
         private string _hookId = "";
         private Renderer[] _modelOwnHook = System.Array.Empty<Renderer>();
+        private float _bent;
+
+        /// <summary>
+        /// The hook's wear (Profile.HookBent, 0 new .. HookQuality.WornOut): opens the factory model's bend by its morph
+        /// target "open" (tools/equipment_factory/cad/hook_series.py: the worn-out hook, point ~45 deg out).
+        /// </summary>
+        public float Bent
+        {
+            get => _bent;
+            set
+            {
+                _bent = value;
+                if (_hookModel != null)
+                    OpenHook(_hookModel, value);
+            }
+        }
+
+        /// <summary>Sets a hook model's "open" blend shape from the wear; false for a model without it.</summary>
+        public static bool OpenHook(GameObject model, float bent)
+        {
+            bool any = false;
+            float share = Mathf.Clamp01(bent / Core.Methods.HookQuality.WornOut);
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = skin.sharedMesh;
+                int shape = mesh != null ? mesh.GetBlendShapeIndex("open") : -1;
+                if (shape < 0)
+                    continue;
+                // the full shape sits at its frame's weight: glTFast keeps glTF's 1, not Unity's usual 100 (a weight
+                // of 100 threw the wire a hundred times as far)
+                skin.SetBlendShapeWeight(shape, share * mesh!.GetBlendShapeFrameWeight(shape, 0));
+                any = true;
+            }
+            return any;
+        }
 
         [System.Serializable]
         private sealed class BaitMeta
@@ -42,9 +77,18 @@ namespace FishingSim.Game
         public string Describe() =>
             $"hook model {(_hookModel != null ? _hookModel.name : _hookModelPending != null ? "loading" : "none")} ({_hookId}), "
             + $"bait model {(_model != null ? _model.name : _modelPending != null ? "loading" : "none")} ({_bait}), "
+            + $"opened {(_hookModel != null ? OpenedOf(_hookModel) : "-")}, "
             + $"its own hook {(_modelOwnHook.Length == 0 ? "-" : _modelOwnHook[0].enabled ? "shown" : "hidden")}, built hook {(_hookRenderer.enabled ? "shown" : "hidden")}";
 
         public bool Settled => _hookModelPending == null && _modelPending == null;
+
+        private static string OpenedOf(GameObject model)
+        {
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (skin.sharedMesh != null && skin.sharedMesh.GetBlendShapeIndex("open") is var shape and >= 0)
+                    return $"{100f * skin.GetBlendShapeWeight(shape) / Mathf.Max(skin.sharedMesh.GetBlendShapeFrameWeight(shape, 0), 1e-6f):0}%";
+            return "no shape";
+        }
 
         /// <summary>Where the hook is (world).</summary>
         public Vector3 HookAt => _hookAt;
@@ -165,6 +209,7 @@ namespace FishingSim.Game
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Face(go.transform);
             _hookModel = go;
+            OpenHook(go, _bent);
             FitModel();
         }
 

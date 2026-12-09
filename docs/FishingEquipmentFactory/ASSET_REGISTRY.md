@@ -8,9 +8,9 @@
 
 Marki i modele są wymyślone (KAMINARI RAIDEN), wszystkie wymiary to (S)/(P). Wyjścia buildów nie są w repozytorium: odtwarza je `build.py` ze specu.
 
-## Haczyki gry (hook_series 0.3.0, 2026-12-09)
+## Haczyki gry (hook_series 0.4.0, 2026-12-09)
 
-176 modeli, po jednym na przedmiot z `data/tackle/hooks`: `assets/models/hooks/<id>.glb` + `.json` (5,3 MB).
+176 modeli, po jednym na przedmiot z `data/tackle/hooks`: `assets/models/hooks/<id>.glb` + `.json` (7,9 MB). Od 0.4.0 każdy ma blend shape „open” (zużyty haczyk, ostrze odchylone o 41–59°).
 - Wyjście fabryki: `X:/Gra/equipment-factory-builds/hooks_v03/` (GLB, JSON, rendery).
 - Miniatury serii: `assets/icons/hooks/<seria>.png` (26) i atlas `unity/Assets/StreamingAssets/Inventory/gear.png`.
 - Wszystkie bryły są poprawne (`valid`), modele mają 746–1406 trójkątów.

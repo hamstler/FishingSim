@@ -282,4 +282,4 @@ Model w grze to rura po linii środkowej drutu: 10 boków, pierścień co 7° ł
 6. Ochotka: puszka głowowa i posuwki.
 7. Miąższ skórki chleba i płatka: pory jako tekstura wysokości, a nie przemieszczenie siatki (przy niższej gęstości siatki brzeg robi się kanciasty).
 8. Pęczek robaków: kontakt między ciałami jak u czerwi.
-9. Widoczne wygięcie zużytego haczyka (etap C): łuk modelu rozgięty według `Profile.HookBent`.
+9. ~~Widoczne wygięcie zużytego haczyka (etap C)~~: zrobione w hook_series 0.4.0 (blend shape „open”, waga z `Profile.HookBent`). Przynęta na łuku nie idzie za rozgięciem: zostaje przy `BendBottom` nowego haczyka.

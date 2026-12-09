@@ -82,6 +82,12 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
   - w wodzie widać kształty i kolory (kamuflaż, niebieski offset, brąz);
   - sklep pokazuje miniatury serii i obracany model haczyka.
 - **Nie sprawdzone**: kadr podglądu dla haczyka #24 (4,8 mm).
+- **Zużycie widać na modelu** (hook_series 0.4.0, etap C):
+  - GLB ma cel morfingu „open” (`extras.targetNames`), glTFast robi z niego blend shape na `SkinnedMeshRenderer`;
+  - `FloatRig.OpenHook(model, bent)` ustawia wagę `bent / HookQuality.WornOut` × waga klatki blend shape'a (glTFast zostawia glTF-owe 1, a nie unity'owe 100: waga 100 wyrzucała drut stokrotnie dalej, co wyszło w pierwszym smoke'u); `FloatRig.Bent` przychodzi z `Fishing.ApplyTackle` i z `WearHook` (każde zużycie w holu), więc haczyk otwiera się na bieżąco;
+  - `TacklePreview.HookBent`: sklep pokazuje własny haczyk gracza w jego stanie (cudzy, czyli nowy z półki, ma 0);
+  - przynęta nie idzie za otwieraniem się łuku; `BendBottom` przesuwa się nieznacznie, więc przynęta zostaje tam, gdzie była;
+  - smoke `hooks`: ten sam haczyk (`h_targ_okragly_10`) nowy, w połowie zużyty i zużyty do końca; test sprawdza, że waga blend shape to 0/50/100 %.
 - **Poprawione po smoke'u** (2026-12-09):
   - pod wodą czerwie, kukurydza i rosówka były białe: Underwater.shader dodawał rozproszone światło wody jako stałą
     do bufora HDRP, który jest już przemnożony przez ekspozycję, więc tło nie jaśniało, a automatyczna ekspozycja

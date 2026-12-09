@@ -1,7 +1,7 @@
 {
  "id": "h_borealis_aberdeen_12",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "borealis_aberdeen",
  "stars": 3,
  "pattern": "aberdeen",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 41.6,
+  "point_tip": [
+   0.00667,
+   -0.009364,
+   -0.0
+  ],
+  "point_from_shank_mm": 6.23,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

@@ -13,6 +13,10 @@ shank, the hook's plane XY with the point towards +X, origin = LineAttach (the e
 spade). Nodes: <id>_Hook (the mesh) and empties at the mount points (LineAttach, EyeCentre, BendBottom, GapeCentre,
 PointTip, BarbTip, ShankTop).
 
+A worn hook opens (stage C, Profile.HookBent in the game): the mesh carries one morph target "open", the hook at the
+end of its life (HookQuality.WornOut): every turn of the wire from the bend on cut to OPEN_KEEP of itself, so the point swings away from
+the shank as a hook straightened by fish does; eye and shank stay put. The game sets its weight from the wear.
+
 Finishes are glTF factors (base colour, metallic, roughness); camo adds a mottled COLOR_0 (glTF multiplies it into
 the base colour). The colours are estimates (S) of the plated and lacquered finishes in makers' catalogues.
 """
@@ -35,7 +39,12 @@ from cad.glb import vertex_normals  # noqa: E402
 SPEC = os.path.join(os.path.dirname(HERE), "specs", "bait_hooks.json")
 DEST = os.path.join(REPO, "assets", "models", "hooks")
 GENERATOR = "hook_series"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
+
+# a worn-out hook keeps this share of the bend's turn: 0.75 swings the point ~45 deg out (S: the shape of
+# hooks opened by big fish in anglers' photos; strength and hold come from Core/Methods/HookQuality)
+OPEN_KEEP = 0.75
+OPEN_RAMP = 0.15                                      # the opening eases in over this share of the bend
 
 # base colour (linear), metallic, roughness
 FINISHES = {
@@ -83,12 +92,80 @@ def to_gltf(p_mm, origin_mm):
     return [float(q[0]) * 0.001, float(q[2]) * 0.001, float(-q[1]) * 0.001]
 
 
-def write_glb(path, hid, V_mm, T, origin_mm, finish, points, colours=None):
-    P = np.stack([V_mm[:, 0] - origin_mm[0], V_mm[:, 2] - origin_mm[2], -(V_mm[:, 1] - origin_mm[1])],
-                 axis=1).astype(np.float32) * 0.001
+def _rot(a, b):
+    """The smallest rotation (3x3) taking unit a onto unit b."""
+    v = np.cross(a, b)
+    c = float(a @ b)
+    s = float(np.linalg.norm(v))
+    if s < 1e-12:
+        return np.eye(3)
+    k = v / s
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    ang = math.atan2(s, c)
+    return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
+
+
+def _rot_scaled(R, f):
+    """R's rotation angle times f, same axis."""
+    ang = math.acos(max(-1.0, min(1.0, (np.trace(R) - 1) / 2)))
+    if ang < 1e-9:
+        return np.eye(3)
+    k = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2 * math.sin(ang))
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    a = ang * f
+    return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+
+
+def opened(H, V, src, keep=OPEN_KEEP):
+    """The hook worn out: every turn of the centreline from the bend on is cut to keep of itself (eased in over
+    OPEN_RAMP of the bend) and the wire re-laid along it; each vertex rides its centreline point's frame. Returns the
+    vertices (mm) and the opened centreline."""
+    P = H.P
+    n = len(P)
+    start = H.parts["eye"] + H.parts["shank"] - 1          # the shank's foot: the bend's first point
+    nb = H.parts["bend"]
+    w = np.zeros(n)                                       # how much of each point's turn is taken away
+    for i in range(n):
+        q = (i - start) / max(OPEN_RAMP * nb, 1.0)
+        q = min(max(q, 0.0), 1.0)
+        w[i] = (1 - keep) * q * q * (3 - 2 * q)
+    E = np.diff(P, axis=0)
+    tau = E / np.linalg.norm(E, axis=1)[:, None]
+    G = [np.eye(3)]                                       # each segment's rotation from old to new
+    for j in range(n - 2):
+        R = _rot(tau[j], tau[j + 1])
+        G.append(G[-1] @ _rot_scaled(R, 1 - w[j + 1]) @ R.T)
+    Q = [P[0].copy()]
+    for j in range(n - 1):
+        Q.append(Q[-1] + G[j] @ E[j])
+    Q = np.array(Q)
+
+    def frame(i):
+        if i == 0:
+            return G[0]
+        if i >= n - 1:
+            return G[n - 2]
+        # halfway between the segments either side (a ring stands across their mean tangent)
+        return _rot_scaled(G[i] @ G[i - 1].T, 0.5) @ G[i - 1]
+    F = [frame(i) for i in range(n)]
+    out = np.array([Q[i] + F[i] @ (v - P[i]) for v, i in zip(V, src)])
+    return out, Q
+
+
+def write_glb(path, hid, V_mm, T, origin_mm, finish, points, colours=None, open_mm=None):
+    def gl(X):
+        return np.stack([X[:, 0] - origin_mm[0], X[:, 2] - origin_mm[2], -(X[:, 1] - origin_mm[1])],
+                        axis=1).astype(np.float32) * 0.001
+    P = gl(V_mm)
     N = vertex_normals(P.astype(np.float64), T).astype(np.float32)
     I = T.astype(np.uint32).ravel()
-    chunks = [P.tobytes(), N.tobytes()] + ([colours.tobytes()] if colours is not None else []) + [I.tobytes()]
+    chunks = [P.tobytes(), N.tobytes()] + ([colours.tobytes()] if colours is not None else [])
+    if open_mm is not None:
+        P2 = gl(open_mm)
+        N2 = vertex_normals(P2.astype(np.float64), T).astype(np.float32)
+        dP, dN = (P2 - P).astype(np.float32), (N2 - N).astype(np.float32)
+        chunks += [dP.tobytes(), dN.tobytes()]
+    chunks += [I.tobytes()]
 
     def pad(b):
         return b + b"\0" * ((4 - len(b) % 4) % 4)
@@ -104,6 +181,13 @@ def write_glb(path, hid, V_mm, T, origin_mm, finish, points, colours=None):
     if colours is not None:
         acc.append({"bufferView": 2, "componentType": 5126, "count": len(colours), "type": "VEC3"})
         attrs["COLOR_0"] = 2
+    targets = []
+    if open_mm is not None:
+        k = len(acc)
+        acc.append({"bufferView": k, "componentType": 5126, "count": len(dP), "type": "VEC3",
+                    "min": dP.min(axis=0).tolist(), "max": dP.max(axis=0).tolist()})
+        acc.append({"bufferView": k + 1, "componentType": 5126, "count": len(dN), "type": "VEC3"})
+        targets = [{"POSITION": k, "NORMAL": k + 1}]
     acc.append({"bufferView": len(chunks) - 1, "componentType": 5125, "count": len(I), "type": "SCALAR"})
     col, met, rough = FINISHES[finish]
     nodes = [{"name": hid, "children": list(range(1, 2 + len(points)))},
@@ -115,7 +199,10 @@ def write_glb(path, hid, V_mm, T, origin_mm, finish, points, colours=None):
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes,
         "materials": [{"name": "Hook_" + finish, "pbrMetallicRoughness": {
             "baseColorFactor": list(col) + [1.0], "metallicFactor": met, "roughnessFactor": rough}}],
-        "meshes": [{"name": hid + "_Hook", "primitives": [{"attributes": attrs, "indices": len(acc) - 1, "material": 0}]}],
+        "meshes": [dict({"name": hid + "_Hook", "primitives": [dict({"attributes": attrs, "indices": len(acc) - 1,
+                                                                     "material": 0},
+                                                                    **({"targets": targets} if targets else {}))]},
+                        **({"weights": [0.0], "extras": {"targetNames": ["open"]}} if targets else {}))],
         "buffers": [{"byteLength": len(blob)}], "bufferViews": views, "accessors": acc,
     }
     js = json.dumps(gltf, separators=(",", ":")).encode()
@@ -141,7 +228,12 @@ def build(item, out):
     pts = H.points()
     origin = np.array(pts["LineAttach"], float)
     colours = camo_colours(V, H.d) if item["Finish"] == "camo" else None
-    ntri = write_glb(os.path.join(out, hid + ".glb"), hid, V, T, origin, item["Finish"], pts, colours)
+    Vo, Qo = opened(H, V, H.lod0_src)
+    ntri = write_glb(os.path.join(out, hid + ".glb"), hid, V, T, origin, item["Finish"], pts, colours, Vo)
+    # the opened hook's gape: the point's tip from the shank's line (x = 0), and how far the point turned
+    t0 = H.P[-1] - H.P[-8]
+    t1 = Qo[-1] - Qo[-8]
+    turn = math.degrees(math.acos(max(-1.0, min(1.0, float(t0 @ t1 / np.linalg.norm(t0) / np.linalg.norm(t1))))))
     bb = sol.bounding_box()
     info = {
         "id": hid, "generator": GENERATOR, "generator_version": VERSION, "series": item.get("Series", ""),
@@ -151,6 +243,9 @@ def build(item, out):
         "gape_mm": round(H.gc - H.d, 2), "throat_mm": round(pts["PointTip"][2] - H.d, 2),
         "valid": valid, "mass_g": round(sol.volume * 7.85e-3, 4), "triangles": ntri,
         "status": H.status,
+        "open": {"morph": "open", "keep": OPEN_KEEP, "point_turn_deg": round(turn, 1),
+                 "point_tip": [round(v, 6) for v in to_gltf(Qo[-1], origin)],
+                 "point_from_shank_mm": round(float(Qo[-1][0]), 2), "status": "S (shape), P (wear: HookQuality)"},
         "points": {k: [round(v, 6) for v in to_gltf(p, origin)] for k, p in pts.items()},
         "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach",
     }

@@ -56,6 +56,22 @@ namespace FishingSim.Game
 
         public bool Loading => _modelId.Length != 0 && !ModelLibrary.Settled(_modelId);
 
+        private float _hookBent;
+
+        /// <summary>The shown hook's wear (the angler's own hook: Profile.HookBent; 0 for a new one): opens its bend.</summary>
+        public float HookBent
+        {
+            get => _hookBent;
+            set
+            {
+                if (Mathf.Approximately(value, _hookBent))
+                    return;
+                _hookBent = value;
+                if (_model != null && _item is HookData && FloatRig.OpenHook(_model, value))
+                    _dirty = true;
+            }
+        }
+
         public bool Draw(Rect area, Resource item, LineData? mountedLine = null)
         {
             if (!ReferenceEquals(_item, item) || !ReferenceEquals(_previewLine, mountedLine))
@@ -136,6 +152,8 @@ namespace FishingSim.Game
             if (model == null)
                 return false;
             _model = model;
+            if (item is HookData)
+                FloatRig.OpenHook(model, _hookBent);
             if (item is FishSpecies)
                 model.transform.SetParent(_stage.transform, false);
 

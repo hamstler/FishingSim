@@ -2958,6 +2958,8 @@ namespace FishingSim.Game
             if (selected is RodData or ReelData or HookData)
             {
                 _tacklePreview ??= new TacklePreview();
+                // the angler's own hook as it is: its bend opened by the wear (stage C)
+                _tacklePreview.HookBent = selected is HookData ownHook && HasInventoryItem(ownHook) ? _profile.BentOf(ownHook.ItemId) : 0f;
                 model = _tacklePreview.Draw(display, selected, PreviewLine(selected));
             }
             if (!model)

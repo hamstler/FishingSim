@@ -1,7 +1,7 @@
 {
  "id": "h_wierzba_chinu_16",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "wierzba_chinu",
  "stars": 1,
  "pattern": "chinu",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 44.4,
+  "point_tip": [
+   0.006202,
+   -0.005715,
+   -0.0
+  ],
+  "point_from_shank_mm": 5.83,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

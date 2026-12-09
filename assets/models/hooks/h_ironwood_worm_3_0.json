@@ -1,7 +1,7 @@
 {
  "id": "h_ironwood_worm_3_0",
  "generator": "hook_series",
- "generator_version": "0.3.0",
+ "generator_version": "0.4.0",
  "series": "ironwood_worm",
  "stars": 4,
  "pattern": "worm_offset",
@@ -25,6 +25,18 @@
   "point": "P",
   "barb": "S",
   "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 42.0,
+  "point_tip": [
+   0.02239,
+   -0.031438,
+   -0.0
+  ],
+  "point_from_shank_mm": 27.52,
+  "status": "S (shape), P (wear: HookQuality)"
  },
  "points": {
   "EyeCentre": [

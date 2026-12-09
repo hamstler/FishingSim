@@ -327,8 +327,10 @@ class Hook:
             inward = -inward
         r = self.radius_at(i, S[i], total, P)[0]
         root = P[i] + inward * r * 0.2
-        return self._barb(root, -t, inward, p.get("barb_len", 1.5) * d, r * 0.8 + p.get("barb_lift", 0.38) * d,
-                          0.5 * r, 0.36 * r, np.array([0.0, 1.0, 0.0]))
+        sol = self._barb(root, -t, inward, p.get("barb_len", 1.5) * d, r * 0.8 + p.get("barb_lift", 0.38) * d,
+                         0.5 * r, 0.36 * r, np.array([0.0, 1.0, 0.0]))
+        self.barbs[-1]["i"] = i                               # the centreline point it rides on (hook_series opens it)
+        return sol
 
     def barb_shank(self, k):
         """Baitholder slices on the back of the shank, tips towards the eye (they stop a worm sliding down)."""
@@ -337,8 +339,10 @@ class Hook:
         i = int(np.argmin(np.abs(self.P[:, 2] - z) + 1e3 * (np.arange(len(self.P)) >= self.parts["eye"]
                                                           + self.parts["shank"])))
         root = self.P[i] + np.array([-0.3 * d / 2, 0.0, 0.0])
-        return self._barb(root, np.array([0.0, 0.0, 1.0]), np.array([-1.0, 0.0, 0.0]), 1.5 * d, 0.62 * d,
-                          0.36 * d, 0.24 * d, np.array([0.0, 1.0, 0.0]))
+        sol = self._barb(root, np.array([0.0, 0.0, 1.0]), np.array([-1.0, 0.0, 0.0]), 1.5 * d, 0.62 * d,
+                         0.36 * d, 0.24 * d, np.array([0.0, 1.0, 0.0]))
+        self.barbs[-1]["i"] = i
+        return sol
 
     # -------------------------------------------------------- the game's LOD0: a light tube on the same centreline
     def lod0_mesh(self, sides=8, max_turn=14.0):
@@ -356,8 +360,10 @@ class Hook:
                 last = i
         Y = np.array([0.0, 1.0, 0.0])
         V, F = [], []
+        src = []                                      # each vertex's centreline point (self.lod0_src)
         th = np.linspace(0, 2 * math.pi, sides, endpoint=False)
         for i in keep:
+            src += [i] * sides
             a, b = self.radius_at(i, S[i], total, P)
             n = np.cross(Y, T[i]); n /= np.linalg.norm(n)
             w = np.cross(T[i], n)
@@ -370,11 +376,11 @@ class Hook:
                 b0, b1 = a0 + sides, a1 + sides
                 F += [(a0, a1, b0), (a1, b1, b0)]
         # start cap (the eye's cut end / the spade's crown): a fan round its centre
-        c0 = len(V); V.append(P[0])
+        c0 = len(V); V.append(P[0]); src.append(0)
         for k in range(sides):
             F.append((c0, (k + 1) % sides, k))
         # needle tip
-        ct = len(V); V.append(P[-1])
+        ct = len(V); V.append(P[-1]); src.append(len(P) - 1)
         base = (R - 1) * sides
         for k in range(sides):
             F.append((base + k, base + (k + 1) % sides, ct))
@@ -385,10 +391,12 @@ class Hook:
             for t in (0, 0.5 * math.pi, math.pi, 1.5 * math.pi):
                 V.append(root + bb["a"] * math.cos(t) * x + bb["b"] * math.sin(t) * y)
             V.append(tip)
+            src += [bb.get("i", int(np.argmin(np.linalg.norm(P - root, axis=1))))] * 5
             for k in range(4):
                 F.append((o + k, o + (k + 1) % 4, o + 4))
             F += [(o, o + 2, o + 1), (o, o + 3, o + 2)]
         V, F = np.array(V), np.array(F, np.uint32)
+        self.lod0_src = np.array(src, int)
         # wind every triangle outwards from the wire's centreline
         from scipy.spatial import cKDTree
         cen = V[F].mean(axis=1)
