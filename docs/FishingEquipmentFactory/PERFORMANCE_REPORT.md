@@ -22,6 +22,47 @@ Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez
 - LOD1–3 (70k / 20k / 4k) jeszcze nie powstają.
 - W grze nie było jeszcze pomiaru (model niepodpięty). Dla porównania: dzisiejsze kołowrotki Meshy mają 0,54–0,8 mln trójkątów, więc hero 180 tys. to 3–4× mniej.
 
+## Katalog wędek V0.4.1: budżety (2026-12-09)
+
+Po V0.4 budżet przekraczały 122 wędki. `rod_build.fit_budgets` dopasowuje teraz każdy poziom, który go przekracza: zgrubia tylko tor przelotek, a rękojeść, uchwyt i blank zostają bez zmian (opis w ROD_GENERATOR_SPEC.md, V0.4.1). Przebudowane zostały te 122 wędki: 3 strumienie kolejki, po 5 budów w każdym, ok. 2 h zegarowo. Wszystkie budowy przeszły, żadna nie potrzebowała drugiej próby. Pozostałe 76 wędek było w budżecie, więc ich siatki są identyczne jak w V0.4.
+
+| Rodzina | Wędek | Hero (tr.) min–maks | LOD1 | LOD2 | LOD3 | GLB hero (MB) | Czas budowy (s) |
+|---|---|---|---|---|---|---|---|
+| boat | 3 | 63903–69049 | 15837–17138 | 5851–5993 | 1090–1192 | 1.9–2.1 | 429–497 |
+| bolo | 12 | 61097–75436 | 12417–18553 | 4161–5091 | 954–1480 | 1.8–2.2 | 172–1340 |
+| bottom | 3 | 74428–78016 | 16654–17673 | 5521–5591 | 1100–1172 | 2.2–2.3 | 275–302 |
+| carp | 30 | 57598–66713 | 12162–14669 | 5789–5997 | 1090–1302 | 1.7–2.0 | 456–639 |
+| catfish | 9 | 69946–77967 | 17393–19931 | 5801–5953 | 1090–1182 | 2.1–2.3 | 309–901 |
+| feeder | 23 | 71603–78904 | 18275–19842 | 5663–5995 | 1112–1372 | 2.2–2.4 | 490–1117 |
+| float_wood | 3 | 70099–79901 | 14327–16632 | 4399–4923 | 1110–1172 | 2.1–2.3 | 470–707 |
+| jerk | 5 | 67050–72902 | 15965–18013 | 5663–5873 | 984–1162 | 2.0–2.2 | 274–636 |
+| match | 18 | 76564–79951 | 18839–19965 | 5571–5981 | 1178–1330 | 2.3–2.4 | 586–1442 |
+| picker | 6 | 73901–79497 | 17792–18717 | 5401–5575 | 1108–1128 | 2.2–2.4 | 348–775 |
+| sea_spin | 5 | 73157–79575 | 16963–19810 | 5893–5984 | 1090–1172 | 2.2–2.4 | 334–782 |
+| specimen | 8 | 65421–69263 | 14577–16099 | 5717–5979 | 1120–1152 | 2.0–2.1 | 277–711 |
+| spin | 23 | 67780–78451 | 15211–17823 | 4773–5739 | 988–1342 | 2.0–2.3 | 192–631 |
+| spin_finesse | 6 | 70316–77400 | 14783–16451 | 4787–5197 | 1264–1346 | 2.1–2.3 | 268–341 |
+| spin_heavy | 8 | 70960–79641 | 16209–18146 | 5761–5985 | 1090–1332 | 2.1–2.4 | 404–842 |
+| spin_light | 6 | 70502–75664 | 14741–16238 | 4731–5169 | 1268–1336 | 2.1–2.2 | 185–344 |
+| spin_ul | 9 | 69431–74972 | 14546–16264 | 4603–5149 | 1228–1314 | 2.1–2.2 | 154–666 |
+| spod | 7 | 67103–69079 | 16588–17180 | 5797–5997 | 1090–1162 | 2.0–2.1 | 472–697 |
+| surf | 5 | 71644–77560 | 16414–18417 | 5783–5993 | 1208–1352 | 2.1–2.3 | 551–815 |
+| tele_float | 6 | 58842–69919 | 11771–14062 | 4141–4409 | 964–1210 | 1.8–2.1 | 324–440 |
+| trout_area | 3 | 73401–74936 | 15815–16031 | 4505–4575 | 1234–1306 | 2.2–2.2 | 159–257 |
+| **razem** | 198 | 57598–79951 | 11771–19965 | 4141–5997 | 954–1480 | 1.7–2.4 | 154–1442 |
+
+zbudowane 198 / 198, brak: —; przelotki przesunięte z łączeń: 42 wędek
+ponad budżetem (hero 80000, lod1 20000, lod2 6000, lod3 1500): hero 0, lod1 0, lod2 0, lod3 0; dopasowane zgrubieniem przelotek: hero 44, lod1 36, lod2 109, lod3 0; z pominiętymi częściami: 23 wędek
+łącznie GLB hero 423 MB, suma czasu 30.7 h CPU
+
+**Wynik:**
+- Żaden poziom nie przekracza budżetu. Hero ma najwyżej 79 951 trójkątów, LOD1 19 965, LOD2 5 997, LOD3 1 480.
+- Zgrubienie przelotek objęło: hero w 44 wędkach, LOD1 w 36, LOD2 w 109.
+- Części pominięte tylko na LOD2: 35 ram w 23 wędkach, najczęściej rama przelotki szczytowej, w kilku wędkach też 1–4 najdalsze ramy (mocne feedery rzeczne, pilkery, big bait, sumowe). Na LOD2 przelotka ma kilka pikseli, ale brak szczytówki na końcu wędki to świadome uproszczenie (P). Lepsza kolejność, czyli najpierw ramy pośrednie, a szczytówka na końcu, jest w następnych krokach.
+- GLB hero łącznie: 423 MB (było 443 MB).
+
+Koszt budowy: dopasowanie teseluje części toru przelotek przy kolejnych krokach m. Wynik każdego kroku trafia do pamięci podręcznej, a budowa używa tych samych siatek. Na wędkę wychodzi ok. 40 s więcej (pomiar na 3 wędkach przy jednakowym obciążeniu). Większe czasy w tabeli wynikają głównie z 15 budów naraz.
+
 ## Katalog wędek V0.4 (198 wędek, 2026-12-09)
 
 Budowa `rod_catalog_build.py … --no-master`: GLB gry + LOD1–3, bez brył części. Kolejka ciężkich zadań, 13 grup po 16 wędek, 8 równolegle, ok. 4 h zegarowo. Wyniki w `X:\Gra\equipment-factory-builds\rod_catalog\` (712 MB z częściami pośrednimi).

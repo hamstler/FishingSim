@@ -114,4 +114,5 @@ def main():
     json.dump(meta, open(os.path.join(o["out"], o["sheet"] + ".json"), "w", encoding="utf-8"), indent=1)
 
 
-main()
+if __name__ == "__main__":
+    main()

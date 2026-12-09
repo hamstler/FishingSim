@@ -144,6 +144,26 @@ Co z listy V0.2 jest zrobione:
 
 Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, napisów i złożenia z kołowrotkiem.
 
+## Wędki: katalog V0.4.1 (2026-12-09), budżety, zbliżenia przelotek przed i po
+
+QA automatyczne:
+- 198/198 budów ok;
+- żaden poziom ponad budżetem;
+- porównanie zbliżeń przed i po;
+- zestawienia odnowione.
+
+Ocena moja, zgodnie z zasadą „ocena po QA” użytkownik ocenia zbiorczo.
+
+**Pierwsza próba odrzucona.** Arkusz `renders/rod_catalog_v0.4.1_budget_try1.jpg`. Zgrubienie z tą samą siłą dla wszystkich części przelotki dawało kanciaste pierścienie (8–10 boków) na ostatniej przelotce i na szczytówce hero (k do 3,6). Pierścień to część, po której oko rozpoznaje przelotkę, a trójkąty siedzą głównie w omotkach i żywicy.
+
+**Wersja przyjęta.** Arkusz `renders/rod_catalog_v0.4.1_budget_final.jpg`: rzeczna odległościówka 4,20 m i strom 4,50 m, hero i LOD1, przelotka środkowa, ostatnia i szczytówka, przed i po.
+- Ramy, wkładki i szczytówka dostają 0,3 siły zgrubienia. Ich kąt jest ograniczony do 0,9 rad.
+- Pierścienie hero wyglądają jak przed zmianą. Omotki i żywica dalekich przelotek są grubiej podzielone, co w zbliżeniu widać tylko na krawędzi omotki.
+- **LOD1, ostatnia przelotka strom 4,50 m (k 16):** koniec omotki jest lekko poszarpany. To poziom oglądany z kilku metrów, więc zostaje.
+- **LOD2:** pominięte ramy przelotki szczytowej w 23 wędkach (PERFORMANCE_REPORT.md, V0.4.1).
+
+Zestawienia `renders/rod_catalog_v0.4_*.jpg` są wyrenderowane od nowa z przebudowanych GLB. Rękojeści, kolory i układ przelotek są bez zmian (rękojeść i uchwyt nie należą do dopasowania).
+
 ## Wędki: katalog V0.4 (2026-12-09), zestawienia GLB gry
 
 Arkusze w `renders/rod_catalog_v0.4_*.jpg`. Każdy arkusz ma środkową długość z każdej serii, w skali 1:1, obok siebie, prowadnice w dół, Cycles, kolory serii jako współczynniki PBR. Są dwa ujęcia: `*_full` (cała długość) i `*_handle` (pierwsze 1,25 m). Arkusze:

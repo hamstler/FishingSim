@@ -12,6 +12,7 @@ Prośba użytkownika: „~70 różnych wędek, każda w kilku długościach, ze 
 - **Generator V0.4:** profil blanku ze specu, N części (nasuwki, teleskop), malowany szczyt, opcjonalne odcinki rękojeści, przelotki z dala od wylotów łączeń.
 - **Budowa:** `X:\Gra\equipment-factory-builds\rod_catalog\<id>\` (GLB gry + LOD1–3 + `<id>.json` z blokiem `game_rod_data`). Liczby są w PERFORMANCE_REPORT.md (V0.4).
 - **Zestawienia:** `rod_catalog\lineups\` (GLB gry w skali 1:1).
+- **Budżety (V0.4.1):** wszystkie 198 wędek mieszczą się w budżetach hero, LOD1, LOD2 i LOD3. Zgrubiane są tylko dalekie przelotki. QA przeszło (PERFORMANCE_REPORT.md, VISUAL_QA.md, V0.4.1).
 
 Czego nie ma:
 - **Materiały.** Kolory serii są tylko współczynnikami PBR (bez tekstur, etap materiałów jeszcze nie ruszył).

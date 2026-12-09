@@ -226,6 +226,107 @@ def write_game(path, spec, rod, game_mesh):
     return write_assembly(path, tree, materials_for(spec))
 
 
+BUDGET_KEYS = ("hero", "lod1", "lod2", "lod3")
+# Budgets (spec["budgets"]) are met by coarsening the guide train, never the handle, seat or blank: in first person the
+# eye is at the reel, and a guide's size on screen falls with its distance from there.
+NEAR_MM = 600.0           # guides within this of the seat centre keep their tolerance at every level
+M_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
+K_MAX = 16.0              # at most 16x the level's linear tolerance (angular x4, at most 1.3 rad)
+# The rings and frames are what a guide is seen by: round rings went octagonal at k 3.6 (close-ups of the last guide
+# and the tip-top, 2026-12-09), while the whippings' and resin's lofts carry most of the triangles. Their share of m:
+RING_WEIGHT = 0.3         # *_Frame, *_Insert, TipTop_*: k = 1 + 0.3 m w, angular at most RING_ANG
+RING_ANG = 0.9
+DROP_ORDER = ("_Resin", "_WhipTrim", "_Insert", "_Whip", "_Frame")   # when even M_STEPS[-1] is over (P)
+
+
+def scalable(name):
+    return name.startswith("Guide") or name.startswith("TipTop_")
+
+
+def level_tol(name, p, lv, tess):
+    gt, ga = lv["game_small"] if p.material in tess["small_materials"] else lv["game"]
+    return tuple(lv.get("overrides", {}).get(name, (gt, ga)))
+
+
+def level_mesh(rod, name, p, lv, tol, cache):
+    """(V mm, T, N) of a part on a level at tolerance tol = (linear mm, angular rad); lathed parts ignore tol.
+    Cached, so the budget search and the build mesh each part and tolerance once."""
+    if lv.get("lathe") and name in rod.profiles:
+        key = (name, "lathe", lv["lathe"]["segments"], lv["lathe"]["tol"])
+        if key not in cache:
+            cache[key] = lathe_mesh(rod.profiles[name], lv["lathe"]["segments"], lv["lathe"]["tol"])
+        return cache[key]
+    proxy = bool(lv.get("proxies")) and name in rod.proxies
+    key = (name, proxy, round(tol[0], 4), round(tol[1], 4))
+    if key not in cache:
+        cache[key] = tessellate(rod.proxies[name] if proxy else p.solid, tol[0], tol[1])
+    return cache[key]
+
+
+def ring_part(name):
+    return name.startswith("TipTop_") or name.endswith("_Frame") or name.endswith("_Insert")
+
+
+def tol_at(base, w, m, name=""):
+    if ring_part(name):
+        k = min(K_MAX, 1.0 + RING_WEIGHT * m * w)
+        return (base[0] * k, min(max(base[1], RING_ANG), base[1] * math.sqrt(k)))
+    k = min(K_MAX, 1.0 + m * w)
+    return (base[0] * k, min(1.3, base[1] * math.sqrt(k)))
+
+
+def fit_budgets(spec, rod, parts, levels, cache):
+    """Per level with a budget: if the level as specified is over it, every guide and tip-top part's tolerance is
+    multiplied by k = 1 + m x w, w = (distance from the seat centre - NEAR_MM) / NEAR_MM (0 when nearer), with the
+    smallest m of M_STEPS that fits; if the last step is still over, guide parts are left out, farthest guide first,
+    in DROP_ORDER. A rod within budget is meshed exactly as before.
+    Returns per level {"tol": {name: (lin, ang)}, "drop": [names], "m": m, "triangles": n, "budget": b}."""
+    tess = spec["tessellation"]
+    budgets = spec.get("budgets") or {}
+    out = []
+    for li, lv in enumerate(levels):
+        budget = budgets.get(BUDGET_KEYS[li]) if li < len(BUDGET_KEYS) else None
+        res = {"tol": {}, "drop": [], "m": 0.0, "triangles": None, "budget": budget}
+        out.append(res)
+        if not isinstance(budget, (int, float)):
+            continue
+        fixed, scal = 0, []
+        for n, p in parts.items():
+            if any(fnmatch.fnmatch(n, pat) for pat in lv.get("drop", [])):
+                continue
+            base = level_tol(n, p, lv, tess)
+            if scalable(n) and not (lv.get("lathe") and n in rod.profiles):
+                scal.append((n, p, base, max(0.0, (p.y - rod.seat_y - NEAR_MM) / NEAR_MM)))
+            else:
+                fixed += len(level_mesh(rod, n, p, lv, base, cache)[1])
+
+        def total(m, drop=()):
+            return fixed + sum(len(level_mesh(rod, n, p, lv, tol_at(b, w, m, n), cache)[1])
+                               for n, p, b, w in scal if n not in drop)
+
+        m = M_STEPS[0]
+        for m in M_STEPS:
+            if total(m) <= budget:
+                break
+        drop = []
+        if total(m) > budget:
+            for suffix in DROP_ORDER:
+                for n, p, b, w in sorted(scal, key=lambda s: -s[1].y):
+                    if n.endswith(suffix):
+                        drop.append(n)
+                        if total(m, drop) <= budget:
+                            break
+                if total(m, drop) <= budget:
+                    break
+        res.update(m=m, drop=drop, triangles=total(m, drop),
+                   tol={n: tol_at(b, w, m, n) for n, p, b, w in scal})
+        if m > 0 or drop:
+            print("[rod] budget %s %d: guide train m=%.2f (k up to %.1f), %d parts left out, %d triangles"
+                  % (BUDGET_KEYS[li], budget, m, max([1.0] + [min(K_MAX, 1 + m * w) for *_, w in scal]),
+                     len(drop), res["triangles"]), flush=True)
+    return out
+
+
 def main():
     spec_path, out = sys.argv[1], sys.argv[2]
     game = "--no-game" not in sys.argv
@@ -243,6 +344,8 @@ def main():
     levels = [{"suffix": "", "game": tess["game"], "game_small": tess["game_small"],
                "overrides": tess.get("overrides", {})}] + spec.get("lods", [])
     meshes = [{} for _ in levels]     # per level: (section, material) -> [(P_m local, T)]
+    cache = {}
+    fit = fit_budgets(spec, rod, parts, levels, cache) if game else [{"tol": {}, "drop": []} for _ in levels]
     for name, p in parts.items():
         if master:
             V, T, Nm = tessellate(p.solid, mt, ma)
@@ -257,15 +360,10 @@ def main():
         manifest[name].update({k: v for k, v in p.meta.items()})
         if game:
             for li, lv in enumerate(levels):
-                if any(fnmatch.fnmatch(name, pat) for pat in lv.get("drop", [])):
+                if any(fnmatch.fnmatch(name, pat) for pat in lv.get("drop", [])) or name in fit[li]["drop"]:
                     continue
-                gt, ga = lv["game_small"] if p.material in tess["small_materials"] else lv["game"]
-                gt, ga = lv.get("overrides", {}).get(name, (gt, ga))
-                if lv.get("lathe") and name in rod.profiles:
-                    Vg, Tg, Ng = lathe_mesh(rod.profiles[name], lv["lathe"]["segments"], lv["lathe"]["tol"])
-                else:
-                    solid = rod.proxies.get(name, p.solid) if lv.get("proxies") else p.solid
-                    Vg, Tg, Ng = tessellate(solid, gt, ga)
+                tol = fit[li]["tol"].get(name) or level_tol(name, p, lv, tess)
+                Vg, Tg, Ng = level_mesh(rod, name, p, lv, tol, cache)
                 base = 0.0 if seg < 0 else rod.blank0 + seg * rod.section
                 P = (Vg - np.array([0.0, base, 0.0])) * 0.001
                 if li > 0 and not (lv.get("lathe") and name in rod.profiles):
@@ -303,6 +401,9 @@ def main():
             "triangles_master": sum(v["triangles_master"] for k, v in manifest.items() if not k.startswith("_")),
             "triangles_game_by_section": {("Handle" if k < 0 else "Seg%d" % k): v for k, v in sorted(sec_tris.items())},
             "invalid_parts": [k for k, v in manifest.items() if not k.startswith("_") and not v["valid"]],
+            "budget_fit": {BUDGET_KEYS[i]: {"budget": f.get("budget"), "m": f.get("m"), "left_out": f["drop"],
+                                            "triangles": f.get("triangles")}
+                           for i, f in enumerate(fit) if i < len(BUDGET_KEYS)},
             "guide_moves": rod.guide_moves, "catalog": spec.get("catalog"), "bend": spec.get("bend"),
             "game_rod_data": spec.get("game"), "log": rod.log}
     st = spec["seat"]

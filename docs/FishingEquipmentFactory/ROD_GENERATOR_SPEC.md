@@ -164,6 +164,16 @@ Spec katalogowy (`specs/catalog/rod_<seria>_<cm>.json`, `generator_version` 0.4.
 
 Rama gry się nie zmienia: ButtY −330, BlankStart 250, SegmentLength = (L − 580)/10, węzły Handle i Seg0..Seg9. Uchwyt jest wspólny dla wszystkich wędek, więc blank musi przejść przez rdzeń gwintu (17,4 mm). To ogranicza najmocniejsze wędki (surf, sum: dolnik do 17,9 mm na samym końcu, pod uchwytem, 352–360 mm od końca, najwyżej 16,6 mm). Prawdziwe surfy mają grubsze dolniki i inne uchwyty, co jest zapisane w ROD_CATALOG.md jako uproszczenie.
 
+## V0.4.1: dopasowanie budżetów (`rod_build.fit_budgets`)
+
+Budżety ze specu (`budgets`: hero 80 tys., LOD1 20 tys., LOD2 6 tys., LOD3 1,5 tys.) są sprawdzane na każdym poziomie, a wędka w budżecie jest siatkowana dokładnie jak wcześniej. Gdy poziom przekracza budżet:
+- **Co się zgrubia.** Tylko części przelotek i szczytówki (`Guide*`, `TipTop_*`). Ich tolerancja liniowa rośnie o czynnik k = 1 + m·w, a kątowa o √k (najwyżej 1,3 rad). Waga w = (odległość od środka uchwytu − 600 mm) / 600 mm, a przelotki bliżej niż 600 mm od uchwytu się nie zmieniają. W pierwszej osobie oko jest przy kołowrotku, więc wielkość przelotki na ekranie spada z jej odległością (P).
+- **Pierścienie i ramy** (`*_Frame`, `*_Insert`, `TipTop_*`): zgrubiają z siłą 0,3·m i kątem do 0,9 rad, bo pełna siła robiła z nich ośmiokąty (VISUAL_QA.md, V0.4.1).
+- **Dobór m.** Najmniejsze m z (0, 0,25, 0,5, 0,75, 1, 1,5, 2, 3, 4, 6), przy którym poziom mieści się w budżecie. Czynnik k jest ograniczony do 16.
+- **Gdy m = 6 nie wystarcza**, części przelotek są pomijane w kolejności żywica, obszycie omotki, wkładka, omotka, rama, od najdalszej przelotki. W praktyce zdarzyło się to tylko na LOD2, przy ramach.
+- **Liczenie trójkątów.** Siatki każdego kroku są w pamięci podręcznej (`level_mesh`), więc liczba trójkątów jest dokładna, a nie szacowana.
+- **Zapis.** `<id>.json` → `budget_fit`: {poziom: budżet, m, pominięte części, trójkąty}. `rod_catalog_stats.py` podaje, ile wędek przekracza budżet i ile zostało dopasowanych.
+
 ## Warianty z jednego specu (V0.4: zrobione dla katalogu, poza castingiem, muchą i podlodówką)
 
 Długość i liczba sekcji, moc (średnice), akcja (q), rozmiary i wysokości przelotek, typ ramy, materiał rękojeści i jej odcinki, typ uchwytu, kolory. Dziś generator zna jedną architekturę: spinning z uchwytem rurowym dokręcanym od dołu i nasuwką. Casting, feeder (wymienne szczytówki), karp, match, bolonka, mucha, surf, teleskop i podlodowa wymagają własnych modułów `cad/rod_<typ>.py`.

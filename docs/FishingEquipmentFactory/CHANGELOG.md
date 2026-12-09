@@ -1,5 +1,11 @@
 # Changelog fabryki
 
+## Wędki 0.4.1 (2026-12-09), budżety trójkątów
+- `rod_build.fit_budgets`: poziom ponad budżetem zgrubia tylko tor przelotek, tym mocniej, im dalej od uchwytu. Pierścienie i ramy zgrubiają z siłą 0,3. Gdy to nie wystarcza, pomija części od najdalszej przelotki. Siatki są wspólne z budową (`level_mesh`, pamięć podręczna). Zapis w `<id>.json` jako `budget_fit`.
+- Przebudowane 122 wędki ponad budżetem. Teraz 0 wędek ponad budżetem na którymkolwiek poziomie. Na LOD2 w 23 wędkach pominięte są ramy szczytówki lub najdalszych przelotek.
+- `rod_catalog_build.sh`: STREAMS (równoległe zadania kolejki), IDS_FILE, FORCE. `rod_catalog_stats.py`: trójkąty z `<id>.json`, wiersz zgodności z budżetami.
+- `rod_guide_compare.py`: zbliżenia przelotek z dwóch budów, przed i po. `rod_lineup.py` można importować.
+
 ## Wędki 0.4.0 (2026-12-09), katalog 70 serii / 198 wędek
 - Badanie rynku (ROD_MARKET_STUDY.md): typowe zakresy dla 20 kategorii z publicznych stron sklepów i producentów, bez kopiowania danych konkretnych produktów.
 - `catalog/rod_series.py`: 27 serii z gry (te same id, marki i długości) + 43 nowe serie (ultralekkie, pstrągowe, drop shot, jig, big bait, sandaczowe pionowe, morskie, pilkery, szczupakowe, teleskopy, pickery, feedery dalekie i rzeczne, węgorzowe, linowe, sumowe gruntowe, markerówki, spodówki, odległościówki, bolonki do 8 m, surf).

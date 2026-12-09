@@ -23,12 +23,13 @@ def main():
             missing.append(it["id"])
             continue
         text = open(log, encoding="utf-8", errors="replace").read()
-        tris = [int(v) for v in re.findall(r"game GLB(?:_lod\d)? (\d+) triangles", text)]
         t = re.search(r"done in ([\d.]+) s", text)
         info = json.load(open(os.path.join(d, it["id"] + ".json"), encoding="utf-8"))
+        lods = info.get("triangles_game_lods") or {}
+        tris = [info.get("triangles_game", 0)] + [lods.get("lod%d" % k, 0) for k in (1, 2, 3)]
         rows.append(dict(id=it["id"], family=it["family"], tris=tris, secs=float(t.group(1)) if t else 0.0,
                          mb=os.path.getsize(os.path.join(d, it["id"] + ".glb")) / 1e6,
-                         moves=len(info.get("guide_moves") or [])))
+                         moves=len(info.get("guide_moves") or []), fit=info.get("budget_fit") or {}))
     fams = sorted({r["family"] for r in rows})
     print("| Rodzina | Wędek | Hero (tr.) min–maks | LOD1 | LOD2 | LOD3 | GLB hero (MB) | Czas budowy (s) |")
     print("|---|---|---|---|---|---|---|---|")
@@ -41,6 +42,16 @@ def main():
     print()
     print("zbudowane %d / %d, brak: %s; przelotki przesunięte z łączeń: %d wędek" % (
         len(rows), len(items), (", ".join(missing) or "—") if len(missing) <= 20 else "%d wędek" % len(missing), sum(1 for r in rows if r["moves"])))
+    budgets = (json.load(open(os.path.join(os.path.dirname(HERE), "specs", "catalog", rows[0]["id"] + ".json"),
+                              encoding="utf-8")).get("budgets") or {}) if rows else {}
+    keys = ("hero", "lod1", "lod2", "lod3")
+    over = {k: sum(1 for r in rows if isinstance(budgets.get(k), int) and r["tris"][i] > budgets[k])
+            for i, k in enumerate(keys)}
+    fitted = {k: sum(1 for r in rows if (r["fit"].get(k) or {}).get("m")) for k in keys}
+    left = sum(1 for r in rows if any((r["fit"].get(k) or {}).get("left_out") for k in keys))
+    print("ponad budżetem (%s): %s; dopasowane zgrubieniem przelotek: %s; z pominiętymi częściami: %d wędek" % (
+        ", ".join("%s %s" % (k, budgets.get(k)) for k in keys), ", ".join("%s %d" % (k, over[k]) for k in keys),
+        ", ".join("%s %d" % (k, fitted[k]) for k in keys), left))
     print("łącznie GLB hero %.0f MB, suma czasu %.1f h CPU" % (sum(r["mb"] for r in rows),
                                                                sum(r["secs"] for r in rows) / 3600))
 

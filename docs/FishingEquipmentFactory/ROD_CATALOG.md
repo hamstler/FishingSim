@@ -48,13 +48,14 @@ Castingi, muchówki i podlodówki gra obsługuje innymi metodami, a fabryka nie 
 ## Budowa i zestawienia
 
 Zbudowane są wszystkie 198 wędek: `X:\Gra\equipment-factory-builds\rod_catalog\<id>\`, czyli `<id>.glb`, `_lod1..3.glb` i `<id>.json` z blokami `bend` i `game_rod_data`.
-- Hero ma 58–106 tys. trójkątów, LOD3 ≤ 1,5 tys., łącznie 443 MB GLB hero. Odległościówki i feedery przekraczają budżet hero (PERFORMANCE_REPORT.md, V0.4).
+- Od V0.4.1 wszystkie poziomy mieszczą się w budżetach. Hero ma 57,6–80 tys. trójkątów, LOD1 ≤ 20 tys., LOD2 ≤ 6 tys., LOD3 ≤ 1,5 tys., łącznie 423 MB GLB hero.
+- Dalekie przelotki długich wędek są grubiej siatkowane (`budget_fit` w `<id>.json`, PERFORMANCE_REPORT.md V0.4.1).
 - Arkusze zestawień: `renders/rod_catalog_v0.4_*.jpg` (VISUAL_QA.md, V0.4).
 
 Odtworzenie:
 ```
 python -I cad/rod_catalog.py --charts DIR
-bash cad/rod_catalog_build.sh OUT 16 8
+bash cad/rod_catalog_build.sh OUT 10 5 3      # 3 strumienie kolejki; IDS_FILE=lista FORCE=1 dla wybranych
 bash cad/rod_lineup_all.sh OUT OUT/lineups
 python -I cad/rod_catalog_stats.py OUT
 ```
