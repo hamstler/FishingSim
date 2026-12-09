@@ -53,6 +53,9 @@ namespace FishingSim.Game
             /// <summary>uv1.x: open water (the DEM's flat lakes).</summary>
             public Vector2[] Water = Array.Empty<Vector2>();
             public int[] Triangles = Array.Empty<int>();
+            /// <summary>Tree stands on the wooded land round the map (x, ground height, z, a random 0..1): Forest draws a
+            /// cheap crown on each, so the far shores and hills are forest, not a bare painted canopy.</summary>
+            public Vector4[] Stands = Array.Empty<Vector4>();
         }
 
         /// <summary>
@@ -155,6 +158,7 @@ namespace FishingSim.Game
             var grounds = new Vector4[verts.Length];
             var waters = new Vector2[verts.Length];
             var inside = new bool[verts.Length];
+            var raster = new bool[verts.Length];
             for (int k = 0; k < Rings; k++)
                 for (int s = 0; s < Sectors; s++)
                 {
@@ -163,6 +167,7 @@ namespace FishingSim.Game
                     int i = k * Sectors + s;
                     bool inRaster = x > rx0 && x < rx1 && z > rz0 && z < rz1;
                     inside[i] = x > rx0 + 8f && x < rx1 - 8f && z > rz0 + 8f && z < rz1 - 8f;
+                    raster[i] = inRaster;
                     if (inRaster)
                     {
                         // under the map's own ground (only the triangles crossing its edge use these)
@@ -216,7 +221,46 @@ namespace FishingSim.Game
                     tris.Add(a); tris.Add(c); tris.Add(b);
                     tris.Add(b); tris.Add(c); tris.Add(d);
                 }
-            return new Data { Vertices = verts, Colours = colours, Ground = grounds, Water = waters, Triangles = tris.ToArray() };
+            var stands = Stands(verts, grounds, waters, raster, radii, seed);
+            return new Data { Vertices = verts, Colours = colours, Ground = grounds, Water = waters, Triangles = tris.ToArray(), Stands = stands };
+        }
+
+        /// <summary>The stands' last distance from the view point (m): the long view's horizon trees end at 4 km.</summary>
+        private const float StandReach = 4200f;
+        /// <summary>Ground per tree (m²) where the grid is fine enough; further out one tree per grid cell, the cells
+        /// keep an even angle (0.5°) across the view, so the far crowns (grown with the distance) still close up.</summary>
+        private const float StandArea = 36f;
+
+        private static Vector4[] Stands(Vector3[] verts, Vector4[] grounds, Vector2[] waters, bool[] raster, float[] radii, int seed)
+        {
+            var list = new List<Vector4>(1 << 16);
+            var rng = new System.Random(seed * 13 + 5);
+            float sector = MathF.PI * 2f / Sectors;
+            for (int k = 0; k < Rings - 1 && radii[k] <= StandReach; k++)
+            {
+                float depth = radii[k + 1] - radii[k];
+                float chance = MathF.Min(1f, depth * radii[k] * sector / StandArea);
+                for (int s = 0; s < Sectors; s++)
+                {
+                    int a = k * Sectors + s, b = k * Sectors + (s + 1) % Sectors, c = a + Sectors, d = b + Sectors;
+                    if (raster[a] || raster[b] || raster[c] || raster[d])
+                        continue;
+                    if (waters[a].x + waters[b].x + waters[c].x + waters[d].x > 0.02f)
+                        continue;
+                    float wood = 0.25f * (grounds[a].x + grounds[b].x + grounds[c].x + grounds[d].x);
+                    float pick = (float)rng.NextDouble(), u = (float)rng.NextDouble(), v = (float)rng.NextDouble(), extra = (float)rng.NextDouble();
+                    if (pick >= chance * Smooth(0.3f, 0.8f, wood))
+                        continue;
+                    // no trees on cliffs
+                    float lo = MathF.Min(MathF.Min(verts[a].y, verts[b].y), MathF.Min(verts[c].y, verts[d].y));
+                    float hi = MathF.Max(MathF.Max(verts[a].y, verts[b].y), MathF.Max(verts[c].y, verts[d].y));
+                    if (hi - lo > 1.3f * MathF.Max(depth, radii[k] * sector))
+                        continue;
+                    var p = Vector3.Lerp(Vector3.Lerp(verts[a], verts[b], u), Vector3.Lerp(verts[c], verts[d], u), v);
+                    list.Add(new Vector4(p.x, p.y, p.z, extra));
+                }
+            }
+            return list.ToArray();
         }
 
         public static GameObject Build(Data data, Transform parent)

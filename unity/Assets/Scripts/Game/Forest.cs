@@ -27,6 +27,14 @@ namespace FishingSim.Game
         /// <summary>Far trunks end sooner than the crowns: past ~350 m a trunk is a pixel under its crown (76 k far trunks
         /// on Limestone Gate drew for nothing).</summary>
         private static float FarTrunkRange => 320f * ViewFactor;
+        /// <summary>
+        /// The horizon trees' last distance (m): past <see cref="FarTreeRange"/> every tree of the map is a crown of a dozen or
+        /// two big cards (Plants.GetHorizon) in 256 m cells (few draw calls), so the far shores and hills of the big maps
+        /// show their forest (the user: no trees in the distance) as the Godot design's far tree LODs did.
+        /// </summary>
+        private static float HorizonRange => Settings.View switch { 0 => 1600f, 1 => 2600f, _ => 4000f };
+        private const float HorizonCell = 256f;
+        private static readonly int FarTreeEndId = Shader.PropertyToID("_FarTreeEnd");
         private static readonly float[] ModelHeights = { 4.9f, 5.1f, 5.6f, 7f, 4.8f };
         private static readonly Dictionary<string, (Mesh Mesh, Material Material)> TreeModels = new();
         private static readonly string[] Kinds = { "spruce", "oak", "birch", "pine", "willow" };
@@ -448,6 +456,8 @@ namespace FishingSim.Game
             public Material Mat = null!;
             public Bounds Box;
             public float Range, MaxRange;
+            /// <summary>Cells wholly nearer than this are not drawn (the horizon crowns start where the far ones end).</summary>
+            public float MinRange;
             /// <summary>A middle level drawn from Range to MidRange (then Far), or null.</summary>
             public Mesh? Mid;
             public float MidRange;
@@ -455,6 +465,8 @@ namespace FishingSim.Game
             public Vector2 CellCentre;
             public bool CloseModel;
             public bool Shadows;
+            /// <summary>1 = the stands round the map, 2 = the map trees' horizon crowns (<see cref="DebugSkip"/>).</summary>
+            public int Tag;
             /// <summary>A thinner copy of <see cref="Near"/> that casts the shadows in its place (null = Near casts).</summary>
             public Mesh? ShadowNear;
             public readonly List<Matrix4x4[]> Chunks = new();
@@ -463,6 +475,14 @@ namespace FishingSim.Game
         }
 
         private readonly List<Batch> _batches = new();
+        /// <summary>
+        /// The horizon crowns' layer (the stands round the map and the map trees' horizon crowns): like the backdrop's,
+        /// not cut by the camera's view distance (Settings.Apply), and left out of the water's planar mirror (WaterLook):
+        /// a second render of ~80 000 cards for a reflection the ripples blur cost ~2 ms of GPU on High.
+        /// </summary>
+        public const int HorizonLayer = 26;
+        /// <summary>Smoke: batches whose <see cref="Batch.Tag"/> bit is set here are not drawn (what the far forest costs).</summary>
+        public static int DebugSkip;
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
 
         /// <summary>A few of the biggest slope rocks inside the map, for the smoke test's views.</summary>
@@ -625,6 +645,30 @@ namespace FishingSim.Game
                 AddCells(crowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true);
                 yield return null;
             }
+            // the horizon: every tree's crown again as a few big cards, drawn past the far crowns' range (FS/Foliage swaps
+            // each tree at its own distance round FarTreeRange: no gap, no double tree); fewer of them on the lowest plants
+            for (int k = 0; k < Kinds.Length; k++)
+            {
+                // every second tree (every third on the low plant settings), a little bigger: past ~900 m the rim forest's
+                // 3 m grid is far finer than a pixel
+                int every = Settings.Plants <= 1 ? 4 : 3;
+                float grow = Settings.Plants <= 1 ? 1.5f : 1.4f;
+                var horizon = new List<Item>(groups[5 + k].Count / every + 1);
+                for (int i = 0; i < groups[5 + k].Count; i += every)
+                {
+                    var it = groups[5 + k][i];
+                    var t = it.Tint;
+                    t.w = 2f;   // FS/Foliage: a horizon crown
+                    var m = it.M;
+                    for (int axis = 0; axis < 3; axis++)
+                        m.SetColumn(axis, m.GetColumn(axis) * grow);
+                    horizon.Add(new Item(it.Group, m, t));
+                }
+                AddCells(horizon, Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial(),
+                    0f, HorizonRange, false, HorizonCell * 2f, minRange: FarTreeRange * 0.88f, tag: 2);
+            }
+            FarForest(lake);
+            yield return null;
             // shrubs: near the angler every other one is a plant model (wild rose, elder, dogwood, juniper; hazel), the rest
             // and everything further off the built crowns
             float shrubCut = 24f * Mathf.Clamp(ViewFactor, .7f, 1.25f);
@@ -717,8 +761,77 @@ namespace FishingSim.Game
             return tree.Mesh != null;
         }
 
+        /// <summary>
+        /// The forest beyond the map's rim (the user: no trees in the distance): a tree on every stand of the backdrop's
+        /// wooded land as a horizon crown (four big cards, no shadow; they stand behind the map's own rim forest), in
+        /// 1 km cells (few draw calls); fewer and bigger past 300 m and 1.5 km, fewer on the lower plant settings.
+        /// </summary>
+
+        private void FarForest(Lake lake)
+        {
+            if (FarStands.Count == 0)
+                return;
+            var loc = lake.Location;
+            var weights = new float[Kinds.Length];
+            for (int k = 0; k < Kinds.Length; k++)
+                weights[k] = Kinds[k] switch
+                {
+                    "spruce" => loc.TreeShare("spruce") + 0.35f,
+                    "pine" => loc.TreeShare("pine") + 0.2f,
+                    "birch" => loc.TreeShare("birch") + 0.1f,
+                    "oak" => loc.TreeShare("oak") * 0.6f + 0.04f,
+                    _ => 0f,
+                };
+            float total = 0f;
+            foreach (var w in weights) total += w;
+            var rng = new Random(lake.Seed * 31 + 7);
+            var horizons = new List<Item>[Kinds.Length];
+            for (int k = 0; k < Kinds.Length; k++)
+                horizons[k] = new List<Item>();
+            float reach = HorizonRange * 0.8f;
+            float share = Settings.Plants switch { 0 => 0.35f, 1 => 0.5f, 2 => 0.75f, _ => 1f };
+            foreach (var st in FarStands)
+            {
+                float pick = st.w * total, s = R(rng, 0.9f, 1.7f), yaw = R(rng, 0f, 360f), tint = R(rng, -0.07f, 0.05f), keep = (float)rng.NextDouble();
+                float ox = Mathf.Max(lake.XMin - st.x, st.x - lake.XMax, 0f), oz = Mathf.Max(lake.ZMin - st.z, st.z - lake.ZMax, 0f);
+                float outside = Mathf.Sqrt(ox * ox + oz * oz);
+                // fewer and bigger far off (the haze hides them), fewer on the lower plant settings
+                float thin = outside > 1500f ? 0.55f : outside > 300f ? 0.7f : 1f;
+                if (outside > reach || keep > share * thin)
+                    continue;
+                s *= outside > 1500f ? 1.45f : outside > 300f ? 1.25f : 1f;
+                int k = 0;
+                for (; k < Kinds.Length - 1; k++)
+                {
+                    pick -= weights[k];
+                    if (pick < 0f) break;
+                }
+                if (weights[k] <= 0f)
+                    continue;
+                s *= 1f + 0.6f * Mathf.Clamp01((outside - 500f) / 2500f);
+                var meshes = Plants.Get(Kinds[k]);
+                var rot = Quaternion.Euler(0f, yaw, 0f);
+                var pos = new Vector3(st.x, st.y - 0.4f * s, st.z);
+                var leaf = LeafTint(CrownColor(Kinds[k]), tint);
+                var crown = Matrix4x4.TRS(pos + Vector3.up * meshes.CrownLift * s, rot, Vector3.one * s);
+                leaf.w = 3f;   // FS/Foliage: a stand's horizon crown, at any distance
+                horizons[k].Add(new Item(5 + k, crown, leaf));
+            }
+            int count = 0;
+            for (int k = 0; k < Kinds.Length; k++)
+            {
+                if (horizons[k].Count == 0)
+                    continue;
+                var mat = Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial();
+                AddCells(horizons[k], Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), mat, 0f, HorizonRange, false, 1024f, tag: 1);
+                count += horizons[k].Count;
+            }
+            Debug.Log($"FOREST far stands: {count} trees on the land round the map (of {FarStands.Count} stands)");
+        }
+
         private void AddCells(List<Item> items, Mesh near, Mesh? far, Material mat, float range, float maxRange,
-            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false, Mesh? mid = null, float midRange = 0f)
+            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false, Mesh? mid = null, float midRange = 0f,
+            float minRange = 0f, int tag = 0)
         {
             float Cell = cellSize;
             var cells = new Dictionary<(int, int), List<Item>>();
@@ -733,7 +846,7 @@ namespace FishingSim.Game
             foreach (var (key, list) in cells)
             {
                 var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
-                    Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel,
+                    Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel, MinRange = minRange, Tag = tag,
                     ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
                 Fill(b, list);
@@ -888,6 +1001,8 @@ namespace FishingSim.Game
         /// <summary>Ground kept free by the landmarks (x, z, radius), and trees they ask for (Building.TreeSpots).</summary>
         public static List<(float X, float Z, float R)> Reserved { get; } = new();
         public static List<Vector3> LandmarkTrees { get; } = new();
+        /// <summary>The wooded land round the map (Backdrop.Data.Stands, set by WorldView before Build).</summary>
+        public static List<Vector4> FarStands { get; } = new();
 
         private static bool Clear(Lake lake, float x, float z, float pad = 3f, float path = 1.8f)
         {
@@ -1733,7 +1848,9 @@ namespace FishingSim.Game
             var eye = cam.transform.position;
             // where the crowns stop casting shadows (the bark shader shades the trunks beyond it itself)
             Shader.SetGlobalFloat(TreeShadowReachId, QualitySettings.shadows == ShadowQuality.Disable ? 0f : ShadowReach);
+            Shader.SetGlobalFloat(FarTreeEndId, FarTreeRange);   // where FS/Foliage swaps the far crowns for the horizon cards
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
+            GroundClear.Push(eye);
             UpdateGrass(eye);
             foreach (var b in _batches)
                 Draw(b, eye);
@@ -1743,12 +1860,16 @@ namespace FishingSim.Game
 
         private void Draw(Batch b, Vector3 eye)
         {
+            if ((b.Tag & DebugSkip) != 0)
+                return;
             if (b.ModelRange > 0f &&
                 ((new Vector2(eye.x, eye.z) - b.CellCentre).sqrMagnitude < b.ModelRange * b.ModelRange) != b.CloseModel)
                 return;
             if (!GeometryUtility.TestPlanesAABB(_planes, b.Box))
                 return;
             float d = Mathf.Sqrt(b.Box.SqrDistance(eye));
+            if (b.MinRange > 0f && (b.Box.center - eye).magnitude + b.Box.extents.magnitude < b.MinRange)
+                return;
             bool near = d < b.Range;
             if (!near && (b.Far == null || d > b.MaxRange))
                 return;
@@ -1763,7 +1884,10 @@ namespace FishingSim.Game
                 shadows = ShadowCastingMode.Off;
             for (int i = 0; i < b.Chunks.Count; i++)
             {
-                Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true, 0);
+                // the far and horizon levels on the backdrop's layer: the camera's view distance (layerCullDistances, 350 m
+                // on the short view) cut whole far cells off; the forest keeps its own ranges
+                Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true,
+                    near ? 0 : b.Tag != 0 ? HorizonLayer : Backdrop.Layer);
                 if (proxy != null)
                     Graphics.DrawMeshInstanced(proxy, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.ShadowsOnly, false, 0);
             }
@@ -1774,6 +1898,152 @@ namespace FishingSim.Game
                 long n = 0;
                 foreach (int c in b.Counts) n += c;
                 Stats[key] = (st.Instances + n, st.Triangles + n * (long)(mesh.GetIndexCount(0) / 3), shadows == ShadowCastingMode.On);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The ground kept clear of the meadow grass, reeds and small plants (the user: grass came up through the boats).
+    /// Things lying on the ground register their footprints when they are placed (the canoe, camp gear, logs, shore
+    /// stones, the campfires); the rowboat's hull is followed every frame wherever it is rowed or moored. The nearest
+    /// <see cref="Max"/> to the camera go to the shaders as globals: FS/GrassCard and FS/Plant (FSNature.hlsl
+    /// fs_groundKeep) fold a clump whose foot stands in a footprint into a point. No allocation per frame.
+    /// </summary>
+    public static class GroundClear
+    {
+        /// <summary>The shaders' array size (FS_CLEAR_MAX in FSNature.hlsl).</summary>
+        public const int Max = 32;
+
+        private struct Spot
+        {
+            public Vector2 Centre, Right, Half;
+            public float Round;
+        }
+
+        private static readonly List<Spot> Fixed = new();
+        private static readonly Vector4[] Places = new Vector4[Max], Sizes = new Vector4[Max];
+        private static readonly int PlacesId = Shader.PropertyToID("_GroundClear"), SizesId = Shader.PropertyToID("_GroundClearSize"),
+            CountId = Shader.PropertyToID("_GroundClearCount");
+        private static float[] _distances = Array.Empty<float>();
+        private static int[] _chosen = new int[Max];
+        private static int _chosenCount, _version, _chosenVersion = -1;
+        private static Vector3 _chosenAt = new(1e9f, 0f, 0f);
+        private static Transform? _hull;
+        private static Vector2 _hullHalf;
+
+        /// <summary>The footprints registered so far (smoke diagnostics).</summary>
+        public static int Count => Fixed.Count;
+
+        /// <summary>Forgets the placed things' footprints (a map is about to be dressed again); the followed hull stays.</summary>
+        public static void ClearFixed()
+        {
+            Fixed.Clear();
+            _version++;
+        }
+
+        /// <summary>Keeps the plants off a hull wherever it goes: its middle, half its beam and half its length (local x, z).</summary>
+        public static void Follow(Transform hull, float halfBeam, float halfLength)
+        {
+            _hull = hull;
+            _hullHalf = new Vector2(halfBeam, halfLength);
+        }
+
+        /// <summary>A footprint by its middle, yaw (degrees), half width (along its x), half length (along its z) and
+        /// roundness (0 a box, 1 an ellipse).</summary>
+        public static void Add(Vector3 centre, float yawDegrees, float halfWidth, float halfLength, float round)
+        {
+            if (halfWidth < 0.05f || halfLength < 0.05f)
+                return;
+            float a = yawDegrees * Mathf.Deg2Rad;
+            Fixed.Add(new Spot { Centre = new Vector2(centre.x, centre.z), Right = new Vector2(Mathf.Cos(a), -Mathf.Sin(a)),
+                Half = new Vector2(halfWidth, halfLength), Round = round });
+            _version++;
+        }
+
+        /// <summary>
+        /// A placed thing's footprint from its meshes (their boxes in the holder's frame, so a turned canoe keeps its
+        /// narrow outline), grown by <paramref name="pad"/> metres. Only what lies on the ground: parts higher than
+        /// <paramref name="maxFoot"/> above the holder's foot are left out (a table top, a roof).
+        /// </summary>
+        public static void Add(Transform holder, float pad = 0.08f, float round = 0.6f, float maxFoot = 0.6f)
+        {
+            var box = new Bounds();
+            bool any = false;
+            var toHolder = holder.worldToLocalMatrix;
+            foreach (var mf in holder.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null)
+                    continue;
+                var mb = mf.sharedMesh.bounds;
+                var m = toHolder * mf.transform.localToWorldMatrix;
+                for (int k = 0; k < 8; k++)
+                {
+                    var p = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents,
+                        new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f)));
+                    if (!any) { box = new Bounds(p, Vector3.zero); any = true; }
+                    else box.Encapsulate(p);
+                }
+            }
+            if (!any || box.min.y > maxFoot)
+                return;
+            var scale = holder.lossyScale;
+            var centre = holder.TransformPoint(new Vector3(box.center.x, 0f, box.center.z));
+            Add(centre, holder.eulerAngles.y, box.extents.x * Mathf.Abs(scale.x) + pad, box.extents.z * Mathf.Abs(scale.z) + pad, round);
+        }
+
+        /// <summary>Sends the hull and the nearest footprints to the shaders (each frame: the hull moves).</summary>
+        public static void Push(Vector3 eye)
+        {
+            int n = 0;
+            if (_hull != null && _hull.gameObject.activeInHierarchy)
+            {
+                var p = _hull.position;
+                var r = _hull.right;
+                var right = new Vector2(r.x, r.z);
+                right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector2.right;
+                Places[0] = new Vector4(p.x, p.z, right.x, right.y);
+                Sizes[0] = new Vector4(_hullHalf.x, _hullHalf.y, 1f, 0f);
+                n = 1;
+            }
+            // the nearest fixed footprints, chosen again after a few metres of walking or a change in the list
+            if (_chosenVersion != _version || (eye - _chosenAt).sqrMagnitude > 9f)
+                Choose(eye, Max - 1);
+            for (int i = 0; i < _chosenCount && n < Max; i++)
+            {
+                var s = Fixed[_chosen[i]];
+                Places[n] = new Vector4(s.Centre.x, s.Centre.y, s.Right.x, s.Right.y);
+                Sizes[n] = new Vector4(s.Half.x, s.Half.y, s.Round, 0f);
+                n++;
+            }
+            Shader.SetGlobalVectorArray(PlacesId, Places);
+            Shader.SetGlobalVectorArray(SizesId, Sizes);
+            Shader.SetGlobalFloat(CountId, n);
+        }
+
+        private static void Choose(Vector3 eye, int count)
+        {
+            _chosenVersion = _version;
+            _chosenAt = eye;
+            int total = Fixed.Count;
+            if (_distances.Length < total)
+                _distances = new float[Mathf.NextPowerOfTwo(total)];
+            for (int i = 0; i < total; i++)
+            {
+                var c = Fixed[i].Centre;
+                _distances[i] = (c.x - eye.x) * (c.x - eye.x) + (c.y - eye.z) * (c.y - eye.z);
+            }
+            // a partial selection: the nearest first (a few hundred footprints at most, chosen every few metres)
+            _chosenCount = 0;
+            for (int k = 0; k < count && k < total; k++)
+            {
+                int best = -1;
+                for (int i = 0; i < total; i++)
+                    if (_distances[i] >= 0f && (best < 0 || _distances[i] < _distances[best]))
+                        best = i;
+                if (best < 0)
+                    break;
+                _chosen[_chosenCount++] = best;
+                _distances[best] = -1f;
             }
         }
     }
