@@ -288,8 +288,9 @@ def library(spec):
         "boilie": boilie(tuple(bt.get("colour_lin", (0.5, 0.11, 0.035))), tuple(bt.get("speck_dark_lin", (0.03, 0.015, 0.008))),
                          tuple(bt.get("speck_light_lin", (0.7, 0.55, 0.25)))),
         "braid": braid(tuple(spec.get("hair", {}).get("colour_lin", (0.05, 0.065, 0.035)))),
-        "stop": plastic_clear((0.9, 0.45, 0.08)),
+        "stop": plastic_clear(tuple(spec.get("hair", {}).get("stop_colour_lin", (0.16, 0.22, 0.09)))),
         "rule": steel_rule(), "ink": ink(),
+        **library_more(),
     }
 
 
@@ -312,3 +313,52 @@ def game_material(src, name):
         for k in ('Metallic', 'Roughness'):
             b.inputs[k].default_value = sb.inputs[k].default_value
     return m
+
+
+# ---------------------------------------------------------------- v0.2: grains, pellet, paste, insects
+
+def organic(name, rough=0.5, coat=0.0, coat_rough=0.2, sss=0.0, sss_radius=(1.0, 0.8, 0.5), sss_scale=0.001,
+            bump_scale=6000.0, bump=0.1, bump_dist=0.00003, vary=0.06, spec=0.5, film=0.0, sheen=0.0):
+    """A body coloured by its "Col" attribute: roughness, wet coat, translucency and micro relief as parameters."""
+    m, nt, b = base._bsdf(name)
+    a = _attr(nt)
+    c, tc = _vary(nt, a.outputs['Color'], 900.0, vary)
+    nt.links.new(c, b.inputs['Base Color'])
+    base._set(b, metallic=0.0, rough=rough, coat=coat, coat_rough=coat_rough, spec=spec, sheen=sheen, sheen_rough=0.5)
+    if sss > 0:
+        _sss(b, sss, sss_radius, sss_scale)
+    if film > 0:
+        _thin_film(b, film, 1.45)
+    n1 = base._noise(nt, bump_scale, 4.0, 0.55, tc.outputs['Object'], (-600, -350))
+    base._bump(nt, b, n1.outputs['Fac'], bump, bump_dist)
+    return m
+
+
+def membrane(name="Wing"):
+    """Insect wing: thin, see-through, faint interference colours; both faces drawn."""
+    m, nt, b = base._bsdf(name)
+    a = _attr(nt)
+    nt.links.new(a.outputs['Color'], b.inputs['Base Color'])
+    base._set(b, metallic=0.0, rough=0.25, spec=0.5, transmission=0.55, ior=1.4)
+    _thin_film(b, 380.0, 1.5)
+    m.use_backface_culling = False
+    return m
+
+
+def library_more():
+    return {
+        "grain": organic("Grain", rough=0.38, coat=0.35, coat_rough=0.15, sss=0.6, sss_radius=(1.0, 0.85, 0.55),
+                         sss_scale=0.0012, bump_scale=5000.0, bump=0.08),
+        "hemp": organic("Hemp", rough=0.34, coat=0.5, coat_rough=0.12, sss=0.0, bump_scale=9000.0, bump=0.1),
+        "pellet": organic("Pellet", rough=0.6, coat=0.25, coat_rough=0.3, bump_scale=2500.0, bump=0.35,
+                          bump_dist=0.00008, vary=0.1),
+        "paste": organic("Paste", rough=0.7, sss=0.3, sss_radius=(1.0, 0.85, 0.6), sss_scale=0.0008,
+                         bump_scale=2200.0, bump=0.15, bump_dist=0.00006, sheen=0.2),
+        "chitin": organic("Chitin", rough=0.45, coat=0.22, coat_rough=0.25, bump_scale=12000.0, bump=0.08, spec=0.5,
+                          sheen=0.15),
+        "grub": organic("Grub", rough=0.4, coat=0.35, coat_rough=0.2, sss=1.0, sss_radius=(1.0, 0.85, 0.6),
+                        sss_scale=0.002, bump_scale=14000.0, bump=0.06),
+        "soft": organic("SoftInsect", rough=0.45, coat=0.25, sss=0.6, sss_radius=(1.0, 0.8, 0.5), sss_scale=0.0008,
+                        bump_scale=12000.0, bump=0.05),
+        "wing": membrane(),
+    }

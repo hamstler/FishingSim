@@ -8,16 +8,34 @@
 
 Marki i modele są wymyślone (KAMINARI RAIDEN), wszystkie wymiary to (S)/(P). Wyjścia buildów nie są w repozytorium: odtwarza je `build.py` ze specu.
 
-## Przynęty na haczyk (generator bait v0.1.0, 2026-12-09)
+## Przynęty na haczyk (generator bait v0.2.0, 2026-12-09)
 
-Wszystko to prototypy: rendery i GLB LOD0 są zrobione, użytkownik ich jeszcze nie ocenił, a w grze nic nie jest podpięte. Specyfikacje leżą w `tools/equipment_factory/specs/`, a wyjścia w `X:\Gra\equipment-factory-builds\bait\<id>\`.
+Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikacje: `tools/equipment_factory/specs/bait_*.json`, wyjścia: `X:\Gra\equipment-factory-builds\bait\<id>\` (GLB LOD0 i LOD1, tekstury, rendery). Do gry instaluje `cad/bait_install.py`: jeden model na id przynęty, 18 plików, 17,4 MB. W grze **nie uruchomione** (kod FloatRig skompilowany Roslynem).
 
-| id | Rodzaj | Haczyk | Spec | Przynęta LOD0 (tr.) | Haczyk LOD0 (tr.) | W grze |
+| id | Haczyk | Przynęta LOD0 (tr.) | LOD1 (tr.) | Haczyk LOD0 (tr.) | GLB MB | W repozytorium gry |
 |---|---|---|---|---|---|---|
-| hook_* (8 szt.) | haczyki #16, #12, #10 ×2, #6, #4, #2, 1/0 (B-rep) | — | `bait_hooks.json` | — | 3,3–5,7 tys. (master 39–66 tys.) | nie |
-| bait_rosowka_threaded | rosówka nawleczona | baitholder #4 | `bait_rosowka_threaded.json` | 4 000 | 4 012 | nie |
-| bait_maggots_3 | 3 czerwie | sode #16 | `bait_maggots_3.json` | 3 316 | 3 302 | nie |
-| bait_corn_2 | 2 ziarna kukurydzy | chinu #10 | `bait_corn_2.json` | 3 000 | 3 572 | nie |
-| bait_boilie_hair | kulka 15 mm na włosie | iseama #6 | `bait_boilie_hair.json` | 3 497 | 3 276 | nie |
-| bait_bread_flake | płatek chleba | chinu spade #10 | `bait_bread_flake.json` | 3 500 | 5 668 | nie |
-| bait_livebait_ukleja | ukleja 90 mm przez wargę | livebait #2 | `bait_livebait_ukleja.json` | 30 000 (model ukleji z gry) | 4 660 | nie |
+| hook_* (8 szt.) | #16, #12, #10 ×2, #6, #4, #2, 1/0 | — | — | 454–758 (master 39–66 tys.) | — | w GLB przynęt |
+| bait_rosowka_threaded | #4 | 4000 | 800 | 738 | 0.64 | `assets/models/baits/rosowka.glb` |
+| bait_maggots_3 | #16 | 3000 | 796 | 454 | 0.68 | `assets/models/baits/maggot.glb` |
+| bait_corn_2 | #10 | 3000 | 800 | 694 | 0.40 | `assets/models/baits/corn.glb` |
+| bait_boilie_hair | #6 | 3499 | 798 | 662 | 0.64 | `assets/models/baits/boilie.glb` |
+| bait_bread_flake | #10 | 3500 | 800 | 470 | 0.98 | `assets/models/baits/bread.glb` |
+| bait_livebait_ukleja | #2 | 30000 | – | 758 | 2.69 | `assets/models/baits/livebait.glb` |
+| bait_dendrobena_head_twice | #4 | 4000 | 800 | 738 | 1.00 | `assets/models/baits/worm.glb` |
+| bait_dendrobena_bunch | 1/0 | 8000 | 800 | 742 | 1.24 | nie (wariant) |
+| bait_ochotka | #16 | 1500 | 800 | 454 | 0.31 | `assets/models/baits/ochotka.glb` |
+| bait_pinkie_2 | #16 | 2200 | 800 | 454 | 0.47 | nie (wariant) |
+| bait_konopie | #16 | 1500 | 800 | 454 | 0.37 | `assets/models/baits/konopie.glb` |
+| bait_groch | #10 | 1500 | 800 | 694 | 0.27 | `assets/models/baits/groch.glb` |
+| bait_kasza_3 | #12 | 1800 | 800 | 454 | 0.44 | `assets/models/baits/kasza.glb` |
+| bait_pellet_8 | #6 | 1500 | 800 | 662 | 0.42 | nie (wariant) |
+| bait_ciasto | #10 | 2500 | 800 | 694 | 0.46 | `assets/models/baits/ciasto.glb` |
+| bait_skorka_chleba | #10 | 3000 | 800 | 694 | 1.71 | nie (wariant) |
+| bait_pedrak | #4 | 5000 | 1500 | 738 | 1.47 | `assets/models/baits/pedrak.glb` |
+| bait_jetka | #12 | 5000 | 1500 | 454 | 1.25 | `assets/models/baits/jetka.glb` |
+| bait_chrabaszcz | #6 | 6000 | 1500 | 662 | 1.48 | `assets/models/baits/chrabaszcz.glb` |
+| bait_kulka_czosnkowa | #6 | 3500 | 800 | 662 | 0.71 | `assets/models/baits/kulka_czosnkowa.glb` |
+| bait_kulka_plywajaca | #6 | 3500 | 800 | 662 | 0.68 | `assets/models/baits/kulka_plywajaca.glb` |
+| bait_livebait_ukleja_dorsal | #2 | 30000 | – | 758 | 2.69 | nie (wariant) |
+| bait_martwa_rybka | 1/0 | 30000 | – | 742 | 2.87 | `assets/models/baits/martwa_rybka.glb` |
+

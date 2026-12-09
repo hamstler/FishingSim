@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cad.glb import tessellate, write_glb  # noqa: E402
 
 GENERATOR = "bait_hook"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 # ---------------------------------------------------------------- game scale (tools/tackle/generate_hooks.py)
@@ -307,7 +307,8 @@ class Hook:
             ts.AddWire(Wire([Edge.make_ellipse(max(base_a * sc, 1e-3), max(base_b * sc, 0.7e-3), pl)]).wrapped)
         ts.AddVertex(Vertex(*tip).wrapped)
         ts.Build()
-        self.barbs.append({"root": root.tolist(), "tip": tip.tolist()})
+        self.barbs.append({"root": root.tolist(), "tip": tip.tolist(), "a": float(base_a), "b": float(base_b),
+                           "x": np.cross(side, ax).tolist(), "ax": ax.tolist()})
         return Solid(ts.Shape())
 
     def barb_point(self):
@@ -334,6 +335,64 @@ class Hook:
         root = self.P[i] + np.array([-0.3 * d / 2, 0.0, 0.0])
         return self._barb(root, np.array([0.0, 0.0, 1.0]), np.array([-1.0, 0.0, 0.0]), 1.5 * d, 0.62 * d,
                           0.36 * d, 0.24 * d, np.array([0.0, 1.0, 0.0]))
+
+    # -------------------------------------------------------- the game's LOD0: a light tube on the same centreline
+    def lod0_mesh(self, sides=8, max_turn=14.0):
+        """The wire as a tube mesh (not a tessellation of the solid: OCC packs ~4k triangles round a 0.3 mm wire):
+        the same sections as the solid (forged oval, spade, needle point), a ring every max_turn degrees of bend or
+        2.5 wires of straight, 0.7 wires near the ends; the barbs as 4-sided pyramids. ~1-2k triangles."""
+        P, S, T, total, d = self.P, self.S, self.T, self.total, self.d
+        tl = self.p.get("point_taper", 5.0) * d
+        keep, last = [0], 0
+        for i in range(1, len(P) - 1):
+            ang = math.degrees(math.acos(max(-1.0, min(1.0, float(T[i] @ T[last])))))
+            near_end = S[i] < 2.0 * d or total - S[i] < tl * 1.1
+            if ang > max_turn or S[i] - S[last] > (0.7 * d if near_end else 2.5 * d):
+                keep.append(i)
+                last = i
+        Y = np.array([0.0, 1.0, 0.0])
+        V, F = [], []
+        th = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+        for i in keep:
+            a, b = self.radius_at(i, S[i], total, P)
+            n = np.cross(Y, T[i]); n /= np.linalg.norm(n)
+            w = np.cross(T[i], n)
+            for t in th:
+                V.append(P[i] + a * math.cos(t) * n + b * math.sin(t) * w)
+        R = len(keep)
+        for r in range(R - 1):
+            for k in range(sides):
+                a0, a1 = r * sides + k, r * sides + (k + 1) % sides
+                b0, b1 = a0 + sides, a1 + sides
+                F += [(a0, a1, b0), (a1, b1, b0)]
+        # start cap (the eye's cut end / the spade's crown): a fan round its centre
+        c0 = len(V); V.append(P[0])
+        for k in range(sides):
+            F.append((c0, (k + 1) % sides, k))
+        # needle tip
+        ct = len(V); V.append(P[-1])
+        base = (R - 1) * sides
+        for k in range(sides):
+            F.append((base + k, base + (k + 1) % sides, ct))
+        for bb in self.barbs:
+            root, tip = np.array(bb["root"]), np.array(bb["tip"])
+            x = np.array(bb["x"]); ax = np.array(bb["ax"]); y = np.cross(ax, x)
+            o = len(V)
+            for t in (0, 0.5 * math.pi, math.pi, 1.5 * math.pi):
+                V.append(root + bb["a"] * math.cos(t) * x + bb["b"] * math.sin(t) * y)
+            V.append(tip)
+            for k in range(4):
+                F.append((o + k, o + (k + 1) % 4, o + 4))
+            F += [(o, o + 2, o + 1), (o, o + 3, o + 2)]
+        V, F = np.array(V), np.array(F, np.uint32)
+        # wind every triangle outwards from the wire's centreline
+        from scipy.spatial import cKDTree
+        cen = V[F].mean(axis=1)
+        _, ci = cKDTree(P).query(cen)
+        nrm = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+        flip = np.einsum('ij,ij->i', nrm, cen - P[ci]) < 0
+        F[flip] = F[flip][:, [0, 2, 1]]
+        return V, F
 
     # -------------------------------------------------------- points for the baits and the game
     def points(self):
@@ -372,9 +431,8 @@ def build(spec, hid, out):
     BRepTools.Clean_s(sol.wrapped)
     V, Tr = tessellate(sol, tol, 0.15)
     ntri = write_glb(os.path.join(out, hid + ".glb"), hid, V, Tr)
-    # the game's LOD0: the same solid tessellated coarser (silhouette error 6 % of the wire, 30 deg facets)
-    BRepTools.Clean_s(sol.wrapped)
-    V0, T0 = tessellate(sol, 0.06 * H.d, 0.5)
+    # the game's LOD0: a tube mesh on the same centreline and sections (a tessellation of the solid was 3-6k)
+    V0, T0 = H.lod0_mesh()
     ntri0 = write_glb(os.path.join(out, hid + "_lod0.glb"), hid, V0, T0)
     bb = sol.bounding_box()
     # measured from the solid (not the inputs): overall length, gape (inner), throat

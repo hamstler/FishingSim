@@ -1,0 +1,110 @@
+{
+ "id": "bait_maggots_3",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "maggots",
+ "game_bait_id": "maggot",
+ "hook": "hook_sode_16_red",
+ "hook_label": "#16",
+ "hook_size": 16,
+ "hook_length_mm": 8.58,
+ "lod": "game LOD0",
+ "triangles_bait": 3000,
+ "triangles_bait_master": 27880,
+ "budget": 3000,
+ "triangles_hook": 454,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    0.0,
+    0.0,
+    8.009
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    3.861,
+    0.0,
+    4.039
+   ],
+   "gltf_m": [
+    0.003861,
+    -0.003971,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    3.675,
+    0.0,
+    2.824
+   ],
+   "gltf_m": [
+    0.003675,
+    -0.005186,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    1.93,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.00193,
+    -0.008009,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    2.101,
+    0.0,
+    0.56
+   ],
+   "gltf_m": [
+    0.002101,
+    -0.007449,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_maggots_3_Hook",
+   "tris": 454
+  },
+  {
+   "name": "bait_maggots_3_Bait",
+   "tris": 792
+  }
+ ],
+ "notes": [
+  "3 maggots hooked through the rim of the end segment",
+  "QA overlap between maggots: 1.50 mm deepest before contact (placement search 400 tries); 4251 vertices squashed onto contact planes, 0.181 mm left after",
+  "placement: bend_start 0.36 swing -50 roll 22, bend_start 0.50 swing -20 roll 176, bend_start 0.64 swing 21 roll 264"
+ ],
+ "size_mb": 0.681,
+ "baked": {
+  "bait_maggots_3_Bait": {
+   "col": "textures/bait_maggots_3_Bait_col.png",
+   "nrm": "textures/bait_maggots_3_Bait_nrm.png",
+   "orm": "textures/bait_maggots_3_Bait_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_maggots_3_lod1.glb",
+  "triangles_bait": 796,
+  "size_mb": 0.601
+ },
+ "installed_as": "maggot"
+}

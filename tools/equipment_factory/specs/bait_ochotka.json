@@ -1,0 +1,90 @@
+{
+ "id": "bait_ochotka",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "worm",
+ "game_bait_id": "ochotka",
+ "hook": "hook_sode_16_red",
+ "seed": 3,
+ "budget_tris": 1500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "rig": "head_once",
+ "at": 0.55,
+ "head_mm": 0.9,
+ "yaw_deg": 10,
+ "worm": {
+  "species": "Chironomus plumosus larva (ochotka, bloodworm)",
+  "length_mm": 15,
+  "diameter_mm": 1.1,
+  "segments": 12,
+  "clitellum_segments": [
+   0,
+   1
+  ],
+  "clitellum_swell": 0.0,
+  "status": "S: bait bloodworm 10-20 mm x 1-1.5 mm, 12 body segments (3 thoracic + 9 abdominal); colour P",
+  "colour_dorsal": [
+   0.62,
+   0.06,
+   0.07
+  ],
+  "colour_posterior": [
+   0.66,
+   0.08,
+   0.08
+  ],
+  "colour_ventral": [
+   0.74,
+   0.14,
+   0.13
+  ],
+  "colour_clitellum": [
+   0.62,
+   0.06,
+   0.07
+  ],
+  "colour_furrow": [
+   0.42,
+   0.03,
+   0.04
+  ],
+  "head_len": 0.05,
+  "tail_len": 0.08,
+  "tail_flatten": 0.0,
+  "furrow_width": 0.1,
+  "furrow_depth": 0.09,
+  "segment_warp": 0.0,
+  "ring_step": 0.1,
+  "around": 14
+ },
+ "hang": {
+  "sag": 0.2,
+  "curl": 0.12,
+  "curl_len": 7.0,
+  "tail_coil": 0.25,
+  "plane": [
+   0.5,
+   1,
+   0
+  ]
+ },
+ "note": "no head capsule or prolegs yet (the worm builder): at 1 mm across they are below the game's view",
+ "macros": [
+  {
+   "name": "stitch",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    -0.5
+   ],
+   "radius_mm": 2.5,
+   "view": "q34"
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+{
+ "id": "bait_chrabaszcz",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "chafer",
+ "game_bait_id": "chrabaszcz",
+ "hook": "hook_iseama_6_ptfe",
+ "seed": 5,
+ "budget_tris": 6000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "chafer": {
+  "what": "Melolontha melolontha adult (male)",
+  "length_mm": 26.0,
+  "status": "S: adults 20-30 mm; colours P from photographs",
+  "colour_elytra": [
+   0.5,
+   0.29,
+   0.13
+  ],
+  "colour_legs": [
+   0.46,
+   0.25,
+   0.1
+  ],
+  "lamellae": 7,
+  "hook_x_mm": 3.6,
+  "hook_z_mm": -0.8
+ },
+ "place": {
+  "at": 0.5,
+  "from": "bend_start",
+  "to": "bend_end",
+  "up": [
+   0,
+   0,
+   1
+  ],
+  "swing_deg": 0
+ },
+ "bake_px": 1024,
+ "lod1_tris": 1500,
+ "macros": [
+  {
+   "name": "thorax",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 9.0,
+   "view": "q34"
+  },
+  {
+   "name": "antenna",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    9,
+    0
+   ],
+   "radius_mm": 7.0,
+   "view": "top"
+  }
+ ]
+}

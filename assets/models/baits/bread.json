@@ -1,0 +1,108 @@
+{
+ "id": "bait_bread_flake",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "bread",
+ "game_bait_id": "bread",
+ "hook": "hook_chinu_10_spade_nickel",
+ "hook_label": "#10",
+ "hook_size": 10,
+ "hook_length_mm": 14.24,
+ "lod": "game LOD0",
+ "triangles_bait": 3500,
+ "triangles_bait_master": 50400,
+ "budget": 3500,
+ "triangles_hook": 470,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    0.0,
+    0.0,
+    12.876
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    5.755,
+    0.0,
+    6.844
+   ],
+   "gltf_m": [
+    0.005755,
+    -0.006032,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    5.758,
+    0.0,
+    5.161
+   ],
+   "gltf_m": [
+    0.005758,
+    -0.007714,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    3.067,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.003067,
+    -0.012876,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    -1.3,
+    0.0,
+    7.223
+   ],
+   "gltf_m": [
+    -0.0013,
+    -0.005652,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_bread_flake_Hook",
+   "tris": 470
+  },
+  {
+   "name": "bait_bread_flake_Bread",
+   "tris": 800
+  }
+ ],
+ "notes": [
+  "crumb flake 10 x 5 x 10 mm pinched on the shank"
+ ],
+ "size_mb": 0.985,
+ "baked": {
+  "bait_bread_flake_Bread": {
+   "col": "textures/bait_bread_flake_Bread_col.png",
+   "nrm": "textures/bait_bread_flake_Bread_nrm.png",
+   "orm": "textures/bait_bread_flake_Bread_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_bread_flake_lod1.glb",
+  "triangles_bait": 800,
+  "size_mb": 0.855
+ },
+ "installed_as": "bread"
+}

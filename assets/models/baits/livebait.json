@@ -1,0 +1,110 @@
+{
+ "id": "bait_livebait_ukleja",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "livebait",
+ "game_bait_id": "livebait",
+ "hook": "hook_livebait_2_nickel",
+ "hook_label": "#2",
+ "hook_size": 2,
+ "hook_length_mm": 25.82,
+ "lod": "game LOD0",
+ "triangles_bait": 30000,
+ "triangles_bait_master": 30000,
+ "budget": 30000,
+ "triangles_hook": 758,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    -0.747,
+    0.0,
+    24.773
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    12.245,
+    0.0,
+    14.367
+   ],
+   "gltf_m": [
+    0.012993,
+    -0.010405,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    11.899,
+    0.0,
+    11.856
+   ],
+   "gltf_m": [
+    0.012646,
+    -0.012916,
+    -0.0
+   ]
+  },
+  "EyeCentre": {
+   "hook_frame_mm": [
+    -0.747,
+    0.0,
+    24.773
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    6.123,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.00687,
+    -0.024773,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    12.245,
+    0.0,
+    9.752
+   ],
+   "gltf_m": [
+    0.012993,
+    -0.015021,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_livebait_ukleja_Hook",
+   "tris": 758
+  },
+  {
+   "name": "bait_livebait_ukleja_Fish",
+   "tris": 30000
+  }
+ ],
+ "notes": [
+  "ukleja (Alburnus alburnus) 90 mm hooked through the upper lip"
+ ],
+ "size_mb": 2.69,
+ "baked": {},
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": null,
+ "installed_as": "livebait"
+}

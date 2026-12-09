@@ -1,7 +1,7 @@
 {
  "id": "bait_boilie_hair",
  "generator": "bait_build",
- "generator_version": "0.1.0",
+ "generator_version": "0.2.0",
  "kind": "boilie_hair",
  "game_bait_id": "boilie",
  "hook": "hook_iseama_6_ptfe",
@@ -11,8 +11,8 @@
   "diameter_mm": 15.0,
   "status": "S: standard boilie sizes 10/12/15/18/20/24 mm; colours P",
   "colour_lin": [
-   0.33,
-   0.065,
+   0.19,
+   0.055,
    0.022
   ],
   "speck_dark_lin": [
@@ -26,21 +26,27 @@
    0.17
   ],
   "around": 96,
-  "rings": 72
+  "rings": 72,
+  "colour_note": "v0.2: a darker fishmeal red-brown (v0.1 0.33/0.065/0.022 read as pastel salmon)"
  },
  "hair": {
   "braid_mm": 0.3,
   "turns": 7,
   "gap_mm": 3.5,
   "drill_mm": 1.1,
-  "stop_len_mm": 6.0,
+  "stop_len_mm": 7.0,
   "hooklink_mm": 38.0,
   "colour_lin": [
    0.045,
    0.06,
    0.032
   ],
-  "status": "S: 15-25 lb coated braid 0.25-0.35 mm; knotless knot 5-8 turns; hair gap 3-6 mm"
+  "status": "S: 15-25 lb coated braid 0.25-0.35 mm; knotless knot 5-8 turns; hair gap 3-6 mm",
+  "stop_colour_lin": [
+   0.16,
+   0.22,
+   0.09
+  ]
  },
  "budget_tris": 3500,
  "views": [

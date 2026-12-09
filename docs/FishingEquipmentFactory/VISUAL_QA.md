@@ -122,3 +122,24 @@ Słabe, do następnej wersji:
 - **GLB do gry niesie tylko kolor wierzchołków i stałe współczynniki.** Cętki kulki, pory chleba i połysk robaka są tylko w renderach. Bake tekstur to pierwszy punkt v0.2. Kulka i stoper nie mają w GLB koloru wierzchołków, więc dostają stały kolor bazowy.
 - **Czerwie: budżet 3000 przekroczony** (3316 tr.). Decymacja liczy każde ciało osobno, a tarczki przetchlinek dochodzą do tego.
 - **Haczyki**: łopatka wychodzi na 2,2–2,3 d szerokości zamiast 2,6 d ze specu (zaokrąglona korona i rozstaw przekrojów). Rzeczywistego haczyka do porównania nie mierzyłem.
+
+## Przynęty na haczyk v0.2: iteracje (2026-12-09)
+
+Arkusze: `renders/bait_new_mat_v0.2.jpg` (nowe przynęty), `bait_new_scale_v0.2.jpg` (z linijką), `bait_macro_v0.2.jpg`, `bait_fixed_v0.2.jpg` (poprawione benchmarki), `bait_glb_v0.2.jpg` (GLB LOD0/LOD1 po imporcie).
+
+| Przynęta | Co było źle w pierwszym renderze | Poprawka |
+|---|---|---|
+| konopie | biała szczelina niewidoczna; dwa ziarna się przenikały | szersza szczelina z wybrzuszeniem brzegów; jedno ziarno |
+| pellet | gwiazda trójkątów na biegunie walca | oś walca w poprzek drutu |
+| kasza | płaskie ziarna zbite w grudę | grubsze ziarna, rozstawione: dwa na łuku, jedno przy ostrzu |
+| skórka chleba | kolce w miąższu, różowa skórka, ostrze w środku kawałka | płytsze pory, gęstsza siatka, złotobrązowa skórka; przebita przez róg, zwisa pod łukiem |
+| pędrak | przetchlinki jak duże plamy | mniejsze i ciemniejsze |
+| jętka, chrabąszcz | owad leżał na boku (kierunek „w górę” równoległy do ostrza) | przebicie w dnie łuku, „w górę” = trzonek |
+| chrabąszcz | pokrywy gładkie i błyszczące jak plastik | wyższe żeberka, punktowanie, nalot włosków, mniej coat |
+| dendrobena | za jasna, cielista | ciemniejszy purpurowy grzbiet, węższe jasne pierścienie |
+| pinkie | wyglądały jak białe czerwie | różowawy odcień |
+| kukurydza, kulka, czerwie | uwagi użytkownika do v0.1 | zob. BAIT_GENERATOR_SPEC.md, „Przynęty v0.2” |
+
+Kontrola GLB (`check_glb.py`, import do pustej sceny): konopie, skórka, pędrak, jętka, chrabąszcz i dendrobena w LOD0 i LOD1 mają tekstury, punkty montażowe i właściwe wymiary w mm. LOD1 różni się od LOD0 tylko obrysem z bliska.
+
+Zostaje (v0.3): jętka ma za szerokie skrzydła, a w grze są nieprzezroczyste. Pokrywy chrabąszcza wciąż trochę błyszczą. Brzeg skórki chleba jest kanciasty.

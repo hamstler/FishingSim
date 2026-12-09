@@ -183,6 +183,19 @@ def worm_on_hook(spec, hook, coll, mats):
     """rig "threaded": the worm pushed up the shank from the bend, head under the eye, the point out through its side
     and the rest hanging; "head_twice": hooked twice through the head end, the body free; "once": hooked once through
     its middle (both halves hanging)."""
+    if spec.get("bunch"):
+        objs, notes, held = [], [], None
+        for k, entry in enumerate(spec["bunch"]):
+            sub = dict(spec)
+            sub.pop("bunch")
+            sub["worm"] = {**spec["worm"], **entry.get("worm", {})}
+            sub.update({kk: v for kk, v in entry.items() if kk != "worm"})
+            sub["name_suffix"] = str(k)
+            r = worm_on_hook(sub, hook, coll, mats)
+            objs += r["objects"]
+            notes += ["worm %d: %s" % (k, n) for n in r["notes"]]
+            held = r["points"]["BaitHeld"] if held is None else held
+        return {"objects": objs, "points": {"BaitHeld": held}, "notes": notes}
     w = spec["worm"]
     rig = spec.get("rig", "threaded")
     seed = spec.get("seed", 1)
@@ -227,19 +240,39 @@ def worm_on_hook(spec, hook, coll, mats):
         surf = worm_body(path, w, seed, held_s=0.0, free_from=used)
         held = p2
         notes.append("hooked twice through the first %.0f mm" % used)
-    else:  # once, through the middle
-        s1 = hook.s_of_fraction(0.5, "bend_start", "bend_end")
+    elif rig == "head_once":
+        # one stitch through the head end (bloodworm, small worms): the worm crosses the wire, the rest hangs
+        s1 = hook.s_of_fraction(spec.get("at", 0.5), spec.get("from", "bend_start"), spec.get("to", "bend_end"))
         p1, t1 = hook.at(s1)
-        y = np.array([0.0, 1.0, 0.0])
-        half = L / 2
+        yaw = math.radians(spec.get("yaw_deg", 0.0))
+        y = np.array([math.sin(yaw), math.cos(yaw), 0.0])
+        y -= t1 * (y @ t1)
+        y /= np.linalg.norm(y)
+        hm = spec.get("head_mm", 1.2)
+        ctrl = [p1 - y * hm, p1, p1 + y * hm * 1.2 + np.array([0, 0, -0.3 * hm])]
+        head = bc.catmull(ctrl, 10)
+        used = bc.length(head)
+        free = hang(head[-1], head[-1] - head[-2], L - used, spec.get("hang", {}), seed)
+        path = np.vstack([head, free[1:]])
+        surf = worm_body(path, w, seed, held_s=hm, free_from=used)
+        held = p1
+        notes.append("hooked once through the head end (%.1f mm from the tip)" % hm)
+    else:  # once, through the middle (or at "body_at" of its length)
+        s1 = hook.s_of_fraction(spec.get("at", 0.5), spec.get("from", "bend_start"), spec.get("to", "bend_end"))
+        p1, t1 = hook.at(s1)
+        yaw = math.radians(spec.get("yaw_deg", 0.0))
+        y = np.array([math.sin(yaw), math.cos(yaw), 0.0])
+        y -= t1 * (y @ t1)
+        y /= np.linalg.norm(y)
+        half = L * spec.get("body_at", 0.5)
         a = hang(p1, -y + np.array([0, 0, -0.15]), half, spec.get("hang", {}), seed)
-        b = hang(p1, y + np.array([0, 0, -0.15]), half, spec.get("hang", {}), seed + 7)
+        b = hang(p1, y + np.array([0, 0, -0.15]), L - half, spec.get("hang", {}), seed + 7)
         path = np.vstack([a[::-1], b[1:]])
         surf = worm_body(path, w, seed, held_s=half, free_from=None)
         held = p1
-        notes.append("hooked once through the middle")
+        notes.append("hooked once at %.0f %% of its length" % (100 * spec.get("body_at", 0.5)))
     bm = surf.to_bmesh()
-    ob = bc.to_object(spec["id"] + "_Worm", bm, coll, (mats["worm"],))
+    ob = bc.to_object(spec["id"] + "_Worm" + spec.get("name_suffix", ""), bm, coll, (mats["worm"],))
     return {"objects": [ob], "points": {"BaitHeld": held}, "notes": notes, "length_mm": surf.length}
 
 
@@ -374,47 +407,64 @@ def _overlap(bodies):
     return max(0.0, worst)
 
 
-def _squash(surfs, cls):
+def _squash(surfs, cls, passes=3):
     """Soft contact: where two bodies overlap, both are flattened onto a shared plane between their centrelines (a
-    pressed maggot, not one passing through another). Works on the numpy grids before the meshes exist."""
+    pressed maggot, not one passing through another). Per vertex: its own ring's centre, the other body's nearest
+    centreline point, the plane split by the two radii; a few passes (v0.1 used one plane per ring and left 0.67 mm).
+    Works on the numpy grids before the meshes exist."""
     moved = 0
-    for i in range(len(surfs)):
-        for j in range(len(surfs)):
-            if i == j:
-                continue
-            Vi = surfs[i].V
-            ci, cj = cls[i], cls[j]
-            n_r, k = Vi.shape[0], Vi.shape[1]
-            for r in range(n_r):
-                a = ci[r, :3]
-                d = np.linalg.norm(cj[:, :3] - a, axis=1)
-                q = int(np.argmin(d))
-                if d[q] >= ci[r, 3] + cj[q, 3]:
+    for _ in range(passes):
+        for i in range(len(surfs)):
+            for j in range(len(surfs)):
+                if i == j:
                     continue
-                b = cj[q, :3]
-                nrm = (b - a) / max(d[q], 1e-6)
-                # the plane where the two surfaces meet, split by their radii
-                m = a + nrm * (d[q] * ci[r, 3] / (ci[r, 3] + cj[q, 3]))
-                h = (Vi[r] - m) @ nrm
-                over = h > 0
-                if over.any():
-                    Vi[r, over] -= np.outer(h[over], nrm)
-                    moved += int(over.sum())
+                Vi = surfs[i].V
+                ci, cj = cls[i], cls[j]
+                for r in range(Vi.shape[0]):
+                    a = ci[r, :3]
+                    v = Vi[r]                                              # (k, 3)
+                    dv = np.linalg.norm(v[:, None, :] - cj[None, :, :3], axis=2)
+                    q = np.argmin(dv, axis=1)
+                    b = cj[q, :3]
+                    ab = b - a
+                    dab = np.maximum(np.linalg.norm(ab, axis=1), 1e-6)
+                    close = dab < ci[r, 3] + cj[q, 3]
+                    if not close.any():
+                        continue
+                    nrm = ab / dab[:, None]
+                    m = a + nrm * (dab * ci[r, 3] / (ci[r, 3] + cj[q, 3]))[:, None]
+                    h = np.einsum('ij,ij->i', v - m, nrm)
+                    over = close & (h > 0)
+                    if over.any():
+                        v[over] -= nrm[over] * h[over][:, None]
+                        moved += int(over.sum())
     return moved
 
 
 def _overlap_vertices(surfs, cls):
-    """Deepest vertex of any body inside another's tube (mm), after the squash."""
+    """Deepest vertex of any body behind another body's real (squashed) surface, mm: for each vertex the other
+    body's nearest vertex and that vertex's outward direction from its ring's centre (v0.1 measured against 0.92 of the
+    other's round radius, which counted a correct flat contact as overlap)."""
     worst = 0.0
     for i in range(len(surfs)):
         V = surfs[i].V.reshape(-1, 3)[::2]
         for j in range(len(surfs)):
             if i == j:
                 continue
-            cj = cls[j][::2]
-            d = np.linalg.norm(V[:, None, :] - cj[None, :, :3], axis=2)
-            q = np.argmin(d, axis=1)
-            worst = max(worst, float(np.max(cj[q, 3] * 0.92 - d[np.arange(len(V)), q])))
+            Vj = surfs[j].V
+            Nj = Vj - cls[j][:, None, :3]
+            Vj = Vj.reshape(-1, 3)
+            Nj = Nj.reshape(-1, 3)
+            Nj /= np.maximum(np.linalg.norm(Nj, axis=1), 1e-9)[:, None]
+            for c0 in range(0, len(V), 600):
+                v = V[c0:c0 + 600]
+                d = np.linalg.norm(v[:, None, :] - Vj[None, :, :], axis=2)
+                q = np.argmin(d, axis=1)
+                near = d[np.arange(len(v)), q] < 1.0
+                if not near.any():
+                    continue
+                depth = -np.einsum('ij,ij->i', v - Vj[q], Nj[q])
+                worst = max(worst, float(np.max(np.where(near, depth, 0.0))))
     return max(0.0, worst)
 
 
@@ -534,9 +584,9 @@ def kernel_surface(g, seed):
 
     def half(hz):
         """Half width and half thickness of the straight wedge at relative height hz (0 tip .. 1 crown)."""
-        wf = 0.3 + 0.7 * hz ** 0.7
-        tf = 0.6 + 0.4 * hz ** 0.5
-        bulge = 1 + 0.07 * math.sin(math.pi * min(1.0, hz * 1.1))      # plump, convex sides
+        wf = g.get("tip_width", 0.3) + (1 - g.get("tip_width", 0.3)) * hz ** g.get("taper_exp", 0.7)
+        tf = g.get("tip_thick", 0.6) + (1 - g.get("tip_thick", 0.6)) * hz ** 0.5
+        bulge = 1 + g.get("bulge", 0.07) * math.sin(math.pi * min(1.0, hz * 1.1))      # plump, convex sides
         return W / 2 * wf * bulge, Tk / 2 * tf * bulge
     # rows: the pedicel cap (a quarter circle onto the axis), the wedge, the crown's rounded edge onto a flat top
     rows = []
@@ -584,7 +634,7 @@ def kernel_surface(g, seed):
             y = max(b, 1e-3) * math.copysign(abs(s_) ** (2 / e), s_)
             zz = z
             if kind == "flat":
-                zz += 0.45 * (1 - p * p) - 0.12 * math.exp(-(p / 0.3) ** 2)   # a domed crown, a small dent
+                zz += g.get("crown_dome_mm", 0.45) * (1 - p * p) - g.get("crown_dent_mm", 0.12) * math.exp(-(p / 0.3) ** 2)
             # germ dimple on +Y, low on the face
             gx, gz = x / (W * 0.24), (z + 0.08 * H) / (H * 0.28)
             gd = max(0.0, 1 - gx * gx - gz * gz)
@@ -737,8 +787,8 @@ def boilie_on_hair(spec, hook, coll, mats):
 
     def disp(dv):
         v = Vector(dv)
-        lump = 0.014 * R * noise.noise(v * 1.6 + off) + 0.007 * R * noise.noise(v * 4.5 + off)
-        grain = 0.018 * noise.noise(v * R * 2.2 + off)
+        lump = b.get("lump", 1.0) * (0.014 * R * noise.noise(v * 1.6 + off) + 0.007 * R * noise.noise(v * 4.5 + off))
+        grain = b.get("grain", 1.0) * 0.018 * noise.noise(v * R * 2.2 + off)
         flat = -0.012 * R * dv[2] ** 2                  # rolled boilies are a hair flatter at the poles
         return lump + grain + flat
     surf = sphere_surface(R, b.get("around", 96), b.get("rings", 72), disp, centre)
@@ -782,18 +832,19 @@ def shank_x(hook, z):
 
 
 def bone_stop(c, length_mm):
-    """A dumbbell boilie stop along Y: two lobes on a thin waist (lathe)."""
+    """A dumbbell boilie stop along X (across the hair's loop, which lies in the YZ plane): two lobes on a thin waist
+    (lathe). v0.1 laid it along Y: end-on to the side views (an amber drop) and not through its loop."""
     prof = []
     L = length_mm
     n = 40
     for i in range(n + 1):
         y = -L / 2 + L * i / n
         q = abs(y) / (L / 2)
-        r = 0.42 + 0.38 * bc.smoothstep(0.35, 0.8, q)
+        r = 0.34 + 0.4 * bc.smoothstep(0.4, 0.8, q)
         if q > 0.85:
             r *= math.sqrt(max(0.0, 1 - ((q - 0.85) / 0.15) ** 2)) * 0.9 + 0.1
         prof.append((r, y))
-    P = np.array([[0, y, 0] for _, y in prof], float) + c
+    P = np.array([[y, 0, 0] for _, y in prof], float) + c
     rs = [r for r, _ in prof]
     surf = bc.tube_surface(P, lambda i, s, th: rs[i], 16, up=(0, 0, 1))
     surf.uv2 = np.zeros((surf.n, surf.k + 1, 2))
@@ -914,7 +965,7 @@ def livebait(spec, hook, coll, mats, fish_glb):
         sel = co[np.abs(co[:, 1] - yd) < 1.0]
         top = sel[:, 2].max()
         target = np.array([0.0, yd, top - f.get("depth_under_back_mm", 3.0)])
-        s = hook.s_of_fraction(f.get("on_point", 0.5), "bend_end", "tip")
+        s = hook.s_of_fraction(f.get("on_point", 0.5), f.get("on_from", "bend_end"), f.get("on_to", "tip"))
     p, t = hook.at(s)
     # fish frame -> hook frame: the fish's midline plane (x = 0) is the hook's plane turned by yaw, so the wire
     # crosses the lip from below (lip) or the back from side to side (dorsal)
@@ -924,7 +975,10 @@ def livebait(spec, hook, coll, mats, fish_glb):
     pitch = math.radians(f.get("pitch_deg", 0.0))
     cp, sp = math.cos(pitch), math.sin(pitch)
     Rx = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]])
-    Rm = Rz @ Rx
+    roll = math.radians(f.get("roll_deg", 0.0))
+    cr, sr = math.cos(roll), math.sin(roll)
+    Ry = np.array([[cr, 0, sr], [0, 1, 0], [-sr, 0, cr]])
+    Rm = Rz @ Rx @ Ry
     co2 = (co - target) @ Rm.T + p
     for v, q in zip(me.vertices, co2):
         v.co = Vector(q) * MM

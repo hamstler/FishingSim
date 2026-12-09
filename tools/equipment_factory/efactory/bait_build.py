@@ -23,10 +23,10 @@ import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 from efactory import bait_common as bc  # noqa: E402
-from efactory import bait_mat, bait_shapes, geo, studio  # noqa: E402
+from efactory import bait_bake, bait_mat, bait_more, bait_shapes, geo, studio  # noqa: E402
 
 GENERATOR = "bait_build"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 REPO = os.path.dirname(os.path.dirname(HERE))
 
 
@@ -76,7 +76,7 @@ def build(spec, o, coll, mats, lod0=False):
                 c.objects.unlink(ob)
             coll.objects.link(ob)
     else:
-        res = bait_shapes.BUILDERS[kind](spec, hook, coll, mats)
+        res = {**bait_shapes.BUILDERS, **bait_more.BUILDERS}[kind](spec, hook, coll, mats)
     pts = dict(hook.pts)
     for k, v in res["points"].items():
         pts[k] = np.asarray(v, float)
@@ -183,10 +183,31 @@ def export(spec, o, hook_info):
     mats = bait_mat.library(spec)
     hook, hob, res, pts = build(spec, o, coll, mats, lod0=True)
     bait = [ob for ob in res["objects"] if ob.type == 'MESH']
+    if spec["kind"] != "livebait" and len(bait) > 1:
+        # one bait = one mesh, one baked texture set, one material in the game (an insect has ~40 parts)
+        bpy.ops.object.select_all(action='DESELECT')
+        for ob in bait:
+            ob.select_set(True)
+        bpy.context.view_layer.objects.active = bait[0]
+        bpy.ops.object.join()
+        joined = bpy.context.view_layer.objects.active
+        joined.name = spec["id"] + "_Bait"
+        res["objects"] = [joined]          # every builder returns meshes only
+        bait = [joined]
     budget = spec.get("budget_tris", 4000)
     if spec["kind"] == "livebait":
         budget = max(budget, tri_count(bait))      # the game's own fish model is used as it is
     before = tri_count(bait)
+    # the masters to bake from (the procedural Cycles look): every bait mesh but the game's own fish and tiny parts
+    bakeable = [ob for ob in bait if spec["kind"] != "livebait" and tri_count([ob]) >= 200
+                and spec.get("bake", True)]
+    highs = {}
+    for ob in bakeable:
+        h = ob.copy()
+        h.data = ob.data.copy()
+        h.name = ob.name + "_master"
+        coll.objects.link(h)
+        highs[ob.name] = h
     if before > budget:
         ratio = budget / before
         for ob in bait:
@@ -196,7 +217,18 @@ def export(spec, o, hook_info):
             dm.ratio = ratio
             geo.apply_modifiers(ob)
     after = tri_count(bait)
+    baked = {}
+    for ob in bakeable:
+        h = highs[ob.name]
+        _, paths = bait_bake.bake(h, ob, ob.name, o["out"], px=int(spec.get("bake_px", 512)),
+                                  samples=int(spec.get("bake_samples", 16)))
+        baked[ob.name] = {k: os.path.relpath(v, o["out"]).replace("\\", "/") for k, v in paths.items()}
+        bpy.data.objects.remove(h)
+        if "Col" in ob.data.color_attributes:            # the colour is in the picture now: no COLOR_0 to multiply
+            ob.data.color_attributes.remove(ob.data.color_attributes["Col"])
     for ob in bait + [hob]:
+        if ob.name in baked:
+            continue
         for i, m in enumerate(ob.data.materials):
             if m is None or (spec["kind"] == "livebait" and ob is not hob):
                 continue
@@ -229,9 +261,31 @@ def export(spec, o, hook_info):
                                   export_all_vertex_colors=False)
     except TypeError:
         bpy.ops.export_scene.gltf(**kw)
+    # LOD1 (beyond ~1 m): the baked meshes collapsed further, the same pictures and mounts
+    lod1_budget = int(spec.get("lod1_tris", 800))
+    lod1_bait = [ob for ob in bait if spec["kind"] != "livebait"]
+    lod1_before = tri_count(lod1_bait)
+    if lod1_bait and lod1_before > lod1_budget:
+        r1 = lod1_budget / lod1_before
+        for ob in lod1_bait:
+            if tri_count([ob]) < 120:
+                continue
+            dm = ob.modifiers.new("Decimate1", 'DECIMATE')
+            dm.ratio = r1
+            geo.apply_modifiers(ob)
+    path1 = os.path.join(o["out"], spec["id"] + "_lod1.glb")
+    lod1_after = tri_count(lod1_bait) if lod1_bait else 0
+    if lod1_bait:
+        kw1 = dict(kw, filepath=path1)
+        try:
+            bpy.ops.export_scene.gltf(**kw1, export_vertex_color='NAME', export_vertex_color_name="Col",
+                                      export_all_vertex_colors=False)
+        except TypeError:
+            bpy.ops.export_scene.gltf(**kw1)
     meta = {
         "id": spec["id"], "generator": GENERATOR, "generator_version": VERSION, "kind": spec["kind"],
         "game_bait_id": spec.get("game_bait_id"), "hook": spec["hook"], "hook_label": hook_info["label"],
+        "hook_size": hook_info["size"], "hook_length_mm": hook_info["length_mm"],
         "lod": "game LOD0", "triangles_bait": after, "triangles_bait_master": before, "budget": budget,
         "triangles_hook": tri_count([hob]),
         "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the "
@@ -241,6 +295,11 @@ def export(spec, o, hook_info):
         "parts": [{"name": ob.name, "tris": tri_count([ob])} for ob in [hob] + bait],
         "notes": res["notes"],
         "size_mb": round(os.path.getsize(path) / 1e6, 3),
+        "baked": baked,
+        "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM "
+                      "(G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+        "lod1": {"file": os.path.basename(path1), "triangles_bait": lod1_after,
+                 "size_mb": round(os.path.getsize(path1) / 1e6, 3)} if lod1_bait else None,
     }
     json.dump(meta, open(os.path.join(o["out"], spec["id"] + ".json"), "w"), indent=1)
     print("[export] %s: bait %d -> %d tris (budget %d), hook %d, %.2f MB" % (

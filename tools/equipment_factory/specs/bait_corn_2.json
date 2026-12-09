@@ -1,7 +1,7 @@
 {
  "id": "bait_corn_2",
  "generator": "bait_build",
- "generator_version": "0.1.0",
+ "generator_version": "0.2.0",
  "kind": "corn",
  "game_bait_id": "corn",
  "hook": "hook_chinu_10_blacknickel",
@@ -10,7 +10,7 @@
   "what": "canned sweet corn kernel (Zea mays saccharata)",
   "height_mm": 8.6,
   "width_mm": 7.4,
-  "thickness_mm": 4.4,
+  "thickness_mm": 4.0,
   "status": "S: sweet corn kernels 8-11 mm deep, 6-9 mm wide, 4-5 mm thick; colours P",
   "colour": [
    0.97,
@@ -29,8 +29,15 @@
   ],
   "around": 48,
   "rings": 40,
-  "crown_r_mm": 2.0,
-  "section_exp": 2.5
+  "crown_r_mm": 1.2,
+  "section_exp": 2.8,
+  "tip_width": 0.24,
+  "tip_thick": 0.55,
+  "taper_exp": 0.95,
+  "bulge": 0.03,
+  "crown_dome_mm": 0.22,
+  "crown_dent_mm": 0.18,
+  "shape_note": "v0.2: a straighter, more tapered wedge (tip 24 % of the crown's width), a nearly flat crown with a sharper edge (r 1.2 mm), 4.0 mm thick: v0.1 read as a bell / jelly bean"
  },
  "places": [
   {

@@ -20,6 +20,17 @@ namespace FishingSim.Game
         private Vector3 _hookAt, _hookVel;
         private bool _live;
         private string _bait = "";
+        private readonly MeshRenderer _hookRenderer, _baitRenderer;
+        // the bait factory's model of the bait on its own hook (StreamingAssets/Models/baits/<bait id>.glb), real size
+        private GameObject? _model;
+        private string? _modelPending;
+        private float _hookLength = 0.014f, _modelHookLength;
+
+        [System.Serializable]
+        private sealed class BaitMeta
+        {
+            public float hook_length_mm;
+        }
 
         /// <summary>Where the hook is (world).</summary>
         public Vector3 HookAt => _hookAt;
@@ -60,10 +71,12 @@ namespace FishingSim.Game
                 hook.Tube(Ring(i), Ring(i + 1), 0.016f, 0.016f, 6, steel, steel);
             }
             _hook = Part("Hook", hook.ToMesh("Rig hook"), _metal, 1f);
+            _hookRenderer = _hook.GetComponent<MeshRenderer>();
             var bait = new GameObject("Bait");
             bait.transform.SetParent(_hook, false);
             _baitMesh = bait.AddComponent<MeshFilter>();
             var br = bait.AddComponent<MeshRenderer>();
+            _baitRenderer = br;
             br.sharedMaterial = _baitPaint;
             br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _root.gameObject.SetActive(false);
@@ -91,13 +104,78 @@ namespace FishingSim.Game
             // a #10 is about 14 mm long, a #20 6 mm, a 1/0 26 mm
             float length = realSize > 0 ? Mathf.Clamp(0.031f * Mathf.Pow(0.925f, realSize), 0.004f, 0.03f) : 0.03f + 0.004f * -realSize;
             _hook.localScale = Vector3.one * length;
+            _hookLength = length;
             if (baitId == _bait)
+            {
+                FitModel();
                 return;
+            }
             _bait = baitId;
             var old = _baitMesh.sharedMesh;
             _baitMesh.sharedMesh = BaitMesh(baitId);
             if (old != null)
                 Object.Destroy(old);
+            DropModel();
+            string id = "baits/" + baitId;
+            if (System.IO.File.Exists(ModelLibrary.FileOf(id)))
+            {
+                ModelLibrary.Start(id);
+                _modelPending = id;
+            }
+        }
+
+        /// <summary>Puts the factory's model on once it has loaded (the built bait stays meanwhile, and if it is missing).</summary>
+        private void TakeModel()
+        {
+            if (_modelPending == null || !ModelLibrary.Settled(_modelPending))
+                return;
+            string id = _modelPending;
+            _modelPending = null;
+            var go = ModelLibrary.Spawn(id, _hook);
+            if (go == null)
+                return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var meta = ModelLibrary.Json(id);
+            _modelHookLength = meta != null ? JsonUtility.FromJson<BaitMeta>(meta).hook_length_mm * 0.001f : 0f;
+            // the model's origin is the eye (where the line is tied), its shank down -Y like the built hook; turn it so
+            // its point lies towards +Z as the built hook's does (whichever way the importer mirrored the axes)
+            var t = go.transform;
+            t.localPosition = Vector3.zero;
+            t.localRotation = Quaternion.identity;
+            t.localScale = Vector3.one;
+            var tip = ModelLibrary.Find(t, "PointTip");
+            if (tip != null)
+            {
+                var p = t.InverseTransformPoint(tip.position);
+                t.localRotation = Quaternion.Euler(0f, -Mathf.Atan2(p.x, p.z) * Mathf.Rad2Deg, 0f);
+            }
+            _model = go;
+            _hookRenderer.enabled = false;
+            _baitRenderer.enabled = false;
+            FitModel();
+        }
+
+        /// <summary>
+        /// The model is real size on its own hook. The hook in use may be another size: the whole model is scaled towards
+        /// it, but by no more than a quarter either way, so the bait stays near its real size.
+        /// </summary>
+        private void FitModel()
+        {
+            if (_model == null)
+                return;
+            float k = _modelHookLength > 0f ? Mathf.Clamp(_hookLength / _modelHookLength, 0.8f, 1.25f) : 1f;
+            _model.transform.localScale = Vector3.one * (k / _hookLength);
+        }
+
+        private void DropModel()
+        {
+            _modelPending = null;
+            if (_model != null)
+                Object.Destroy(_model);
+            _model = null;
+            _hookRenderer.enabled = true;
+            _baitRenderer.enabled = true;
         }
 
         /// <summary>The bait on the bend of the hook, in the hook's units (its length = 1).</summary>
@@ -182,6 +260,7 @@ namespace FishingSim.Game
         {
             if (!_root.gameObject.activeSelf)
                 _root.gameObject.SetActive(true);
+            TakeModel();
             dt = Mathf.Min(dt, 0.05f);
             if (!_live)
             {

@@ -1,0 +1,120 @@
+{
+ "id": "bait_pedrak",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "grub",
+ "game_bait_id": "pedrak",
+ "hook": "hook_baitholder_4_bronze",
+ "hook_label": "#4",
+ "hook_size": 4,
+ "hook_length_mm": 22.0,
+ "lod": "game LOD0",
+ "triangles_bait": 5000,
+ "triangles_bait_master": 20472,
+ "budget": 5000,
+ "triangles_hook": 738,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    -0.77,
+    0.0,
+    20.878
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    8.524,
+    0.351,
+    9.694
+   ],
+   "gltf_m": [
+    0.009294,
+    -0.011184,
+    -0.000351
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    8.329,
+    0.091,
+    7.375
+   ],
+   "gltf_m": [
+    0.009098,
+    -0.013503,
+    -9.1e-05
+   ]
+  },
+  "EyeCentre": {
+   "hook_frame_mm": [
+    -0.77,
+    0.0,
+    20.878
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    4.393,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.005163,
+    -0.020878,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    4.393,
+    0.0,
+    0.308
+   ],
+   "gltf_m": [
+    0.005163,
+    -0.02057,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_pedrak_Hook",
+   "tris": 738
+  },
+  {
+   "name": "bait_pedrak_Bait",
+   "tris": 1500
+  }
+ ],
+ "notes": [
+  "Melolontha grub 34 mm, 8.6 mm thick, curled 255 deg, hooked once through the side at 32 % of its length"
+ ],
+ "size_mb": 1.469,
+ "baked": {
+  "bait_pedrak_Bait": {
+   "col": "textures/bait_pedrak_Bait_col.png",
+   "nrm": "textures/bait_pedrak_Bait_nrm.png",
+   "orm": "textures/bait_pedrak_Bait_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_pedrak_lod1.glb",
+  "triangles_bait": 1500,
+  "size_mb": 1.345
+ },
+ "installed_as": "pedrak"
+}

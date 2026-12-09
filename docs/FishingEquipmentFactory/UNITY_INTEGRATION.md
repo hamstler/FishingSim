@@ -57,14 +57,13 @@ Przykład benchmarku (Blender, mm): HandlePivot (0, −24, −15), KnobPivot wzg
 
 Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez błędów. **Nie podpięty** do `Fishing.cs` (`DressSpool` wycina dziś nawój z modeli Meshy i skaluje go `SpoolShells`) i nie sprawdzony w grze. Podpięcie nastąpi po akceptacji geometrii.
 
-## Przynęty na haczyk (plan, nic nie podpięte)
+## Przynęty na haczyk (v0.2: podpięte w FloatRig, nieuruchomione w grze)
 
-Czeka na akceptację renderów przez użytkownika.
+- **Pliki**: `assets/models/baits/<id przynęty w grze>.glb` + `.json`, kopiowane z wyjścia fabryki przez `cad/bait_install.py` (tabela `INSTALL`: jeden model na id). Istniejący krok CI (`tools/unity/convert_glb.py assets/models → StreamingAssets/Models`) przenosi je do Unity bez zmian w workflow; PNG zostają PNG (konwerter przerabia tylko WebP i zbyt duże obrazy).
+- **Wczytanie** (`unity/Assets/Scripts/Game/FloatRig.cs`): `Dress(realSize, baitId)` jak dotąd buduje przynętę z MeshKit, a jeśli istnieje `Models/baits/<baitId>.glb`, zaczyna ładowanie przez `ModelLibrary.Start`. `Step` co klatkę sprawdza `ModelLibrary.Settled` i wtedy wiesza model pod haczykiem (`TakeModel`), ukrywa haczyk i przynętę z MeshKit. Brak modelu albo błąd wczytania: zostaje MeshKit.
+- **Układ**: początek GLB = LineAttach (oczko), trzonek w dół −Y jak w haczyku z MeshKit. Obrót wokół Y liczony z węzła `PointTip` tak, by ostrze wypadło na +Z jak w starym haczyku, bez zakładania, jak importer odbija osie.
+- **Skala**: model ma prawdziwe wymiary na własnym haczyku (`hook_length_mm` w JSON-ie). Gdy gracz ma haczyk innego rozmiaru, cały model skaluje się w stronę jego długości, ale najwyżej o ±25 %, żeby przynęta została blisko prawdziwej wielkości. Przy większej różnicy haczyk w wodzie ma zły numer (świadomy kompromis v0.2; docelowo: przynęta osobno od haczyka i dopasowanie do linii drutu).
+- **Materiał**: glTF PBR z wypalonymi teksturami (kolor, normalne, ORM) przez glTFast; cienie wyłączone jak w reszcie zestawu.
+- **Nie zrobione**: LOD1 (`<id>_lod1.glb` jest w wyjściu fabryki, nie instaluję go: przynęta w wodzie jest widoczna tylko z bliska), shader ruchu z TEXCOORD_1 („Motion”), punkty `BaitHeld`/`HairExit` w logice gry, przynęta `insect` (konik polny) bez modelu.
+- **Sprawdzone**: kompilacja FloatRig.cs i ModelLibrary.cs kompilatorem Roslyn z referencjami do bibliotek Unity 6000.6.4f1 i glTFast (bez błędów w tych plikach). **Nie** sprawdzone: build Unity i gra uruchomiona z modelami (do zrobienia przez kolejkę ciężkich zadań).
 
-- **Wczytanie**: `FloatRig.Dress(realSize, baitId)` dziś buduje haczyk i przynętę z MeshKit. Ścieżka fabryczna wczytuje `<bait>.glb` (początek = LineAttach), wiesza go na końcu przyponu i ukrywa przynętę z MeshKit. Haczyk bez przynęty: GLB haczyka (LOD0) z `hooks/`.
-- **Punkty montażowe** z JSON-a:
-  - `PointTip`: test przebicia i debug;
-  - `BaitHeld`: skubanie i zsuwanie przynęty (BaitWear);
-  - `HairExit` i `BoilieCentre`: metoda karpiowa.
-- **Ruch**: shader HDRP z TEXCOORD_1 („Motion”: x = łuk od miejsca trzymania, y = swoboda), przesunięcie wierzchołka `A·y²·sin(2π(x/λ − f·t))`. Amplituda rośnie z `BaitWear.Appeal`, jest 0 dla twardych przynęt. Żywiec: dotychczasowa fala pływania ryby, z pyskiem przypiętym do haczyka.
-- **Skala**: GLB jest w metrach, 1:1, tak jak dzisiejszy haczyk z `FloatRig.Dress` (to samo prawo długości). Przynęta z fabryki ma prawdziwe wymiary, więc kukurydza czy czerwie mogą być w grze mniejsze niż dzisiejsze bryły MeshKit. Do sprawdzenia przy integracji.

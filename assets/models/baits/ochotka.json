@@ -1,0 +1,108 @@
+{
+ "id": "bait_ochotka",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "worm",
+ "game_bait_id": "ochotka",
+ "hook": "hook_sode_16_red",
+ "hook_label": "#16",
+ "hook_size": 16,
+ "hook_length_mm": 8.58,
+ "lod": "game LOD0",
+ "triangles_bait": 1500,
+ "triangles_bait_master": 4228,
+ "budget": 1500,
+ "triangles_hook": 454,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    0.0,
+    0.0,
+    8.009
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    3.861,
+    0.0,
+    4.039
+   ],
+   "gltf_m": [
+    0.003861,
+    -0.003971,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    3.675,
+    0.0,
+    2.824
+   ],
+   "gltf_m": [
+    0.003675,
+    -0.005186,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    1.93,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.00193,
+    -0.008009,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    2.412,
+    0.0,
+    0.666
+   ],
+   "gltf_m": [
+    0.002412,
+    -0.007344,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_ochotka_Hook",
+   "tris": 454
+  },
+  {
+   "name": "bait_ochotka_Worm",
+   "tris": 800
+  }
+ ],
+ "notes": [
+  "hooked once through the head end (0.9 mm from the tip)"
+ ],
+ "size_mb": 0.312,
+ "baked": {
+  "bait_ochotka_Worm": {
+   "col": "textures/bait_ochotka_Worm_col.png",
+   "nrm": "textures/bait_ochotka_Worm_nrm.png",
+   "orm": "textures/bait_ochotka_Worm_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_ochotka_lod1.glb",
+  "triangles_bait": 800,
+  "size_mb": 0.288
+ },
+ "installed_as": "ochotka"
+}

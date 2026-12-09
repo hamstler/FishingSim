@@ -1,0 +1,108 @@
+{
+ "id": "bait_dendrobena_bunch",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "worm",
+ "game_bait_id": "worm",
+ "hook": "hook_chinu_1_0_bronze",
+ "seed": 8,
+ "budget_tris": 8000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "rig": "once",
+ "worm": {
+  "species": "Dendrobaena veneta (dendrobena), adult bait worm",
+  "length_mm": 72,
+  "diameter_mm": 4.2,
+  "segments": 110,
+  "clitellum_segments": [
+   25,
+   32
+  ],
+  "status": "S: bait dendrobena 60-120 mm x 3.5-5 mm, clitellum about segments 25/26-31/32; banded colouring P from photographs",
+  "colour_dorsal": [
+   0.3,
+   0.06,
+   0.11
+  ],
+  "colour_posterior": [
+   0.4,
+   0.1,
+   0.14
+  ],
+  "colour_ventral": [
+   0.6,
+   0.34,
+   0.32
+  ],
+  "colour_clitellum": [
+   0.66,
+   0.32,
+   0.26
+  ],
+  "colour_furrow": [
+   0.72,
+   0.52,
+   0.34
+  ],
+  "head_len": 0.06,
+  "tail_len": 0.15,
+  "tail_flatten": 0.35,
+  "clitellum_swell": 0.08,
+  "furrow_width": 0.13,
+  "furrow_depth": 0.04,
+  "segment_warp": 0.22,
+  "ring_step": 0.16,
+  "around": 26,
+  "colour_note": "the pale intersegmental bands of dendrobena come from colour_furrow (lighter than the body)"
+ },
+ "hang": {
+  "sag": 0.07,
+  "curl": 0.1,
+  "curl_len": 20.0,
+  "tail_coil": 0.1,
+  "plane": [
+   0.3,
+   1,
+   0
+  ]
+ },
+ "bunch": [
+  {
+   "at": 0.3,
+   "yaw_deg": -35,
+   "body_at": 0.42,
+   "seed": 8
+  },
+  {
+   "at": 0.5,
+   "yaw_deg": 5,
+   "body_at": 0.5,
+   "seed": 11
+  },
+  {
+   "at": 0.7,
+   "yaw_deg": 40,
+   "body_at": 0.58,
+   "seed": 13
+  }
+ ],
+ "note": "a bunch of three hooked once each (catfish, eel, big perch); the bodies are not checked for contact",
+ "macros": [
+  {
+   "name": "knot",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 9.0,
+   "view": "q34"
+  }
+ ]
+}

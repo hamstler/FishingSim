@@ -1,0 +1,109 @@
+{
+ "id": "bait_jetka",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "mayfly",
+ "game_bait_id": "jetka",
+ "hook": "hook_sode_12_red",
+ "hook_label": "#12",
+ "hook_size": 12,
+ "hook_length_mm": 11.71,
+ "lod": "game LOD0",
+ "triangles_bait": 5000,
+ "triangles_bait_master": 42208,
+ "budget": 5000,
+ "triangles_hook": 454,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    0.0,
+    0.0,
+    10.979
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    5.26,
+    0.0,
+    5.503
+   ],
+   "gltf_m": [
+    0.00526,
+    -0.005476,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    5.015,
+    0.0,
+    3.896
+   ],
+   "gltf_m": [
+    0.005015,
+    -0.007083,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    2.63,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.00263,
+    -0.010979,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    2.862,
+    0.0,
+    0.757
+   ],
+   "gltf_m": [
+    0.002862,
+    -0.010222,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_jetka_Hook",
+   "tris": 454
+  },
+  {
+   "name": "bait_jetka_Bait",
+   "tris": 1500
+  }
+ ],
+ "notes": [
+  "Ephemera adult: body 20 mm, wings 17 mm, tails 23 mm; hooked through the thorax",
+  "wings are opaque in the game's export (no alpha baked yet)"
+ ],
+ "size_mb": 1.253,
+ "baked": {
+  "bait_jetka_Bait": {
+   "col": "textures/bait_jetka_Bait_col.png",
+   "nrm": "textures/bait_jetka_Bait_nrm.png",
+   "orm": "textures/bait_jetka_Bait_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_jetka_lod1.glb",
+  "triangles_bait": 1500,
+  "size_mb": 1.136
+ },
+ "installed_as": "jetka"
+}
