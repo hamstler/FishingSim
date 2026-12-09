@@ -1,6 +1,6 @@
 # Project Precision: wędkarz V0.2, ubranie
 
-Stan na 2026-12-09, **czeka na akceptację użytkownika**. Ciało V0.1 (zaakceptowane) ubrane w koszulę flanelową, kamizelkę z kieszeniami, spodnie, buty i kapelusz, z włosami, brwiami, rzęsami, oczami i teksturą skóry. W grze jeszcze go nie ma (to V0.3).
+Stan na 2026-12-09, **czeka na akceptację użytkownika**. Ciało V0.1 (zaakceptowane) ubrane w koszulę flanelową, kamizelkę z kieszeniami, spodnie, buty i kapelusz, z włosami, brwiami, rzęsami, oczami i teksturą skóry. W grze jeszcze go nie ma (to V0.4; najpierw detal fotorealistyczny V0.3).
 
 ## Jak powstaje
 
@@ -90,12 +90,12 @@ Próg (W) z planu: nic nie wychodzi przez warstwę nad sobą o więcej niż 1 mm
 | Fixing_Kneeling | 7,3 mm | 2 |
 | Idle_FoldArms_Loop | 5,1 mm | 1 |
 
-W Farm_Harvest broda zasłania to miejsce. W Idle_Lantern (podgląd z bliska) widać mały trójkąt skóry na linii kołnierza. Wciśnięcie skóry tu nie działa, bo ten wierzchołek leży na otworze, nie pod koszulą. Poprawka razem z korektami skinningu (blend shapes) w V0.4.
+W Farm_Harvest broda zasłania to miejsce. W Idle_Lantern (podgląd z bliska) widać mały trójkąt skóry na linii kołnierza. Wciśnięcie skóry tu nie działa, bo ten wierzchołek leży na otworze, nie pod koszulą. Poprawka: gęstsze ubranie w V0.3, korekty skinningu (blend shapes) w V0.5.
 
 **Uczciwie o reszcie wyników:**
 
 - Pierwszy przedstawiony build V0.2: 49 klatek, 8,1 mm, w dwóch miejscach. Teraz jest mniej, choć skóry zostało więcej (przy szyi i w mankietach).
-- Wcześniejsze buildy tego etapu: kamizelka na koszuli do 26 mm w głębokim skłonie (Fixing_Kneeling, Crouch), bo luźne poły fałdują się w skinningu liniowym. Dziś 0. Pod pełnymi polami kamizelki nie ma już koszuli ani skóry, więc to fałdowanie nie ma czego odsłonić. Fałdy dalej istnieją, a poprawią je korekty w V0.4.
+- Wcześniejsze buildy tego etapu: kamizelka na koszuli do 26 mm w głębokim skłonie (Fixing_Kneeling, Crouch), bo luźne poły fałdują się w skinningu liniowym. Dziś 0. Pod pełnymi polami kamizelki nie ma już koszuli ani skóry, więc to fałdowanie nie ma czego odsłonić. Fałdy dalej istnieją, a poprawią je korekty w V0.5.
 - Te zera wynikają w dużej części z usunięcia powierzchni, której nie widać. Test sprawdza to, co zostało (kolumna „zakryte wierzchołki”).
 - Wierzchołki tuż przy brzegu warstwy wierzchniej (skóra na krawędzi mankietu) nie są liczone jako zakryte. Obrzeża oceniam wzrokowo, na renderach.
 
@@ -136,7 +136,7 @@ W Farm_Harvest broda zasłania to miejsce. W Idle_Lantern (podgląd z bliska) wi
 
 - rozciągnięcia ≤ 0,5 % albo nie więcej niż odniesienie: 18 z 23 animacji ponad odniesieniem. Najwięcej w skłonach i przysiadach. Rozciąga się głównie szew w kroku spodni i biodra w siadzie i przysiadzie. V0.1 (samo ciało) było poniżej odniesienia w 22 animacjach.
 - podeszwy w stojących −5…+20 mm: TreeChopping −6,1 mm i Yes −6,0 mm (odniesienie −9,2 i −5,2: tu też nie przechodzi).
-- podeszwy ±15 mm od odniesienia: Fixing_Kneeling (−64,8 vs −44,3 mm) i Farm_PlantSeed (−50,9 vs −29,8 mm). To klęczenie: kolano i podeszwa buta schodzą pod ziemię. To samo `pelvis_scale` co w staniu. Dopasowanie miednicy w grze wejdzie w V0.3.
+- podeszwy ±15 mm od odniesienia: Fixing_Kneeling (−64,8 vs −44,3 mm) i Farm_PlantSeed (−50,9 vs −29,8 mm). To klęczenie: kolano i podeszwa buta schodzą pod ziemię. To samo `pelvis_scale` co w staniu. Dopasowanie miednicy w grze wejdzie w V0.4.
 
 `rig_qa.py` (istniejące narzędzie):
 
@@ -153,8 +153,8 @@ W Farm_Harvest broda zasłania to miejsce. W Idle_Lantern (podgląd z bliska) wi
 
 ## Czego V0.2 jeszcze nie ma (uczciwie)
 
-- **korekt skinningu** (blend shapes) na skłony i przysiad: poły kamizelki i krok spodni (V0.4);
+- **korekt skinningu** (blend shapes) na skłony i przysiad: poły kamizelki i krok spodni (V0.5);
 - symulacji tkaniny: ubranie jest skinowane, nie ma fizyki;
-- LOD, dopasowania miednicy w Unity, wpięcia do gry (V0.3);
-- zębów i jamy ust (siatka bazowa MakeHumana ma usta otwarte do środka);
+- LOD, dopasowania miednicy w Unity, wpięcia do gry (V0.4);
+- zębów i jamy ust (siatka bazowa MakeHumana ma usta otwarte do środka; V0.3);
 - własnej kamizelki wędkarskiej z większą liczbą kieszeni: to korpus kurtki MakeHumana z dwiema kieszeniami piersiowymi.

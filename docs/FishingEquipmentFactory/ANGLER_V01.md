@@ -1,6 +1,6 @@
 # Project Precision: wędkarz V0.1, ciało
 
-**Zaakceptowane przez użytkownika 2026-12-09** („Akceptuję, V0.2”). Stan na 2026-12-09. Bez ubrania, włosów, oczu i tekstur (glina). W grze jeszcze go nie ma (to V0.3).
+**Zaakceptowane przez użytkownika 2026-12-09** („Akceptuję, V0.2”). Stan na 2026-12-09. Bez ubrania, włosów, oczu i tekstur (glina). W grze jeszcze go nie ma (to V0.4). Numery etapów po dopisaniu detalu fotorealistycznego jako V0.3 (2026-12-09): gra V0.4, animacje V0.5.
 
 ## Jak powstaje
 
@@ -57,11 +57,11 @@ Odniesienie to `mh_male_worker`, mieszkaniec, który jest już w grze (skóra + 
 
 - rozciągnięcia ≤ 0,5 % albo nie więcej niż odniesienie: **Farm_Harvest 1,25 % vs 1,17 %** (głęboki skłon, pachwiny). Pozostałe 22 animacje są poniżej odniesienia.
 - podeszwy w stojących animacjach −5…+20 mm: **Yes −6,5 mm** (odniesienie −5,2 mm; animacja sama lekko ugina kolana).
-- podeszwy w każdej animacji ±15 mm od odniesienia: **Crouch_Idle_Loop +46…+50 mm vs +31…+34 mm**. Wspólne `pelvis_scale` skaluje wysokość miednicy proporcjonalnie, co w przysiadzie unosi postać. W grze w Unity nie ma jeszcze dopasowania miednicy (Godot miał `PelvisFit`). Wejdzie w V0.3.
+- podeszwy w każdej animacji ±15 mm od odniesienia: **Crouch_Idle_Loop +46…+50 mm vs +31…+34 mm**. Wspólne `pelvis_scale` skaluje wysokość miednicy proporcjonalnie, co w przysiadzie unosi postać. W grze w Unity nie ma jeszcze dopasowania miednicy (Godot miał `PelvisFit`). Wejdzie w V0.4.
 
-Objętość ciała spada w pozach przez skinning liniowy (LBS): Idle −2,8 %, Walk −4,0 %, siad −8,5 %, przysiad −12,4 %. Najwięcej traci odcinek lędźwiowy. Unity skinuje liniowo, a szkielet gry ma tylko trzy kręgi. Lepsze wyniki dadzą dopiero korekty (blend shapes) w V0.4. Te liczby są tylko raportowane, bez progu.
+Objętość ciała spada w pozach przez skinning liniowy (LBS): Idle −2,8 %, Walk −4,0 %, siad −8,5 %, przysiad −12,4 %. Najwięcej traci odcinek lędźwiowy. Unity skinuje liniowo, a szkielet gry ma tylko trzy kręgi. Lepsze wyniki dadzą dopiero korekty (blend shapes) w V0.5. Te liczby są tylko raportowane, bez progu.
 
-`rig_qa.py` (istniejące narzędzie): mesh, rig, alignment, weights, animation, collision: wszystko **ok**. Grip pominięty: brak siatki „Arms”, chwyt wraca w V0.4.
+`rig_qa.py` (istniejące narzędzie): mesh, rig, alignment, weights, animation, collision: wszystko **ok**. Grip pominięty: brak siatki „Arms”, chwyt wraca w V0.5.
 
 ## Rendery (glina, siatka 10 cm, Cycles, `render.py`)
 
@@ -78,6 +78,6 @@ Objętość ciała spada w pozach przez skinning liniowy (LBS): Idle −2,8 %, W
 ## Czego V0.1 jeszcze nie ma (uczciwie)
 
 - ubrania, włosów, brwi, oczu, zębów, tekstur skóry (V0.2);
-- subdywizji i LOD (V0.3); oczodoły i usta są otwarte jak w siatce bazowej MakeHumana;
-- kanału chwytu dłoni na rękojeści (V0.4, potrzebuje póz wędkarskich);
-- dopasowania miednicy w grze (V0.3).
+- subdywizji i LOD (V0.4); oczodoły i usta są otwarte jak w siatce bazowej MakeHumana;
+- kanału chwytu dłoni na rękojeści (V0.5, potrzebuje póz wędkarskich);
+- dopasowania miednicy w grze (V0.4).
