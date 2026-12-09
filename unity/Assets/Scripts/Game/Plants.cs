@@ -17,6 +17,8 @@ namespace FishingSim.Game
     {
         private static readonly Dictionary<string, PlantMeshes> Cache = new(), FarCache = new();
         private static float _cardDensity = 1f, _cardScale = 1f;
+        /// <summary>The horizon crowns: one big upright card per puff or layer (a few triangles a tree).</summary>
+        private static bool _horizonCards;
         private static int _trunkSides = 12, _trunkRings = 8;
 
         public static PlantMeshes GetFar(string kind)
@@ -33,6 +35,7 @@ namespace FishingSim.Game
             finally
             {
                 (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (1f, 1f, 12, 8);
+                _horizonCards = false;
                 Cache[kind] = near;
             }
         }
@@ -51,6 +54,7 @@ namespace FishingSim.Game
             Cache.Remove(kind);
             bool conifer = kind is "spruce" or "pine";
             (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (0.05f, conifer ? 2.4f : 2.8f, 6, 2);
+            _horizonCards = true;
             try
             {
                 var crown = Get(kind).Crown;
@@ -198,6 +202,17 @@ namespace FishingSim.Game
             foreach (var p in puffs)
                 centre += p.Centre;
             centre /= puffs.Length;
+            if (_horizonCards)
+            {
+                foreach (var p in puffs)
+                {
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    var facing = new Vector3(Mathf.Cos(a), 0.15f, Mathf.Sin(a));
+                    var normal = Vector3.Lerp((p.Centre - centre * 0.6f).normalized, Vector3.up, 0.35f).normalized;
+                    cb.Card(p.Centre, facing, p.Radius * 2.3f, normal, 0.8f, (float)rng.NextDouble() * Mathf.PI * 2f, leaf);
+                }
+                return cb.ToMesh("Crown");
+            }
             foreach (var p in puffs)
             {
                 int count = Math.Max(4, (int)(p.Radius * p.Radius * density * _cardDensity));
@@ -222,6 +237,17 @@ namespace FishingSim.Game
             float top = 0f;
             foreach (var l in layers)
                 top = Mathf.Max(top, l.Y + l.Height * 0.5f);
+            if (_horizonCards)
+            {
+                foreach (var (y, radius, height) in layers)
+                {
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    var facing = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    cb.Card(new Vector3(0f, y, 0f), facing, Mathf.Max(radius * 2f, height * 1.3f), (facing + Vector3.up * 0.5f).normalized,
+                        0.75f, Rf(rng, -0.2f, 0.2f));
+                }
+                return cb.ToMesh("Conifer");
+            }
             foreach (var (y, radius, height) in layers)
             {
                 int count = (int)((radius * radius * 26f + 10) * _cardDensity) + 3;

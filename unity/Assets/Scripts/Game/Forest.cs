@@ -465,6 +465,8 @@ namespace FishingSim.Game
             public Vector2 CellCentre;
             public bool CloseModel;
             public bool Shadows;
+            /// <summary>1 = the stands round the map, 2 = the map trees' horizon crowns (<see cref="DebugSkip"/>).</summary>
+            public int Tag;
             /// <summary>A thinner copy of <see cref="Near"/> that casts the shadows in its place (null = Near casts).</summary>
             public Mesh? ShadowNear;
             public readonly List<Matrix4x4[]> Chunks = new();
@@ -473,6 +475,8 @@ namespace FishingSim.Game
         }
 
         private readonly List<Batch> _batches = new();
+        /// <summary>Smoke: batches whose <see cref="Batch.Tag"/> bit is set here are not drawn (what the far forest costs).</summary>
+        public static int DebugSkip;
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
 
         /// <summary>A few of the biggest slope rocks inside the map, for the smoke test's views.</summary>
@@ -639,18 +643,22 @@ namespace FishingSim.Game
             // each tree at its own distance round FarTreeRange: no gap, no double tree); fewer of them on the lowest plants
             for (int k = 0; k < Kinds.Length; k++)
             {
-                var horizon = new List<Item>(groups[5 + k].Count);
-                for (int i = 0; i < groups[5 + k].Count; i++)
+                // every second tree (every third on the low plant settings), a little bigger: past ~900 m the rim forest's
+                // 3 m grid is far finer than a pixel
+                int every = Settings.Plants <= 1 ? 3 : 2;
+                var horizon = new List<Item>(groups[5 + k].Count / every + 1);
+                for (int i = 0; i < groups[5 + k].Count; i += every)
                 {
                     var it = groups[5 + k][i];
-                    if (Settings.Plants == 0 && i % 2 == 1)
-                        continue;
                     var t = it.Tint;
                     t.w = 2f;   // FS/Foliage: a horizon crown
-                    horizon.Add(new Item(it.Group, it.M, t));
+                    var m = it.M;
+                    for (int axis = 0; axis < 3; axis++)
+                        m.SetColumn(axis, m.GetColumn(axis) * 1.25f);
+                    horizon.Add(new Item(it.Group, m, t));
                 }
                 AddCells(horizon, Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial(),
-                    0f, HorizonRange, false, HorizonCell, minRange: FarTreeRange * 0.88f);
+                    0f, HorizonRange, false, HorizonCell, minRange: FarTreeRange * 0.88f, tag: 2);
             }
             FarForest(lake);
             yield return null;
@@ -789,11 +797,10 @@ namespace FishingSim.Game
                 float ox = Mathf.Max(lake.XMin - st.x, st.x - lake.XMax, 0f), oz = Mathf.Max(lake.ZMin - st.z, st.z - lake.ZMax, 0f);
                 float outside = Mathf.Sqrt(ox * ox + oz * oz);
                 // fewer and bigger far off (the haze hides them), fewer on the lower plant settings
-                float thin = outside > 1500f ? 0.6f : 1f;
+                float thin = outside > 1500f ? 0.3f : outside > 300f ? 0.5f : 1f;
                 if (outside > reach || keep > share * thin)
                     continue;
-                if (thin < 1f)
-                    s *= 1.15f;
+                s *= outside > 1500f ? 1.45f : outside > 300f ? 1.25f : 1f;
                 int k = 0;
                 for (; k < Kinds.Length - 1; k++)
                 {
@@ -823,11 +830,11 @@ namespace FishingSim.Game
                     continue;
                 var far = Plants.GetFar(Kinds[k]);
                 var mat = Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial();
-                AddCells(crowns[k], far.Crown, far.Crown, mat, 0f, FarTreeRange * StandSwap, false, 128f);
+                AddCells(crowns[k], far.Crown, far.Crown, mat, 0f, FarTreeRange * StandSwap, false, 128f, tag: 1);
                 if (far.Trunk != null && trunks[k].Count > 0)
-                    AddCells(trunks[k], far.Trunk, far.Trunk, BarkMaterial(Kinds[k]), 0f, Mathf.Min(FarTrunkRange, FarTreeRange * StandSwap), false, 128f);
+                    AddCells(trunks[k], far.Trunk, far.Trunk, BarkMaterial(Kinds[k]), 0f, Mathf.Min(FarTrunkRange, FarTreeRange * StandSwap), false, 128f, tag: 1);
                 AddCells(horizons[k], Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), mat, 0f, HorizonRange, false, 512f,
-                    minRange: FarTreeRange * StandSwap * 0.88f);
+                    minRange: FarTreeRange * StandSwap * 0.88f, tag: 1);
                 count += horizons[k].Count;
             }
             Debug.Log($"FOREST far stands: {count} trees on the land round the map (of {FarStands.Count} stands)");
@@ -835,7 +842,7 @@ namespace FishingSim.Game
 
         private void AddCells(List<Item> items, Mesh near, Mesh? far, Material mat, float range, float maxRange,
             bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false, Mesh? mid = null, float midRange = 0f,
-            float minRange = 0f)
+            float minRange = 0f, int tag = 0)
         {
             float Cell = cellSize;
             var cells = new Dictionary<(int, int), List<Item>>();
@@ -850,7 +857,7 @@ namespace FishingSim.Game
             foreach (var (key, list) in cells)
             {
                 var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
-                    Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel, MinRange = minRange,
+                    Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel, MinRange = minRange, Tag = tag,
                     ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
                 Fill(b, list);
@@ -1864,6 +1871,8 @@ namespace FishingSim.Game
 
         private void Draw(Batch b, Vector3 eye)
         {
+            if ((b.Tag & DebugSkip) != 0)
+                return;
             if (b.ModelRange > 0f &&
                 ((new Vector2(eye.x, eye.z) - b.CellCentre).sqrMagnitude < b.ModelRange * b.ModelRange) != b.CloseModel)
                 return;

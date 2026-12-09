@@ -3112,6 +3112,29 @@ namespace FishingSim.Game
                     worst = Mathf.Max(worst, ms);
                 }
                 Debug.Log($"SMOKE boatsfar {name} {q}: forest instances {all} (far {far}), frame avg {sum / 240f:0.00} ms, worst {worst:0.00} ms");
+                if (name == "far_lake")
+                {
+                    // what the far forest costs: without the stands round the map, without the map's horizon crowns, without both
+                    foreach (var (skip, what) in new[] { (1, "no stands"), (2, "no map horizon"), (3, "neither") })
+                    {
+                        Forest.DebugSkip = skip;
+                        for (int i = 0; i < 30; i++)
+                            yield return null;
+                        float s2 = 0f;
+                        last = Time.realtimeSinceStartup;
+                        for (int i = 0; i < 240; i++)
+                        {
+                            yield return null;
+                            float now = Time.realtimeSinceStartup;
+                            s2 += (now - last) * 1000f;
+                            last = now;
+                        }
+                        Debug.Log($"SMOKE boatsfar {name} {q} {what}: frame avg {s2 / 240f:0.00} ms");
+                    }
+                    Forest.DebugSkip = 0;
+                    for (int i = 0; i < 30; i++)
+                        yield return null;
+                }
                 yield return new WaitForEndOfFrame();
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(tex, $"{name}_{q}");
