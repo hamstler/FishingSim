@@ -1,0 +1,149 @@
+{
+ "id": "lure_stick_100_motor_oil",
+ "generator": "lure_factory",
+ "generator_version": "0.6.0",
+ "type": "lure",
+ "family": "softbait_texas",
+ "shape": "stick",
+ "category": "softbait_stick_texas_rig",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Stik",
+  "size_label": "10 cm / 5 g",
+  "colour": "motor oil"
+ },
+ "game_item": "l_softbait_stick_10_motor_oil",
+ "weight_g": 5,
+ "seed": 2010,
+ "mass_note": "the game's WeightG is the bullet sinker's; the soft body adds its own mass",
+ "units": "mm; +Y up, +Z nose; root origin = the bullet sinker's nose (where the line enters it)",
+ "dimension_status": "(P) bullet sinker size from 5 g of lead; (S) 2/0 offset worm hook (EWG class), 100 mm stick bait class (11.5 mm thick at the head, 8.5 mm at the tail, both ends rounded); station table the generator's design",
+ "bullet": {
+  "weight_g": 5,
+  "length_ratio": 1.75,
+  "bore": 1.2,
+  "gap": 0.3,
+  "mat": "lead_paint"
+ },
+ "hook": {
+  "size": "2/0"
+ },
+ "soft_body": {
+  "length": 100.0,
+  "nose_round": 0.035,
+  "tail_round": 0.035,
+  "stations": [
+   [
+    0.0,
+    0.05,
+    -0.05,
+    0.05,
+    2.0
+   ],
+   [
+    0.05,
+    0.056,
+    -0.056,
+    0.056,
+    2.0
+   ],
+   [
+    0.3,
+    0.0575,
+    -0.0575,
+    0.0575,
+    2.0
+   ],
+   [
+    0.6,
+    0.053,
+    -0.053,
+    0.053,
+    2.0
+   ],
+   [
+    0.85,
+    0.047,
+    -0.047,
+    0.047,
+    2.0
+   ],
+   [
+    0.95,
+    0.044,
+    -0.044,
+    0.044,
+    2.0
+   ],
+   [
+    1.0,
+    0.042,
+    -0.042,
+    0.042,
+    2.0
+   ]
+  ],
+  "rings": {
+   "t0": 0.06,
+   "t1": 0.2,
+   "count": 5,
+   "depth": 0.03,
+   "width": 0.18
+  },
+  "bone_t": [
+   0.42,
+   0.6,
+   0.75,
+   0.88
+  ]
+ },
+ "pose": {},
+ "finish": {
+  "kind": "soft",
+  "soft_colour": [
+   0.089,
+   0.0637,
+   0.0116
+  ],
+  "pearl": 0.05,
+  "pearl_colour": [
+   0.3185,
+   0.3185,
+   0.1329
+  ],
+  "glitter": 0.09,
+  "flake_mm": 0.35,
+  "glitter_colour": [
+   0.89,
+   0.448,
+   0.0331
+  ],
+  "sss": 0.45,
+  "head_colour": [
+   0.0331,
+   0.0363,
+   0.01
+  ],
+  "head_eye": [
+   0.0331,
+   0.0363,
+   0.01
+  ],
+  "colour_space": "linear (Blender base colour); from the game's sRGB colour"
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2000,
+  "lod3": 1000
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "references": "type study only (stick bait, Texas rig on an offset hook with a bullet sinker); no product copied",
+ "budgets_note": "LOD3 1000: the hook alone takes ~490 triangles"
+}

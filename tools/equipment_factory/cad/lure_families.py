@@ -286,7 +286,20 @@ def wobbler(spec):
                         e.get("dimple", 0.22))
     root = asm.node("Lure")
     tie = spec["line_tie"]
-    if tie["at"] == "nose":
+    lip_frame = lip_pose(body, spec.get("lip"), 1.2)
+    if tie["at"] == "lip":
+        # deep divers: the line tie is a wire eye moulded into the lip's upper face, s mm out from the chin (the
+        # tow point moves forwards and down, which tips the nose down and sends it deep)
+        R_l, root_l = lip_frame
+        th = spec["lip"]["thickness"]
+        tie_p = root_l - R_l[:, 1] * tie["s"] + R_l[:, 2] * (th * 0.5)
+        tie_n = R_l[:, 2].copy()
+    elif tie["at"] == "back":
+        # lipless vibrators: the eye stands on the back behind the head (the body hangs head down from it)
+        tie_p = body.point(tie["t"], 0.0)
+        tie_n = body.normal(tie["t"], 0.0) * 0.8 + np.array([0, 0, 1.0]) * tie.get("lean", 0.2)
+        tie_n /= np.linalg.norm(tie_n)
+    elif tie["at"] == "nose":
         tie_p = body.point(tie.get("t", 0.012), math.pi * tie.get("phi", 1.0))
         tie_n = body.normal(tie.get("t", 0.012), math.pi * tie.get("phi", 1.0))
         tie_n = tie_n * 0.4 + np.array([0, 0, 1.0]) * 0.6
@@ -303,7 +316,6 @@ def wobbler(spec):
     tow_w = tie_p + R_tie @ eye_part.hang_point
     model = asm.node("Model", root, -tow_w)
     asm.frame = model
-    lip_frame = lip_pose(body, spec.get("lip"), 1.2)
     if lip_frame:
         lip_slot(body, spec["lip"], *lip_frame)
     nb = asm.node("Body", model, (0, 0, 0), None, [body.mesh(spec.get("mesh", {}).get("nu", 260),
@@ -313,6 +325,8 @@ def wobbler(spec):
     if tie["at"] == "nose":
         asm.attach_body_mesh(nb, boss(body, tie.get("t", 0.012), math.pi * tie.get("phi", 1.0), tie["wire_d"],
                                       "BossTie"))
+    elif tie["at"] == "back":
+        asm.attach_body_mesh(nb, boss(body, tie["t"], 0.0, tie["wire_d"], "BossTie"))
     asm.point("LineTie", ti, eye_part.hang_point)
     place_eyes(asm, model, body, e["t"], e["h"], e["diameter"], sink=e.get("sink", 0.18))
     # lip
@@ -778,8 +792,11 @@ def softbait_jig(spec):
     sb = spec["soft_body"]
     # LOD2-3: rebuilt at a low resolution without the moulded rings (rows that coarse alias them into lumps); the
     # rings come back in the normal map baked from the master
+    tail = sb.get("tail") or dict(sb["paddle"], kind="paddle")
+    kind = tail["kind"]
     body = lb.SoftBody(sb["length"], sb["stations"], rings=None if LOD_REBUILD else sb.get("rings"),
-                       nose_round=sb.get("nose_round", 0.03), tail_round=0.0)
+                       nose_round=sb.get("nose_round", 0.03),
+                       tail_round=sb.get("tail_round", 0.03) if kind == "none" else 0.0)
     body.nose_z = zb - 0.4
     if LOD_REBUILD:
         bnu, bnv, pnv, pnr = soft_lod_size(sb["length"])
@@ -787,20 +804,112 @@ def softbait_jig(spec):
     else:
         pnv, pnr = 72, 20
         bm = body.mesh(320, 96, mat="soft_plastic", name="SoftBody")
-    pd = sb["paddle"]
     zt = body.nose_z - body.L
     top, bot, _, _ = body.sizes(np.array([1.0]))
-    pc = np.array([0, 0.5 * (top[0] + bot[0]) + pd.get("dy", 0.0), zt - pd["thick"] * 0.25])
-    pm = lb.paddle(pc, pd["width"], pd["height"], pd["thick"], pd.get("tilt_deg", 0.0), nv=pnv, nr=pnr,
-                   mat="soft_plastic")
-    soft = asm.node("SoftBody", model, (0, 0, 0), None, [merge([bm, pm], "soft_plastic", "SoftBody")],
+    ends = [body.nose_z - t * body.L for t in sb.get("bone_t", [0.3, 0.5, 0.66, 0.8, 0.92])]
+    pts = [np.array([0, 0, z]) for z in ends]
+    parts = [bm]
+    if kind == "paddle":
+        # a paddle (kopyto): a thick disc facing backwards on a thin wrist
+        pc = np.array([0, 0.5 * (top[0] + bot[0]) + tail.get("dy", 0.0), zt - tail["thick"] * 0.25])
+        parts.append(lb.paddle(pc, tail["width"], tail["height"], tail["thick"], tail.get("tilt_deg", 0.0),
+                               nv=pnv, nr=pnr, mat="soft_plastic"))
+        pts.append(np.array([0, 0, pc[2] - tail["thick"]]))
+    elif kind == "curl":
+        # a twister's sickle tail curling down and forwards from the body's end; the bones follow the curl
+        if LOD_REBUILD:
+            # along the curl the chords cut its inside (LOD2 28 rows); across, the lens needs few points
+            cnu, cnv = (28, 8) if TESS >= 0.06 else (20, 6)
+        else:
+            cnu, cnv = 120, 40
+        start = np.array([0, 0.5 * (top[0] + bot[0]), zt + 1.0])
+        cm, C = lb.curl_tail(start, tail["width"], tail["length"], tail.get("turn_deg", 210.0),
+                             tail.get("thick_root", 1.6), tail.get("thick_tip", 0.5), nu=cnu, nv=cnv,
+                             power=tail.get("power", 1.5))
+        parts.append(cm)
+        n = len(C) - 1
+        pts += [C[int(round(f * n))] for f in tail.get("bone_s", (0.3, 0.6, 1.0))]
+    else:
+        # no tail: the body tapers to its own rounded end (a straight-tail worm)
+        pts.append(np.array([0, 0, zt]))
+    soft = asm.node("SoftBody", model, (0, 0, 0), None, [merge(parts, "soft_plastic", "SoftBody")],
                     {"skinned": True, "lod_rebuild": True, "lod_normal_from_master": True})
-    zs = [body.nose_z - t * body.L for t in sb.get("bone_t", [0.3, 0.5, 0.66, 0.8, 0.92])] + [pc[2] - pd["thick"]]
-    for b in range(len(zs) - 1):
-        asm.bones.append({"name": "Tail%d" % b, "parent": "Tail%d" % (b - 1) if b else None, "node": "SoftBody",
-                          "head": [0, 0, zs[b]], "tail": [0, 0, zs[b + 1]]})
+    for k in range(len(pts) - 1):
+        asm.bones.append({"name": "Tail%d" % k, "parent": "Tail%d" % (k - 1) if k else None, "node": "SoftBody",
+                          "head": [float(v) for v in pts[k]], "tail": [float(v) for v in pts[k + 1]]})
     asm.point("CentreOfBody", model, (0, 0, body.nose_z - 0.35 * body.L))
-    asm.notes.append("jig head ball %.2f mm (%s); soft body %.1f mm + paddle" % (D, d_status, body.L))
+    asm.notes.append("jig head ball %.2f mm (%s); soft body %.1f mm + %s tail" % (D, d_status, body.L, kind))
+    return asm
+
+
+def softbait_texas(spec):
+    """A soft bait Texas-rigged on an offset worm hook behind a sliding bullet sinker (weedless): the hook's eye and
+    Z-bend sit in the bait's nose, the shank lies along the belly, the bend goes up through the body and the point
+    rests just under the back's skin. The bullet slides on the line in front of the nose. Root origin = the bullet's
+    nose (where the line enters it); LineTie = the hook's eye (where the line is tied)."""
+    asm = Assembly(spec)
+    bu = spec["bullet"]
+    # bullet size from its lead mass (a cone with a rounded nose and a flat back, a 1.2 mm bore): V ~ 0.62 D^3 at
+    # length 1.75 D
+    v = bu["weight_g"] * 1000.0 / DENSITY["lead"]
+    D = bu.get("diameter") or (v / bu.get("shape_k", 0.62)) ** (1 / 3)
+    Lb = D * bu.get("length_ratio", 1.75)
+    sb = spec["soft_body"]
+    top, bot, hw_, _ = lb.SoftBody(sb["length"], sb["stations"]).sizes(np.array([0.3]))
+    R_body = 0.5 * (top[0] - bot[0])
+    hook, hp = hw.offset_hook(spec["hook"]["size"], drop=R_body + 0.5 * hw.OFFSET_HOOKS[spec["hook"]["size"]][2],
+                              mat=spec["hook"].get("mat", "hook_black_nickel"))
+    root = asm.node("Lure")
+    eye = np.array(hp["eye"])
+    nose_z = eye[2] + 0.6                       # the eye pulled 0.6 mm into the nose
+    z_back = nose_z + bu.get("gap", 0.3)        # the bullet's flat back against the nose
+    z_tip = z_back + Lb
+    model = asm.node("Model", root, (0, 0, -z_tip))
+    asm.frame = model
+    asm.point("LineEntry", model, (0, 0, z_tip))
+    asm.node("OffsetHook", model, (0, 0, 0), None, hook.meshes, {"size": spec["hook"]["size"], "status": "S"})
+    asm.point("LineTie", model, eye)
+    asm.point("HookPoint", model, np.array(hp["point_tip"]))
+    # the bullet: revolved, bore through it (the line), nose rounded
+    rb, bore = D / 2, bu.get("bore", 1.2) / 2
+    prof = [(bore, z_back), (rb * 0.97, z_back), (rb, z_back + 0.35)]
+    for q in np.linspace(0.0, 1.0, 24)[1:]:
+        zz = z_back + 0.35 + q * (Lb - 0.35)
+        rr = rb * (1 - q) ** 0.72 * (1 - 0.08 * q) + bore * 1.6 * q
+        prof.append((max(rr, bore * 1.6), zz))
+    prof.append((bore, z_tip))
+    prof = lb.smooth_profile(prof, 40)
+    segs = 96
+    if LOD_REBUILD:
+        prof = lb.resample_profile(prof, max(8, int(round(110 * TESS))))
+        segs = max(10, int(round(96 * TESS ** 0.75)))
+    bm = lb.revolve_mesh(prof, segs, bu.get("mat", "lead_paint"), "Bullet")
+    bm = _close_tube(bm, prof, bore, bu.get("mat", "lead_paint"))
+    asm.node("Bullet", model, (0, 0, 0), None, [bm],
+             {"joint": "slide", "axis": [0, 0, 1], "diameter_mm": D, "length_mm": Lb,
+              "status": "P: from %.0f g of lead" % bu["weight_g"], "lod_rebuild": True})
+    asm.joints.append({"node": "Bullet", "type": "slide", "axis": [0, 0, 1], "parent": "Model"})
+    # the soft body
+    body = lb.SoftBody(sb["length"], sb["stations"], rings=None if LOD_REBUILD else sb.get("rings"),
+                       nose_round=sb.get("nose_round", 0.04), tail_round=sb.get("tail_round", 0.04))
+    body.nose_z = nose_z
+    if LOD_REBUILD:
+        bnu, bnv, _, _ = soft_lod_size(sb["length"])
+        smesh = body.mesh(bnu, bnv, mat="soft_plastic", name="SoftBody")
+    else:
+        smesh = body.mesh(320, 96, mat="soft_plastic", name="SoftBody")
+    asm.node("SoftBody", model, (0, 0, 0), None, [smesh],
+             {"skinned": True, "lod_rebuild": True, "lod_normal_from_master": True})
+    zs = [nose_z - t * body.L for t in sb.get("bone_t", [0.42, 0.6, 0.75, 0.88])] + [nose_z - body.L]
+    for k in range(len(zs) - 1):
+        asm.bones.append({"name": "Tail%d" % k, "parent": "Tail%d" % (k - 1) if k else None, "node": "SoftBody",
+                          "head": [0.0, 0.0, float(zs[k])], "tail": [0.0, 0.0, float(zs[k + 1])]})
+    asm.point("CentreOfBody", model, (0, 0, nose_z - 0.4 * body.L))
+    asm.notes.append("bullet %.2f x %.2f mm (P: %g g of lead); offset hook %s, drop %.1f mm; soft body %.1f mm, "
+                     "point %.2f mm under the back" % (D, Lb, bu["weight_g"], spec["hook"]["size"], R_body,
+                                                       body.L, float(body.point(
+                                                           (nose_z - hp["point_tip"][2]) / body.L, 0.0)[1]
+                                                           - hp["point_tip"][1])))
     return asm
 
 
@@ -826,7 +935,7 @@ def _cap_disc(r, R, lift, mat):
 
 
 BUILDERS = {"wobbler": wobbler, "popper": wobbler, "swimbait": swimbait, "spoon": spoon, "spinner": spinner,
-            "softbait_jig": softbait_jig}
+            "softbait_jig": softbait_jig, "softbait_texas": softbait_texas}
 
 
 # ------------------------------------------------------------------ hardware catalogue (control sheet)

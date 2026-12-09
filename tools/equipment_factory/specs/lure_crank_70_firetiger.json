@@ -1,0 +1,206 @@
+{
+ "generator": "lure_factory",
+ "generator_version": "0.6.0",
+ "type": "lure",
+ "family": "wobbler",
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the tow point (line tie ring)",
+ "hollow_mats": [
+  "body_paint"
+ ],
+ "wear": "new",
+ "lod": "master",
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "id": "lure_crank_70_firetiger",
+ "shape": "crank",
+ "category": "wobbler_deep_crank",
+ "display": {
+  "brand": "Saimaa Craft",
+  "model": "Syvä",
+  "size_label": "70 DR",
+  "colour": "tygrys fluo"
+ },
+ "game_item": "l_wobbler_crank_7_tygrys_fluo",
+ "weight_g": 14,
+ "seed": 7101,
+ "mass_note": "hollow ABS body with a rattle chamber: its mass is not computed from the outer volume",
+ "dimension_status": "(S) 70 mm deep-diving crank class (height ~40 % of the length, width ~30 %, a long round bill ~30 % of the body at ~22 deg to the axis, the line tie on the bill); (P) the generator's own station table, bill outline, eye place. No maker's drawings.",
+ "body": {
+  "length": 70.0,
+  "nose_round": 0.1,
+  "tail_round": 0.035,
+  "gill": {
+   "u": 0.2,
+   "bulge": 0.06,
+   "height": 0.15,
+   "edge": 0.005
+  },
+  "stations": [
+   [
+    0.0,
+    0.05,
+    -0.06,
+    0.05,
+    2.2
+   ],
+   [
+    0.06,
+    0.12,
+    -0.125,
+    0.1,
+    2.3
+   ],
+   [
+    0.15,
+    0.172,
+    -0.172,
+    0.135,
+    2.4
+   ],
+   [
+    0.28,
+    0.198,
+    -0.195,
+    0.15,
+    2.4
+   ],
+   [
+    0.42,
+    0.195,
+    -0.19,
+    0.146,
+    2.4
+   ],
+   [
+    0.58,
+    0.165,
+    -0.16,
+    0.122,
+    2.3
+   ],
+   [
+    0.72,
+    0.122,
+    -0.116,
+    0.088,
+    2.2
+   ],
+   [
+    0.85,
+    0.077,
+    -0.071,
+    0.047,
+    2.1
+   ],
+   [
+    0.94,
+    0.052,
+    -0.047,
+    0.023,
+    2.0
+   ],
+   [
+    1.0,
+    0.044,
+    -0.04,
+    0.016,
+    2.0
+   ]
+  ]
+ },
+ "mesh": {
+  "nu": 240,
+  "nv": 128
+ },
+ "eye": {
+  "t": 0.13,
+  "h": 0.3,
+  "diameter": 5.2,
+  "dimple": 0.7,
+  "sink": 0.55
+ },
+ "lip": {
+  "t": 0.04,
+  "angle_deg": 22,
+  "length": 21.0,
+  "root_width": 12.5,
+  "width": 16.0,
+  "insert": 3.8,
+  "thickness": 1.35,
+  "tip_round": 1.0,
+  "raise": 1.8
+ },
+ "line_tie": {
+  "at": "lip",
+  "s": 7.5,
+  "inner_d": 1.8,
+  "wire_d": 0.8,
+  "stem": 1.1,
+  "ring": "#2"
+ },
+ "hooks": [
+  {
+   "at": "belly",
+   "eye_inner_d": 1.9,
+   "eye_wire_d": 0.8,
+   "ring": "#3",
+   "treble": "#6",
+   "phase": 30,
+   "t": 0.4
+  },
+  {
+   "at": "tail",
+   "eye_inner_d": 1.9,
+   "eye_wire_d": 0.8,
+   "ring": "#3",
+   "treble": "#6",
+   "phase": 90
+  }
+ ],
+ "pose": {
+  "hook_trail_deg": 10,
+  "tail_trail_deg": 18
+ },
+ "finish": {
+  "kind": "hard_paint",
+  "pattern": "bars",
+  "back": [
+   0.08,
+   0.26,
+   0.04
+  ],
+  "flank": [
+   0.5,
+   0.88,
+   0.14
+  ],
+  "belly": [
+   1.0,
+   0.5,
+   0.06
+  ],
+  "bars": 5,
+  "bar_colour": [
+   0.04,
+   0.05,
+   0.03
+  ],
+  "foil": "none",
+  "gill": true,
+  "gill_u": 0.2,
+  "gill_bulge": 0.06,
+  "clear_coat": 1.0,
+  "length_mm": 70,
+  "girth_mm": 60
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 60000,
+  "lod1": 12000,
+  "lod2": 4500,
+  "lod3": 2400
+ },
+ "references": "type study only (deep-diving crankbait class, line tie on the bill); no product copied"
+}

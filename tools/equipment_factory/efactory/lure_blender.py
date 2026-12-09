@@ -17,7 +17,7 @@ import sys
 
 import bpy
 import bmesh
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, Quaternion
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from efactory.studio import Studio, setup_render  # noqa: E402
@@ -50,7 +50,8 @@ def set_floor(level):
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
     o = {"mode": "clay", "views": "side,top,q34", "res": "1600x1000", "samples": 128, "prefix": "", "export": None,
-         "blend": None, "wire": False, "scale": False, "hide": "", "yaw": "0", "floor": None}
+         "blend": None, "wire": False, "scale": False, "hide": "", "yaw": "0", "floor": None,
+         "bend": "0", "sizes": "", "frame": ""}
     pos = []
     i = 0
     while i < len(a):
@@ -179,6 +180,26 @@ def skin_soft(manifest):
     return arms
 
 
+def pose_bend(deg):
+    """Bends every soft chain sideways (about the lure's up, Blender world Z) by deg per bone: the check that the
+    skin's weights follow the bones on every LOD (a part left unweighted stays straight, a torn weight stretches)."""
+    if not deg:
+        return 0
+    n = 0
+    for arm in [o for o in bpy.data.objects if o.type == 'ARMATURE']:
+        for pb in arm.pose.bones:
+            if pb.parent is None:
+                continue        # the root bone holds the part on the hook (the game leaves it at rest too)
+            # the axis in the bone's rest frame; parents turn about the same world axis, so it stays valid
+            axis = (arm.matrix_world.to_3x3() @ pb.bone.matrix_local.to_3x3()).inverted() @ Vector((0, 0, 1))
+            pb.rotation_mode = 'QUATERNION'
+            pb.rotation_quaternion = Quaternion(axis.normalized(), math.radians(deg))
+            n += 1
+    bpy.context.view_layer.update()
+    print("[lure] bent %d bones by %.1f deg each" % (n, deg))
+    return n
+
+
 def weigh_soft(ob, manifest):
     """(Re)assigns the chain weights of a skinned part, e.g. after its mesh was swapped for a game LOD's."""
     bl = [b for b in manifest.get("bones") or [] if b["node"] == ob.name.split(".")[0]]
@@ -187,37 +208,55 @@ def weigh_soft(ob, manifest):
 
 
 def weigh_chain(ob, bl):
-    """Weights along a bone chain (Blender Y = -glTF Z): each vertex between two bone heads blends them."""
+    """Weights along a bone chain. Each vertex is placed along the chain by its nearest point on the polyline of the
+    bone heads (arc length from the first head; a straight chain gives the plain distance along it, a curled one,
+    a twister's tail, follows the curl) and blends the two bones whose middles it lies between (smoothstep), so the
+    weights are continuous across every joint. In front of the first bone's middle it is the first bone (the stiff
+    front of the body), past the last bone's middle the last.
+    Up to 0.5.0 the chain was walked the wrong way (the front of the body went to the last bone, all the rest to the
+    first) and the weights jumped at each joint: unseen in a straight pose, torn in a bent one (found in v0.6)."""
+    import numpy as np
+
     def g2b(p):
-        return Vector((p[0] * 0.001, -p[2] * 0.001, p[1] * 0.001))
-    heads = [g2b(b["head"]).y for b in bl] + [g2b(bl[-1]["tail"]).y]
+        return np.array([p[0] * 0.001, -p[2] * 0.001, p[1] * 0.001])
+    pts = np.array([g2b(b["head"]) for b in bl] + [g2b(bl[-1]["tail"])])
+    seg = pts[1:] - pts[:-1]
+    slen = np.linalg.norm(seg, axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(slen)])
+    mid = (cum[:-1] + cum[1:]) / 2
     names = [b["name"] for b in bl]
     groups = {n: (ob.vertex_groups.get(n) or ob.vertex_groups.new(name=n)) for n in names}
-    for v in ob.data.vertices:
-        y = v.co.y
-        # before the first head: fully the first bone (the body is stiff there; the first bone has no parent)
-        w = [0.0] * len(names)
-        if y >= heads[0]:
-            w[0] = 1.0
-        elif y <= heads[-1]:
-            w[-1] = 1.0
-        else:
-            for k in range(len(names)):
-                a, b2 = heads[k], heads[k + 1]
-                if a >= y >= b2:
-                    u = (a - y) / max(a - b2, 1e-9)
-                    # blend into the next bone over the second half of each bone
-                    s = max(0.0, (u - 0.5) * 2)
-                    s = s * s * (3 - 2 * s)
-                    w[k] = 1 - 0.5 * s
-                    if k + 1 < len(names):
-                        w[k + 1] = 0.5 * s
-                    else:
-                        w[k] = 1.0
-                    break
-        for k, n in enumerate(names):
-            if w[k] > 0:
-                groups[n].add([v.index], w[k], 'REPLACE')
+    nvert = len(ob.data.vertices)
+    for g in groups.values():
+        g.remove(list(range(nvert)))
+    co = np.empty(nvert * 3)
+    ob.data.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    # nearest point on every segment (the first and last run on beyond their ends)
+    rel = co[:, None, :] - pts[None, :-1, :]
+    u = (rel * seg[None]).sum(-1) / np.maximum(slen ** 2, 1e-12)
+    lo = np.where(np.arange(len(seg)) == 0, -np.inf, 0.0)
+    hi = np.where(np.arange(len(seg)) == len(seg) - 1, np.inf, 1.0)
+    u = np.clip(u, lo[None], hi[None])
+    d = np.linalg.norm(rel - u[..., None] * seg[None], axis=-1)
+    k = d.argmin(1)
+    t = cum[k] + u[np.arange(nvert), k] * slen[k]
+    W = np.zeros((nvert, len(names)))
+    W[t <= mid[0], 0] = 1.0
+    W[t >= mid[-1], -1] = 1.0
+    for b in range(len(names) - 1):
+        sel = (t > mid[b]) & (t < mid[b + 1])
+        if b == 0:
+            sel &= t > mid[0]
+        x = (t[sel] - mid[b]) / max(mid[b + 1] - mid[b], 1e-12)
+        sm = x * x * (3 - 2 * x)
+        W[sel, b], W[sel, b + 1] = 1 - sm, sm
+    for b, n in enumerate(names):
+        for w in np.unique(np.round(W[:, b], 4)):
+            if w <= 0:
+                continue
+            idx = np.nonzero(np.round(W[:, b], 4) == w)[0].tolist()
+            groups[n].add(idx, float(w), 'REPLACE')
 
 
 def scale_mat():
@@ -341,6 +380,7 @@ def main():
     if o["mode"] != "game":     # game: the GLB's own (baked) materials, as the game will show them
         assign(meshes, o["mode"], spec_finish)
     arms = skin_soft(manifest) if o["mode"] == "mat" or o["export"] else None
+    pose_bend(float(o["bend"]))
     rx, ry = (int(v) for v in o["res"].split("x"))
     setup_render(int(o["samples"]), (rx, ry))
     if o["floor"] is not None:
@@ -397,6 +437,29 @@ def main():
             st.shoot(os.path.join(o["out"], "%s%s.png" % (o["prefix"], nm)), target * 1000, d, dist, lens, up)
             continue
         d, up = VIEWS[v]
+        if o["sizes"]:
+            # game-distance check: the lure as many pixels wide as the game shows it (no denoiser: it smears the
+            # few pixels the game would alias; the game's TAA is closer to plain supersampling)
+            sc.cycles.use_denoising = False
+            # transparent film: lure_lodcheck takes the outline from the alpha (a silver body the backdrop's grey
+            # fooled a colour threshold) and lays the pixels over the grey itself
+            sc.render.film_transparent = True
+            sc.render.image_settings.color_mode = 'RGBA'
+            # one frame for every level: the hero's render writes its centre and distance (--frame FILE), the
+            # levels' renders read them, so a level whose bounds differ by a hair is not framed a pixel apart (the
+            # outline check counted that shift as error)
+            fc, fd = centre, fit_distance(vis, centre, d, up, lens, ry / rx)
+            if o["frame"]:
+                if os.path.exists(o["frame"]):
+                    fr = json.load(open(o["frame"])).get(v)
+                    if fr:
+                        fc, fd = Vector(fr["centre"]), fr["dist"]
+                else:
+                    json.dump({v: {"centre": list(fc), "dist": fd}}, open(o["frame"], "w"))
+            for w in (int(t) for t in o["sizes"].split(",")):
+                sc.render.resolution_x, sc.render.resolution_y = w, max(8, int(round(w * ry / rx)))
+                st.shoot(os.path.join(o["out"], "%s%s_%d.png" % (o["prefix"], v, w)), fc * 1000, d, fd, lens, up)
+            continue
         dist = fit_distance(vis, centre, d, up, lens, ry / rx)
         st.shoot(os.path.join(o["out"], "%s%s.png" % (o["prefix"], v)), centre * 1000, d, dist, lens, up)
     if o["blend"]:

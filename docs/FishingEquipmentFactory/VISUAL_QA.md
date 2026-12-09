@@ -304,3 +304,55 @@ Każdy poziom mieści się w budżecie z dokładnością do 1,3 %.
 2. Arkusz „z odległości gry”: każda przynęta na LOD1–3 w rozmiarze, w jakim gra ją pokaże (np. 160 / 80 / 40 px), żeby ocenić, czy progi LOD są dobrze dobrane.
 3. Maska naklejki holo w teksturze pod shader tęczy: dopiero razem z Unity.
 4. Brakujące rodziny, warianty serii i Unity po akceptacji benchmarku.
+
+## v0.6 (2026-12-09), lista v0.6 + nowe rodziny
+
+Rendery:
+- [renders/lure_v0.6_bend.jpg](renders/lure_v0.6_bend.jpg): gumy wygięte kośćmi o 14° na kość (3 kości), widok z góry, hero / LOD1 / LOD2 / LOD3;
+- [renders/lure_v0.6_lodcheck.jpg](renders/lure_v0.6_lodcheck.jpg): arkusz „z odległości gry”, 15 przynęt w szerokości 80 px, piksele powiększone bez wygładzania, pod każdą kolumną błąd względem hero;
+- [renders/lure_v0.6_families.jpg](renders/lure_v0.6_families.jpg): nowe rodziny (master, Cycles).
+
+| Punkt listy | Zrobione | Stan |
+|---|---|---|
+| 1. Gięcie ogonów na każdym LOD-zie | `lure_blender.py --bend DEG` wygina łańcuch kości (bez kości głównej); render ripper, swimbait, twister, worm, stick | wagi działają na każdym poziomie: guma gnie się równo, bez oderwanych wierzchołków. Główka i ołów stoją w miejscu |
+| 2. Arkusz z odległości gry | `--sizes 320,160,80,40` + `--frame` (wspólny kadr wszystkich poziomów), `cad/lure_lodcheck.py` liczy błąd koloru i obrysu, wskazuje najtańszy poziom w tolerancji (kolor 4 %, obrys 8 %) | tabela niżej |
+| 3. Maska holo | odłożona do Unity (decyzja z listy) | — |
+| Nowe rodziny | crank, jerk, vib, pencil, shad (woblery), twister, worm (guma na główce), stick na zestawie Texas (nowy budowniczy `softbait_texas`: ołów przelotowy + hak offsetowy EWG ukryty w gumie) | render rodzin |
+
+Błędy znalezione i poprawione po drodze:
+- kolory gum ze specu były wartościami sRGB podanymi jako liniowe (guma wychodziła wyblakła); spec ma teraz kolory liniowe i pole `colour_space`;
+- przy gięciu kość główna przesuwała ołów: `pose_bend` jej nie rusza;
+- `blank()` (płytki, sterami, paletki) miał grubość od −t do 0 zamiast od 0 do t; na LOD-ach obrys przesuwał się o grubość;
+- maska obiektu w lodcheck brana z koloru zawodziła na srebrze na szarym tle (vib 13–27 % „błędu obrysu”): rendery są teraz na przezroczystym filmie, maska to alfa;
+- twister LOD2 miał 8–10 % błędu obrysu: część to przesunięcie kadru o 1 px między poziomami (teraz `--frame`), część to za rzadki ogon (gęstsze próbkowanie ogona curl na LOD-ach).
+
+Najtańszy poziom w tolerancji (kolor ≤ 4 %, obrys ≤ 8 %; w nawiasie szerokości, przy których się zmienia; pełna tabela: [renders/lure_v0.6_lodcheck.md](renders/lure_v0.6_lodcheck.md)):
+
+| Przynęta | 320 px | 160 px | 80 px | 40 px |
+|---|---|---|---|---|
+| minnow 90, jerk 100, pencil 90, popper 60, vib 70 | LOD3 | LOD3 | LOD3 | LOD3 (minnow LOD2) |
+| crank 70 | LOD2 | LOD2 | LOD2 | LOD2 |
+| shad 80 | LOD2 | LOD3 | LOD3 | LOD3 |
+| swimbait 160 | LOD2 | LOD2 | LOD3 | LOD2 |
+| ripper 100 | LOD2 | LOD2 | LOD2 | LOD3 |
+| twister 60, worm 80, stick 100 | LOD2 | LOD2 | LOD2 | LOD2 |
+| wahadłówki (okoń, holo), obrotówka | LOD1 | LOD1 | LOD1 | LOD1 |
+
+Proponowane progi przełączania (szerokość przynęty na ekranie):
+- woblery: hero ≥ 320 px, LOD1 160–320, LOD2 80–160, LOD3 < 80. Pomiar pozwalałby na LOD3 już przy 320 px (poza crankiem), ale trzymam zapas, bo pomiar jest z jednego kąta i jednego światła;
+- gumy: hero ≥ 320, LOD1 160–320, LOD2 < 160; LOD3 dopiero poniżej 40 px (przy 40 px LOD3 nie mieści się jeszcze w tolerancji: stick kolor 4,9 %, worm 5,0 %, twister obrys 10,7 %);
+- blachy (wahadłówki, obrotówka): LOD1 przy każdej odległości, dopóki LOD2–3 mają za małe tekstury (niżej).
+
+### Ocena (moja, nie użytkownika)
+
+- Woblery mają LOD-y z dużym zapasem: LOD3 (~2,4 tys. trójkątów) mieści się w tolerancji nawet przy 320 px. Można by zejść z budżetami.
+- Gumy gną się czysto na każdym poziomie. LOD3 jest jednak kanciasty (6–8 boków widać na ekranie: worm, stick, korpus twistera), więc w praktyce gumy kończą na LOD2.
+- Blachy przegrywają kolorem, nie kształtem: obrys LOD2–3 ma 2–5 %, ale kolor 6–11 %. Przyczyną jest tekstura poziomu (256 px na LOD2, 128 na LOD3): rozmywa paski i zmienia odblask lustra. To trzeba poprawić teksturą, nie siatką.
+- Stick: na hero i LOD1 po wygięciu widać ciemne smugi wzdłuż gładkiego walca. To cienkie trójkąty po decymacji; hero gładkiej gumy trzeba budować od nowa, a nie decymować z mastera.
+- Nie sprawdzałem: gięcia w ruchu (animacji), widoku spod wody i w innym świetle niż studio. Nowe rodziny nie mają zdjęć porównawczych z gry.
+
+### Do następnej wersji (v0.7), propozycja
+1. Tekstury blach na LOD2–3: osobny bake w większym rozmiarze (np. 512 / 256) albo kolor z parametrów zamiast z obrazka; cel: wahadłówka i obrotówka w tolerancji na LOD2.
+2. Hero i LOD1 gładkich gum (stick, worm) budowane od nowa z przekroju zamiast decymacji (smugi przy gięciu); LOD3 gum z 10–12 bokami.
+3. Brakujące rodziny: craw, frog, tail-spinner, spinnerbait, cykada, główka offsetowa jako osobny produkt.
+4. Maska holo i Unity po akceptacji benchmarku.

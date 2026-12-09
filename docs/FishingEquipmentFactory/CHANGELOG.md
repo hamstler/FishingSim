@@ -1,5 +1,26 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.6.0 (2026-12-09), lista v0.6 i nowe rodziny
+- Kontrola z odległości gry (`cad/lure_lodcheck.py`):
+  - `lure_blender.py --sizes 320,160,80,40` renderuje widok w szerokościach, w jakich gra pokazuje przynętę (bez odszumiania, przezroczyste tło);
+  - `--frame PLIK`: render hero zapisuje środek i odległość kamery, poziomy LOD je czytają; osobny kadr każdego poziomu przesuwał obraz o piksel i wyglądał jak błąd obrysu;
+  - błąd koloru (średnia |RGB| na pikselach obiektu) i obrysu (XOR / suma masek z kanału alfa) każdego poziomu względem hero tej samej szerokości; tolerancja 4 % / 8 %; najtańszy poziom, który przechodzi razem ze wszystkimi bogatszymi; arkusz z pikselami powiększonymi bez wygładzania.
+- `lure_blender.py --bend DEG`: gnie każdą kość miękkiej części (poza korzeniem, który trzyma ją na haku) o DEG w bok. Kontrola wag skóry na każdym LOD.
+- Poprawione błędy znalezione tymi kontrolami:
+  - `weigh_chain` zakładała kości ułożone malejąco: przód gumy dostawał ostatnią kość, reszta pierwszą, a wagi skakały na stykach. Teraz każdy wierzchołek ma pozycję wzdłuż łańcucha (rzut na łamaną kości) i płynne przejście między sąsiednimi kośćmi. Ripper i swimbait zginały się dotąd z rozdarciem gumy, także na hero.
+  - `lure_bodies.blank()`: build123d wyciąga zarys w kierunku −Z, więc blacha wahadłówki, paletka i ster leżały o jedną grubość niżej niż ich otwory, kółka i kieszeń (z = [−t, 0] zamiast [0, t]). LOD2–3 przebudowane poprawnie wychodziły przez to inne niż hero (błąd 10–24 %).
+- Woblery, nowe rodziny (rodzina `wobbler`, nowe pola):
+  - crank: `line_tie.at = "lip"`, oczko wtopione w ster (`s` mm od podbródka); ster 22°, długi;
+  - jerk: bez steru, dwie kotwice pod brzuchem;
+  - vib: bez steru, oczko na grzbiecie (`line_tie.at = "back"`, `t`, `lean`);
+  - pencil: bez steru, oczko w nosie;
+  - shad: krótki wysoki korpus, ster 38°.
+- Gumy, nowe rodziny:
+  - `softbait_jig` z polem `tail.kind`: `paddle` (jak dotąd), `curl` (`lure_bodies.curl_tail`: sierp twistera, wstęga zakręcająca w dół i do przodu, przekrój soczewki; kości biegną po zakręcie), `none` (robak kończy się zaokrągleniem);
+  - `softbait_texas` (stick): guma na haku offsetowym (`lure_hardware.offset_hook`, tabela `OFFSET_HOOKS` #1–4/0) za przelotową oliwką (średnica z 5 g ołowiu, przegub `slide`); grot leży 1,5 mm pod skórą grzbietu.
+- Kolory gum w specach są liniowe (kolor bazowy Blendera); pierwsze rendery z kolorami sRGB wychodziły wyblakłe.
+- Twister na LOD2–3: ogon 28 × 8 punktów (LOD2), 20 × 6 (LOD3); budżet LOD3 twistera i sticka 1000 (sam hak ma ~490).
+
 ## Przynęty spinningowe 0.5.0 (2026-12-09), lista v0.5
 - Miękkie części na LOD2–3 budowane od nowa zamiast decymacji (węzły z `lod_rebuild`, `lod_normal_from_master`):
   - guma rippera i ogon swimbaita: `soft_lod_size` (ripper 36 × 14 na LOD2, 14 × 8 na LOD3; ogon w proporcji do długości), kopyto z min. 3 rzędami przez grubość;

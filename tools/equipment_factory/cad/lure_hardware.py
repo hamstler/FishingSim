@@ -335,6 +335,66 @@ def jig_hook(size="2/0", eye_angle_deg=90.0, mat="hook_black_nickel", collar_len
                       "eye_angle_deg": eye_angle_deg, "status": "S"}), pts
 
 
+# offset worm hooks (EWG): shank from the Z-bend to the bend, gap, wire, eye inner diameter, offset neck (S: the class)
+OFFSET_HOOKS = {"#1": (22.0, 8.0, 0.8, 1.8, 3.2), "1/0": (25.0, 9.0, 0.9, 2.0, 3.5), "2/0": (28.0, 10.0, 0.95, 2.1, 3.8),
+                "3/0": (31.0, 11.0, 1.0, 2.2, 4.0), "4/0": (34.0, 12.5, 1.1, 2.4, 4.3)}
+
+
+def offset_hook(size="3/0", drop=5.0, mat="hook_black_nickel", seg=14):
+    """An offset worm hook as Texas-rigged in a soft bait: the eye in line with the hook at the origin (the line
+    pulls at +Z), a short neck back along -Z, the Z-bend dropping by drop (to the bait's belly) and turning back
+    again, the shank along -Z under the belly, a round bend turning up and the point leg running forwards at the gap
+    above the shank (inside the bait, its tip just under the back's skin). Returns (Part, points{eye, point_tip,
+    bend_back})."""
+    Ls, gap, d, eye_in, neck = OFFSET_HOOKS[size]
+    r = d / 2
+    Re = eye_in / 2 + r
+    c = np.array([0.0, 0.0, -r])                      # the eye's centre: its far (front) inner edge at z = Re - r
+    eye = arc_points(c, (0, 0, -1), (0, 1, 0), Re, math.radians(20), 2 * math.pi - math.radians(20), 60)
+    z0 = c[2] - Re * math.cos(math.radians(20))
+    neck_p = np.array([[0, eye[-1][1], z0], [0, 0, z0 - neck]])
+    zb = z0 - neck - drop * 0.55
+    zbend = np.array([[0, 0, z0 - neck], [0, -drop, zb]])
+    zs = zb - Ls
+    shank = np.array([[0, -drop, zb], [0, -drop, zs]])
+    rho = (gap + d) / 2
+    tb_ = np.linspace(0, math.pi, 40)
+    bend = np.stack([np.zeros(40), -drop + rho * (1 - np.cos(tb_)), zs - rho * np.sin(tb_)], 1)
+    leg_len = 0.36 * Ls
+    yl = -drop + 2 * rho
+    leg = np.array([[0, yl, zs], [0, yl, zs + leg_len - 2.4 * d]])
+    lp = 2.4 * d * 1.2
+    pt = np.array([[0, yl - lp * math.sin(math.radians(10)) * q * q, zs + leg_len - 2.4 * d + lp * q]
+                   for q in np.linspace(0, 1, 20)])
+    path, joints = join(eye, neck_p, zbend, shank, bend, leg, pt)
+    path = smooth_joins(path, joints, d * 1.1, step=d / 5)
+    seglen = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    sarc = np.concatenate([[0], np.cumsum(seglen)])
+    rr = np.full(len(path), r)
+    s0 = sarc[-1] - lp
+    msk = sarc > s0
+    u = (sarc[msk] - s0) / lp
+    rr[msk] = r * np.maximum(1 - u, 0) ** 0.75 + 0.012 * d * (1 - u)
+    meshes = [tube(path, rr, seg, caps=("flat", "point"))]
+    ib = int(np.searchsorted(sarc, s0 + 0.32 * lp))
+    pb = path[ib]
+    tb = path[min(ib + 1, len(path) - 1)] - path[max(ib - 1, 0)]
+    tb /= np.linalg.norm(tb)
+    inward = np.array([0, -1.0, 0])
+    bdir = -tb * 0.82 + inward * 0.57
+    bdir /= np.linalg.norm(bdir)
+    bp = np.array([pb + inward * rr[ib] * 0.25 + bdir * 1.25 * d * t for t in np.linspace(0, 1, 10)])
+    sec = [np.stack([(rr[ib] * 0.95 * (1 - t) + 0.01) * np.cos(np.linspace(0, 2 * math.pi, 10, endpoint=False)),
+                     (rr[ib] * 0.55 * (1 - t) + 0.008) * np.sin(np.linspace(0, 2 * math.pi, 10, endpoint=False))], 1)
+           for t in np.linspace(0, 1, 10)]
+    meshes.append(sweep(bp, np.array(sec), caps=("flat", "point"), up=(1, 0, 0)))
+    pts = {"eye": [0.0, 0.0, float(c[2] + Re - r)], "point_tip": path[-1].tolist(),
+           "bend_back": [0.0, float(-drop + rho), float(zs - rho)], "shank_y": -drop}
+    return Part("OffsetHook", [merge(meshes, mat, "OffsetHook")],
+                info={"kind": "offset_hook", "size": size, "shank_mm": Ls, "gap_mm": gap, "wire_mm": d,
+                      "drop_mm": drop, "status": "S"}), pts
+
+
 # ------------------------------------------------------------------ snap with a barrel swivel
 
 def snap_swivel(size="#2", mat="steel_wire", brass="brass_swivel"):

@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.5.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.5 (VISUAL_QA.md).
+Wersja generatora **0.6.0** (2026-12-09), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md).
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -18,14 +18,15 @@ W etapie 1 zbudowano 6 benchmarków i arkusz kontrolny osprzętu (tabela niżej)
 | Plik | Rola |
 |---|---|
 | `tools/equipment_factory/cad/lure_mesh.py` | siatki numpy: `Mesh`, siatka parametryczna `grid`, przeciąganie profilu po krzywej z ramkami minimalnej rotacji (`sweep`, `tube`), łuki, helisy, zaokrąglanie załamań ścieżki (`smooth_joins`), import B-rep (`from_shape`), zapis GLB (`write_glb`: mm → m, drzewo pivotów, materiały nazwane kluczami, extras) |
-| `cad/lure_hardware.py` | osprzęt z tabel rozmiarów: `treble`, `split_ring`, `wire_eye`, `wrapped_loop`, `spinner_shaft`, `clevis`, `jig_hook`, `snap_swivel` |
-| `cad/lure_bodies.py` | korpusy: `HardBody` (wobler z tabeli przekrojów, miseczka poppera, wgłębienia na oczy, wypukła pokrywa skrzelowa `relief`, segmenty swimbaita z czołami przegubów `segment_mesh`), `SoftBody` (guma z pierścieniami), `paddle`; blacha: `outline_spoon`, `blank` (B-rep build123d), `press` (tłoczenie), `revolve_mesh` |
-| `cad/lure_families.py` | składanie rodzin: `wobbler` (też popper), `swimbait`, `spoon`, `spinner`, `softbait_jig`, `hardware_sheet`; klasa `Assembly` (węzły, punkty, przeguby, kości, kontrola masy) |
+| `cad/lure_hardware.py` | osprzęt z tabel rozmiarów: `treble`, `split_ring`, `wire_eye`, `wrapped_loop`, `spinner_shaft`, `clevis`, `jig_hook`, `offset_hook` (0.6.0), `snap_swivel` |
+| `cad/lure_bodies.py` | korpusy: `HardBody` (wobler z tabeli przekrojów, miseczka poppera, wgłębienia na oczy, wypukła pokrywa skrzelowa `relief`, segmenty swimbaita z czołami przegubów `segment_mesh`), `SoftBody` (guma z pierścieniami), `paddle`, `curl_tail` (sierpowaty ogon twistera, 0.6.0); blacha: `outline_spoon`, `blank` (B-rep build123d), `press` (tłoczenie), `revolve_mesh` |
+| `cad/lure_families.py` | składanie rodzin: `wobbler` (też popper, crank, jerk, vib, pencil, shad), `swimbait`, `spoon`, `spinner`, `softbait_jig` (ripper, twister, robak), `softbait_texas` (stick, 0.6.0), `hardware_sheet`; klasa `Assembly` (węzły, punkty, przeguby, kości, kontrola masy) |
 | `cad/lure_build.py` | CLI: spec → `<id>.glb` + `<id>.json` (manifest) |
 | `efactory/lure_blender.py` | Blender headless: materiały Cycles, armatura gumowych ogonów, rendery clay i materiałowe, makra, ujęcie skali, eksport GLB do gry |
 | `efactory/lure_mat.py` | materiały proceduralne Cycles: lakier woblera (gradient grzbiet/bok/brzuch, wzory, folia holograficzna, skrzela, lakier bezbarwny), blacha młotkowana i malowana, guma z brokatem i SSS, ołów malowany, przezroczysty ster, tęczówka oka |
 | `efactory/lure_game.py` | eksport do gry: wypalanie materiałów do tekstur (albedo, ORM, normal) na nowym układzie Smart UV, decymacja do budżetów hero/LOD1–3, skóra ogonów, GLB na poziom, odczyt kontrolny i raport `<id>_game.json` |
 | `cad/lure_game.sh` | `bash cad/lure_game.sh ID`: to samo przez kolejkę `heavy-queue`, wynik w `X:\Gra\equipment-factory-builds\lures\game\` |
+| `cad/lure_lodcheck.py` | kontrola z odległości gry (0.6.0): rendery `--sizes` każdego poziomu porównane z hero tej samej szerokości (błąd koloru i obrysu w %), najtańszy poziom w tolerancji, arkusz z pikselami powiększonymi bez wygładzania |
 | `cad/lure_render.sh` | `bash cad/lure_render.sh ID clay\|mat\|game WIDOKI [RES] [SPP] [arg...]` (`game` + `--glb PLIK`: render GLB z gry z jego własnymi, wypalonymi materiałami), przez kolejkę `heavy-queue` |
 | `specs/lure_*.json` | specy benchmarków i arkusza osprzętu |
 
@@ -64,8 +65,9 @@ Pola rodzin:
   - `body.gill` {u, bulge, height mm, edge}: wypukła pokrywa skrzelowa, krawędź to łuk wypukły ku ogonowi, u = u0 + bulge·sin²φ; malowana linia skrzeli w `finish` (`gill_u`, `gill_bulge`) leży na tej samej krawędzi;
   - `eye` {t, h, diameter, dimple, sink};
   - `lip` {angle_deg, length, root_width, width, insert, thickness};
-  - `line_tie` {at nose|cup, ring};
-  - `hooks` [{at belly|tail, t, ring, treble, phase}].
+  - `line_tie` {at nose|cup|lip|back, ring}: `lip` (crank, 0.6.0) = oczko wtopione w górną ściankę steru, `s` mm od podbródka; `back` (vib) = oczko na grzbiecie w `t`, pochylone do przodu o `lean`;
+  - `hooks` [{at belly|tail, t, ring, treble, phase}] (kilka `belly`: jerk z dwiema kotwicami pod brzuchem);
+  - bez `lip`: przynęta bez steru (jerk, vib, pencil).
 - **swimbait**: jak wobbler oraz:
   - `segments` [[t0, t1]...];
   - przegub kula–gniazdo:
@@ -83,7 +85,11 @@ Pola rodzin:
   - `clevis`, `parts` (koraliki, korpus toczony z profilu z rowkami), `treble`, `flare_deg`.
 - **softbait_jig**:
   - `jig_head` {weight_g → średnica kuli z gęstości ołowiu, collar, hook, eye_angle};
-  - `soft_body` {length, stations, rings, paddle, bone_t}.
+  - `soft_body` {length, stations, rings, paddle, bone_t} albo od 0.6.0 `tail` {kind paddle|curl|none}: `curl` = sierp twistera {width, length, turn_deg, thick_root, thick_tip, power, bone_s}: wstęga cienka w poprzek, zakręca w dół i do przodu, kości biegną po zakręcie; `none` = guma kończy się własnym zaokrągleniem (`tail_round`, robak).
+- **softbait_texas** (0.6.0): guma na haczyku offsetowym za przelotową oliwką (zestaw bez zaczepów):
+  - `bullet` {weight_g → średnica z gęstości ołowiu przy długości 1,75 D, bore, gap};
+  - `hook` {size z `OFFSET_HOOKS`}: oczko i zagięcie Z w nosie gumy, trzonek pod brzuchem (spadek = promień gumy), kolano przez gumę, grot pod skórą grzbietu (wynik w notatkach budowy);
+  - `soft_body` {length, stations, rings, bone_t}; początek układu = nos oliwki (wejście żyłki), punkt `LineTie` = oczko haczyka, oliwka ma przegub `slide` wzdłuż Z.
 
 ## Tabele osprzętu (wszystkie wartości: S = szacunek)
 
@@ -119,6 +125,13 @@ Hak jigowy 90° (trzonek / prześwit / drut, mm):
 - 3/0: 34 / 12,5 / 1,25
 - 4/0: 38 / 14 / 1,35
 
+Hak offsetowy EWG (0.6.0; trzonek od zagięcia Z do kolanka / prześwit / drut / oczko wewn. / szyjka przed zagięciem, mm):
+- #1: 22 / 8 / 0,8 / 1,8 / 3,2
+- 1/0: 25 / 9 / 0,9 / 2,0 / 3,5
+- 2/0: 28 / 10 / 0,95 / 2,1 / 3,8
+- 3/0: 31 / 11 / 1,0 / 2,2 / 4,0
+- 4/0: 34 / 12,5 / 1,1 / 2,4 / 4,3
+
 Agrafka z krętlikiem: #3, #2, #1 (18/21/24 mm). Wykonanie prototypowe.
 
 Krętlik łożyskowy z kółkami zgrzewanymi (`bearing_swivel`; korpus długość / średnica, kółko śr. zewn. / drut, mm):
@@ -146,6 +159,14 @@ Masy z objętości zamkniętych siatek razy gęstość materiału (`DENSITY` w `
 | `lure_hardware_sheet` | arkusz kontrolny: kotwice #10–#2, kółka #2–#4, agrafka #2, krętliki łożyskowe #3 i #1, hak 2/0 | — | (S) | — |
 | `lure_spoon_classic_18_holo` (0.3) | wahadłówka jak okoniowa, srebrna z naklejką holo i 5 półprzezroczystymi paskami | — | jak wyżej | 18,5 g |
 | `lure_leader_steel_20_12kg` (0.3) | przypon stalowy 20 cm 12 kg, krętlik łożyskowy #3, agrafka #2 | — | (S) | 1,1 g |
+| `lure_crank_70_firetiger` (0.6) | wobler crank 70 mm, ster 22°, hol na sterze, 2 × kotwica (brzuch, ogon) | l_wobbler_crank_* | korpus (S), przekroje (P) | korpus pusty |
+| `lure_jerk_100_perch` (0.6) | jerk 100 mm bez steru, hol w nosie, 2 × kotwica pod brzuchem | l_wobbler_jerk_* | korpus (S), przekroje (P) | korpus pusty |
+| `lure_vib_70_silver` (0.6) | vib 70 mm bez steru, hol na grzbiecie, 2 × kotwica (brzuch, ogon) | l_wobbler_vib_* | korpus (S), przekroje (P) | korpus pusty |
+| `lure_pencil_90_roach` (0.6) | pencil 90 mm (stickbait powierzchniowy), hol w nosie, 2 × kotwica (brzuch, ogon) | l_wobbler_pencil_* | korpus (S), przekroje (P) | korpus pusty |
+| `lure_shad_80_trout` (0.6) | shad 80 mm, ster 38°, 2 × kotwica (brzuch, ogon) | l_wobbler_shad_* | korpus (S), przekroje (P) | korpus pusty |
+| `lure_twister_60_yellow` (0.6) | twister 60 mm z ogonem curl (`curl_tail`) na główce jigowej | l_softbait_twister_* | korpus i ogon (P) | guma osobno |
+| `lure_worm_80_red` (0.6) | worm 80 mm na główce jigowej | l_softbait_worm_* | (P) | guma osobno |
+| `lure_stick_100_motor_oil` (0.6) | stick 100 mm na zestawie Texas: ołów przelotowy 5 g (stożek z masy), hak offsetowy EWG 2/0 z grotem ukrytym w gumie | l_softbait_stick_10_motor_oil | ołów z gęstości (P), hak (S) | ołów 5 g |
 
 ## Polecenia
 
@@ -157,6 +178,14 @@ bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90_perch mat q34 160
 bash tools/equipment_factory/cad/lure_game.sh lure_ripper_100_pearl
 bash tools/equipment_factory/cad/lure_render.sh lure_ripper_100_pearl game q34 1200x750 64 --glb X:/Gra/equipment-factory-builds/lures/game/lure_ripper_100_pearl.glb
 ```
+
+Od 0.6.0:
+```
+bash tools/equipment_factory/cad/lure_render.sh lure_ripper_100_pearl game top 900x600 32 --glb .../lure_ripper_100_pearl_lod3.glb --bend 12
+bash tools/equipment_factory/cad/lure_render.sh lure_minnow_90_perch game q34 900x600 64 --glb .../lure_minnow_90_perch_lod2.glb --sizes 320,160,80,40
+X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/lure_lodcheck.py OUT lure_minnow_90_perch ...
+```
+`--bend DEG` gnie każdą kość miękkiej części o DEG w bok (kontrola wag skóry; kość główna stoi), `--sizes` renderuje widok w podanych szerokościach w pikselach na przezroczystym filmie (bez odszumiania; prefiks `v6px_<poziom>_` czyta `lure_lodcheck.py`, maska obiektu z alfy), `--frame PLIK.json` zapisuje kadr (środek i odległość kamery na widok) przy pierwszym renderze i czyta go przy następnych, więc wszystkie poziomy LOD mają ten sam kadr co hero.
 
 Widoki: side, side_r, top, bottom, front, back, q34, q34_back, q34_low, q34_top oraz `macro:<nazwa>:<obiekt>:<dx/dy/dz kierunek kamery>:<promień kadru mm>`. Kamera ma obiektyw 100 mm i kadr dobrany automatycznie do bryły.
 
@@ -217,7 +246,7 @@ Wynik:
   - po podmianie siatki części ze skórą `weigh_soft` liczy wagi od nowa (grupy wierzchołków są w siatce: podmiana je gubiła i GLB wychodził bez skóry);
   - obraz normal mapy poziomu jest przed wypiekiem wypełniony płaską normalną, więc chybione promienie nie zostawiają czarnych pikseli.
 
-## Ograniczenia 0.5.0 (uczciwie)
+## Ograniczenia 0.6.0 (uczciwie)
 
 - Tęcza holo zależy od kąta patrzenia; wypiek do gry utrwala widok na wprost, więc w GLB naklejka jest prawie srebrna. Prawdziwe holo w grze potrzebuje maski naklejki i shadera po stronie Unity.
 - Blachy LOD2–3 nie mają otworów (poniżej piksela w tych odległościach); kółko przechodzi przez pełną blachę.
@@ -226,4 +255,8 @@ Wynik:
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
 - Swimbait: balast wewnętrzny nie jest modelowany.
 - Przypon wisi prosto (poza spoczynkowa); gięcie drutu jest po stronie gry.
-- Reszta rodzin (crank, jerk, vib, pencil, shad, twister, worm, craw, stick, frog, spinnerbait, cykada, tail-spinner, offset) nie ma jeszcze ani specu, ani buildera.
+- Reszta rodzin (craw, frog, spinnerbait, cykada, tail-spinner, główka offsetowa jako osobny produkt) nie ma jeszcze ani specu, ani buildera.
+- Blachy (wahadłówki, obrotówka) mieszczą się w tolerancji kontroli „z odległości gry” tylko na LOD1: tekstury LOD2–3 (256 / 128 px) rozmywają paski i odblask (błąd koloru 6–11 %).
+- Gumy na LOD3 są kanciaste (6–8 boków): przy 40–320 px błąd koloru 5–8 %, więc w praktyce kończą na LOD2.
+- Stick po wygięciu ma na hero i LOD1 ciemne smugi: cienkie trójkąty z decymacji gładkiego walca.
+- Progi LOD zmierzone z jednego kąta (q34) i w świetle studia; widok spod wody i ruch nie były sprawdzane.

@@ -445,6 +445,14 @@ def blank(outline, thickness, holes=(), edge_r=None, tol=0.006, ang=0.1):
         if not ok:
             solid, ok = try_fillet(solid, flat, r * 0.6, "blank")
     m = from_shape(solid, tol, ang)
+    # build123d extrudes this face along -Z (the outline winds clockwise), so the solid lies in z [-t, 0]: moved to
+    # z [0, t] as press() and the plate frames expect. Up to 0.5.0 it was not, and every stamped plate (spoons,
+    # spinner blades, wobbler lips) sat one thickness below the mid-surface its holes and rings are placed on
+    # (found by the v0.6 game-distance check: the rebuilt LOD plates, made right, did not match the hero).
+    zmin = float(m.V[:, 2].min())
+    if abs(zmin + thickness) < 0.05 * thickness:
+        m.V[:, 2] -= zmin
+        solid = solid.moved(Location((0, 0, -zmin)))
     return m, solid
 
 
@@ -454,7 +462,7 @@ def blank_lod(outline, thickness, n_around, n_rings):
     a mirror face reflects smoothly); the last but one ring lies 0.6 x thickness inside the outline (an edge strip:
     the outline's vertices are shared with the rim and their normals lean 45 deg out, which tilted the bake rays
     over the whole last ring and baked it black), then a square rim. No holes (under a pixel at LOD2-3: the bake rays find no metal
-    there and leave the hole dark). Same frame and z range as blank()."""
+    there and leave the hole dark). Same frame and z range as blank() (z [0, t])."""
     P = np.asarray(outline, float)
     seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1)
     s = np.concatenate([[0], np.cumsum(seg)])
@@ -587,3 +595,35 @@ def revolve_mesh(profile, segments=96, mat="metal", name="part", closed_ends=Tru
         m.F = m.F[:, ::-1]
     m.mat, m.name = mat, name
     return m
+
+
+def curl_tail(start, width, length, turn_deg=210.0, thick_root=1.6, thick_tip=0.5, nu=120, nv=40, power=1.5,
+              mat="soft_plastic", name="CurlTail"):
+    """A twister's sickle tail: a flat ribbon (thin across X) whose centreline leaves the body's end backwards (-Z)
+    and curls down and forwards in the side plane, turning by turn_deg, tighter towards the tip (angle ~ s^power).
+    The ribbon is a sickle: a narrow neck (0.45 x width) widening over the first third, then tapering to a point;
+    its inner edge runs close to the centreline, the outer edge bulges. Sections are flattened lenses (superellipse).
+    start = the centreline's first point (inside the body's end). Returns (mesh, centreline points (nu, 3))."""
+    s = np.linspace(0.0, 1.0, nu)
+    th = np.radians(turn_deg) * s ** power
+    d = np.stack([np.zeros(nu), -np.sin(th), -np.cos(th)], -1)          # tangent: -Z turning down to +Z
+    ds = length / (nu - 1)
+    C = np.asarray(start, float) + np.concatenate([[np.zeros(3)], np.cumsum(d[:-1] * ds, axis=0)])
+    n_in = np.stack([np.zeros(nu), -np.cos(th), np.sin(th)], -1)        # in-plane normal towards the curl's centre
+    F = width * (0.45 + 0.55 * np.sin(np.pi / 2 * np.clip(s / 0.35, 0, 1))) * (1 - s) ** 0.85
+    inner, outer = -0.22 * F, 0.78 * F                                    # offsets along -n_in (outwards)
+    mid, half = (inner + outer) / 2, (outer - inner) / 2
+    T = thick_root + (thick_tip - thick_root) * s
+    v = np.linspace(0, 2 * math.pi, nv, endpoint=False)
+    e = 2.6
+    cv = np.sign(np.cos(v)) * np.abs(np.cos(v)) ** (2 / e)
+    sv = np.sign(np.sin(v)) * np.abs(np.sin(v)) ** (2 / e)
+    a = mid[:, None] + half[:, None] * cv[None, :]                       # outwards from the centreline
+    x = (T / 2)[:, None] * sv[None, :]
+    P = C[:, None, :] - n_in[:, None, :] * a[..., None]
+    P[..., 0] += x
+    m = grid(P, True, False, True)
+    if m.volume() < 0:
+        m.F = m.F[:, ::-1]
+    m.mat, m.name = mat, name
+    return m, C
