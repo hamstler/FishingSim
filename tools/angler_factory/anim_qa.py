@@ -1,0 +1,311 @@
+"""Project Precision, the angler V0.5: QA of the fishing animation clips (numpy + scipy).
+
+    python -I tools/angler_factory/anim_qa.py specs/angler_anim_v05.json BUILD_DIR [--skeleton OTHER.glb]
+           [--every 1] [--out DIR]
+
+Reads BUILD_DIR/frames.npz and clips.json (anim_build.py), skins the angler (the spec's skeleton GLB, or --skeleton:
+the same skeleton with another mesh, e.g. V0.3's) at every frame (--every n: every n-th) and measures against limits
+set in the spec's "qa" block before the clips were measured:
+
+  stretch     triangles of the body and the clothes with an edge over 1.8x its rest length and longer by > 2 cm
+              (torn), share of all triangles
+  arm_torso   forearms and hands (sleeves and skin: vertices >= 0.9 on lowerarm, hand, fingers) inside the torso's
+              surfaces (vest, shirt, trousers, skin: >= 0.9 on pelvis, spine, neck, clavicles): depth along the
+              nearest torso vertex's normal, within 2 cm of it, mm. The skin under the clothes was cut away in V0.2,
+              so the torso's skin alone has holes (a 5 cm search reached skin 5 cm off and measured nonsense); the
+              upper arm is left out (at the armpit the sleeve runs under the vest by design). qa.py's whole-arm
+              measure on the clothed figure is reported as cloth_arm_torso
+              next to the game's Idle_Loop measured the same way (cloth_idle_mm): there the shirt's sleeve slides under
+              the vest's armhole, layers that do not show; it is information, not a check.
+  hands       the deepest hand vertex inside the rod or the reel (signed distance to the real meshes, posed per frame:
+              crank, rotor, bail, spool, drag knob), mm, per part
+  holds       while a grip holds (its weight >= 0.99): the right palm's gap to the seat; the left knob pinch (thumb
+              and index on the knob) at every crank angle; fingers vs the turning rotor, bail and crank arm
+  reach       |shoulder->wrist| / arm length; the legs likewise
+  wrist       flexion / extension / radial / ulnar deviation of each hand against its forearm, deg
+  feet        foot joints' slide from the clip's first frame (mm) and the soles' lowest point (mm above the ground)
+  rod_body    the rod (handle and the blank's first two sections) inside the figure without its hands (body and
+              clothes: depth along the nearest vertex's normal, within 3 cm), mm
+  reel        the crank turns forwards in the reeling clips
+Writes DIR/anim_qa.json and DIR/anim_qa.md; exit 1 when a limit fails.
+"""
+import argparse
+import json
+import os
+import sys
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import anim_core as ac  # noqa: E402
+import anim_grip as ag  # noqa: E402
+import qa  # noqa: E402
+from anim_build import resolve  # noqa: E402
+
+STRETCH_MESHES = ("Body", "Shirt", "Trousers", "Vest", "Boots")
+
+
+def wrist_angles(rig, local, side):
+    """Hand against forearm (deg): flexion (+) / extension (-), radial (+) / ulnar (-) deviation."""
+    i = rig.index[f"hand_{side}"]
+    R = rig.rest[i][:3, :3].T @ local[i][:3, :3]
+    y = R @ np.array([0.0, 1.0, 0.0])
+    pn = np.array([-1.0, 0.0, 0.0]) if side == "r" else np.array([1.0, 0.0, 0.0])
+    thumb = np.array([0.0, 0.0, 1.0])
+    flex = np.degrees(np.arctan2(y @ pn, y[1]))
+    dev = np.degrees(np.arctan2(y @ thumb, y[1]))
+    return float(flex), float(dev)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("spec")
+    ap.add_argument("build")
+    ap.add_argument("--skeleton", default="")
+    ap.add_argument("--every", type=int, default=1)
+    ap.add_argument("--out", default="")
+    ap.add_argument("--clips", default="")
+    a = ap.parse_args()
+    spec = json.load(open(resolve(a.spec)))
+    lim = spec["qa"]
+    out = a.out or a.build
+    os.makedirs(out, exist_ok=True)
+    info = json.load(open(os.path.join(a.build, "clips.json")))
+    d = np.load(os.path.join(a.build, "frames.npz"))
+    skel = a.skeleton or resolve(spec["skeleton"])
+    rig = ac.Rig(skel)
+    base_rig = ac.Rig(resolve(spec["skeleton"]))
+    assert rig.jnames == base_rig.jnames, "the skeleton differs from the clips' skeleton"
+    rod = ac.Rod(resolve(spec["rod"]["glb"]), resolve(spec["rod"].get("json", "")))
+    reel = ac.Reel(resolve(spec["reel"]["glb"]), spec["reel"].get("level", "L1"))
+    reel_in_rod = reel.place_on(rod.points["ReelMount"])
+    model = rig.model
+
+    # the figure for stretch and arm-torso contacts
+    meshes = [m for m in rig.meshes if m["name"] in STRETCH_MESHES]
+    mesh = {k: np.concatenate([m[k] for m in meshes]) for k in ("P", "N", "J", "W")}
+    off = np.cumsum([0] + [len(m["P"]) for m in meshes])
+    I = np.concatenate([m["I"] + o for m, o in zip(meshes, off)])
+    mname = np.concatenate([np.full(len(m["P"]), m["name"], dtype=object) for m in meshes])
+    Wn_ = mesh["W"] / np.maximum(mesh["W"].sum(1, keepdims=True), 1e-9)
+
+    def share(prefixes, side=None):
+        bs = [i for i, nm in enumerate(rig.jnames) if nm.split("_")[0] in prefixes and (side is None or nm.endswith("_" + side))]
+        return sum(Wn_[:, c] * np.isin(mesh["J"][:, c], bs) for c in range(Wn_.shape[1]))
+    fore_ids = {s_: np.where(share(("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"), s_) >= 0.9)[0]
+                for s_ in "lr"}
+    torso_ids = np.where(share(("pelvis", "spine", "neck", "clavicle")) >= 0.9)[0]
+    part, keys = qa.part_of(model, mesh)
+    part = qa.finger_aware(model, mesh, part, keys)
+    W0 = rig.world(rig.pose())
+    B, _ = rig.skin(W0, mesh)
+    e_rest = np.stack([np.linalg.norm(B[I[:, p]] - B[I[:, q]], axis=1) for p, q in ((0, 1), (1, 2), (2, 0))], 1)
+    body = rig.mesh("Body")
+    hands = {s: ac.Hand(rig, s) for s in "lr"}
+    hand_ids = {s: hands[s].verts for s in "lr"}
+    seg_own = {}
+    for s in "lr":
+        for f in ac.FINGERS:
+            for k in (1, 2, 3):
+                b = f"{f}_0{k}_{s}"
+                ids = hands[s].seg_verts[b]
+                if k < 3:
+                    nxt = set(hands[s].seg_verts[f"{f}_0{k + 1}_{s}"])
+                    ids = np.array([i for i in ids if i not in nxt])
+                seg_own[b] = ids
+    boots = rig.mesh("Boots") if any(m["name"] == "Boots" for m in rig.meshes) else body
+    # the rod and reel surfaces (built once; posed per frame by their placements)
+    rod_surf = {n: ac.Surface(V, F, n) for n, (V, F, seg) in rod.parts.items() if seg < 0}
+    rod_pts = [(V[::7], seg) for n, (V, F, seg) in rod.parts.items() if seg < 2]
+    from scipy.spatial import cKDTree
+    handpart = np.zeros(len(mesh["P"]), bool)
+    hb = [i for i, nm in enumerate(rig.jnames) if nm.split("_")[0] in ("hand", "thumb", "index", "middle", "ring", "pinky")]
+    Wn = mesh["W"] / np.maximum(mesh["W"].sum(1, keepdims=True), 1e-9)
+    handpart = sum(Wn[:, c] * np.isin(mesh["J"][:, c], hb) for c in range(4)) > 0.2
+    fig_ids = np.where(~handpart)[0]
+    reel_surf = {k: ac.Surface(V, F, k) for k, (V, F, g) in reel.parts.items()}
+
+    def obstacles(Mrod, th, ba, dr, sl):
+        ob = ac.Obstacles()
+        for n, s in rod_surf.items():
+            ob.add(n, s, Mrod)
+        pf = reel.part_frames(th, ba, dr, sl)
+        for k, s in reel_surf.items():
+            kk = k.split("_")[0]
+            ob.add("reel_" + k, s, Mrod @ reel_in_rod @ (pf[kk] if kk in pf else pf[reel.parts[k][2]]))
+        return ob
+
+    # the clothed figure's arm-in-torso in the game's own Idle_Loop: the layering baseline
+    import rig_qa as rq  # noqa: E402
+    an = rq.Animations("M")
+    cloth_idle = 0.0
+    for tt in np.linspace(0.0, 2.4, 6):
+        Wi = rig.world([np.asarray(x, np.float64) for x in an.sample(model, "Idle_Loop", float(tt), 1.0)])
+        Pi, Ni = rig.skin(Wi, mesh)
+        ci = qa.contacts(Pi, Ni, part, keys)
+        cloth_idle = max(cloth_idle, ci.get("arm_l>torso", {}).get("max_mm", 0.0), ci.get("arm_r>torso", {}).get("max_mm", 0.0))
+
+    names = a.clips.split(",") if a.clips else list(info["clips"])
+    report = {}
+    fails = []
+    for name in names:
+        meta = info["clips"][name]
+        fr = {k.split("|", 1)[1]: d[k] for k in d.files if k.startswith(name + "|")}
+        n = len(fr["t"])
+        idx = list(range(0, n, a.every))
+        r = dict(stretch_share=0.0, arm_torso_mm=0.0, cloth_arm_torso_mm=0.0, rod_body_mm=0.0, hand_into=dict(r=(0.0, ""), l=(0.0, "")),
+                 right_palm_gap_mm=[], knob_pinch_mm=[], knob_fingers_vs_moving_mm=0.0, reach_r=0.0, reach_l=0.0,
+                 legs=0.0, wrist=dict(r=[0, 0, 0, 0], l=[0, 0, 0, 0]), foot_slide_mm=0.0, soles_mm=[1e9, -1e9],
+                 frames=len(idx))
+        feet0 = None
+        for f in idx:
+            local = list(fr["local"][f].astype(np.float64))
+            W = rig.world(local)
+            P, N = rig.skin(W, mesh)
+            e = np.stack([np.linalg.norm(P[I[:, p]] - P[I[:, q]], axis=1) for p, q in ((0, 1), (1, 2), (2, 0))], 1)
+            torn = ((e > qa.STRETCH * e_rest) & (e - e_rest > 0.02)).any(1)
+            r["stretch_share"] = max(r["stretch_share"], float(torn.mean()))
+            # the forearms and hands (outer surfaces: sleeves, skin) inside the torso's outer surfaces (vest, shirt,
+            # trousers, skin), within 2 cm of the nearest torso vertex
+            tt = cKDTree(P[torso_ids])
+            for s_, ids_ in fore_ids.items():
+                dd_, jj_ = tt.query(P[ids_])
+                q_ = torso_ids[jj_]
+                dep = -np.einsum("ij,ij->i", P[ids_] - P[q_], N[q_])
+                dep[dd_ > 0.02] = -1.0
+                k_ = int(np.argmax(dep))
+                if dep[k_] * 1000 > r["arm_torso_mm"]:
+                    r["arm_torso_mm"] = round(float(dep[k_] * 1000), 1)
+                    r["arm_torso_at"] = dict(frame=f, side=s_, arm_mesh=str(mname[ids_[k_]]), torso_mesh=str(mname[q_[k_]]))
+            c = qa.contacts(P, N, part, keys)
+            at = max(c.get("arm_l>torso", {}).get("max_mm", 0.0), c.get("arm_r>torso", {}).get("max_mm", 0.0))
+            r["cloth_arm_torso_mm"] = max(r["cloth_arm_torso_mm"], at)
+            # the rod in the figure
+            segs = rod.seg_frames(fr["bend"][f])
+            Mr = fr["Mrod"][f]
+            Q = np.concatenate([(V @ (Mr @ (segs[sg] if sg >= 0 else np.eye(4)))[:3, :3].T +
+                                 (Mr @ (segs[sg] if sg >= 0 else np.eye(4)))[:3, 3]) for V, sg in rod_pts])
+            tree = cKDTree(P[fig_ids])
+            dq, jq = tree.query(Q)
+            q = fig_ids[jq]
+            depth = -np.einsum("ij,ij->i", Q - P[q], N[q])
+            ins = (depth > 0) & (dq < 0.03)
+            if ins.any():
+                k_ = int(np.argmax(np.where(ins, depth, -1.0)))
+                if depth[k_] * 1000 > r["rod_body_mm"]:
+                    r["rod_body_mm"] = float(depth[k_] * 1000)
+                    bw = mesh["J"][q[k_]][mesh["W"][q[k_]] > 0.2]
+                    r["rod_body_at"] = dict(frame=f, mesh=str(mname[q[k_]]), bones=[rig.jnames[x] for x in bw])
+            th, ba, dr, sl = (float(fr[k][f]) for k in ("theta", "bail", "drag", "slip"))
+            ob = obstacles(fr["Mrod"][f], th, ba, dr, sl)
+            PB, _ = rig.skin(W, body)
+            for s in "lr":
+                dd, who = ob.signed(PB[hand_ids[s]], 0.03)
+                j = int(np.argmin(dd))
+                if -dd[j] * 1000 > r["hand_into"][s][0]:
+                    r["hand_into"][s] = (round(float(-dd[j] * 1000), 2), str(who[j]))
+            rw = fr["right_w"][f]
+            lw = fr["left_w"][f]
+            if rw[0] >= 0.99 or rw[2] >= 0.99:
+                palm = hands["r"].palm_ids
+                dd, _ = ob.signed(PB[palm], 0.03)
+                r["right_palm_gap_mm"].append(float(np.percentile(dd[np.isfinite(dd)], 5) * 1000) if np.isfinite(dd).any() else 99.0)
+            if lw[0] >= 0.99:
+                pin = []
+                for b in ("thumb_03_l", "index_03_l"):
+                    dd, who = ob.signed(PB[seg_own[b]], 0.03, names=["reel_Knob"])
+                    pin.append(float(dd.min() * 1000))
+                r["knob_pinch_mm"].append(pin)
+                mv = ["reel_Rotor", "reel_Bail", "reel_Crank", "reel_Spool", "reel_DragKnob", "reel_Body"]
+                dd, who = ob.signed(PB[hand_ids["l"]], 0.03, names=mv)
+                r["knob_fingers_vs_moving_mm"] = max(r["knob_fingers_vs_moving_mm"], float(-dd.min() * 1000))
+            r["reach_r"] = max(r["reach_r"], float(fr["arm_r"][f]))
+            r["reach_l"] = max(r["reach_l"], float(fr["arm_l"][f]))
+            r["legs"] = max(r["legs"], float(max(fr["leg_l"][f], fr["leg_r"][f])))
+            for s in "lr":
+                fl, dv = wrist_angles(rig, local, s)
+                w = r["wrist"][s]
+                w[0] = max(w[0], fl)
+                w[1] = max(w[1], -fl)
+                w[2] = max(w[2], dv)
+                w[3] = max(w[3], -dv)
+            feet = np.array([W[rig.index[f"foot_{s}"]][:3, 3] for s in "lr"])
+            if feet0 is None:
+                feet0 = feet
+            r["foot_slide_mm"] = max(r["foot_slide_mm"], float(np.linalg.norm(feet - feet0, axis=1).max() * 1000))
+            PBo, _ = rig.skin(W, boots)
+            low = float(PBo[:, 1].min() * 1000)
+            r["soles_mm"] = [min(r["soles_mm"][0], low), max(r["soles_mm"][1], low)]
+        # summarise
+        gap = r.pop("right_palm_gap_mm")
+        r["right_palm_gap_mm"] = [round(min(gap), 2), round(max(gap), 2)] if gap else None
+        pin = np.array(r.pop("knob_pinch_mm"))
+        r["knob_pinch_mm"] = dict(thumb=[round(float(pin[:, 0].min()), 2), round(float(pin[:, 0].max()), 2)],
+                                  index=[round(float(pin[:, 1].min()), 2), round(float(pin[:, 1].max()), 2)]) \
+            if len(pin) else None
+        r["wrist"] = {s: [round(v, 1) for v in w] for s, w in r["wrist"].items()}
+        for k in ("stretch_share", "arm_torso_mm", "cloth_arm_torso_mm", "rod_body_mm", "knob_fingers_vs_moving_mm", "reach_r", "reach_l", "legs",
+                  "foot_slide_mm"):
+            r[k] = round(r[k], 4)
+        r["soles_mm"] = [round(v, 1) for v in r["soles_mm"]]
+        # limits
+        chk = []
+
+        def need(ok, what):
+            chk.append((what, bool(ok)))
+            if not ok:
+                fails.append(f"{name}: {what}")
+        need(r["stretch_share"] <= lim["stretch_share"], f"stretch {r['stretch_share'] * 100:.2f} % <= {lim['stretch_share'] * 100} %")
+        need(r["arm_torso_mm"] <= lim["arm_torso_mm"], f"arm in torso {r['arm_torso_mm']} mm <= {lim['arm_torso_mm']}")
+        need(r["rod_body_mm"] <= lim["rod_body_mm"], f"rod in the figure {r['rod_body_mm']:.1f} mm <= {lim['rod_body_mm']}")
+        for s in "lr":
+            need(r["hand_into"][s][0] <= lim["hand_into_mm"],
+                 f"{s} hand into the rod/reel {r['hand_into'][s][0]} mm ({r['hand_into'][s][1]}) <= {lim['hand_into_mm']}")
+        if r["right_palm_gap_mm"]:
+            g0, g1 = r["right_palm_gap_mm"]
+            need(g0 >= lim["palm_gap_mm"][0] and g1 <= lim["palm_gap_mm"][1],
+                 f"right palm on the seat {g0}..{g1} mm in {lim['palm_gap_mm']}")
+        if r["knob_pinch_mm"]:
+            for k_ in ("thumb", "index"):
+                v0, v1 = r["knob_pinch_mm"][k_]
+                need(v0 >= -lim["hand_into_mm"] and v1 <= lim["contact_mm"],
+                     f"knob pinch {k_} {v0}..{v1} mm at every crank angle in [-{lim['hand_into_mm']}, {lim['contact_mm']}]")
+            need(r["knob_fingers_vs_moving_mm"] <= lim["moving_into_mm"],
+                 f"left hand into the turning parts {r['knob_fingers_vs_moving_mm']:.2f} mm <= {lim['moving_into_mm']}")
+        need(max(r["reach_r"], r["reach_l"]) <= lim["reach"], f"arm reach {max(r['reach_r'], r['reach_l']):.3f} <= {lim['reach']}")
+        need(r["legs"] <= lim["reach"], f"leg reach {r['legs']:.3f} <= {lim['reach']}")
+        for s in "lr":
+            fl, ex, ra, ul = r["wrist"][s]
+            wl = lim["wrist_deg"]
+            need(fl <= wl[0] and ex <= wl[1] and ra <= wl[2] and ul <= wl[3],
+                 f"{s} wrist flex {fl} ext {ex} radial {ra} ulnar {ul} within {wl}")
+        need(r["foot_slide_mm"] <= lim["foot_slide_mm"], f"feet slide {r['foot_slide_mm']:.1f} mm <= {lim['foot_slide_mm']}")
+        need(lim["soles_mm"][0] <= r["soles_mm"][0] and r["soles_mm"][1] <= lim["soles_mm"][1],
+             f"soles {r['soles_mm']} mm within {lim['soles_mm']}")
+        th = fr["theta"]
+        if meta.get("crank_turns"):
+            need(np.all(np.diff(th) >= -1e-9), "the crank turns forwards only")
+        r["cloth_idle_mm"] = round(cloth_idle, 1)
+        chk.append((f"(info) cloth layers arm in torso {r['cloth_arm_torso_mm']} mm (the game's Idle_Loop: {cloth_idle:.1f} mm)", True))
+        r["checks"] = chk
+        r["pass"] = all(ok for _, ok in chk)
+        report[name] = r
+        print(f"[qa] {name}: {'PASS' if r['pass'] else 'FAIL'} " +
+              "; ".join(w for w, ok in chk if not ok))
+    res = dict(skeleton=skel, limits=lim, clips=report, fails=fails)
+    json.dump(res, open(os.path.join(out, "anim_qa.json"), "w"), indent=1, default=float)
+    with open(os.path.join(out, "anim_qa.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"# Angler V0.5 animation QA\n\nSkeleton/mesh: `{skel}`\n\n")
+        for name, r in report.items():
+            fh.write(f"## {name}: {'PASS' if r['pass'] else 'FAIL'} ({r['frames']} frames)\n\n")
+            for w, ok in r["checks"]:
+                fh.write(f"- {'ok' if ok else '**FAIL**'}: {w}\n")
+            fh.write("\n")
+    print(f"[qa] {len(fails)} failures -> {out}/anim_qa.md")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
