@@ -1,0 +1,76 @@
+# Generator kołowrotków
+
+Status: architektura **„przedni hamulec” (`reel_spinning`) zbudowana w wersji 0.1.0**. Pozostałe architektury są tylko opisane (patrz koniec pliku).
+
+## Układ i jednostki
+
+Milimetry. Układ Blendera:
+- oś szpuli **+Y** (do przodu, ku szczytówce);
+- **+Z** w górę (ku wędce: stopka jest na +Z);
+- korbka na **−X** (lewa ręka wędkarza).
+
+Początek układu leży w punkcie obrotu wirnika na osi szpuli. glTF: (x, z, −y) w metrach. Szczegóły w [CAD_STANDARDS.md](CAD_STANDARDS.md).
+
+## Drzewo części (wynik budowy)
+
+| Węzeł | Rodzaj | Ruch | Oś lokalna | Co zawiera |
+|---|---|---|---|---|
+| ReelRoot | pivot | — | — | cały kołowrotek |
+| Body | siatka | statyczna | — | korpus (woksel + wygładzenie), kołnierz, trzon, stopa, pokrywy boczne z linią podziału, 6 śrub imbusowych, piasta korbki (−X), zakrętka z radełkiem (+X), pierścień kołnierza, przełącznik blokady wstecznej, nadruki marki i modelu |
+| RotorPivot | pivot | obrót | Y | — |
+| Rotor | siatka | z pivotem | — | miska z dwoma oknami, dwa ramiona do zawiasów kabłąka, nakrętka wałka |
+| BailPivot | pivot (dziecko RotorPivot) | obrót 0–150° | X | — |
+| Bail | siatka | z pivotem | — | drut kabłąka (półokrąg wokół przodu szpuli), kołnierze obudowy rolki, ramię kabłąka po stronie rolki, piasty zawiasów, śruby |
+| Roller | siatka | obrót | własna Y = kierunek drutu | rolka z rowkiem (głębokość 0,5 mm) |
+| LineExitPoint | punkt | z kabłąkiem | — | dno rowka rolki: stąd wychodzi żyłka |
+| SpoolPivot | pivot | posuw wzdłuż Y (oscylacja) | Y | — |
+| Spool | siatka | z pivotem | — | szpula: fartuch z 12 otworami, pusty w środku (miska wirnika wchodzi do środka), rdzeń, polerowana krawędź (osobny materiał), 6 frezów na czole, nadruk rozmiaru |
+| Line | siatka | z pivotem (skala z wypełnieniem) | — | rdzeń nawoju + pasma krzyżowe (tylko w masterze) |
+| DragPivot | pivot | obrót | Y | — |
+| DragKnob | siatka | z pivotem | — | pokrętło hamulca z 18 żeberkami, zaślepka szczotkowana, napis „− DRAG +” |
+| HandlePivot | pivot | obrót | X | — |
+| Crank | siatka | z pivotem | — | piasta korbki, ramię (przekrój zaokrąglony, zwężany, odsadzony na zewnątrz), gniazdo gałki |
+| KnobPivot | pivot | obrót | X | — |
+| Knob | siatka | z pivotem | — | gałka typu I z EVA (owal 0,64 w poprzek), zaślepka |
+| ReelFoot | punkt | — | — | środek górnej powierzchni stopki (styk z uchwytem wędki) |
+
+## Parametry (spec JSON, benchmark `reel_spin_3000_bench`)
+
+Wszystkie wartości są (S), czyli szacunkiem dla klasy 3000, albo (P), czyli wyborem generatora. Żadna nie jest daną producenta.
+
+| Sekcja | Pole | Wartość | Znaczenie |
+|---|---|---|---|
+| gear | ratio | 5.2 | obroty wirnika na obrót korbki |
+| gear | oscillation_stroke | 15.0 mm | skok szpuli na obrót korbki (S) |
+| spool | lip_radius / lip_thickness / lip_taper | 24.0 / 1.6 / 0.35 | krawędź szpuli: Ø 48 mm (S), stożek nawoju 0,35 mm |
+| spool | arbor_radius / line_length | 17.0 / 17.0 | rdzeń i długość nawoju (S) |
+| spool | skirt_radius / skirt_length | 24.6 / 18.0 | fartuch zachodzący na miskę wirnika |
+| spool | skirt_holes / skirt_hole_radius / front_face_holes | 12 / 1.9 / 6 | otwory odciążające (P) |
+| drag_knob | radius / height / ribs / rib_depth | 12.5 / 13 / 18 / 0.9 | pokrętło (P) |
+| line | kind / diameter / fill / pitch | braid8 / 0.16 / 0.93 / 2.4 | plecionka 8-splotowa, wypełnienie 93 %, skok nawoju |
+| rotor | cup_radius / cup_length / wall | 22.6 / 16 / 1.6 | miska |
+| rotor | arm_radius / pivot_y / windows | 27.6 / 31 / 2 | ramiona i zawiasy kabłąka |
+| bail | wire_diameter / apex_y / apex_radius / open_angle_deg | 2.2 / 39.5 / 28.2 / 150 | drut Ø 2,2 mm; wierzchołek łuku przed krawędzią szpuli |
+| roller | radius / length / groove_depth | 3.2 / 6.4 / 0.5 | rolka |
+| body | width / bevel / collar_radius / crank_axis | 27 / 5 / 13.5 / (−24, −15) | korpus; oś korbki (y, z) |
+| stem | height / foot_length / foot_width / foot_thickness / foot_y | 72 / 62 / 18 / 2.8 / −15 | trzon i stopka (stopka wygięta pod uchwyt Ø 44 mm) |
+| crank | arm_length / knob_length / folding | 52 / 30 / true | ramię korbki i gałka |
+
+Wynik benchmarku (master): bryła 89 × 110 × 124 mm (X × Y × Z), 909 tys. trójkątów. Liczby części są w [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).
+
+## Biblioteka mikrodetali (dziś)
+
+- `screw_head`: łeb z gniazdem imbusowym wyciętym booleanem.
+- Radełka i żeberka: modulacja promienia tokarki `rmod(theta, axial, r)`. Profil trzeba zagęścić (`resample`), bo inaczej wzór nie ma na czym się odbić; to był błąd v0.1-rc, patrz VISUAL_QA.
+- Otwory i frezy: booleany z wyciętymi bryłami.
+- Nadruki: krzywe tekstu na geometrii (`text_mesh`), grubość 0,03 mm.
+
+## Pozostałe architektury (do zrobienia, tylko opis)
+
+- **Tylny hamulec:** pokrętło z tyłu korpusu, szpula bez pokrętła (zaślepka), dłuższy korpus.
+- **Wolny bieg:** dźwignia na tyle, drugie pokrętło, większa szpula Ø 55–60 mm (S).
+- **Big pit:** stożkowa szpula 65–72 mm, długi skok 30–35 mm, składana korbka z dużą gałką.
+- **Multiplikator niskoprofilowy:** szpula w poprzek, prowadnik żyłki na ślimaku (ruch posuwisty sprzężony z korbką), hamulec gwiazdowy, przycisk sprzęgła, korbka podwójna.
+- **Multiplikator okrągły:** okrągłe pokrywy, klips przycisku.
+
+Każda z nich będzie osobnym modułem `efactory/reel_<arch>.py` z tym samym drzewem pivotów, tam gdzie część istnieje.

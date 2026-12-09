@@ -1,0 +1,140 @@
+{
+  "id": "reel_spin_3000_bench",
+  "generator": "reel_spinning",
+  "generator_version": "0.1.0",
+  "type": "reel",
+  "category": "spinning_front_drag",
+  "display": {
+    "brand": "KAMINARI",
+    "model": "RAIDEN",
+    "size_label": "3000"
+  },
+  "seed": 3000,
+  "lod": "master",
+  "units": "mm (Blender: spool axis +Y forward, +Z up, crank on -X = angler's left)",
+  "dimension_status": "Every dimension below is (S) estimated from typical 3000-class spinning reels or (P) chosen by this generator; none is a manufacturer's figure.",
+  "gear": {
+    "ratio": 5.2,
+    "oscillation_stroke": 15.0,
+    "oscillation": "crank_synchronous"
+  },
+  "spool": {
+    "kind": "standard",
+    "lip_radius": 24.0,
+    "lip_thickness": 1.6,
+    "lip_taper": 0.35,
+    "arbor_radius": 17.0,
+    "line_length": 17.0,
+    "skirt_radius": 24.6,
+    "skirt_length": 18.0,
+    "skirt_holes": 12,
+    "skirt_hole_radius": 1.9,
+    "front_face_holes": 6,
+    "finish": "anodized",
+    "colour": [
+      0.56,
+      0.24,
+      0.12
+    ],
+    "lip_finish": "polished"
+  },
+  "drag_knob": {
+    "radius": 12.5,
+    "height": 13.0,
+    "ribs": 18,
+    "rib_depth": 0.9,
+    "colour": [
+      0.02,
+      0.02,
+      0.022
+    ]
+  },
+  "line": {
+    "kind": "braid8",
+    "diameter": 0.16,
+    "fill": 0.93,
+    "colour": [
+      0.16,
+      0.3,
+      0.1
+    ],
+    "pitch": 2.4
+  },
+  "rotor": {
+    "cup_radius": 22.6,
+    "cup_length": 16.0,
+    "wall": 1.6,
+    "arm_radius": 27.6,
+    "pivot_y": 31.0,
+    "windows": 2,
+    "colour": [
+      0.035,
+      0.037,
+      0.042
+    ]
+  },
+  "bail": {
+    "wire_diameter": 2.2,
+    "apex_y": 39.5,
+    "apex_radius": 28.2,
+    "open_angle_deg": 150.0,
+    "finish": "titanium"
+  },
+  "roller": {
+    "radius": 3.2,
+    "length": 6.4,
+    "groove_depth": 0.5
+  },
+  "body": {
+    "width": 27.0,
+    "bevel": 5.0,
+    "collar_radius": 13.5,
+    "crank_axis": [
+      -24.0,
+      -15.0
+    ],
+    "side_cover_radius": 19.0,
+    "colour": [
+      0.03,
+      0.032,
+      0.036
+    ],
+    "finish": "graphite_satin"
+  },
+  "stem": {
+    "height": 72.0,
+    "foot_length": 62.0,
+    "foot_width": 18.0,
+    "foot_thickness": 2.8,
+    "foot_y": -15.0
+  },
+  "crank": {
+    "arm_length": 52.0,
+    "handle": "single",
+    "knob": "i_knob_eva",
+    "knob_length": 30.0,
+    "folding": true,
+    "colour": [
+      0.2,
+      0.205,
+      0.215
+    ]
+  },
+  "wear": "factory_new",
+  "pose": {
+    "bail_open": 0.0,
+    "crank_deg": 35.0
+  },
+  "budgets": {
+    "master": "unlimited",
+    "hero": 180000,
+    "lod1": 70000,
+    "lod2": 20000,
+    "lod3": 4000
+  },
+  "textures": {
+    "bake": 4096,
+    "game": 2048
+  },
+  "references": "Type study of 3000-class front-drag spinning reels; original design, no product copied."
+}

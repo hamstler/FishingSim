@@ -1,0 +1,216 @@
+id;grupa;nazwa;metoda_w_grze;droga;prio;klasa;tris_lod0;tekstury;warianty_sklep;kredyty_meshy;koszt_zl;stan
+rod_spinning;wedki;Profil wędki spinningowej UL..XH;spinning;FAB;P0;H;40000-80000;TS-POLIMER+TS-METAL+kalkomania;60;0;0;3 serie Meshy (do zastąpienia)
+rod_casting;wedki;Profil wędki castingowej;spinning multiplikator;FAB;P1;H;40000-80000;jw.;15;0;0;brak
+rod_tele;wedki;Profil teleskopu uniwersalnego;spinning/spławik;FAB;P2;H;30000-60000;jw.;10;0;0;brak
+rod_bolognese;wedki;Profil bolonki 4-8 m;spławik;FAB;P1;H;40000-80000;jw.;12;0;0;brak
+rod_match;wedki;Profil match 3,9-4,5 m;spławik;FAB;P1;H;40000-80000;jw.;12;0;0;3 serie float Meshy
+rod_pole_whip;wedki;Tyczka i bat;spławik bez kołowrotka;FAB;P2;H;20000-40000;jw.;8;0;0;brak (wymaga mechaniki)
+rod_feeder;wedki;Profil feeder + szczytówki;feeder;FAB;P0;H;40000-80000;jw.;24;0;0;3 serie Meshy
+rod_picker;wedki;Profil picker;feeder lekki;FAB;P1;H;40000-80000;jw.;8;0;0;brak
+rod_method;wedki;Profil method feeder;method;FAB;P1;H;40000-80000;jw.;8;0;0;brak
+rod_carp;wedki;Profil karpiowy 2,75-3,5 lb;karpiowe;FAB;P0;H;40000-80000;jw.;24;0;0;3 serie Meshy
+rod_spod;wedki;Profil spod/marker;nęcenie, sondowanie;FAB;P2;H;40000-80000;jw.;4;0;0;brak
+rod_catfish;wedki;Profil sumowy;sum;FAB;P1;H;40000-80000;jw.;12;0;0;brak
+rod_ice;wedki;Wędka podlodowa;podlodowa (brak zimy);FAB;P3;H;5000-15000;jw.;0;0;0;odłożone
+rod_parts;wedki;Biblioteka komponentów (przelotki, uchwyty, rękojeści, szczytówki);wszystkie;FAB;P0;H;1500-4000/szt;TS-METAL+TS-POLIMER;-;0;0;brak
+reel_front;kolowrotki;Architektura przedni hamulec 500-6000;spinning/spławik/feeder;FAB;P0;H;80000-200000;TS-METAL+TS-POLIMER+dekor 2048;60;0;0;3 Meshy (do zastąpienia)
+reel_rear;kolowrotki;Architektura tylny hamulec;spławik/grunt;FAB;P2;H;80000-200000;jw.;15;0;0;brak
+reel_free;kolowrotki;Architektura wolny bieg;karpiowe/feeder/sum;FAB;P0;H;80000-200000;jw.;25;0;0;2 Meshy
+reel_bigpit;kolowrotki;Architektura big pit 10000-14000;karpiowe dalekie;FAB;P1;H;80000-200000;jw.;15;0;0;brak
+reel_baitcast_lp;kolowrotki;Multiplikator niskoprofilowy;casting;FAB;P1;H;80000-200000;jw.;20;0;0;brak
+reel_baitcast_round;kolowrotki;Multiplikator okrągły;sum;FAB;P2;H;80000-200000;jw.;10;0;0;brak
+reel_ice;kolowrotki;Bębenek podlodowy;podlodowa;FAB;P3;H;10000-30000;jw.;0;0;0;odłożone
+reel_micro;kolowrotki;Biblioteka mikrodetali (śruby, radełka, łożyska, sprężyny);wszystkie;FAB;P0;H;-;TS-METAL;-;0;0;brak
+line_spool;zylki;Szpula sklepowa żyłki/plecionki/fluoro;sklep;PROC;P1;B;1500-3000;etykieta z kodu;120;0;0;brak
+line_winding;zylki;Nawój na szpuli kołowrotka;w ręce;FAB/PROC;P0;H;część kołowrotka;maska shadera;-;0;0;uproszczony
+leader_card;przypony;Przypony z haczykiem na kartoniku;spławik/grunt;PROC;P2;B;800;kod;10;0;0;brak
+leader_steel;przypony;Przypon stalowy 1x7/7x7;spinning;PROC;P1;D;200+wstęga;-;8;0;0;dane są
+leader_tungsten;przypony;Przypon wolframowy;spinning;PROC;P1;D;200+wstęga;-;6;0;0;brak
+leader_titanium;przypony;Przypon tytanowy;spinning;PROC;P2;D;200+wstęga;-;4;0;0;brak
+leader_coated_braid;przypony;Plecionka powlekana karpiowa;karpiowe;PROC;P2;D;wstęga;-;4;0;0;brak
+leader_leadcore;przypony;Leadcore/strzałówka;karpiowe;PROC;P3;D;wstęga;-;3;0;0;brak
+float_waggler;splawiki;Waggler prosty;spławik;CAD+PROC;P0;W/B;300-800/1500-3000;kolor wierzchołka;15;0;0;Meshy 20k + MeshKit
+float_waggler_bodied;splawiki;Waggler z korpusem;spławik;CAD+PROC;P0;W/B;300-800;jw.;12;0;0;brak
+float_waggler_loaded;splawiki;Waggler obciążony;spławik;CAD+PROC;P1;W/B;300-800;jw.;8;0;0;brak
+float_pellet_waggler;splawiki;Pellet waggler;karpiowe płytko;CAD+PROC;P2;W/B;300-600;jw.;5;0;0;brak
+float_stick;splawiki;Sztyftowy;rzeka;CAD+PROC;P1;W/B;300-600;jw.;8;0;0;Meshy niewykorzystany
+float_avon;splawiki;Avon rzeczny;rzeka;CAD+PROC;P2;W/B;300-600;jw.;6;0;0;brak
+float_bolognese;splawiki;Bolończyk z kilem;bolonka;CAD+PROC;P1;W/B;400-800;jw.;12;0;0;brak
+float_slider;splawiki;Przelotowy;spławik głęboki;CAD+PROC;P1;W/B;300-800;jw.;10;0;0;Meshy niewykorzystany
+float_ball;splawiki;Kulka;bat;CAD+PROC;P2;W/B;300-500;jw.;6;0;0;brak
+float_cigar;splawiki;Cygaro;żywiec;CAD+PROC;P1;W/B;300-600;jw.;6;0;0;brak
+float_bomb;splawiki;Bombka z antenką;żywiec;CAD+PROC;P1;W/B;400-700;jw.;6;0;0;brak
+float_quill;splawiki;Gęsie pióro;spławik;CAD+PROC;P2;W/B;300-600;jw.;4;0;0;brak
+float_glow_socket;splawiki;Spławik z gniazdem świetlika;noc;CAD+PROC;P1;W/B;400-800;jw.;10;0;0;brak
+float_led;splawiki;Spławik elektroniczny;noc;CAD+PROC;P2;W/B;400-800;jw.;6;0;0;brak
+float_catfish_surface;splawiki;Spławik sumowy powierzchniowy;sum;CAD+PROC;P1;W/B;400-800;jw.;8;0;0;brak
+float_catfish_sub;splawiki;Spławik podwodny sumowy;sum;CAD+PROC;P2;W/B;300-600;jw.;4;0;0;brak
+float_marker;splawiki;Marker do sondowania;karpiowe;CAD+PROC;P2;W/B;400-800;jw.;3;0;0;brak
+float_zig;splawiki;Spławik do zig rig;karpiowe;CAD+PROC;P3;W/B;300-500;jw.;3;0;0;brak
+weight_split_shot;ciezarki;Śrucina okrągła;spławik;CAD+PROC;P0;D;48-96;atlas drobnicy;14;0;0;MeshKit (FloatRig)
+weight_stick_shot;ciezarki;Śrucina sztyftowa;spławik;CAD+PROC;P2;D;48-96;jw.;8;0;0;brak
+weight_olive;ciezarki;Oliwka przelotowa;grunt/spławik;CAD+PROC;P1;D;100-300;jw.;20;0;0;brak
+weight_pear_swivel;ciezarki;Gruszka z krętlikiem;grunt;CAD+PROC;P0;D;200-400;jw.;25;0;0;brak
+weight_flat_river;ciezarki;Płaski rzeczny;grunt rzeka;CAD+PROC;P1;D;100-300;jw.;12;0;0;brak
+weight_ball;ciezarki;Kula przelotowa;grunt;CAD+PROC;P1;D;100-300;jw.;12;0;0;brak
+weight_cheburashka;ciezarki;Czeburaszka;spinning;CAD+PROC;P1;D;200-400;jw.;14;0;0;brak
+weight_inline_carp;ciezarki;Inline karpiowy;karpiowe;CAD+PROC;P0;D;200-400;jw.;12;0;0;brak
+weight_clip_carp;ciezarki;Ciężarek na klips;karpiowe;CAD+PROC;P0;D;200-400;jw.;12;0;0;brak
+weight_distance;ciezarki;Dystansowy dart;feeder/karp;CAD+PROC;P2;D;200-400;jw.;8;0;0;brak
+weight_grip;ciezarki;Pazurkowy;grunt rzeka;CAD+PROC;P3;D;300-500;jw.;5;0;0;brak
+weight_backlead;ciezarki;Backlead;karpiowe;CAD+PROC;P2;D;100-300;jw.;5;0;0;brak
+weight_dropshot;ciezarki;Drop-shot (ołówek/kropla/kulka);spinning;CAD+PROC;P1;D;100-300;jw.;20;0;0;brak
+weight_bullet;ciezarki;Pocisk do teksasu;spinning;CAD+PROC;P1;D;100-300;jw.;20;0;0;brak
+weight_spiral;ciezarki;Ciężarek spiralny;spinning;CAD+PROC;P3;D;200-400;jw.;5;0;0;brak
+feeder_cage_open;koszyki;Koszyk otwarty siatkowy;feeder;CAD+PROC;P0;W/B;400-1200/2000-5000;TS-TKANINA lub pręty;15;0;0;Meshy 20k
+feeder_closed;koszyki;Koszyk zamknięty;feeder;CAD+PROC;P1;W/B;400-1200;kolor;8;0;0;brak
+feeder_river;koszyki;Koszyk rzeczny ciężki;feeder rzeka;CAD+PROC;P2;W/B;400-1200;jw.;6;0;0;brak
+feeder_method;koszyki;Method feeder;method;CAD+PROC;P0;W/B;400-1200;jw.;12;0;0;Meshy niewykorzystany
+feeder_pellet;koszyki;Pellet feeder;method;CAD+PROC;P2;W/B;400-1000;jw.;5;0;0;brak
+feeder_spring;koszyki;Sprężyna zanętowa;grunt;CAD+PROC;P1;W/B;400-1000;jw.;8;0;0;brak
+feeder_rocket;koszyki;Koszyk rakieta;feeder daleki;CAD+PROC;P3;W/B;400-1000;jw.;3;0;0;brak
+feeder_mould;koszyki;Foremka do method;method;CAD+PROC;P2;B;600;jw.;3;0;0;brak
+conn_swivel_barrel;laczniki;Krętlik baryłkowy;wszystkie;CAD+PROC;P0;D;200-400;TS-METAL;10;0;0;dane kretlik
+conn_swivel_rolling;laczniki;Krętlik łożyskowy;spinning;CAD+PROC;P1;D;200-400;jw.;8;0;0;brak
+conn_swivel_snap;laczniki;Krętlik z agrafką;spinning;CAD+PROC;P0;D;300-600;jw.;10;0;0;brak
+conn_swivel_three;laczniki;Krętlik trójramienny;grunt;CAD+PROC;P2;D;300-600;jw.;5;0;0;brak
+conn_swivel_quick;laczniki;Krętlik z szybkozłączką;karpiowe;CAD+PROC;P1;D;300-600;jw.;5;0;0;brak
+conn_snap;laczniki;Agrafka bezkrętlikowa;spinning;CAD+PROC;P1;D;100-300;jw.;6;0;0;brak
+conn_snap_lock;laczniki;Agrafka zatrzaskowa;spinning;CAD+PROC;P1;D;200-400;jw.;8;0;0;brak
+conn_split_ring;laczniki;Kółko łącznikowe;przynęty;CAD+PROC;P0;D;100-200;jw.;8;0;0;brak
+conn_stop_silicone;laczniki;Stoper silikonowy na drucie;spławik;CAD+PROC;P1;D;40-100;atlas;4;0;0;brak
+conn_stop_knot;laczniki;Stoper z węzełkiem;spławik;CAD+PROC;P1;D;40-100;atlas;3;0;0;brak
+conn_stop_rubber;laczniki;Stoper gumowy;grunt;CAD+PROC;P1;D;40-100;atlas;4;0;0;brak
+conn_bead;laczniki;Koralik;grunt/spławik;CAD+PROC;P1;D;48;atlas;10;0;0;brak
+conn_antitangle;laczniki;Rurka antysplątaniowa;grunt;CAD+PROC;P1;D;100-300;atlas;4;0;0;brak
+conn_lead_clip;laczniki;Klips ołowiu + gumka;karpiowe;CAD+PROC;P0;D;200-400;atlas;6;0;0;brak
+conn_tubing;laczniki;Tulejka karpiowa;karpiowe;CAD+PROC;P2;D;wstęga;atlas;3;0;0;brak
+conn_float_adaptor;laczniki;Adapter spławika;spławik;CAD+PROC;P1;D;100-200;atlas;4;0;0;brak
+conn_float_rubbers;laczniki;Gumki na spławik;spławik;CAD+PROC;P1;D;40;atlas;3;0;0;brak
+conn_crimps;laczniki;Tulejki zaciskowe;przypony;CAD+PROC;P2;D;40;TS-METAL;3;0;0;brak
+conn_boilie_stops;laczniki;Stoperki kulek;karpiowe;CAD+PROC;P1;D;100;atlas;4;0;0;brak
+conn_feeder_gum;laczniki;Łącznik feederowy gumowy;feeder;CAD+PROC;P2;D;100-200;atlas;3;0;0;brak
+conn_method_quick;laczniki;Szybkozłączka method;method;CAD+PROC;P1;D;100-200;atlas;3;0;0;brak
+conn_pva;laczniki;Siatka/worek PVA;karpiowe;CAD+PROC;P2;D;200-600;alfa;3;0;0;brak
+hook_generator;haczyki;Generator haczyków (12 wzorów);wszystkie;PROC;P0;D/B;200-800/1000-2000;TS-METAL;150;0;0;MeshKit prosty; Treble w Godot
+bait_redworm;naturalne;Czerwony robak;spławik/grunt;PROC;P0;B;600-1200;shader ruchu;2;0;0;dane są
+bait_lobworm;naturalne;Rosówka;grunt nocny;PROC;P0;B;1000-2000;jw.;2;0;0;dane są
+bait_maggot;naturalne;Biały robak;spławik/feeder;PROC;P0;D;200;jw.;4;0;0;dane są
+bait_pinkie;naturalne;Pinka;spławik;PROC;P2;D;150;jw.;1;0;0;brak
+bait_bloodworm;naturalne;Ochotka;spławik;PROC;P1;D;120;jw.;1;0;0;dane są
+bait_caster;naturalne;Kaster;spławik;PROC;P2;D;120;-;2;0;0;brak
+bait_insects;naturalne;Pędrak, chrabąszcz, konik, jętka;spławik;PROC;P1;B;600-2000;-;4;0;0;dane są
+bait_corn;naturalne;Kukurydza;spławik/karpiowe;PROC;P0;D;150;-;3;0;0;dane są
+bait_grains;naturalne;Pszenica, kasza, konopie, groch;spławik/grunt;PROC;P1;D;60-150;-;4;0;0;dane są
+bait_paste;naturalne;Ciasto;spławik;PROC;P1;D;300;-;3;0;0;dane są
+bait_bread;naturalne;Chleb;spławik;PROC;P1;D;300;-;2;0;0;dane są
+bait_boilie;naturalne;Kulka proteinowa tonąca;karpiowe;PROC;P0;D;300;-;8;0;0;dane są
+bait_popup;naturalne;Kulka pływająca;karpiowe;PROC;P1;D;300;-;4;0;0;dane są
+bait_wafter;naturalne;Dumbbell/wafter;karpiowe;PROC;P2;D;300;-;3;0;0;brak
+bait_pellet;naturalne;Pellet;karpiowe/method;PROC;P1;D;120;-;4;0;0;brak
+bait_livebait;naturalne;Żywiec (modele ryb gry);drapieżniki;BAZA;P0;-;-;-;3;0;0;ryby są
+bait_deadbait;naturalne;Martwa rybka / dzwonko;sum/węgorz;BAZA;P2;-;-;-;2;0;0;brak
+bait_hair_rig;naturalne;Włos z kulką;karpiowe;PROC;P0;D;100;-;-;0;0;brak
+lure_generator;sztuczne;Generator przynęt (port LureMesh/LureModels/LurePainter);spinning;PROC;P0;B;2000-6000;malowane 512-1024;600;0;0;Godot w historii git, Unity brak
+acc_net_round;akcesoria;Podbierak okrągły/gruszkowy;lądowanie;PROC;P0;W;6000-12000;TS-TKANINA+TS-METAL;8;0;0;Meshy 60k
+acc_net_triangle;akcesoria;Podbierak trójkątny karpiowy;karpiowe;PROC+FAB;P1;W;8000-15000;jw.;3;0;0;brak
+acc_keepnet;akcesoria;Siatka (sadz);trzymanie ryb;PROC;P0;W;8000-15000;jw.;6;0;0;Meshy 60k
+acc_carp_sack;akcesoria;Worek karpiowy;karpiowe;PROC;P2;W;3000;jw.;2;0;0;brak
+acc_unhook_mat;akcesoria;Mata karpiowa;karpiowe;MESHY;P2;W;3000-6000;Meshy;3;60;5;brak
+acc_weigh_sling;akcesoria;Nosze do ważenia;ważenie;PROC;P2;W;2000-4000;TS-TKANINA;2;0;0;brak
+acc_hazel_rest;akcesoria;Podpórka leszczynowa;grunt;PROC;P0;W;1000-2000;kora CC0;1;0;0;Meshy rodrest_fork
+acc_bankstick;akcesoria;Bank stick + główki;grunt/karp;CAD+PROC;P0;W;1000-3000;TS-METAL;6;0;0;brak
+acc_rodpod;akcesoria;Rod pod;karp;CAD;P1;W;6000-12000;TS-METAL;4;0;0;Meshy rodpod_bell
+acc_buzzbar;akcesoria;Buzz bar;karp;PROC;P1;W;1000-2000;TS-METAL;3;0;0;brak
+acc_tripod;akcesoria;Tripod;karp;CAD;P2;W;4000-8000;TS-METAL;2;0;0;brak
+acc_bite_alarm;akcesoria;Sygnalizator elektroniczny;karp/feeder;CAD;P0;B;4000-8000;Meshy + kolory diod;8;0;0;brak
+acc_receiver;akcesoria;Centralka;karp;CAD;P3;B;2000;Meshy;2;0;0;brak
+acc_swinger;akcesoria;Swinger;karp;PROC;P1;B;2000-3000;TS-METAL+kolor;6;0;0;brak
+acc_hanger;akcesoria;Hanger/bobbin;karp/grunt;PROC;P1;D;600;kolor;6;0;0;SetIndicator jest
+acc_bell;akcesoria;Dzwonek na szczytówkę;grunt;PROC;P0;D;600;TS-METAL;2;0;0;jest
+acc_chemlight;akcesoria;Świetlik chemiczny;noc;PROC;P0;D;100;emisja;2;0;0;dane są
+acc_tip_led;akcesoria;Świetlik elektroniczny;noc;PROC;P2;D;300;emisja;2;0;0;brak
+acc_pole_roller;akcesoria;Rolka do tyczki;tyczka;PROC;P3;W;3000;TS-METAL;1;0;0;brak
+acc_disgorger;akcesoria;Wypychacz;odhaczanie;PROC;P1;D;300;kolor;2;0;0;dane są
+acc_forceps;akcesoria;Kleszczyki;odhaczanie;CAD;P1;B;2000-3000;TS-METAL;2;0;0;brak
+acc_pliers;akcesoria;Szczypce;przypony;CAD;P2;B;3000;TS-METAL;2;0;0;brak
+acc_scissors;akcesoria;Nożyczki do plecionki;ekwipunek;CAD;P2;B;2000;TS-METAL;1;0;0;brak
+acc_measure;akcesoria;Miarka/mata miarowa;mierzenie;PROC;P1;W;1000;kod;2;0;0;brak
+acc_scale_digital;akcesoria;Waga cyfrowa;ważenie;CAD;P1;B;3000;Meshy;2;0;0;Meshy sprężynowa jest
+acc_hone;akcesoria;Osełka/pilnik;ostrzenie;PROC;P1;D;300;kamień;2;0;0;dane są
+acc_tackle_box;akcesoria;Pudełko z przegródkami;ekwipunek;PROC;P1;B;2000-4000;plastik;4;0;0;Meshy tackle_box
+acc_tackle_chest;akcesoria;Skrzynka z szufladami;stanowisko;CAD;P2;W;6000;Meshy;3;0;0;brak
+acc_worm_box;akcesoria;Pojemnik na robaki;stanowisko;PROC;P1;B;1000;plastik;2;0;0;Meshy worm_tin
+acc_bucket;akcesoria;Wiadro zanętowe;zanęta;PROC;P0;W;2000-3000;plastik;4;0;0;Meshy groundbait_bucket
+acc_bowl;akcesoria;Kuweta zanętowa;zanęta;PROC;P1;W;600;plastik;3;0;0;brak
+acc_riddle;akcesoria;Sito zanętowe;zanęta;PROC;P2;W;600;alfa;2;0;0;brak
+acc_gb_ball;akcesoria;Kula zanętowa;nęcenie;PROC;P0;D;300;kolor zanęty;-;0;0;brak
+acc_gb_bag;akcesoria;Worek zanęty;sklep;PROC;P1;B;400;etykieta z kodu;20;0;0;brak
+acc_jars;akcesoria;Puszka kukurydzy, słoik;sklep;PROC;P2;B;600;etykieta;4;0;0;brak
+acc_catapult;akcesoria;Proca zanętowa;nęcenie;CAD+PROC;P1;B;3000-5000;TS-POLIMER;3;0;0;brak
+acc_throwing_stick;akcesoria;Rura do kulek;nęcenie;PROC;P1;W;600;TS-POLIMER;2;0;0;brak
+acc_baiting_spoon;akcesoria;Łyżka zanętowa;nęcenie;PROC;P2;W;1000;plastik;2;0;0;brak
+acc_spod;akcesoria;Rakieta zanętowa;nęcenie;FAB;P2;B;2000-4000;plastik;3;0;0;brak
+acc_carp_tools;akcesoria;Pompka, igła, wiertełko;karpiowe;PROC;P3;D;300;metal;3;0;0;brak
+acc_attractor;akcesoria;Atraktor;zanęta;PROC;P2;B;600;etykieta;4;0;0;brak
+acc_chair;akcesoria;Krzesełko składane;siedzenie;MESHY+BAZA;P1;W;4000-8000;Meshy;4;0;0;Meshy camp_chair jest
+acc_carp_chair;akcesoria;Fotel karpiowy;karp;CAD+PROC;P2;W;8000;Meshy;2;0;0;brak
+acc_seatbox;akcesoria;Kosz/platforma;spławik;CAD+PROC;P2;W;8000-15000;Meshy;2;0;0;brak
+acc_umbrella;akcesoria;Parasol;deszcz;PROC;P1;W;4000-8000;TS-TKANINA;4;0;0;brak
+acc_bivvy;akcesoria;Namiot karpiowy;noc;MESHY;P3;W;10000-20000;Meshy;2;60;5;camping_tent jest
+acc_bedchair;akcesoria;Łóżko polowe;noc;CAD+PROC;P3;W;6000;Meshy;1;0;0;sleeping_bag jest
+acc_carryall;akcesoria;Torba carryall;ekwipunek;MESHY;P2;W;4000-8000;Meshy;3;60;5;plecak jest
+acc_holdall;akcesoria;Pokrowiec na wędki;ekwipunek;MESHY;P2;W;4000;Meshy;3;60;5;brak
+wear_vest;odziez;Kamizelka wędkarska;odzież;MESHY;P3;W;8000;Meshy;3;60;5;brak
+wear_jacket;odziez;Kurtka przeciwdeszczowa;odzież;MESHY;P3;W;10000;Meshy;3;60;5;brak
+wear_waders;odziez;Wodery;brodzenie;MESHY;P1;W;8000;Meshy;2;60;5;dane są
+wear_glasses;odziez;Okulary polaryzacyjne;dane;FAB;P2;B;3000;TS-POLIMER;3;0;0;dane są
+wear_headlamp;odziez;Latarka czołowa;noc;CAD+PROC;P2;B;2000;Meshy;2;0;0;dane są
+boat_anchor_mushroom;lodz;Kotwica grzybek;łódź;PROC;P1;W;1000;TS-METAL;1;0;0;Meshy anchor_iron
+boat_echo;lodz;Echosonda;łódź;CAD;P1;B;4000-8000;Meshy + ekran render;2;0;0;HUD
+boat_rodholder;lodz;Uchwyt wędki na burtę;łódź;FAB;P2;B;2000;TS-METAL;1;0;0;brak
+boat_motor;lodz;Silnik elektryczny;łódź (nowa mechanika);CAD;P3;W;8000-15000;Meshy;1;0;0;brak
+boat_drogue;lodz;Kotwica dryfowa;łódź;PROC;P3;W;2000;TS-TKANINA;1;0;0;brak
+plant_cattail;swiat;Pałka wodna;brzeg;generator roślin;P1;Ś;2000-6000;CC0/malowane;-;0;0;brak
+plant_bulrush;swiat;Sitowie/oczeret;płycizna;generator roślin;P1;Ś;1000-4000;jw.;-;0;0;było w Godot
+plant_sweetflag;swiat;Tatarak;brzeg;generator roślin;P2;Ś;1000-3000;jw.;-;0;0;brak
+plant_iris;swiat;Kosaciec żółty;brzeg;generator roślin;P1;Ś;1000-3000;jw.;-;0;0;było w Godot
+plant_sedge;swiat;Turzyce;brzeg;generator roślin;P1;Ś;500-2000;jw.;-;0;0;brak
+plant_waterlily_white;swiat;Grzybień biały;struktura;PROC;P1;Ś;100-400/liść;jw.;-;0;0;wariant liścia
+plant_submerged;swiat;Moczarka, rogatek, wywłócznik;pod wodą;generator roślin;P1;Ś;1000-3000;jw.;-;0;0;brak
+plant_duckweed;swiat;Rzęsa;zatoczki;PROC shader;P2;Ś;-;maska;-;0;0;brak
+plant_arrowhead;swiat;Strzałka wodna, żabieniec;brzeg;generator roślin;P2;Ś;1000;jw.;-;0;0;brak
+plant_marigold;swiat;Knieć błotna;brzeg;generator roślin;P3;Ś;500;jw.;-;0;0;brak
+tree_alder;swiat;Olsza czarna;brzeg;generator drzew;P1;Ś;30000-60000;kora CC0;-;0;0;brak
+tree_poplar;swiat;Topola/osika;las;generator drzew;P2;Ś;30000-60000;jw.;-;0;0;brak
+tree_mixed;swiat;Jesion, lipa, grab, buk, modrzew;las;generator drzew;P3;Ś;30000-60000;jw.;-;0;0;brak
+tree_osier;swiat;Wiklina;brzeg;generator drzew;P2;Ś;10000-20000;jw.;-;0;0;brak
+world_swim_stage;swiat;Stanowisko z desek;łowisko komercyjne;PROC;P1;Ś;2000-6000;CC0 deski;-;0;0;brak
+world_float_pier;swiat;Pomost pływający;jezioro;PROC;P2;Ś;5000-10000;CC0;-;0;0;brak
+world_bank_revet;swiat;Faszyna/palisada;rzeka/staw;PROC;P2;Ś;2000-6000;CC0;-;0;0;brak
+world_slipway;swiat;Przystań/slip;wioska;PROC;P2;Ś;3000-8000;CC0;-;0;0;brak
+bld_fishery_hut;swiat;Kasa/stróżówka łowiska;staw;MESHY;P2;Ś;jak budynki;Meshy;-;60;5;brak
+bld_shelter;swiat;Wiata z ławami;świat;MESHY;P2;Ś;jw.;Meshy;-;60;5;brak
+bld_woodshed;swiat;Drewutnia;wioska;MESHY;P3;Ś;jw.;Meshy;-;60;5;brak
+bld_latrine;swiat;Latryna;łowisko;MESHY;P3;Ś;jw.;Meshy;-;60;5;brak
+bld_sauna;swiat;Sauna nad wodą;jezioro;MESHY;P3;Ś;jw.;Meshy;-;60;5;brak
+bld_cabin_rent;swiat;Domek do wynajęcia;jezioro;MESHY;P3;Ś;jw.;Meshy;-;60;5;brak
+ani_mallard_f;zwierzeta;Krzyżówka samica;tło;MESHY+PROC;P2;Ś;5000-20000;Meshy;-;60;5;brak
+ani_grebe;zwierzeta;Perkoz dwuczuby;tło;MESHY+PROC;P2;Ś;5000-20000;Meshy;-;60;5;brak
+ani_coot;zwierzeta;Łyska;tło;MESHY+PROC;P2;Ś;5000-20000;Meshy;-;60;5;brak
+ani_cormorant;zwierzeta;Kormoran;tło, konkurent;MESHY+PROC;P2;Ś;5000-20000;Meshy;-;60;5;brak
+ani_kingfisher;zwierzeta;Zimorodek;tło;MESHY+PROC;P2;Ś;5000-15000;Meshy;-;60;5;brak
+ani_tern_egret_stork;zwierzeta;Rybitwa, czapla biała, bocian;tło;MESHY;P3;Ś;5000-20000;Meshy;-;180;15;brak
+ani_dragonfly;zwierzeta;Ważki;klimat;PROC;P1;Ś;200;karty;-;0;0;brak
+ani_frog;zwierzeta;Żaba;brzeg;MESHY;P2;Ś;5000;Meshy;-;60;5;brak
+ani_beaver;zwierzeta;Bóbr + żeremie + ścięty pień;brzeg;MESHY;P2;Ś;10000-25000;Meshy;-;120;10;brak
+ani_otter_muskrat;zwierzeta;Wydra, piżmak;woda;MESHY;P3;Ś;10000-20000;Meshy;-;120;10;brak
+ani_forest;zwierzeta;Sarna, lis, wiewiórka (statyczne);las;MESHY;P3;Ś;10000-25000;Meshy;-;180;15;brak
+ani_crayfish;zwierzeta;Rak;dno;MESHY;P3;Ś;3000;Meshy;-;60;5;pułapka jest
+ani_rigged_opt;zwierzeta;Opcja: ptaki/ssaki z rigiem i animacją;tło;GRAFIK;P3;Ś;10000-25000;własne;-;0;3000-8000;brak
+fish_pseudorasbora;ryby;Czebaczek amurski;drobnica;MESHY;P2;Ś;30000;Meshy;-;60;5;brak
+fish_gobies;ryby;Babka łysa/szczupła/rurkonosa;drobnica;MESHY+BAZA;P2;Ś;30000;Meshy;-;120;10;babka bycza jest
+fish_sleeper;ryby;Trawianka;drobnica;MESHY;P3;Ś;30000;Meshy;-;60;5;brak
+fish_spirlin;ryby;Piekielnica;rzeka;MESHY;P3;Ś;30000;Meshy;-;60;5;brak
+fish_kessler;ryby;Kiełb Kesslera;rzeka;BAZA;P3;Ś;-;kolor;-;0;0;wariant kiełbia
+fish_variants;ryby;Karp golec/ramiak/koi, lin złoty, sum albinos;łowiska komercyjne;MESHY retexture/kod;P2;Ś;-;nowa tekstura;-;60;5;brak
