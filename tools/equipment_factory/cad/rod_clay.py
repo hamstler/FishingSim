@@ -31,11 +31,11 @@ def rig(p):
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
-    o = {"shots": "", "samples": 96, "prefix": "", "wire": False, "game": False, "bend": "0", "lod": ""}
+    o = {"shots": "", "samples": 96, "prefix": "", "wire": False, "game": False, "bend": "0", "lod": "", "look": False}
     pos = []
     i = 0
     while i < len(a):
-        if a[i] in ("--wire", "--game"):
+        if a[i] in ("--wire", "--game", "--look"):
             o[a[i][2:]] = True
             i += 1
         elif a[i].startswith("--"):
@@ -81,7 +81,68 @@ def weld_and_shade(ob, angle_deg=40.0):
         bpy.ops.mesh.customdata_custom_splitnormals_clear()
 
 
-def import_parts(src):
+# --look: a colour preview (flat PBR values per factory material, a procedural bump for cork), NOT the materials stage
+LOOK = {
+    "blank": dict(color=(0.018, 0.020, 0.024), rough=0.32, metal=0.0, coat=1.0, coat_rough=0.04),
+    "cork": dict(color=(0.48, 0.33, 0.19), rough=0.78, metal=0.0, bump=("cork", 0.35)),
+    "seat": dict(color=(0.030, 0.031, 0.034), rough=0.45, metal=0.0),
+    "metal_alu": dict(color=(0.12, 0.33, 0.36), rough=0.28, metal=1.0),
+    "metal_frame": dict(color=(0.62, 0.63, 0.65), rough=0.18, metal=1.0),
+    "ceramic": dict(color=(0.10, 0.10, 0.11), rough=0.08, metal=0.0, coat=1.0, coat_rough=0.02),
+    "thread": dict(color=(0.010, 0.025, 0.060), rough=0.35, metal=0.0, coat=1.0, coat_rough=0.03),
+    "thread_trim": dict(color=(0.10, 0.55, 0.52), rough=0.30, metal=0.6, coat=1.0, coat_rough=0.03),
+    "epoxy": dict(color=(0.9, 0.9, 0.88), rough=0.03, metal=0.0, transmission=1.0),
+    "rubber": dict(color=(0.020, 0.020, 0.022), rough=0.85, metal=0.0),
+}
+
+
+def look_material(key):
+    name = "Look_" + key
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    v = LOOK.get(key, dict(color=(0.5, 0.5, 0.5), rough=0.5, metal=0.0))
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*v["color"], 1)
+    b.inputs["Roughness"].default_value = v["rough"]
+    b.inputs["Metallic"].default_value = v["metal"]
+    for k_in, k in (("Coat Weight", "coat"), ("Coat Roughness", "coat_rough"), ("Transmission Weight", "transmission")):
+        if k in v:
+            try:
+                b.inputs[k_in].default_value = v[k]
+            except KeyError:
+                pass
+    if "bump" in v:
+        # cork granules: fine Voronoi pits over a noise mottle, in object space (mm-sized cells)
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        vor = nt.nodes.new("ShaderNodeTexVoronoi")
+        vor.inputs["Scale"].default_value = 900.0
+        noi = nt.nodes.new("ShaderNodeTexNoise")
+        noi.inputs["Scale"].default_value = 260.0
+        mix = nt.nodes.new("ShaderNodeMath")
+        mix.operation = 'MULTIPLY_ADD'
+        mix.inputs[1].default_value = 0.6
+        bump = nt.nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = v["bump"][1]
+        bump.inputs["Distance"].default_value = 0.0004
+        nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
+        nt.links.new(tc.outputs["Object"], noi.inputs["Vector"])
+        nt.links.new(vor.outputs["Distance"], mix.inputs[0])
+        nt.links.new(noi.outputs["Fac"], mix.inputs[2])
+        nt.links.new(mix.outputs[0], bump.inputs["Height"])
+        nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+        # mottled colour
+        ramp = nt.nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].color = (v["color"][0] * 0.62, v["color"][1] * 0.6, v["color"][2] * 0.55, 1)
+        ramp.color_ramp.elements[1].color = (min(1, v["color"][0] * 1.18), min(1, v["color"][1] * 1.15), v["color"][2], 1)
+        nt.links.new(noi.outputs["Fac"], ramp.inputs["Fac"])
+        nt.links.new(ramp.outputs["Color"], b.inputs["Base Color"])
+    return m
+
+
+def import_parts(src, look=False):
     meta = json.load(open(os.path.join(src, "parts", "parts.json")))
     clay = clay_material("Clay", 0.42)
     obs = []
@@ -102,7 +163,7 @@ def import_parts(src):
         ob.data.transform(TURN)
         ob.name = name
         ob.data.materials.clear()
-        ob.data.materials.append(clay)
+        ob.data.materials.append(look_material(meta[name]["material"]) if look else clay)
         if ob.data.has_custom_normals:
             # the part GLBs carry normals taken from the B-rep surfaces (rod_build.tessellate): show those, as the
             # game will; recomputing them from OCC's long thin triangles is what drew lumps on the whippings
@@ -207,7 +268,7 @@ def main():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     info = json.load(open([f for f in glob.glob(os.path.join(o["src"], "*.json")) if not f.endswith("parts.json")][0]))
-    obs = import_game(o["src"], info, o["bend"], o["lod"]) if o["game"] else import_parts(o["src"])[0]
+    obs = import_game(o["src"], info, o["bend"], o["lod"]) if o["game"] else import_parts(o["src"], o["look"])[0]
     print("[rod_clay] %d parts, %d triangles" % (len(obs), sum(len(ob.data.polygons) for ob in obs)))
     S = shots(info)
     want = [s for s in o["shots"].split(",") if s] or list(S)
