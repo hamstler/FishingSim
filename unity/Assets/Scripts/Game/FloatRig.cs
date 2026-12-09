@@ -1,0 +1,245 @@
+using UnityEngine;
+
+namespace FishingSim.Game
+{
+    /// <summary>
+    /// The float rig under the water (Godot: Bobber.BuildHookRig): the main line runs through the waggler's bottom eye on
+    /// down to two split shot and the hook with its bait, <see cref="Fishing.FloatDepth"/> below the float. The shot's
+    /// weight keeps that length taut: the hook hangs straight under the float in still water, trails behind it when the
+    /// float is drawn or drifts (the water's drag holds the shot back), lies on the bottom where the setting is deeper
+    /// than the water, and sinks into place after the cast. In the fight the same length runs taut from the float to the
+    /// fish's mouth. Real size (split shot about 3 mm, the hook by its number); drawn with the line's own ribbon.
+    /// </summary>
+    internal sealed class FloatRig
+    {
+        private readonly Transform _root, _hook, _shotBulk, _shotDropper;
+        private readonly LineRibbon _line;
+        private readonly Vector3[] _pts = new Vector3[4];
+        private readonly Material _metal, _lead, _baitPaint;
+        private readonly MeshFilter _baitMesh;
+        private Vector3 _hookAt, _hookVel;
+        private bool _live;
+        private string _bait = "";
+
+        /// <summary>Where the hook is (world).</summary>
+        public Vector3 HookAt => _hookAt;
+
+        /// <summary>The hook lies on the bottom (the float set deeper than the water).</summary>
+        public bool OnBottom { get; private set; }
+
+        private readonly System.Func<float, float, float> _bottomY;
+
+        public FloatRig(Color lineColour, System.Func<float, float, float> bottomY)
+        {
+            _bottomY = bottomY;
+            _root = new GameObject("FloatRig").transform;
+            _line = LineRibbon.Create("Leader", _pts.Length);
+            _line.transform.SetParent(_root, false);
+            _line.Color = lineColour;
+            _line.Diameter = 0.00018f;
+            _metal = Materials.Lit(0.8f, 0.05f);
+            _lead = Materials.Lit(0.3f, 0.2f);
+            _baitPaint = Materials.Lit(0.55f, 0.1f);
+            var shot = new MeshKit();
+            var grey = Col.Lin(0.22f, 0.22f, 0.23f);
+            shot.Blob(Vector3.zero, new Vector3(0.0016f, 0.0016f, 0.0018f), 3, 0.05f, grey, grey * 0.7f, true, 2);
+            shot.Tube(new Vector3(0f, 0f, -0.0019f), new Vector3(0f, 0f, 0.0019f), 0.0003f, 0.0003f, 6, grey * 0.5f, grey * 0.5f);   // the split
+            var shotMesh = shot.ToMesh("Split shot");
+            _shotBulk = Part("ShotBulk", shotMesh, _lead, 1.25f);
+            _shotDropper = Part("ShotDropper", shotMesh, _lead, 0.8f);
+            // a J hook: the eye at the local origin, the shank down -Y, the bend and the point back up
+            var hook = new MeshKit();
+            var steel = Col.Lin(0.5f, 0.5f, 0.52f);
+            Vector3[] curve = { new(0f, 0f, 0f), new(0f, -0.55f, 0f), new(0f, -0.82f, 0.06f), new(0f, -0.92f, 0.22f),
+                new(0f, -0.84f, 0.38f), new(0f, -0.62f, 0.42f), new(0f, -0.48f, 0.38f) };
+            for (int i = 1; i < curve.Length; i++)
+                hook.Tube(curve[i - 1], curve[i], 0.022f, i == curve.Length - 1 ? 0.004f : 0.022f, 6, steel, steel);
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 Ring(int n) => new Vector3(0f, 0.05f + Mathf.Cos(n * Mathf.PI / 5f) * 0.05f, Mathf.Sin(n * Mathf.PI / 5f) * 0.05f);
+                hook.Tube(Ring(i), Ring(i + 1), 0.016f, 0.016f, 6, steel, steel);
+            }
+            _hook = Part("Hook", hook.ToMesh("Rig hook"), _metal, 1f);
+            var bait = new GameObject("Bait");
+            bait.transform.SetParent(_hook, false);
+            _baitMesh = bait.AddComponent<MeshFilter>();
+            var br = bait.AddComponent<MeshRenderer>();
+            br.sharedMaterial = _baitPaint;
+            br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _root.gameObject.SetActive(false);
+        }
+
+        private Transform Part(string name, Mesh mesh, Material material, float scale)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_root, false);
+            go.transform.localScale = Vector3.one * scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go.transform;
+        }
+
+        public Color LineColour { set => _line.Color = value; }
+
+        public float LineDiameter { set => _line.Diameter = value; }
+
+        /// <summary>The hook's size (the hook's number, as HookData.RealSize: n &gt; 0 = #n, n &lt; 0 = n/0) and the bait on it.</summary>
+        public void Dress(int realSize, string baitId)
+        {
+            // a #10 is about 14 mm long, a #20 6 mm, a 1/0 26 mm
+            float length = realSize > 0 ? Mathf.Clamp(0.031f * Mathf.Pow(0.925f, realSize), 0.004f, 0.03f) : 0.03f + 0.004f * -realSize;
+            _hook.localScale = Vector3.one * length;
+            if (baitId == _bait)
+                return;
+            _bait = baitId;
+            var old = _baitMesh.sharedMesh;
+            _baitMesh.sharedMesh = BaitMesh(baitId);
+            if (old != null)
+                Object.Destroy(old);
+        }
+
+        /// <summary>The bait on the bend of the hook, in the hook's units (its length = 1).</summary>
+        private static Mesh BaitMesh(string id)
+        {
+            var k = new MeshKit();
+            var at = new Vector3(0f, -0.78f, 0.2f);
+            switch (id)
+            {
+                case "worm":
+                case "rosowka":
+                {
+                    // a worm threaded on the shank, its ends hanging below the bend
+                    var red = Col.Lin(0.45f, 0.14f, 0.12f);
+                    Vector3[] body = { new(0f, -0.1f, 0f), new(0.05f, -0.5f, 0.02f), new(0f, -0.9f, 0.2f), new(-0.1f, -1.4f, 0.35f), new(0.05f, -1.9f, 0.2f) };
+                    float r = id == "rosowka" ? 0.11f : 0.08f;
+                    for (int i = 1; i < body.Length; i++)
+                        k.Tube(body[i - 1], body[i], r, i == body.Length - 1 ? r * 0.5f : r, 8, red, red * 0.8f, i == body.Length - 1);
+                    break;
+                }
+                case "maggot":
+                case "ochotka":
+                case "pedrak":
+                {
+                    // two or three maggots (bloodworms red, a grub cream and fat) hooked through the end
+                    var colour = id == "ochotka" ? Col.Lin(0.55f, 0.06f, 0.05f) : Col.Lin(0.88f, 0.84f, 0.7f);
+                    float size = id == "pedrak" ? 0.32f : id == "ochotka" ? 0.07f : 0.13f;
+                    int n = id == "pedrak" ? 1 : id == "ochotka" ? 4 : 2;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float a = (i - (n - 1) * 0.5f) * 0.9f;
+                        var dir = new Vector3(Mathf.Sin(a), -Mathf.Cos(a), 0.1f);
+                        k.Blob(at + dir * size * 1.6f, new Vector3(size, size * 2.6f, size), 11 + i, 0.05f, colour, colour * 0.8f, true, 2);
+                    }
+                    break;
+                }
+                case "corn":
+                case "groch":
+                case "boilie":
+                case "kulka_czosnkowa":
+                case "kulka_plywajaca":
+                case "konopie":
+                case "kasza":
+                {
+                    var colour = id switch
+                    {
+                        "corn" => Col.Lin(0.95f, 0.75f, 0.12f),
+                        "groch" => Col.Lin(0.6f, 0.65f, 0.25f),
+                        "konopie" => Col.Lin(0.28f, 0.24f, 0.18f),
+                        "kasza" => Col.Lin(0.85f, 0.8f, 0.6f),
+                        _ => Col.Lin(0.7f, 0.5f, 0.3f),
+                    };
+                    float size = id is "boilie" or "kulka_czosnkowa" or "kulka_plywajaca" ? 0.42f : id is "konopie" or "kasza" ? 0.12f : 0.2f;
+                    k.Blob(at, Vector3.one * size, 5, 0.1f, colour, colour * 0.85f, true, 2);
+                    break;
+                }
+                default:
+                {
+                    // bread, paste and the rest: a soft pale lump moulded round the hook
+                    var colour = id == "ciasto" ? Col.Lin(0.85f, 0.75f, 0.5f) : Col.Lin(0.9f, 0.88f, 0.82f);
+                    k.Blob(at, new Vector3(0.3f, 0.36f, 0.3f), 7, 0.35f, colour, colour * 0.8f, true, 2);
+                    break;
+                }
+            }
+            return k.ToMesh("Bait " + id);
+        }
+
+        /// <summary>Hides the rig (the float out of the water, another method).</summary>
+        public void Hide()
+        {
+            if (_root.gameObject.activeSelf)
+                _root.gameObject.SetActive(false);
+            _live = false;
+        }
+
+        /// <summary>
+        /// One frame of the rig hanging from the float's eye <paramref name="eye"/>: the shot sinks the hook until the
+        /// length <paramref name="depth"/> is taut; water drags the hook's motion (it lags behind a drawn float), the
+        /// bottom stops it. <paramref name="fish"/> = the fish's mouth in the fight (the line then runs straight to it).
+        /// </summary>
+        public void Step(float dt, Vector3 eye, float depth, Vector3? fish)
+        {
+            if (!_root.gameObject.activeSelf)
+                _root.gameObject.SetActive(true);
+            dt = Mathf.Min(dt, 0.05f);
+            if (!_live)
+            {
+                _hookAt = eye;
+                _hookVel = Vector3.zero;
+                _live = true;
+            }
+            if (fish is { } mouth)
+            {
+                // the fish holds the hook: the rig runs taut from the float to its mouth
+                _hookAt = mouth;
+                _hookVel = Vector3.zero;
+                OnBottom = false;
+                _hook.gameObject.SetActive(false);
+            }
+            else
+            {
+                _hook.gameObject.SetActive(true);
+                float water = Waves.HeightAt(_hookAt.x, _hookAt.z, Time.time);
+                bool wet = _hookAt.y < water;
+                // gravity on the shot and hook (in the water less its buoyancy) against a quadratic drag: about
+                // a third of a metre a second sinking in the water, the swing of a pendulum in the air
+                var g = wet ? new Vector3(0f, -4f, 0f) : new Vector3(0f, -9.81f, 0f);
+                float drag = wet ? 28f : 0.6f;
+                // (the drag taken implicitly: a fast-drawn float never makes it overshoot)
+                _hookVel = (_hookVel + g * dt) / (1f + dt * (drag * _hookVel.magnitude + (wet ? 3f : 0.2f)));
+                var next = _hookAt + _hookVel * dt;
+                // the line from the float's eye: never longer than the depth setting (it pulls the hook along)
+                var from = next - eye;
+                if (from.magnitude > depth)
+                    next = eye + from.normalized * depth;
+                float bottom = _bottomY(next.x, next.z) + 0.003f;
+                OnBottom = next.y <= bottom;
+                if (OnBottom)
+                    next.y = bottom;
+                _hookVel = (next - _hookAt) / Mathf.Max(dt, 1e-4f);
+                if (OnBottom)
+                    _hookVel *= 0.5f;           // the bed holds it
+                _hookAt = next;
+            }
+            // the shot along the line: the bulk two thirds down, the dropper a hand above the hook
+            var leader = _hookAt - eye;
+            float length = leader.magnitude;
+            var dir = length > 1e-4f ? leader / length : Vector3.down;
+            float bulk = Mathf.Min(length * 0.62f, Mathf.Max(length - 0.45f, length * 0.4f));
+            float dropper = Mathf.Max(length - 0.14f, bulk + 0.02f);
+            if (dropper >= length)
+                dropper = length * 0.85f;
+            _pts[0] = eye;
+            _pts[1] = eye + dir * bulk;
+            _pts[2] = eye + dir * dropper;
+            _pts[3] = _hookAt;
+            var turn = Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > 0.95f ? Vector3.forward : Vector3.up);
+            _shotBulk.SetPositionAndRotation(_pts[1], turn);
+            _shotDropper.SetPositionAndRotation(_pts[2], turn);
+            // the hook hangs from its eye along the line, the point turned up towards the float
+            _hook.SetPositionAndRotation(_hookAt, Quaternion.FromToRotation(Vector3.down, dir));
+            _line.SetPositions(_pts, _pts.Length);
+        }
+    }
+}

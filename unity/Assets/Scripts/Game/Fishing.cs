@@ -59,6 +59,8 @@ namespace FishingSim.Game
         private MeshFilter _fishMesh = null!;
         private Renderer _bobberRenderer = null!;
         private LineRibbon _line = null!;
+        /// <summary>The line on under the float: split shot, hook and bait at FloatDepth (FloatRig).</summary>
+        private FloatRig _floatRig = null!;
         private Vector3 _velocity, _origin;
         private float _stateTime, _biteTimer, _nibbleLeft, _dip, _lineSlack = 1f;
         private bool _readyToStrike;
@@ -106,7 +108,10 @@ namespace FishingSim.Game
         private bool _baitOn = true;
         private Vector3 _lastEye;
         private bool _eyeSeen;
-        private float _jump, _weedTime, _tilt, _run, _swimLoad;
+        private float _weedTime, _tilt, _run, _swimLoad;
+        /// <summary>Seconds into the hooked fish's leap (negative: none) and the leap's shape (HookedFishPose.Leap).</summary>
+        private float _jumpTime = -1f;
+        private Leap _leap;
 
         /// <summary>Baited spots on the bottom (the feeder's groundbait, loose feed): bites come faster there.</summary>
         public GroundbaitSpots Groundbait { get; } = new();
@@ -1539,6 +1544,7 @@ namespace FishingSim.Game
             _inRodLine = LineRibbon.Create("LineInRod", _inRod.Length);
             _inRodLine.Color = _line.Color;
             _inRodLine.Diameter = 0.00025f;
+            _floatRig = new FloatRig(_line.Color, (x, z) => World.Lake.HeightAt(x, z));
         }
 
         /// <summary>The rod shows only in play (the menu's flying camera carries it otherwise).</summary>
@@ -1567,6 +1573,9 @@ namespace FishingSim.Game
             var line = LineItem;
             _line.Color = _inRodLine.Color = LineColour(line?.LineColor ?? DefaultLineColour);
             _line.Diameter = _inRodLine.Diameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
+            _floatRig.LineColour = _line.Color;
+            _floatRig.LineDiameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
+            _floatRig.Dress(Hook?.RealSize ?? 10, Profile.Bait);
             if (_frame != null)
             {
                 ShowModels(rod, Reel, line);
@@ -2444,7 +2453,8 @@ namespace FishingSim.Game
             _tilt = 0f;
             _run = 0f;
             _bobber.rotation = Quaternion.identity;
-            _jump = 0f;
+            _jumpTime = -1f;
+            _fightEyeLive = false;
             _weedTime = 0f;
             Disturbance.Add(0.3f);       // a fish thrashing on the hook frightens the others
             Fight = new FightModel(FishProfile.From(Species!, Weight), gear, _rng, Mathf.Max(to.magnitude, 2.5f), Mathf.Atan2(to.x, to.z), DragSetting)
@@ -2470,15 +2480,17 @@ namespace FishingSim.Game
             if (outcome == FightOutcome.Ongoing)
             {
                 // a leap: the fish clears the water and shakes its head; a rod held high (or a weakly set hook) loses it
-                if (_jump <= 0f && fight.Distance < 30f && _rng.NextFloat() < dt * (0.02f + 0.08f * (Species?.Aggression ?? 0.5f)) * (fight.Bursting ? 3f : 1f))
-                    _jump = 1f;
-                if (_jump > 0f)
+                if (_jumpTime < 0f && fight.Distance < 30f && _rng.NextFloat() < dt * (0.02f + 0.08f * (Species?.Aggression ?? 0.5f)) * (fight.Bursting ? 3f : 1f))
+                    StartLeap(_rng.NextFloat() < 0.65f);
+                if (_jumpTime >= 0f)
                 {
-                    float before = _jump;
-                    _jump = Mathf.Max(0f, _jump - dt * 1.6f);
-                    if (before > 0.5f && _jump <= 0.5f)
+                    float before = _jumpTime;
+                    _jumpTime = SmokeLeapHold ?? _jumpTime + dt;
+                    // out of the water with a splash; at the top it shakes its head (a rod held high or a weak hold loses it)
+                    if (before < _leap.Rise && _jumpTime >= _leap.Rise)
+                        Cue?.Invoke(Core.Audio.OneShot.SmallSplash, 0.7f);
+                    if (before < _leap.Top && _jumpTime >= _leap.Top && SmokeLeapHold == null)
                     {
-                        Cue?.Invoke(Core.Audio.OneShot.SmallSplash, 1f);
                         float load = fight.Tension / Mathf.Max(fight.PeakPull, 0.1f);
                         if (_rng.NextFloat() < Jumps.ThrowChance(lifting, fight.HookHold, load))
                         {
@@ -2487,6 +2499,10 @@ namespace FishingSim.Game
                             return;
                         }
                     }
+                    if (before < _leap.Entry && _jumpTime >= _leap.Entry)
+                        Cue?.Invoke(Core.Audio.OneShot.SmallSplash, 1f);
+                    if (_jumpTime >= _leap.Duration && SmokeLeapHold == null)
+                        _jumpTime = -1f;
                 }
                 // a small fish on the line can be grabbed by a pike, perch or zander (PreyAttack)
                 if (Species != null && PreyAttack.IsPrey(Species.SpeciesName, Weight) && _rng.NextFloat() < PreyAttack.ChancePerSecond(PredatorPresence()) * dt)
@@ -2516,12 +2532,25 @@ namespace FishingSim.Game
             float depthAt = -World.Lake.HeightAt(pos.x, pos.z);
             float swim = Mathf.Lerp(-0.6f, -0.12f, Mathf.Clamp01(1f - fight.Distance / 25f));
             swim = Mathf.Max(swim, -Mathf.Max(depthAt - 0.15f, 0.05f));
-            if (_jump > 0f)
-                swim = Mathf.Max(swim, 0.9f * Mathf.Sin(Mathf.Clamp01(1f - _jump) * Mathf.PI) - 0.1f);     // the leap's arc
-            _fish.position = new Vector3(pos.x, surface + swim, pos.z);
-            _fish.rotation = Quaternion.Euler(0f, fight.Heading * Mathf.Rad2Deg, Mathf.Sin(Time.time * 9f) * 8f);
-            _fishPose?.Swim(dt, fight.Motion.Length(), fight.Stamina, fight.Bursting, _tip.position);
-            _bobber.position = Vector3.Lerp(_bobber.position, new Vector3(pos.x, surface, pos.z) + (_origin - pos).normalized * 0.4f, 1f - Mathf.Exp(-dt * 10f));
+            if (_jumpTime >= 0f)
+            {
+                // the leap: nose up out of the water, curled, shaking its head at the top, tipping over and falling
+                // back on its side or nose first (Leap)
+                var leap = _leap.At(_jumpTime, swim);
+                float shakeYaw = _fishPose != null ? _fishPose.Leap(dt, leap.Curl, leap.Shake, _tip.position) : 0f;
+                _fish.position = new Vector3(pos.x, surface + leap.Y, pos.z);
+                _fish.rotation = Quaternion.Euler(-leap.Pitch, fight.Heading * Mathf.Rad2Deg + shakeYaw, leap.Roll);
+            }
+            else
+            {
+                _fish.position = new Vector3(pos.x, surface + swim, pos.z);
+                _fish.rotation = Quaternion.Euler(0f, fight.Heading * Mathf.Rad2Deg, Mathf.Sin(Time.time * 9f) * 8f);
+                _fishPose?.Swim(dt, fight.Motion.Length(), fight.Stamina, fight.Bursting, _tip.position);
+            }
+            if (Method == FishingMethod.Float)
+                PlaceFloatInFight(dt);
+            else
+                _bobber.position = Vector3.Lerp(_bobber.position, new Vector3(pos.x, surface, pos.z) + (_origin - pos).normalized * 0.4f, 1f - Mathf.Exp(-dt * 10f));
             _lineSlack = fight.LineSlack ? 0.6f : 0f;
             switch (outcome)
             {
@@ -2557,6 +2586,77 @@ namespace FishingSim.Game
                     LoseFish();
                     break;
             }
+        }
+
+        /// <summary>A leap of the hooked fish: higher for a longer fish, falling on its side or nose first.</summary>
+        private void StartLeap(bool onSide)
+        {
+            float length = Species != null ? Species.LengthRef * Mathf.Pow(Mathf.Max(Weight, 0.005f), 0.33f) : 0.4f;
+            _leap = Leap.Make(length, _rng.NextFloat(), onSide, _rng.NextFloat() < 0.5f ? -1f : 1f);
+            _jumpTime = 0f;
+        }
+
+        /// <summary>For the smoke test: a leap now (on its side or nose first), held at <see cref="SmokeLeapHold"/> seconds.</summary>
+        internal void SmokeLeap(bool onSide)
+        {
+            if (State == RodState.Fight)
+                StartLeap(onSide);
+        }
+
+        /// <summary>For the smoke test: the float's bottom eye (where the line goes on under it), the rig's hook (the
+        /// fish's mouth in the fight), whether the hook lies on the bottom, the hooked fish's heading.</summary>
+        internal Vector3 SmokeFloatEye => _bobber.TransformPoint(Vector3.down * .07f);
+        internal Vector3 SmokeRigHook => _floatRig.HookAt;
+        internal bool SmokeRigOnBottom => _floatRig.OnBottom;
+        internal Vector3 SmokeFishHeading => Fight is { } f ? new Vector3(Mathf.Sin(f.Heading), 0f, Mathf.Cos(f.Heading)) : Vector3.forward;
+
+        /// <summary>For the smoke test: the leap stands still at this many seconds (null: it runs).</summary>
+        internal float? SmokeLeapHold { get; set; }
+
+        /// <summary>The leap in progress (Duration 0 when none).</summary>
+        internal Leap SmokeLeapShape => _jumpTime >= 0f ? _leap : default;
+
+        /// <summary>The hooked fish's pitch above the horizon (degrees, + nose up) and roll, for the smoke test's log.</summary>
+        internal (float Pitch, float Roll, float Height) SmokeFishAttitude()
+        {
+            var f = _fish.forward;
+            float pitch = Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg;
+            float roll = Vector3.SignedAngle(Vector3.ProjectOnPlane(Vector3.up, f), _fish.up, f);
+            return (pitch, roll, _fish.position.y - Waves.HeightAt(_fish.position.x, _fish.position.z, Time.time));
+        }
+
+        private Vector3 _fightEye;
+        private bool _fightEyeLive;
+
+        /// <summary>
+        /// The float in the fight: the depth setting of line runs taut from its eye to the fish's mouth. A fish deeper
+        /// than that drags the float under on the straight line from the rod; else the float rides the water that length
+        /// from the fish, on the rod's side. It stands as the two lines at its eye pull it.
+        /// </summary>
+        private void PlaceFloatInFight(float dt)
+        {
+            var hook = HookPosition;
+            var tip = _tip.position;
+            var toTip = tip - hook;
+            float length = Mathf.Min(FloatDepth, toTip.magnitude * 0.9f);
+            float rest = Waves.HeightAt(hook.x, hook.z, Time.time) - 0.08f;       // the eye of a float riding the water
+            var eye = hook + toTip.normalized * length;
+            if (eye.y > rest)
+            {
+                float dy = rest - hook.y;
+                var flat = Flat(toTip);
+                var dir = flat.sqrMagnitude > 1e-6f ? flat.normalized : Vector3.forward;
+                eye = new Vector3(hook.x, rest, hook.z) + dir * Mathf.Sqrt(Mathf.Max(length * length - dy * dy, 0f));
+                eye.y = Waves.HeightAt(eye.x, eye.z, Time.time) - 0.08f;
+            }
+            _fightEye = _fightEyeLive ? Vector3.Lerp(_fightEye, eye, 1f - Mathf.Exp(-dt * 14f)) : eye;
+            _fightEyeLive = true;
+            var pull = (hook - _fightEye).normalized + (tip - _fightEye).normalized;
+            var up = (Vector3.up * 0.6f - pull).normalized;
+            if (up.sqrMagnitude < 0.5f)
+                up = Vector3.up;
+            _bobber.rotation = Quaternion.FromToRotation(Vector3.up, up);
+            _bobber.position = _fightEye + up * 0.07f;
         }
 
         private GameObject? _fishModel;
@@ -2825,6 +2925,8 @@ namespace FishingSim.Game
             if (!_line.gameObject.activeSelf)
             {
                 _ropeLive = false;
+                _fightEyeLive = false;
+                _floatRig.Hide();
                 return;
             }
             UpdateLine(dt);
@@ -2908,7 +3010,9 @@ namespace FishingSim.Game
             _rope.LoadedSag = float.PositiveInfinity;
             if (State == RodState.Fight && Fight is { } fight)
             {
-                b = HookPosition;
+                // the line from the tip runs to the fish's mouth, or with a float to the float (FloatRig goes on to the mouth)
+                if (Method != FishingMethod.Float)
+                    b = HookPosition;
                 float span = Vector3.Distance(a, b);
                 float excess = Mathf.Max(0f, fight.LineOut - fight.Distance);
                 _lineLength = span + excess;
@@ -2937,21 +3041,12 @@ namespace FishingSim.Game
             var pts = _rope.Positions;
             for (int i = 0; i < pts.Length; i++)
                 _ropePts[i] = U(pts[i]);
-            if (State == RodState.Fight && Method == FishingMethod.Float)
-            {
-                float remaining = FloatDepth;
-                for (int i = pts.Length - 1; i > 0; i--)
-                {
-                    float segment = Vector3.Distance(_ropePts[i], _ropePts[i - 1]);
-                    if (remaining <= segment || i == 1)
-                    {
-                        _bobber.position = Vector3.Lerp(_ropePts[i], _ropePts[i - 1], remaining / Mathf.Max(.0001f, segment));
-                        break;
-                    }
-                    remaining -= segment;
-                }
-            }
             _line.SetPositions(_ropePts, pts.Length);
+            // under the float: the line on through its eye to the shot and the hook, taut under their weight
+            if (Method == FishingMethod.Float && State is RodState.Flying or RodState.Waiting or RodState.Nibble or RodState.Bite or RodState.Fight)
+                _floatRig.Step(dt, b, FloatDepth, State == RodState.Fight ? HookPosition : null);
+            else
+                _floatRig.Hide();
         }
     }
 

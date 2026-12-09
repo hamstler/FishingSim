@@ -1,0 +1,214 @@
+using System.Collections;
+using UnityEngine;
+
+namespace FishingSim.Game
+{
+    /// <summary>
+    /// FISHSIM_SMOKE_ONLY=rig: the float rig and the hooked fish's leap. A float cast out over deep water: the rig from
+    /// the side above the surface and under the water (the line through the float, taut to the shot and the hook at
+    /// the depth setting), the same while the float is drawn in (the rig trails), a fish on (the float to its mouth),
+    /// then two leaps frame by frame (on its side, nose first) with the fish's pitch and roll logged: SMOKE rig lines,
+    /// rig_* and leap_* pictures, a failure when the rig is not taut or the leap stays flat.
+    /// </summary>
+    public sealed partial class Smoke
+    {
+        private IEnumerator RigShots()
+        {
+            bool ok = true;
+            var lake = Player.World.Lake;
+            GameRoot.HideHud = true;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 12f;
+            Day.Apply();
+            var start = lake.StartPoint;
+            Player.Place(start, 180f);
+            Player.Look(180f, 8f);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            Rod.ApplyTackle();
+            if (!Rod.SmokeTackleReady || Rod.Method != FishingSim.Core.Methods.FishingMethod.Float)
+            {
+                Debug.Log($"SMOKE FAIL (rig): tackle ready {Rod.SmokeTackleReady}, method {Rod.Method} (a float rod is needed)");
+                _partFailed = true;
+                yield break;
+            }
+            // a spot ahead 8-20 m out with at least 1.8 m of water
+            var ahead = Player.transform.forward;
+            var spot = start + ahead * 12f;
+            for (float d = 8f; d < 20f; d += 0.5f)
+            {
+                var p = start + ahead * d;
+                if (-lake.HeightAt(p.x, p.z) >= 1.8f)
+                {
+                    spot = p;
+                    break;
+                }
+            }
+            float depth = -lake.HeightAt(spot.x, spot.z);
+            float keepDepth = Rod.FloatDepth;
+            Rod.FloatDepth = Mathf.Clamp(depth - 0.35f, 0.4f, 1.2f);
+            Rod.SmokeNoBites = true;
+            Rod.SmokeCast(spot);
+            Debug.Log($"SMOKE rig: cast to {spot} ({depth:0.00} m of water), float depth {Rod.FloatDepth:0.00} m");
+
+            // a camera of its own; tagged the main one while it films, so the underwater pass follows it
+            var cam = new GameObject("RigCamera").AddComponent<Camera>();
+            cam.depth = Player.Camera.depth + 1f;
+            cam.cullingMask = Player.Camera.cullingMask;
+            cam.nearClipPlane = 0.01f;
+            cam.fieldOfView = 45f;
+            cam.allowHDR = true;
+            cam.depthTextureMode |= DepthTextureMode.Depth;
+            cam.gameObject.AddComponent<PostFx>();
+            string playerTag = Player.Camera.tag;
+            Player.Camera.tag = "Untagged";
+            cam.tag = "MainCamera";
+
+            IEnumerator Snap(string name, System.Func<(Vector3 From, Vector3 At)> view, int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    var (from, at) = view();
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from, Vector3.up));
+                    yield return null;
+                }
+                var (f, a) = view();
+                cam.transform.SetPositionAndRotation(f, Quaternion.LookRotation(a - f, Vector3.up));
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot, name);
+                Destroy(shot);
+            }
+
+            // the rig settles: the shot sinks the hook until the line under the float is taut
+            yield return new WaitForSecondsRealtime(6f);
+            var side = Vector3.Cross(Vector3.up, ahead).normalized;
+            (float Taut, float Slant, Vector3 Hook) Measure()
+            {
+                var eye = Rod.SmokeFloatEye;
+                var hook = Rod.SmokeRigHook;
+                var leader = hook - eye;
+                return (leader.magnitude, Vector3.Angle(Vector3.down, leader), hook);
+            }
+            var (taut, slant, hookAt) = Measure();
+            Debug.Log($"SMOKE rig still: eye {Rod.SmokeFloatEye}, hook {hookAt}, line under the float {taut:0.000} m of {Rod.FloatDepth:0.00}, {slant:0.0} deg off vertical, on the bottom {Rod.SmokeRigOnBottom}");
+            if (Mathf.Abs(taut - Rod.FloatDepth) > 0.03f || slant > 12f)
+            {
+                Debug.Log("SMOKE rig: the hook does not hang taut under the float");
+                ok = false;
+            }
+            (Vector3, Vector3) Above() => (Rod.SmokeFloatEye + side * 1.6f + Vector3.up * 0.35f - ahead * 0.3f, Rod.SmokeFloatEye + Vector3.down * 0.35f);
+            (Vector3, Vector3) Under() => ((Rod.SmokeFloatEye + Rod.SmokeRigHook) * 0.5f + side * (1.0f + 0.8f * Rod.FloatDepth) - ahead * 0.2f,
+                (Rod.SmokeFloatEye + Rod.SmokeRigHook) * 0.5f);
+            (Vector3, Vector3) HookClose() => (Rod.SmokeRigHook + side * 0.18f + Vector3.up * 0.05f, Rod.SmokeRigHook + Vector3.up * 0.04f);
+            (Vector3, Vector3) Bank() => (Player.Camera.transform.position + side * 0.6f + Vector3.down * 0.3f, Rod.SmokeFloatEye);
+            yield return Snap("rig_side_above", Above, 20);
+            yield return Snap("rig_under", Under, 30);
+            yield return Snap("rig_hook_close", HookClose, 12);
+            yield return Snap("rig_from_bank", Bank, 12);
+
+            // drawn in: the float comes towards the angler, the shot and the hook trail behind it
+            Rod.SmokeReel = true;
+            yield return new WaitForSecondsRealtime(1.2f);
+            (taut, slant, hookAt) = Measure();
+            Debug.Log($"SMOKE rig drawn: line under the float {taut:0.000} m, {slant:0.0} deg off vertical (trailing)");
+            yield return Snap("rig_under_drawn", Under, 6);
+            Rod.SmokeReel = false;
+            if (taut < Rod.FloatDepth - 0.05f && !Rod.SmokeRigOnBottom)
+            {
+                Debug.Log("SMOKE rig: the line under the drawn float went slack");
+                ok = false;
+            }
+            yield return new WaitForSecondsRealtime(2.5f);
+
+            // a fish on: the line runs from the tip to the float and on, taut, to the fish's mouth
+            if (Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite)
+            {
+                Rod.SmokeHook("Okoń", 0.6f);
+                if (Rod.Fight is { } fight)
+                    fight.Unbreakable = true;
+                yield return new WaitForSecondsRealtime(1.2f);
+                if (Rod.State == RodState.Fight)
+                {
+                    var eye = Rod.SmokeFloatEye;
+                    var mouth = Rod.SmokeRigHook;
+                    float surface = Waves.HeightAt(eye.x, eye.z, Time.time);
+                    Debug.Log($"SMOKE rig fight: float eye {eye} ({eye.y - surface:0.00} m to the surface), mouth {mouth}, float to mouth {(mouth - eye).magnitude:0.000} m of {Rod.FloatDepth:0.00}, line bow {Rod.SmokeLineBow() * 100f:0.0} cm");
+                    if ((mouth - eye).magnitude > Rod.FloatDepth + 0.05f)
+                        ok = false;
+                    var fish = Rod.FishAt;
+                    yield return Snap("rig_fight_side", () => ((eye + fish) * 0.5f + side * 2.2f + Vector3.up * 0.3f, (Rod.SmokeFloatEye + Rod.FishAt) * 0.5f), 10);
+                    yield return Snap("rig_fight_under", () => ((Rod.SmokeFloatEye + Rod.FishAt) * 0.5f + side * 1.6f + Vector3.down * 0.5f, (Rod.SmokeFloatEye + Rod.FishAt) * 0.5f), 20);
+
+                    // the leaps frame by frame: the fish's pitch (+ nose up), roll and height over the water
+                    foreach (bool onSide in new[] { true, false })
+                    {
+                        Rod.SmokeLeap(onSide);
+                        HdLook.SnapExposure(12);
+                        var leap = Rod.SmokeLeapShape;
+                        if (leap.Duration <= 0f)
+                        {
+                            Debug.Log("SMOKE rig: no leap");
+                            ok = false;
+                            break;
+                        }
+                        string kind = onSide ? "side" : "nose";
+                        float most = -90f, last = 0f, lastRoll = 0f;
+                        const int steps = 14;
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            float t = leap.Duration * k / steps;
+                            Rod.SmokeLeapHold = t;
+                            for (int i = 0; i < 3; i++)
+                                yield return null;
+                            var (pitch, roll, height) = Rod.SmokeFishAttitude();
+                            Debug.Log($"SMOKE leap {kind} {k:00} t {t:0.00} s: pitch {pitch:0} deg, roll {roll:0} deg, height {height:0.00} m");
+                            if (height > 0.05f)
+                                most = Mathf.Max(most, pitch);
+                            if (t <= leap.Entry)
+                            {
+                                last = pitch;
+                                lastRoll = roll;
+                            }
+                            // seen from the side of its flight, a little off, from as far as the leap is high
+                            var at = Rod.FishAt;
+                            var heading = Rod.SmokeFishHeading;
+                            var across = Vector3.Cross(Vector3.up, heading).normalized;
+                            float water = Waves.HeightAt(at.x, at.z, Time.time);
+                            var from = new Vector3(at.x, water + 0.3f, at.z) + across * 3.2f - heading * 0.6f;
+                            var look = new Vector3(at.x, water + 0.3f, at.z);
+                            yield return Snap($"leap_{kind}_{k:00}", () => (from, look), k == 0 ? 14 : 2);
+                        }
+                        Debug.Log($"SMOKE leap {kind}: steepest nose up in the air {most:0} deg, at the re-entry pitch {last:0} roll {lastRoll:0}");
+                        if (most < 45f || (onSide ? Mathf.Abs(lastRoll) < 50f : last > -40f))
+                        {
+                            Debug.Log($"SMOKE leap {kind}: the fish does not leap nose up and fall " + (onSide ? "on its side" : "nose first"));
+                            ok = false;
+                        }
+                        Rod.SmokeLeapHold = null;
+                        yield return new WaitForSecondsRealtime(leap.Duration + 0.3f);
+                    }
+                }
+                else
+                {
+                    Debug.Log($"SMOKE rig: the fight ended at once ({Rod.State})");
+                    ok = false;
+                }
+            }
+            else
+            {
+                Debug.Log($"SMOKE rig: the float is not fishing ({Rod.State})");
+                ok = false;
+            }
+            Rod.SmokeLeapHold = null;
+            Rod.SmokeNoBites = false;
+            Rod.Reset();
+            Rod.FloatDepth = keepDepth;
+            cam.tag = "Untagged";
+            Player.Camera.tag = playerTag;
+            Destroy(cam.gameObject);
+            Debug.Log(ok ? "SMOKE OK (rig)" : "SMOKE FAIL (rig)");
+            _partFailed |= !ok;
+        }
+    }
+}
