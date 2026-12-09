@@ -7,6 +7,9 @@ A model passes when:
   - motion: no collision (family_qa: crank turn, spool stroke, rotor at both stroke ends, bail opening, free-spool
     knob/lever), i.e. motion_collisions == 0;
   - rest: no collision between parts of different moving groups (same-group joins are by design: stage 1);
+  - running clearance: the dense clearance (family_qa: 0.02 mm tessellation where two parts meet) between parts of
+    different moving groups, at rest and in every motion, at least CLEAR_MIN (0.1 mm, the gate the ice-reel session
+    uses): a 0.005 mm rub of the rotor on the housing passed the sampled clearance and the boolean;
   - LOD: L0/L1/L2 within the spec's budgets (hero / lod1 / lod2);
   - a render exists.
 Reported, not gating: the line capacity of the geometry against the first published one (more than 15 % short is
@@ -20,6 +23,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+CLEAR_MIN = 0.1
 
 
 def published(spec):
@@ -61,6 +65,19 @@ def main():
             if bad:
                 r["fails"].append("rest: " + ", ".join("%s-%s %.1f mm3" % (x["a"], x["b"], x["overlap_mm3"]) for x in bad))
             r["qa_seconds"] = qa.get("seconds")
+            fine = [(m["fine_clearance_mm"], m["motion"], m.get("fine_pair")) for m in qa.get("motion", [])
+                    if m.get("fine_clearance_mm") is not None]
+            rf = qa.get("rest_fine_clearance_mm")
+            if rf:
+                fine.append((rf[0], "rest", rf[1:]))
+            if "min_fine_clearance_mm" not in qa:
+                r["fails"].append("QA without the dense clearance (old family_qa)")
+            elif fine:
+                c, where, pair = min(fine, key=lambda f: f[0])
+                r["clearance_mm"] = c
+                r["clearance_at"] = "%s %s" % ("-".join(pair or []), where)
+                if c < CLEAR_MIN:
+                    r["fails"].append("clearance %.3f mm < %.1f (%s, %s)" % (c, CLEAR_MIN, "-".join(pair or []), where))
         except OSError:
             r["fails"].append("no QA")
         try:
@@ -93,15 +110,18 @@ def main():
                         str(min(4, len(files)))] + files, check=False)
     ok = [r for r in rows if not r["fails"]]
     lines = ["# Partia %s" % batch, "",
-             "Progi: zbudowany, GLB, 0 kolizji w ruchu, 0 kolizji w spoczynku między grupami, L0/L1/L2 w budżecie, "
-             "render. Przeszło %d z %d." % (len(ok), len(rows)), "",
-             "| model | katalog | wymiary mm | trójkąty L0/L1/L2 | pojemność (geometria / producent) | wynik | uwagi |",
-             "|---|---|---|---|---|---|---|"]
+             "Progi: zbudowany, GLB, 0 kolizji w ruchu, 0 kolizji w spoczynku między grupami, luz między grupami "
+             ">= %.1f mm (gęsty pomiar), L0/L1/L2 w budżecie, render. Przeszło %d z %d." % (CLEAR_MIN, len(ok), len(rows)),
+             "",
+             "| model | katalog | wymiary mm | trójkąty L0/L1/L2 | najmniejszy luz mm | pojemność (geometria / producent) "
+             "| wynik | uwagi |",
+             "|---|---|---|---|---|---|---|---|"]
     for r in rows:
         t = r.get("triangles") or {}
-        lines.append("| %s | %s %s | %s | %s | %s | %s | %s |" % (
+        lines.append("| %s | %s %s | %s | %s | %s | %s | %s | %s |" % (
             r["name"], r["catalogue"], r["size"], " × ".join("%g" % v for v in (r.get("overall_mm") or [])),
-            "/".join(str(t.get(k, "")) for k in ("L0", "L1", "L2")), r.get("capacity", ""),
+            "/".join(str(t.get(k, "")) for k in ("L0", "L1", "L2")),
+            "%.3f (%s)" % (r["clearance_mm"], r["clearance_at"]) if "clearance_mm" in r else "", r.get("capacity", ""),
             "**nie**: " + "; ".join(r["fails"]) if r["fails"] else "tak", "; ".join(r["notes"])))
     open(os.path.join(out, "report.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
     json.dump(rows, open(os.path.join(out, "report.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)

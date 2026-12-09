@@ -48,6 +48,10 @@ H_EDGE = 0.8          # samples: triangles split until no edge is longer, so any
 NEAR = 1.0            # crossing surfaces come within 2 x 0.46 mm of each other's samples
 TOUCH = 0.15          # samples this close: always the boolean
 FRONT = 0.1           # a near sample less than this in front of the other surface: the boolean
+FINE_CHORD = 0.02     # dense clearance: tessellation chord, then edges split to FINE_H in the meeting region
+FINE_H = 0.25
+FINE_SLACK = 0.13     # the farthest a surface point lies from its nearest dense sample
+FINE_NEAR = 1.0       # pairs whose samples come this close get the dense clearance
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -111,6 +115,14 @@ def samples(V, T, N, h=H_EDGE):
     return P[keep], Q[keep]
 
 
+def apply_dirs(N, tf):
+    if tf is None or tf[0] != 'rot':
+        return N
+    _, p, ax, deg = tf
+    a = np.array(ax, float)
+    return Rotation.from_rotvec(a / np.linalg.norm(a) * np.radians(deg)).apply(N)
+
+
 def inverse(tf):
     if tf is None:
         return None
@@ -144,6 +156,39 @@ def main():
     print("[qa] %d parts read and sampled in %.0f s (%d samples)" % (len(names), time.time() - t0,
                                                                      sum(len(v) for v in verts.values())), flush=True)
     stats = {"pairs": 0, "booleans": 0}
+    fine_mesh = {}
+
+    def fine_clear(x, tx, y, ty):
+        """Clearance of two parts that come within FINE_NEAR on the samples, from dense samples where they meet:
+        both tessellated at FINE_CHORD, the triangles within 1 mm of the other part's box split to FINE_H edges;
+        from each sample of one part, the distance to the tangent plane at the other's nearest sample, never taken
+        below the plain point distance less FINE_SLACK (so off an edge it errs at most FINE_SLACK low). The sampled
+        clearance is an upper bound up to ~0.5 mm too high and the boolean sees no gap: a 0.005 mm rub of the
+        rotor's arm root on the housing passed both."""
+        pts_ = {}
+        for n, tf in ((x, tx), (y, ty)):
+            if n not in fine_mesh:
+                fine_mesh[n] = mesh_at(shapes[n], FINE_CHORD, 0.2)
+            V, T, N = fine_mesh[n]
+            pts_[n] = (apply_pts(V, tf), T, apply_dirs(N, tf))
+        (Vx, Tx, Nx), (Vy, Ty, Ny) = pts_[x], pts_[y]
+        lo = np.maximum(Vx.min(0), Vy.min(0)) - 1.0
+        hi = np.minimum(Vx.max(0), Vy.max(0)) + 1.0
+        if np.any(lo > hi):
+            return None
+        S_ = []
+        for V, T, N in ((Vx, Tx, Nx), (Vy, Ty, Ny)):
+            inside = np.all((V >= lo) & (V <= hi), axis=1)
+            sel = inside[T].any(1)
+            if not sel.any():
+                return None
+            S_.append(samples(V, T[sel], N, FINE_H))
+        best = 1e9
+        for (Pa, _), (Pb, Nb) in ((S_[0], S_[1]), (S_[1], S_[0])):
+            d, i = cKDTree(Pb).query(Pa)
+            plane = np.abs(np.einsum('ij,ij->i', Pa - Pb[i], Nb[i]))
+            best = min(best, float(np.maximum(plane, d - FINE_SLACK).min()))
+        return best
 
     def near_test(x, P, y):
         """x's sample points P (in y's rest frame) against y: (nearest distance or None when beyond 3 mm, may they
@@ -169,6 +214,7 @@ def main():
 
     # ---------------------------------------------------------------- 1. rest
     rest = []
+    rest_fine = [1e9, None, None]
     for i, x in enumerate(names):
         for y in names[i + 1:]:
             if apart(boxes[x], boxes[y], 0.5) or (a.batch and group[x] == group[y]):
@@ -180,11 +226,18 @@ def main():
             if meet:
                 stats["booleans"] += 1
                 v = common_volume(shapes[x], shapes[y])
-            if v > 0 or d < 0.02:
+            fine = None
+            if v <= TOL_V and d < FINE_NEAR and group[x] != group[y]:
+                fine = fine_clear(x, None, y, None)
+            if v > 0 or d < 0.02 or (fine is not None and fine < 0.1):
                 rest.append({"a": x, "b": y, "overlap_mm3": round(v, 3), "clearance_mm": round(d, 3),
+                             "fine_clearance_mm": None if fine is None else round(fine, 3),
                              "kind": "collision" if v > TOL_V else "contact",
                              "same_group": group[x] == group[y]})
-    print("[qa] rest: %d pairs listed (%.0f s)" % (len(rest), time.time() - t0), flush=True)
+            if fine is not None and fine < rest_fine[0]:
+                rest_fine[:] = [fine, x, y]
+    print("[qa] rest: %d pairs listed (%.0f s); dense clearance between groups %s" % (
+        len(rest), time.time() - t0, "-" if rest_fine[1] is None else "%.3f mm %s-%s" % tuple(rest_fine)), flush=True)
 
     # ---------------------------------------------------------------- 2. motion
     gen = spec.get("generator", "")
@@ -235,6 +288,7 @@ def main():
     mres, checks = [], 0
     for label, poses in motions:
         worst, clear, hits, near = 0.0, 1e9, [], None
+        cand = {}                                   # pair -> (sampled d, x, tf x, y, tf y): its closest pose
         tm0, nb, tb = time.time(), 0, 0.0
         moved_groups = set()
         for pose in poses:
@@ -243,12 +297,13 @@ def main():
             mp = {n: apply_pts(verts[n], tf[n]) for n in names if tf[n] is not None}
             mb = {n: (mp[n].min(0), mp[n].max(0)) for n in mp}
             mv = {}
-            for i, x in enumerate(names):
-                for y in names[i + 1:]:
-                    if tf[x] == tf[y]:
+            for i, x0 in enumerate(names):
+                for y0 in names[i + 1:]:
+                    if tf[x0] == tf[y0]:
                         continue                 # moved together (or both at rest)
-                    if tf[x] is None:
-                        x, y = y, x               # x is a moved part
+                    # x is a moved part (fresh names: swapping the loop's own variable dropped the rest of x0's
+                    # pairs after the first swap, so stage 1's motion QA never compared e.g. the rotor with the body)
+                    x, y = (y0, x0) if tf[x0] is None else (x0, y0)
                     bx = mb[x]
                     by = mb[y] if y in mb else boxes[y]
                     if apart(bx, by, 3.0):
@@ -260,6 +315,8 @@ def main():
                         continue
                     if d < clear:
                         clear, near = d, (x, tf[x], y, tf[y])
+                    if d < FINE_NEAR and d < cand.get((x, y), (1e9,))[0]:
+                        cand[(x, y)] = (d, x, tf[x], y, tf[y])
                     if not meet:
                         continue
                     checks += 1
@@ -282,15 +339,29 @@ def main():
             x, tx, y, ty = near
             exact = round(min_distance(apply_shape(shapes[x], tx), apply_shape(shapes[y], ty)), 3)
         te = time.time() - te
+        tf0 = time.time()
+        hit_pairs = {(h["a"], h["b"]) for h in hits}
+        fine, fine_pair = None, None
+        for (px, py_), (_, x, tx, y, ty) in cand.items():
+            if (px, py_) in hit_pairs:
+                continue
+            f = fine_clear(x, tx, y, ty)
+            if f is not None and (fine is None or f < fine):
+                fine, fine_pair = f, [x, y]
+        tf0 = time.time() - tf0
         mres.append({"motion": label, "groups": sorted(moved_groups), "poses": len(poses), "collisions": len(hits),
                      "worst_overlap_mm3": round(worst, 3),
                      "min_clearance_mesh_mm": round(clear, 3) if clear < 1e9 else None,
                      "nearest_pair": [near[0], near[2]] if near else None, "nearest_exact_mm": exact,
+                     "fine_clearance_mm": None if fine is None else round(fine, 3), "fine_pair": fine_pair,
                      "hits": hits[:16], "booleans": nb,
-                     "seconds": {"all": round(time.time() - tm0, 1), "booleans": round(tb, 1), "exact": round(te, 1)}})
+                     "seconds": {"all": round(time.time() - tm0, 1), "booleans": round(tb, 1), "exact": round(te, 1),
+                                 "fine": round(tf0, 1)}})
         print("[qa] %-34s collisions %d, worst %.2f mm3, nearest %s %s mesh / %s exact (%.0f s: %d booleans %.0f s, "
               "exact %.0f s)" % (label, len(hits), worst, "-".join([near[0], near[2]]) if near else "-",
                                  round(clear, 3) if clear < 1e9 else "-", exact, time.time() - tm0, nb, tb, te), flush=True)
+        if fine is not None:
+            print("[qa]     dense clearance %.3f mm %s (%.0f s)" % (fine, "-".join(fine_pair), tf0), flush=True)
         if hits:
             pairs = {}
             for h in hits:
@@ -303,7 +374,12 @@ def main():
            "pairs_sampled": stats["pairs"], "rest_booleans": stats["booleans"],
            "rest_same_group": "skipped (--batch)" if a.batch else "checked",
            "rest_collisions": sum(1 for r in rest if r["kind"] == "collision"),
-           "motion_collisions": sum(m["collisions"] for m in mres)}
+           "motion_collisions": sum(m["collisions"] for m in mres),
+           "rest_fine_clearance_mm": None if rest_fine[1] is None else [round(rest_fine[0], 3)] + rest_fine[1:],
+           "min_fine_clearance_mm": min([f for f in [rest_fine[0] if rest_fine[1] else None] +
+                                         [m["fine_clearance_mm"] for m in mres] if f is not None], default=None),
+           "fine_method": "dense samples (0.02 mm tessellation, edges <= 0.25 mm where two parts meet): distance to "
+                          "the tangent plane at the nearest sample, never below the point distance less 0.13 mm"}
     json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
     for r in rest:
         print("[qa] rest %-16s %-16s %s %.3f mm3 / %.3f mm%s" % (r["a"], r["b"], r["kind"], r["overlap_mm3"],

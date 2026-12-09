@@ -41,6 +41,25 @@ def scale_about_origin(solid, s):
     return solid.scale(s).moved(Location((t.X * (s - 1), t.Y * (s - 1), t.Z * (s - 1))))
 
 
+def write_brep_checked(solid, path, tries=3):
+    """BRepTools.Write_s, read back: the pilot batch got two part files (R006 Body, R061 SidePlate) with one NUL byte
+    inserted mid-number (the same part rebuilt wrote clean), which OCC cannot read ("Not a TShape table") and which
+    stopped the game export and the QA; rewrite until the file is clean and reads."""
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepTools import BRepTools
+    from OCP.TopoDS import TopoDS_Shape
+    for k in range(tries):
+        BRepTools.Write_s(solid.wrapped, path)
+        with open(path, "rb") as f:
+            clean = b"\0" not in f.read()
+        back = TopoDS_Shape()
+        if clean and BRepTools.Read_s(back, path, BRep_Builder()) and not back.IsNull():
+            return
+        print("[family] %s: written file unreadable (try %d), writing again" % (os.path.basename(path), k + 1),
+              flush=True)
+    raise RuntimeError("could not write a readable %s" % path)
+
+
 def main():
     spec_path, out = sys.argv[1], sys.argv[2]
     spec = json.load(open(spec_path, encoding="utf-8"))
@@ -57,7 +76,7 @@ def main():
         for pname, (solid, pivot) in fn().items():
             if abs(s - 1.0) > 1e-9:
                 solid = scale_about_origin(solid, s)
-            BRepTools.Write_s(solid.wrapped, os.path.join(out, pname + ".brep"))
+            write_brep_checked(solid, os.path.join(out, pname + ".brep"))
             V, T, N = tessellate(solid, 0.012 * max(1.0, s), 0.12)
             ntri = write_glb(os.path.join(out, pname + ".glb"), pname, V, T, N)
             bb = solid.bounding_box()

@@ -50,6 +50,9 @@ def merge(a, b):
     return out
 
 
+ROTOR_BACK_EXTRA = 0.4    # base mm, see base_spec
+
+
 def base_spec(spec):
     base = json.load(open(os.path.join(HERE, spec['base_spec']), encoding='utf-8'))
     s = merge(base, spec.get('overrides', {}))
@@ -63,6 +66,11 @@ def base_spec(spec):
     dww = ww - base['spool']['winding_width']
     s['rotor']['pivot_y'] = round(base['rotor']['pivot_y'] + dww + d.get('pivot_extra', 0.0), 2)
     s['gear']['oscillation_stroke'] = round(ww - 2.0, 2)
+    # the rotor's back plate: V0.4.1 puts it 0.4 clear of the housing's front (y 1.2), but the arms' root loft
+    # (19.5 mm wide where it leaves the cup) bows back to y ~1.2 and passes the housing's top edge 0.005 mm clear
+    # once a turn; 0.4 further forwards gives the root the clearance the back plate was meant to have
+    if 'back_y' not in spec.get('overrides', {}).get('rotor', {}):
+        s['rotor']['back_y'] = round(s['rotor'].get('back_y', 1.6) + ROTOR_BACK_EXTRA, 2)
     return s, scale
 
 
