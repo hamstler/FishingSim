@@ -24,6 +24,8 @@ Specyfikacja JSON → własny deterministyczny generator → ten sam wynik za ka
    - dłoń: kanał chwytu 12–50 mm na rękojeść 28,6 mm.
 5. **Rendery**: clay (przód/bok/tył/¾), arkusz póz animacji, porównanie z obecnym modelem Meshy w tych samych kamerach.
 
+**Stan V0.1 (2026-12-09)**: zbudowane i sprawdzone, czeka na akceptację kształtu: [ANGLER_V01.md](ANGLER_V01.md). Odstępstwa od planu: siatka bez subdywizji (26,8 tys. trójkątów, LOD w V0.3); kanał chwytu dłoni przeniesiony do V0.4 (potrzebuje póz wędkarskich); tułów nie jest wyrównywany do T-pozy gry (różne konwencje stawów), tylko kończyny.
+
 ## Dalej (każde po akceptacji poprzedniego)
 
 - **V0.2 ubranie wędkarza**: koszula flanelowa, kamizelka z kieszeniami, spodnie, czapka, buty. Ubrania CC0 MakeHuman dopasowane do ciała albo własne powłoki (offset od skóry + szwy). QA: przenikanie skóra–tkanina w każdej pozie (0 przy 1 mm).

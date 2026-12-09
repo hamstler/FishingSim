@@ -1,0 +1,322 @@
+"""Project Precision, the angler: clay renders of a body (V0.1) and a side-by-side with the angler now in the game.
+
+    python -I tools/angler_factory/render.py MODEL.glb OUT_DIR [--compare GLB] [--blender EXE]
+
+1. (numpy) poses the body: its modelled pose, the skeleton's rest (T-pose) and frames of the game's animations
+   (anims_male.glb, the pelvis scaled by the json's pelvis_scale like qa.py), into OUT_DIR/poses.npz;
+2. (Blender, headless) renders each as grey clay on a 10 cm grid, orthographic, from the front, side and back, and the
+   comparison GLB (imported as it is) beside the body's idle pose at the same scale;
+3. (PIL) joins the views into OUT_DIR/sheet_body.png, sheet_poses.png, sheet_compare.png with labels.
+
+Run it through the heavy queue: bash /x/Gra/heavy-queue/run.sh "who: what" python -I tools/angler_factory/render.py ...
+"""
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BLENDER = "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+POSES = [("Idle_Loop", 0.0), ("Walk_Loop", 0.25), ("Walk_Loop", 0.75), ("Idle_FoldArms_Loop", 0.5),
+         ("TreeChopping_Loop", 0.4), ("Interact", 0.5), ("Sitting_Idle_Loop", 0.5), ("Crouch_Idle_Loop", 0.5),
+         ("Farm_Harvest", 0.5)]
+
+
+# ------------------------------------------------------------------ Blender side
+def blender_main(npz, compare, out):
+    import bpy
+    import numpy as np
+    from mathutils import Vector
+
+    d = np.load(npz, allow_pickle=True)
+    labels = list(d["labels"])
+    I = d["I"]
+    ref_path = npz.replace("poses.npz", "poses_ref.npz")
+    ref = np.load(ref_path, allow_pickle=True) if os.path.exists(ref_path) else None
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 48
+    sc.cycles.use_denoising = True
+    sc.cycles.device = "CPU"
+    sc.render.resolution_x, sc.render.resolution_y = 700, 1000
+    sc.render.film_transparent = False
+    sc.view_settings.view_transform = "Standard"
+    world = bpy.data.worlds.new("w")
+    sc.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.82, 0.84, 0.86, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.55
+
+    clay = bpy.data.materials.new("clay")
+    clay.use_nodes = True
+    b = clay.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.62, 0.6, 0.57, 1)
+    b.inputs["Roughness"].default_value = 0.55
+
+    def grid_mat(axes):
+        """A 10 cm grid in world metres on the plane of two axes ("xz" a wall facing -Y, "yz" facing +X, "xy" floor)."""
+        mat = bpy.data.materials.new("grid_" + axes)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bs = nt.nodes["Principled BSDF"]
+        bs.inputs["Roughness"].default_value = 0.9
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        com = nt.nodes.new("ShaderNodeCombineXYZ")
+        nt.links.new(geo.outputs["Position"], sep.inputs[0])
+        idx = {"x": 0, "y": 1, "z": 2}
+        nt.links.new(sep.outputs[idx[axes[0]]], com.inputs[0])
+        nt.links.new(sep.outputs[idx[axes[1]]], com.inputs[1])
+        br = nt.nodes.new("ShaderNodeTexBrick")
+        br.offset = 0.0
+        br.squash_frequency = 1
+        br.inputs["Scale"].default_value = 1.0
+        br.inputs["Mortar Size"].default_value = 0.0012
+        br.inputs["Brick Width"].default_value = 0.1
+        br.inputs["Row Height"].default_value = 0.1
+        br.inputs["Color1"].default_value = (0.9, 0.9, 0.9, 1)
+        br.inputs["Color2"].default_value = (0.9, 0.9, 0.9, 1)
+        br.inputs["Mortar"].default_value = (0.5, 0.52, 0.56, 1)
+        nt.links.new(com.outputs[0], br.inputs["Vector"])
+        nt.links.new(br.outputs["Color"], bs.inputs["Base Color"])
+        return mat
+    grids = {k: grid_mat(k) for k in ("xz", "yz", "xy")}
+    plain = bpy.data.materials.new("plain")
+    plain.use_nodes = True
+    plain.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.9, 0.9, 0.9, 1)
+
+    def backdrop(name, rot_z, mat):
+        """A wall behind the figure (gridded, for heights)."""
+        bpy.ops.mesh.primitive_plane_add(size=1)
+        wall = bpy.context.object
+        wall.name = name
+        wall.scale = (3.0, 2.4, 1)
+        wall.rotation_euler = (np.pi / 2, 0, rot_z)
+        wall.data.materials.append(mat)
+        return wall
+
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy = 3.0
+    sun.data.angle = 0.2
+    sun.rotation_euler = (np.radians(50), 0, np.radians(30))
+    sc.collection.objects.link(sun)
+
+    def make(name, P, I=I):
+        me = bpy.data.meshes.new(name)
+        V = np.c_[P[:, 0], -P[:, 2], P[:, 1]]          # glTF (Y up, +Z front) -> Blender (Z up, -Y front)
+        me.from_pydata(V.tolist(), [], I.tolist())
+        me.update()
+        for poly in me.polygons:
+            poly.use_smooth = True
+        o = bpy.data.objects.new(name, me)
+        o.data.materials.append(clay)
+        sc.collection.objects.link(o)
+        return o
+
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    cam.data.type = "ORTHO"
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+
+    def shoot(path, target, view, scale=2.1, width=None):
+        lo, hi = target
+        cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+        h = 0.98
+        cam.data.ortho_scale = scale
+        if width:
+            sc.render.resolution_x = width
+        if view == "front":
+            cam.location = (cx, cy - 6, h)
+            cam.rotation_euler = (np.pi / 2, 0, 0)
+        elif view == "back":
+            cam.location = (cx, cy + 6, h)
+            cam.rotation_euler = (np.pi / 2, 0, np.pi)
+        elif view == "side":
+            cam.location = (cx + 6, cy, h)
+            cam.rotation_euler = (np.pi / 2, 0, np.pi / 2)
+        elif view == "three":
+            cam.location = (cx + 4.2, cy - 4.2, h + 0.9)
+            cam.rotation_euler = (np.radians(80), 0, np.radians(45))
+        walls = {"front": ((cx, cy + 1.2, 1.2), 0, grids["xz"]), "back": ((cx, cy - 1.2, 1.2), 0, grids["xz"]),
+                 "side": ((cx - 1.2, cy, 1.2), np.pi / 2, grids["yz"]), "three": ((cx - 1.0, cy + 1.0, 1.2), np.pi / 4, plain)}
+        at, rz, mat = walls[view]
+        wall = backdrop("wall", rz, mat)
+        wall.location = at
+        bpy.ops.mesh.primitive_plane_add(size=8, location=(cx, cy, 0))
+        floor = bpy.context.object
+        floor.data.materials.append(grids["xy"])
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        for o in (wall, floor):
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    def bounds(objs):
+        """World bounds of the evaluated meshes (skinned and morphed as they render)."""
+        dg = bpy.context.evaluated_depsgraph_get()
+        lo = np.array([1e9] * 3)
+        hi = -lo
+        for o in objs:
+            ev = o.evaluated_get(dg)
+            me = ev.to_mesh()
+            co = np.empty(len(me.vertices) * 3)
+            me.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3)
+            M = np.array(ev.matrix_world)
+            w = co @ M[:3, :3].T + M[:3, 3]
+            ev.to_mesh_clear()
+            lo = np.minimum(lo, w.min(0))
+            hi = np.maximum(hi, w.max(0))
+        return lo, hi
+
+    os.makedirs(out, exist_ok=True)
+    for k, label in enumerate(labels):
+        o = make(label, d[f"P{k}"])
+        views = ("front", "side", "back") if label in ("modelled", "rest") else ("three",)
+        for v in views:
+            shoot(os.path.join(out, f"{k:02d}_{v}.png"), bounds([o]), v, scale=2.1 if label != "rest" else 2.2)
+        if ref is not None and views == ("three",):
+            o.hide_render = True
+            r = make("ref_" + label, ref[f"P{k}"], ref["I"])
+            shoot(os.path.join(out, f"{k:02d}_ref.png"), bounds([r]), "three", scale=2.1)
+            bpy.data.objects.remove(r, do_unlink=True)
+            o.hide_render = False
+        if label == "Idle_Loop@0.00" and compare:
+            before = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=compare)
+            meshes = [x for x in bpy.data.objects if x not in before and x.type == "MESH"]
+            body = max(meshes, key=lambda x: len(x.data.vertices))      # the figure; rod, reel and props go
+            for x in meshes:
+                if x is not body:
+                    bpy.data.objects.remove(x, do_unlink=True)
+            body.data.materials.clear()
+            body.data.materials.append(clay)
+            new = [body]
+            lo, hi = bounds(new)
+            shift = Vector((0.9 - (lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
+            for x in [x for x in bpy.data.objects if x not in before and x.parent is None]:
+                x.location += shift
+            bpy.context.view_layer.update()
+            lo2, hi2 = bounds(new)
+            json.dump({"compare_height_m": float(hi2[2] - lo2[2]), "compare_width_m": float(hi2[0] - lo2[0])},
+                      open(os.path.join(out, "compare.json"), "w"))
+            both = bounds([o] + new)
+            for v in ("front", "side"):
+                shoot(os.path.join(out, f"compare_{v}.png"), both, v, scale=2.4, width=1000)
+            sc.render.resolution_x = 700
+            for x in [x for x in bpy.data.objects if x not in before]:
+                bpy.data.objects.remove(x, do_unlink=True)
+        bpy.data.objects.remove(o, do_unlink=True)
+
+
+# ------------------------------------------------------------------ numpy side
+def prepare(model_path, out, npz_name="poses.npz"):
+    import numpy as np
+    sys.path.insert(0, HERE)
+    sys.path.insert(0, os.path.join(HERE, "..", "assets"))
+    import rig_qa as rq
+    import qa
+
+    m = rq.Model(model_path)
+    a = rq.Animations(m.info.get("sex", "M"))
+    mesh = qa.merged_mesh(m)
+    ps = float(m.info.get("pelvis_scale", 1.0))
+    pi = m.joints[m.names.index("pelvis")]
+    par_world = m.world(m.rest_local)[m.parent[pi]]
+    up = np.linalg.inv(par_world[:3, :3]) @ np.array([0.0, 1.0, 0.0])
+    up /= np.linalg.norm(up)
+    # the pelvis height fitted like qa.py --fit-pelvis (Idle_Loop's soles on the ground), for both figures alike
+    lows, tys = [], []
+    for f in np.linspace(0, 1, 6, endpoint=False):
+        loc = a.sample(m, "Idle_Loop", f, 1.0)
+        tys.append(float(np.dot(loc[pi][:3, 3], up)))
+        mats, _ = m.skin_matrices(loc)
+        lows.append(m.posed(mats, mesh)[0][:, 1].min())
+    ps = 1.0 - float(np.mean(lows)) / float(np.mean(tys))
+    print(f"[render] {model_path}: pelvis_scale {ps:.4f} (json {m.info.get('pelvis_scale')})")
+    poses = [("modelled", m.bind_local()), ("rest", m.rest_local)]
+    for name, f in POSES:
+        loc = a.sample(m, name, f, 1.0)
+        t = loc[pi][:3, 3]
+        loc[pi][:3, 3] = t + (ps - 1.0) * np.dot(t, up) * up
+        poses.append((f"{name}@{f:.2f}", loc))
+    arrays = {"I": mesh["I"], "labels": np.array([p[0] for p in poses])}
+    for k, (label, loc) in enumerate(poses):
+        mats, _ = m.skin_matrices(loc)
+        P, _ = m.posed(mats, mesh)
+        arrays[f"P{k}"] = P
+    os.makedirs(out, exist_ok=True)
+    np.savez(os.path.join(out, npz_name), **arrays)
+    return [p[0] for p in poses]
+
+
+def sheets(out, labels, title):
+    from PIL import Image, ImageDraw, ImageFont
+
+    def font(size):
+        for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):
+            if os.path.exists(f):
+                return ImageFont.truetype(f, size)
+        return ImageFont.load_default()
+
+    def join(files, names, path, head):
+        ims = [Image.open(os.path.join(out, f)).convert("RGB") for f in files]
+        w = sum(i.width for i in ims)
+        h = max(i.height for i in ims) + 90
+        sheet = Image.new("RGB", (w, h), (245, 245, 245))
+        dr = ImageDraw.Draw(sheet)
+        dr.text((16, 10), head, fill=(20, 20, 20), font=font(30))
+        x = 0
+        for im, n in zip(ims, names):
+            sheet.paste(im, (x, 90))
+            dr.text((x + 12, 56), n, fill=(60, 60, 60), font=font(22))
+            x += im.width
+        sheet.save(os.path.join(out, path))
+
+    join(["00_front.png", "00_side.png", "00_back.png", "01_front.png"],
+         ["modelled: front", "modelled: side", "modelled: back", "skeleton rest (T-pose)"], "sheet_body.png",
+         f"{title}: the body, grey clay, 10 cm grid")
+    k0 = 2
+    files = [f"{k:02d}_three.png" for k in range(k0, len(labels))]
+    join(files, labels[k0:], "sheet_poses.png", f"{title}: the game's animations (anims_male.glb)")
+    refs = [f"{k:02d}_ref.png" for k in range(k0, len(labels))]
+    if all(os.path.exists(os.path.join(out, f)) for f in refs):
+        join(refs, labels[k0:], "sheet_poses_ref.png", "mh_male_worker (the villager in the game) in the same frames")
+        a = Image.open(os.path.join(out, "sheet_poses.png"))
+        b = Image.open(os.path.join(out, "sheet_poses_ref.png"))
+        both = Image.new("RGB", (max(a.width, b.width), a.height + b.height), (245, 245, 245))
+        both.paste(a, (0, 0))
+        both.paste(b, (0, a.height))
+        both.save(os.path.join(out, "sheet_poses_vs_ref.png"))
+    if os.path.exists(os.path.join(out, "compare_front.png")):
+        c = json.load(open(os.path.join(out, "compare.json")))
+        join(["compare_front.png", "compare_side.png"], ["front", "side"], "sheet_compare.png",
+             f"{title} (left, Idle_Loop, 1.78 m) vs the angler's body in the game now (right, Meshy, rod and reel removed, "
+             f"{c['compare_height_m']:.2f} m tall as posed)")
+
+
+def main():
+    if "--" in sys.argv:            # inside Blender
+        args = sys.argv[sys.argv.index("--") + 1:]
+        blender_main(args[0], args[1] if args[1] != "-" else None, args[2])
+        return
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("model")
+    ap.add_argument("out")
+    ap.add_argument("--compare", default=None)
+    ap.add_argument("--blender", default=BLENDER)
+    ap.add_argument("--title", default="angler_v01")
+    ap.add_argument("--reference", default="mh_male_worker", help="a villager id rendered in the same frames ('' = none)")
+    a = ap.parse_args()
+    labels = prepare(a.model, a.out)
+    if a.reference:
+        prepare(a.reference, a.out, "poses_ref.npz")
+    subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
+                    os.path.join(a.out, "poses.npz"), a.compare or "-", a.out], check=True)
+    sheets(a.out, labels, a.title)
+    print("[render] sheets in", a.out)
+
+
+if __name__ == "__main__":
+    main()
