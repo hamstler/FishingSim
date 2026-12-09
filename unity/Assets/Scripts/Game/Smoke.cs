@@ -3116,24 +3116,44 @@ namespace FishingSim.Game
                 Debug.Log($"SMOKE boatsfar {name} {q}: forest instances {all} (far {far}), frame avg {sum / 240f:0.00} ms, worst {worst:0.00} ms");
                 if (name == "far_lake")
                 {
-                    // what the far forest costs: without the stands round the map, without the map's horizon crowns, without both
-                    foreach (var (skip, what) in new[] { (1, "no stands"), (2, "no map horizon"), (3, "neither") })
-                    {
-                        Forest.DebugSkip = skip;
-                        for (int i = 0; i < 30; i++)
-                            yield return null;
-                        float s2 = 0f;
-                        last = Time.realtimeSinceStartup;
-                        for (int i = 0; i < 240; i++)
+                    // what the far forest costs: each layer off and on twice in turn (the times wander by ~1 ms), with the
+                    // GPU's and the CPU's own frame times and the draw calls
+                    using var batches = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Batches Count");
+                    var timing = new FrameTiming[1];
+                    var sums = new double[4, 4];
+                    var counts = new int[4];
+                    var drawn = new long[4];
+                    for (int round = 0; round < 2; round++)
+                        foreach (int skip in round == 0 ? new[] { 0, 3, 1, 2 } : new[] { 2, 1, 3, 0 })
                         {
-                            yield return null;
-                            float now = Time.realtimeSinceStartup;
-                            s2 += (now - last) * 1000f;
-                            last = now;
+                            Forest.DebugSkip = skip;
+                            for (int i = 0; i < 30; i++)
+                                yield return null;
+                            last = Time.realtimeSinceStartup;
+                            for (int i = 0; i < 200; i++)
+                            {
+                                yield return null;
+                                float now = Time.realtimeSinceStartup;
+                                sums[skip, 0] += (now - last) * 1000f;
+                                last = now;
+                                FrameTimingManager.CaptureFrameTimings();
+                                if (FrameTimingManager.GetLatestTimings(1, timing) > 0)
+                                {
+                                    sums[skip, 1] += timing[0].gpuFrameTime;
+                                    sums[skip, 2] += timing[0].cpuMainThreadFrameTime;
+                                    sums[skip, 3] += timing[0].cpuRenderThreadFrameTime;
+                                }
+                                counts[skip]++;
+                                drawn[skip] += batches.LastValue;
+                            }
                         }
-                        Debug.Log($"SMOKE boatsfar {name} {q} {what}: frame avg {s2 / 240f:0.00} ms");
-                    }
                     Forest.DebugSkip = 0;
+                    foreach (var (skip, what) in new[] { (0, "all"), (1, "no stands"), (2, "no map horizon"), (3, "neither") })
+                    {
+                        double n = Math.Max(1, counts[skip]);
+                        Debug.Log($"SMOKE boatsfar {name} {q} {what}: frame avg {sums[skip, 0] / n:0.00} ms, GPU {sums[skip, 1] / n:0.00} ms, " +
+                                  $"CPU main {sums[skip, 2] / n:0.00} ms, render thread {sums[skip, 3] / n:0.00} ms, batches {drawn[skip] / n:0}");
+                    }
                     for (int i = 0; i < 30; i++)
                         yield return null;
                 }
