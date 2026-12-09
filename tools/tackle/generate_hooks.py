@@ -3,7 +3,11 @@
 
 RealSize > 0 is #n (bigger number = smaller hook), RealSize < 0 is n/0. Size is the game's internal 0.5..10 scale used
 by the bite model (hook vs mouth); the old ids keep their old internal size (saves and tests use them). Strength (kg
-the hook takes before it opens) and weight grow smoothly with the size. Run from the repository root."""
+the hook takes before it opens) grows smoothly with the size. The weight is the steel of the wire itself: the wire law
+below, the length FloatRig.Dress draws the hook at, and per pattern the wire's run (eye, shank, bend, point) as a
+multiple of the hook's length, measured on the B-rep hooks of tools/equipment_factory/cad/bait_hook.py (sode 1.54, chinu
+and iseama 1.75, livebait/offset 1.77). Checked against makers' tables: Browning Sphere Feeder Ultra Lite #16 0.0066 g,
+#12 0.012 g; Varivas 2600ST-V (heavier wire) agrees with the same steel volume. Run from the repository root."""
 import math, os
 
 #        real, internal size, id (old ids kept), model
@@ -21,6 +25,17 @@ USE = {
     "Offset": "kuty hak na żywca, szczupaka i suma",
 }
 BRAND = {"Sode": "Kaminari", "Chinu": "Kaminari", "Iseama": "Kaminari", "Offset": "Ironwood"}
+WIRE_RUN = {"Sode": 1.54, "Chinu": 1.75, "Iseama": 1.75, "Offset": 1.77}   # wire length / hook length (B-rep hooks)
+STEEL = 7.85e-3                                                            # g / mm^3
+
+
+def length_mm(real):
+    """The hook's length as FloatRig.Dress draws it (eye to the bottom of the bend)."""
+    return min(max(31.0 * 0.925 ** real, 4.0), 30.0) if real > 0 else 30.0 + 4.0 * -real
+
+
+def grams(g):
+    return f"{g:.3f}" if g < 0.1 else f"{g:.2f}"
 
 def label(real): return f"#{real}" if real > 0 else f"{-real}/0"
 
@@ -30,12 +45,12 @@ def main():
     for i, (real, size, hid, model) in enumerate(SIZES):
         t = i / (n - 1)
         strength = 0.8 * (31.25 ** t)            # 0.8 kg (#24) .. 25 kg (4/0)
-        weight = 0.012 * (170 ** t)              # 0.012 g .. 2 g
         wire = 0.16 + 0.84 * t ** 1.3            # mm
+        weight = STEEL * math.pi * wire * wire / 4 * WIRE_RUN[model] * length_mm(real)
         price = int(round(3 + 22 * t ** 1.6))
         level = 1 if i <= 9 else 2 if i <= 12 else 3 if i <= 14 else 4
         name = f"{BRAND[model]} {model} {label(real)} · haczyk"
-        desc = (f"Rozmiar {label(real)}, drut {wire:.2f} mm, wytrzymałość {strength:.1f} kg, {weight:.2f} g. "
+        desc = (f"Rozmiar {label(real)}, drut {wire:.2f} mm, wytrzymałość {strength:.1f} kg, {grams(weight)} g. "
                 f"{USE[model].capitalize()}.").replace(".", ",", 0)
         body = f"""[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
 
@@ -47,7 +62,7 @@ DisplayName = "{name}"
 Size = {size}
 RealSize = {real}
 Strength = {strength:.2f}
-WeightG = {weight:.3f}
+WeightG = {weight:.4f}
 Price = {price}
 RequiredLevel = {level}
 Description = "{desc}"

@@ -2475,7 +2475,7 @@ namespace FishingSim.Game
                         ? new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg"),
                             ("Na szpulę", $"{Fishing.CapacityFor(mounted, line.Diameter):0} m ({mounted.DisplayName.Split('·')[0].Trim()})") }
                         : new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg") },
-                    HookData hook => new[] { ("Masa", $"{hook.WeightG:0.00} g"), ("Wytrzymałość", $"{hook.Strength:0.0} kg") },
+                    HookData hook => new[] { ("Masa", $"{hook.WeightG:0.00#} g"), ("Wytrzymałość", $"{hook.Strength:0.0} kg") },
                     BaitData bait when bait.Reusable => new[] { ("Długość", $"{bait.SizeCm:0.#} cm"), ("Masa", $"{bait.WeightG:0.#} g") },
                     _ => Array.Empty<(string, string)>()
                 };
@@ -3141,7 +3141,7 @@ namespace FishingSim.Game
             RodData r => $"{KindName(r.Kind)} · {(r.Length > 0 ? r.Length : 3.58f):0.00} m · udźwig {r.MaxLoad:0.0} kg · rzut ×{r.CastMult:0.00}",
             ReelData r => $"hamulec do {r.DragMax:0.0} kg · {r.ReelSpeed * 0.24f * 100f:0} cm żyłki na obrót korby · {Fishing.CapacityFor(r, 0.2f):0} m żyłki 0,20 / {Fishing.CapacityFor(r, 0.3f):0} m 0,30",
             LineData l => $"{l.Diameter:0.00} mm · wytrzymałość {l.Strength:0.0} kg · widoczność {l.Visibility:0.00}",
-            HookData k => $"{k.DisplayName} · wytrzymałość {k.Strength:0.0} kg · {k.WeightG:0.00} g",
+            HookData k => $"{k.DisplayName} · wytrzymałość {k.Strength:0.0} kg · {k.WeightG:0.00#} g",
             AccessoryData a => a.Description.Length > 90 ? a.Description.Substring(0, 90) + "…" : a.Description,
             BaitData b => b.Reusable ? $"przynęta sztuczna · {b.SizeCm:0.#} cm · {b.WeightG:0.#} g" : $"{BaitKindName(b.Kind)} · paczka {b.PackSize} szt.",
             _ => "",
