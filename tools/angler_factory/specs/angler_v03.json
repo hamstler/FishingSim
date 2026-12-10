@@ -107,6 +107,15 @@
     ]
    },
    "reweight_status": "(W) cuffs do not bend with the hand nor the collar turn with the head (their weights go to the forearm and the neck; half the neck's to the upper chest)",
+   "smooth_weights": 20,
+   "smooth_weights_status": "(W) the shirt's weights smoothed over its own (welded) surface, 20 passes of 0.5, before the collar is stiffened: at the front of the shoulder a triangle's corners followed the upper arm 0.13 and 0.55, it turned over as the arm came forward and the skin under it came 3.6 mm through (kneeling, harvesting); 20 passes: 2.5 mm, and the shirt no longer comes through the vest (1.7 mm before). 30, 40 and 80 passes were tried: the shirt came 3-14 mm through the vest",
+   "stiff_collar": {
+    "band": 0.045,
+    "fade": 0.02,
+    "sigma_deg": 15,
+    "sigma_h_mm": 10
+   },
+   "stiff_collar_status": "(W) the collar is a stiff band: every vertex within 4.5 cm under its fold (and 14 cm of the neck's axis) takes the mean weights of the band at its angle round the neck (sigma 15 degrees) and its height under the fold (sigma 10 mm), so the turned-down part moves with the stand under it; eased out over 2 cm below. The fold's top row had twice the neck weight of the row 5 mm under it (0.35 vs 0.2): with the head down it turned over and the skin under the collar came 9.3 mm through. One weight for the whole band (by angle only) was tried and dropped: the visible skin above the stand came 10-16 mm through a band that followed the neck less",
    "material": {
     "albedo": {
      "kind": "flannel",

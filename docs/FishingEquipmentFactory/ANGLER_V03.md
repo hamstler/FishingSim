@@ -4,8 +4,13 @@ Start 2026-12-09, po akceptacji V0.2 jako bazy („Tak, zaczynaj V0.3”). Plan 
 
 ```
 python -I tools/angler_factory/fetch_polyhaven.py X:/Gra/angler-factory-src/polyhaven
-python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/v03 --size 2048
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/v03g --size 2048
+bash /x/Gra/heavy-queue/run.sh "angler folds" python -I tools/angler_factory/folds.py tools/angler_factory/specs/folds_v03.json X:/Gra/angler-factory-builds/v03g --size 2048
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/v03g --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/qa.py X:/Gra/angler-factory-builds/v03g/angler_v03.glb --fit-pelvis --reference mh_male_worker --out .../qa
 ```
+
+Build ma dwa przebiegi. Pierwszy zapisuje `cloth_input.npz`, czyli ubrania w pozie modelowej. Z tego pliku `folds.py` robi symulację w Blenderze, przez kolejkę. Drugi przebieg nakłada fałdy na tekstury. Geometria i wagi są w obu przebiegach takie same: zmieniają się tylko obrazy.
 
 ## Źródła pobrane (zgoda użytkownika 2026-12-09)
 
@@ -39,6 +44,8 @@ Kafle zdjęciowych tkanin mają 26–40 cm na 4096 px, czyli ok. 10–15 px/mm p
 
 - **Zęby i język** (`Teeth` 7120 trójkątów, `Tongue` 448) dopasowane do ust przez ich `.mhclo`, wagi głowy. Na zbliżeniach w Cycles nic nie wychodzi przez wargi; najmniejsza odległość zębów od skóry 1,5 mm. Liczba trójkątów zębów do zmniejszenia w LOD (V0.4).
 - **Szczeliny przy kamizelce zamknięte** (otwarte z V0.2). Szczegóły i liczby: sekcja „Szczeliny i przenikanie” niżej.
+- **Sztywny kołnierz.** Przebicie na zagięciu kołnierza (z V0.2, 9,3 mm) usunięte. Sekcja „Sztywny kołnierz” niżej.
+- **Fałdy z symulacji tkaniny** (Blender, przez kolejkę) wypalone do normal map i AO koszuli, spodni i kamizelki. Sekcja „Fałdy” niżej.
 
 ## Szczeliny i przenikanie
 
@@ -90,6 +97,74 @@ Odrzucone po próbach (liczby w historii sesji):
 - `rig_qa.py`: mesh, rig, animation, collision i grip ok. Wagi: spodnie 8,3 % w przysiadzie (V0.2: 8,0 %), kamizelka 6,9 % (7,1 %), koszula 2,3 % (2,5 %), ciało 0,18 % (bez zmian); limit 3 %, FAIL jak w V0.2. Alignment −63 mm w Interact: ten sam znany błąd osi w narzędziu.
 - Szkielet (kości, rest pose) bez zmian; zmieniło się tylko ubranie i wagi warstw.
 
+## Sztywny kołnierz (`stiff_collar`, `smooth_weights` koszuli)
+
+Przyczyna przebicia (diagnoza wyżej): górny rząd zagięcia kołnierza miał wagę neck_01 0,35, rząd pod nim 0,2, więc zagięcie obracało się przy pochylonej głowie.
+
+Co zrobiono w `outfit.py` (`stiffen_collar`, opcje w `specs/angler_v03.json`, każda z `*_status`):
+- Kołnierz to sztywny pas: każdy wierzchołek koszuli do 4,5 cm pod linią zagięcia i do 14 cm od osi szyi dostaje średnią wag pasa. Średnia jest ważona odległością kątową wokół szyi (σ 15°) i różnicą wysokości (σ 10 mm). Przez kolejne 2 cm przechodzi to płynnie w wagi własne.
+  - Zagięcie idzie razem ze stójką pod nim i już się nie obraca.
+  - Linia zagięcia jest szukana co 7,5° wokół szyi (najwyższy punkt koszuli w każdym wycinku).
+- Wagi koszuli są wcześniej wygładzone po jej powierzchni: 20 przejść po 0,5.
+  - Na przodzie barku trójkąt koszuli miał narożniki z wagą ramienia 0,13 i 0,55. Przy ramieniu wysuniętym do przodu przewracał się i skóra wychodziła na 3,6 mm.
+  - Po wygładzeniu jest 2,5 mm, a koszula przestała wychodzić przez kamizelkę.
+
+Odrzucone po próbach (te same 276 klatek):
+- średnia tylko po kącie, bez wysokości: bok szyi przez koszulę w 124 klatkach, do 15,7 mm;
+- źródło wag tylko z górnego rzędu: 65 klatek;
+- wygładzanie koszuli 30, 40 i 80 przejść: koszula przez kamizelkę w 33 klatkach do 3,2 mm, w 127 do 6,2 mm, przy 80 gorzej;
+- wygładzanie wag kamizelki: koszula przez kamizelkę w 261 klatkach, do 4,2 mm.
+
+## Fałdy z symulacji tkaniny (`folds.py`, `specs/folds_v03.json`)
+
+Nowe narzędzie **`folds.py`**. Dla każdej części ubrania:
+1. Bierze kształt z `cloth_input.npz`, zszywa szwy, dzieli siatkę dwa razy (Catmull-Clark).
+2. Każdy czworokąt tnie po losowej przekątnej i dodaje 0,5 mm szumu w położeniu startowym. Na zwykłej siatce po podziale fałdy układały się w równe plisy wzdłuż pętli krawędzi grubej siatki.
+3. Puszcza 60 klatek symulacji tkaniny w Blenderze 5.3. Kolizje: ciało (cofnięte o 1,5 mm wzdłuż normalnych) i warstwy pod spodem (cofnięte o 4 mm). Część jest przypięta tam, gdzie trzyma się ciała: pas spodni, karczek i barki.
+4. Wypala różnicę kształtów do mapy w UV części (numpy):
+   - górnoprzepustowo: bez przesunięć szerszych niż 4 cm, czyli bez zsuwania się całej części;
+   - wysokość wzdłuż normalnej wygładzona na 6 mm;
+   - z niej normal mapa (OpenGL) i AO wnęk.
+5. `outfit.py --folds` łączy fałdy z normal mapą MakeHumana metodą RNM. Z mapy MakeHumana zostaje tylko detal drobniejszy niż 6 mm (szwy, splot), bo jej łagodne fałdy przeczyłyby symulacji. AO przyciemnia kolor.
+
+| część | wierzchołki po podziale | krawędź | przesunięcie p95 | fałdy p5..p95 | piksel mapy | czas symulacji |
+|---|---|---|---|---|---|---|
+| spodnie | 13 819 | 10,5 mm | 37,6 mm (nogawki osiadają na butach) | −3,2..+2,4 mm | 0,82 mm | 27 s |
+| koszula | 24 983 | 8,0 mm | 16,4 mm | −2,7..+2,3 mm | 0,84 mm | 68 s |
+| kamizelka | 12 727 | 8,6 mm | 14,3 mm | −1,8..+1,5 mm | 1,06 mm | 18 s |
+
+Materiały (W, wartości robocze, nie zmierzone na prawdziwych tkaninach):
+- spodnie: skośny splot bawełniany, blisko presetu Blendera „denim”;
+- koszula: flanela, lżejsza, sztywniejsza na zginanie niż bawełna;
+- kamizelka: sztywne woskowane płótno.
+
+Odrzucone po próbach:
+- kamizelka z presetem „denim” (masa 0,6, sztywność 40) i zderzeniami tkaniny z samą sobą: zsuwała się o 23–49 cm i gniotła. Klapki kieszeni leżą na panelach i są do nich przyszyte, więc zderzenia rozpychały tkaninę. Teraz kamizelka jest lekka (0,05) i sztywna (120, zginanie 20) i nie zderza się sama ze sobą.
+- warstwy startujące 1,5 mm od siebie (tyle zostawia `settle`) bez cofnięcia kolizji: kamizelka zsunęła się o 28 cm.
+- ciało cofnięte o 4 mm (jak warstwy): nogawki wisiały luźno w równych plisach dookoła. Teraz 1,5 mm.
+- 2–3 % tkaniny więcej niż w dopasowanym kształcie: równe plisy dookoła nogawek. Teraz 1 % (spodnie, koszula), kamizelka bez zapasu.
+- AO o pełnej sile (do 0,55): dna fałd wyglądały jak plamy, brud na plecach kamizelki i mokre pasy na nogawkach. Teraz 0,4 siły, najciemniej 0,85. Kamizelka (same wgniecenia 1–2 mm, rzędu jednej komórki siatki) wygładzona na 12 mm, siła 0,6, bez AO.
+
+Ograniczenie: fałdy są wypalone w pozie modelowej i w animacji się nie zmieniają. Fałdy zależne od pozy (mapy marszczeń w shaderze) to temat V0.4/V0.5.
+
+### Wyniki po kołnierzu i fałdach (build 2048 `v03g`, `angler_v03.glb`, 32,0 MB)
+
+| | po see_qa (1e57c77) | **V0.3 teraz** |
+|---|---|---|
+| `see_qa`: piksele dziur (48 widoków) | 0 | **0** (PASS) |
+| skóra przez koszulę (`cloth_qa`) | 21 / 276 klatek, 9,3 mm | **19 / 276, 2,49 mm** |
+| koszula przez kamizelkę | 2 / 276, 1,7 mm | **0** (największe zbliżenie 0,82 mm, poniżej progu 1 mm) |
+| pozostałe 9 par | 0 | 0 |
+| przebicia w pozie modelowej | 0 | 0 |
+| `qa.py` rozciągnięcia: Fixing_Kneeling / Farm_Harvest / Crouch / Yes | 2,88 / 1,94 / 1,74 / 0,78 % | **2,69 / 1,63 / 1,50 / 0,68 %** |
+| `qa.py` najgłębszy kontakt kończyny: Idle / Crouch / Farm_Harvest | 24,6 / 45,9 / 47,9 mm | **1,7 / 5,0 / 8,2 mm** |
+| `rig_qa` wagi (limit 3 %): koszula / kamizelka / spodnie | 2,3 / 6,9 / 8,3 % | **1,2 / 3,4 / 8,3 %** |
+
+- Kołnierz już nie przebija. Zostało 19 klatek z przebiciem na przodzie barku, do 2,49 mm, w skrajnych pozach: Fixing_Kneeling 2,49, Yes 1,71, Idle_Rail_Call 1,5, Farm_Harvest 1,08 mm. To przywrócone fragmenty skóry przy pasze kamizelki. Próg (W) 1 mm nadal nie jest spełniony (FAIL), do kroku „gęstsze ubranie” albo korekt w V0.5.
+- `qa.py`: podeszwy jak w V0.3 przed zmianą (`--fit-pelvis`: pelvis_scale 1,0677). Bez dopasowania stoją 35 mm za nisko, tak jak w każdym buildzie.
+- `rig_qa`: mesh, rig, animation, collision i grip ok. Alignment −63 mm w Interact to ten sam znany błąd osi w narzędziu. Wagi spodni 8,3 % w przysiadzie bez zmian, FAIL.
+- Szkielet (kości, rest pose, IBM) bez zmian. Pozycje wierzchołków identyczne w obu przebiegach buildu (sprawdzone).
+
 ### Rendery (Cycles, z teksturami, `render.py --textured` i `--closeups`, przez kolejkę)
 
 - `renders/angler_v0.3_vest_before_after.jpg`: kołnierz z przodu, V0.2 i teraz. Czarne szczeliny przy brzegach kamizelki zniknęły.
@@ -97,12 +172,19 @@ Odrzucone po próbach (liczby w historii sesji):
 - `renders/angler_v0.3_outfit.jpg`: przód, bok, tył, T-poza.
 - `renders/angler_v0.3_poses_vs_villager.jpg`: 9 klatek animacji gry obok mieszkańca.
 
-Widoczne na zbliżeniach i jeszcze otwarte: jaśniejsza plama skóry na boku szyi pod uchem (`head_side`; jest już na renderach V0.2). To szew tekstury skóry MakeHumana, do kroku „Skóra” niżej.
+- `renders/angler_v0.3_folds_before_after.jpg`: zbliżenia tkanin (pierś, plecy, rękaw, pas, kolana, bok nogawki), u góry bez fałd, u dołu z fałdami.
+- `renders/angler_v0.3_collar.jpg`: kołnierz z przodu i z tyłu, mankiet, po sztywnym kołnierzu.
+
+Zbliżenia, strój i pozy są od 2026-12-10 renderami buildu `v03g` (sztywny kołnierz i fałdy).
+
+Widoczne na zbliżeniach i jeszcze otwarte:
+- Jaśniejsza plama skóry na boku szyi pod uchem (`head_side`; jest już na renderach V0.2). To szew tekstury skóry MakeHumana, do kroku „Skóra” niżej.
+- Krata koszuli nie schodzi się na szwie główki rękawa, z przodu barku (już w V0.2). Do kroku „Tkaniny ze zdjęć”: tam kratę trzeba malować na nowo, zgodnie z kierunkiem nitki na każdej części kroju.
 
 ## Dalej (kolejność robocza)
 
-1. Fałdy z symulacji tkaniny w Blenderze (w tle, przez kolejkę), wypalone do normal map i AO; kołnierz jako sztywny pas (przebicie skóry na zagięciu kołnierza, wyżej); QA przenikania jak wyżej.
-2. Gęstsze ubranie, gdzie gruba siatka tnie cięciwy (zagęszczanie podziałem siatki odrzucone, wyżej).
+1. ~~Fałdy z symulacji tkaniny, sztywny kołnierz~~ (zrobione, wyżej).
+2. Gęstsze ubranie, gdzie gruba siatka tnie cięciwy (zagęszczanie podziałem siatki odrzucone, wyżej). Przy okazji: skóra na przodzie barku (19 klatek, 2,49 mm).
 3. Tkaniny ze zdjęć: splot jako mapa detalu, krata koszuli na splocie lnu, skóra butów.
 4. Skóra: pory, zmarszczki, zarost w mapie detalu; szorstkość strefowa.
 5. Włosy, brwi, rzęsy: karty pasm z krzywych włosów Blendera.

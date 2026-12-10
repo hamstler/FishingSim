@@ -247,6 +247,14 @@ def blender_main(npz, compare, out, closeups=False):
                  ("head_back", head, (0, 1, 0.1), 0.9), ("head_below", head, (0.3, -1, -0.45), 0.9),
                  ("collar_front", neck, (0.25, -1, 0.15), 1.0), ("collar_back", neck, (-0.2, 1, 0.2), 1.0),
                  ("cuff", wrist, (-0.2, -1, -0.1), 0.8), ("boots", feet, (0.5, -1, 0.35), 1.6)]
+        if closeups == "cloth":
+            # the clothes themselves (folds): chest, back, sleeve, waist, knees, the legs from the side
+            chest, waist = Vector((cx, cy, top - 0.45)), Vector((cx, cy, top - 0.85))
+            knees, shin = Vector((cx, cy, top - 1.25)), Vector((cx, cy, top - 1.35))
+            arm = Vector((lo[0] + 0.22 * (hi[0] - lo[0]), cy, top - 0.55))
+            shots = [("chest", chest, (0.3, -1, 0.1), 1.5), ("back", chest, (-0.3, 1, 0.1), 1.5),
+                     ("sleeve", arm, (-0.5, -1, 0.1), 1.1), ("waist", waist, (0.25, -1, 0.0), 1.4),
+                     ("knees", knees, (0.3, -1, 0.05), 1.4), ("legs_side", shin, (1, -0.25, 0.05), 1.9)]
         sun.rotation_euler = (np.radians(50), 0, np.radians(30))
         for name, at, dirn, dist in shots:
             d_ = Vector(dirn).normalized()
@@ -350,19 +358,22 @@ def prepare(model_path, out, npz_name="poses.npz", textured=False):
     return [p[0] for p in poses]
 
 
-def closeup_sheet(out, title):
+def closeup_sheet(out, title, cloth=False):
     from PIL import Image, ImageDraw
     names = ["head_front", "head_side", "head_back", "head_below", "collar_front", "collar_back", "cuff", "boots"]
+    if cloth:
+        names = ["chest", "back", "sleeve", "waist", "knees", "legs_side"]
     ims = [Image.open(os.path.join(out, f"close_{n}.png")).convert("RGB") for n in names]
     w, h = ims[0].size
-    sheet = Image.new("RGB", (w * 4, h * 2 + 50), (245, 245, 245))
+    cols = 3 if cloth else 4
+    sheet = Image.new("RGB", (w * cols, h * 2 + 50), (245, 245, 245))
     dr = ImageDraw.Draw(sheet)
     dr.text((12, 10), f"{title}: close-ups of the modelled pose (Cycles)", fill=(20, 20, 20), font=font(30))
     for i, (im, n) in enumerate(zip(ims, names)):
-        x, y = (i % 4) * w, 50 + (i // 4) * h
+        x, y = (i % cols) * w, 50 + (i // cols) * h
         sheet.paste(im, (x, y))
         dr.text((x + 10, y + 8), n, fill=(30, 30, 30), font=font(22))
-    sheet.save(os.path.join(out, "sheet_closeups.png"))
+    sheet.save(os.path.join(out, "sheet_cloth.png" if cloth else "sheet_closeups.png"))
 
 
 def font(size):
@@ -415,7 +426,7 @@ def sheets(out, labels, title, textured=False):
 def main():
     if "--" in sys.argv:            # inside Blender
         args = sys.argv[sys.argv.index("--") + 1:]
-        blender_main(args[0], args[1] if args[1] != "-" else None, args[2], len(args) > 3 and args[3] == "closeups")
+        blender_main(args[0], args[1] if args[1] != "-" else None, args[2], args[3] if len(args) > 3 else False)
         return
     import argparse
     ap = argparse.ArgumentParser()
@@ -427,12 +438,13 @@ def main():
     ap.add_argument("--reference", default="mh_male_worker", help="a villager id rendered in the same frames ('' = none)")
     ap.add_argument("--textured", action="store_true", help="every mesh with its pictures (MODEL's textures/ folder)")
     ap.add_argument("--closeups", action="store_true", help="only close-ups of the modelled pose (head, collar, cuff, boots)")
+    ap.add_argument("--cloth", action="store_true", help="only close-ups of the clothes (chest, back, sleeve, waist, knees, legs)")
     a = ap.parse_args()
-    if a.closeups:
+    if a.closeups or a.cloth:
         prepare(a.model, a.out, textured=a.textured)
         subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
-                        os.path.join(a.out, "poses.npz"), "-", a.out, "closeups"], check=True)
-        closeup_sheet(a.out, a.title)
+                        os.path.join(a.out, "poses.npz"), "-", a.out, "cloth" if a.cloth else "closeups"], check=True)
+        closeup_sheet(a.out, a.title, cloth=a.cloth)
         print("[render] close-ups in", a.out)
         return
     labels = prepare(a.model, a.out, textured=a.textured)

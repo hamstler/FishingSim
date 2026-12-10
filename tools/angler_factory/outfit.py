@@ -518,6 +518,60 @@ def smooth_garment_weights(g, iterations, factor=0.5):
     g["W"] = Ww[weld]
 
 
+def stiffen_collar(g, ctx, band=0.055, fade=0.03, sigma_deg=15.0, radius=0.14, bones=("neck",), source_mm=None,
+                   sigma_h_mm=None):
+    """A shirt's collar is a stiff band: its weights vary only round the neck, never across the band, so the stand
+    and the fold turned down over it move as one piece. Each vertex within band below the collar's fold (the shirt's
+    highest point at its angle round the neck, as for collar_band) and within radius of the neck's axis takes the
+    Gaussian mean (sigma_deg round the neck) of the band's weights; over the next fade the share eases to 0. (The fold's
+    top row had twice the neck weight of the row 5 mm under it, 0.35 vs 0.2: with the head down the fold turned over
+    and the skin under it came 9 mm through.)"""
+    nb = ctx["nbody"]
+    Wb = ctx["W"][:nb]
+    cols = [k for k, nm in enumerate(ctx["names"]) if nm.startswith(tuple(bones))]
+    neck = ctx["V"][:nb][Wb[:, cols].sum(1) > 0.5]
+    cx, cz = neck[:, 0].mean(), neck[:, 2].mean()
+    used = np.unique(np.concatenate([np.asarray(g["faces"][i]) for i in g["keep"]]))
+    P = g["P"][used]
+    r = np.hypot(P[:, 0] - cx, P[:, 2] - cz)
+    ang = np.arctan2(P[:, 0] - cx, P[:, 2] - cz)
+    near = (r < radius) & (P[:, 1] > neck[:, 1].min() - 0.15)
+    # the fold's height at every angle: the highest point in each of 48 sectors, interpolated round the neck
+    nsec = 48
+    sec = ((ang + np.pi) / (2 * np.pi) * nsec).astype(int) % nsec
+    top = np.full(nsec, np.nan)
+    for k in range(nsec):
+        s = near & (sec == k)
+        if s.any():
+            top[k] = P[s, 1].max()
+    ok = ~np.isnan(top)
+    ca = (np.arange(nsec) + 0.5) / nsec * 2 * np.pi - np.pi
+    top_at = np.interp(ang, np.r_[ca[ok] - 2 * np.pi, ca[ok], ca[ok] + 2 * np.pi], np.r_[top[ok], top[ok], top[ok]])
+    h = top_at - P[:, 1]
+    share = np.where(near, np.clip(1 - (h - band) / max(fade, 1e-6), 0, 1), 0.0)
+    core = share >= 1
+    if not core.any():
+        return {"vertices": 0}
+    # the weights it takes: the whole band's, or only those of its top within source_mm of the fold (the stand's edge
+    # hugging the neck: the visible skin above it must not come out over a band that follows the neck less)
+    src = core if source_mm is None else core & (h <= source_mm / 1000)
+    W = g["W"][used]
+    d = np.angle(np.exp(1j * (ang[:, None] - ang[src][None, :])))
+    k = np.exp(-0.5 * (d / np.radians(sigma_deg)) ** 2)
+    if sigma_h_mm is not None:
+        # and by the height under the fold: the turned-down part takes the weights of the stand under it at the same
+        # height (the two layers move as one; the neck's share still falls off downwards as the skin's does)
+        k = k * np.exp(-0.5 * ((h[:, None] - h[src][None, :]) / (sigma_h_mm / 1000)) ** 2)
+    Wt = (k @ W[src]) / np.maximum(k.sum(1, keepdims=True), 1e-12)
+    Wn = (1 - share)[:, None] * W + share[:, None] * Wt
+    Wn /= np.maximum(Wn.sum(1, keepdims=True), 1e-12)
+    moved = np.abs(Wn - W).sum(1)
+    g["W"][used] = Wn
+    return {"band_vertices": int(core.sum()), "eased_vertices": int(((share > 0) & ~core).sum()),
+            "max_weight_change": round(float(moved.max()), 3),
+            "fold_height_m": [round(float(np.nanmin(top)), 3), round(float(np.nanmax(top)), 3)]}
+
+
 def neighbours(faces, n):
     nb = [set() for _ in range(n)]
     for f in faces:
@@ -541,13 +595,52 @@ def png(arr):
     return b.getvalue()
 
 
-def paint(item, g, ctx, assets, size, out_tex):
-    """The item's pictures: returns (albedo RGB(A) uint8, normal RGB uint8 or None)."""
+def normals_of(img_u8):
+    n = img_u8[..., :3].astype(np.float32) / 127.5 - 1
+    return n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+
+
+def fine_detail(nrm, sigma_px):
+    """A normal map's detail finer than sigma_px only (seams, stitching, pocket edges), its broad folds taken out: the
+    slopes high-passed (the height's high-pass, differentiated; no integration needed). Texels outside the islands
+    (black or flat) take their nearest island texel's slope first, so the borders do not ring."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter
+    z = np.maximum(nrm[..., 2], 0.2)
+    sx, sy = -nrm[..., 0] / z, -nrm[..., 1] / z
+    inside = nrm[..., 2] > 0.3
+    _, (iy, ix) = distance_transform_edt(~inside, return_indices=True)
+    sx, sy = sx[iy, ix], sy[iy, ix]
+    sx = sx - gaussian_filter(sx, sigma_px)
+    sy = sy - gaussian_filter(sy, sigma_px)
+    out = np.dstack([-sx, -sy, np.ones_like(sx)])
+    return out / np.linalg.norm(out, axis=2, keepdims=True)
+
+
+def rnm(base, detail):
+    """Reoriented normal mapping: detail laid over base (both unit tangent-space normals)."""
+    t = base + np.array([0, 0, 1.0], np.float32)
+    u = detail * np.array([-1, -1, 1.0], np.float32)
+    r = t * (np.sum(t * u, axis=2, keepdims=True) / np.maximum(t[..., 2:3], 1e-6)) - u
+    return r / np.maximum(np.linalg.norm(r, axis=2, keepdims=True), 1e-6)
+
+
+def paint(item, g, ctx, assets, size, out_tex, folds=None):
+    """The item's pictures: returns (albedo RGB(A) uint8, normal RGB uint8 or None). With folds (folds.py's output
+    folder) a garment simulated there gets its folds: the fold normal map under the picture's own fine detail, the
+    fold AO over the colour."""
     m = item["material"]
     alb = m["albedo"]
     tv, tt = tx.triangles([g["faces"][i] for i in g["keep"]], [g["fuv"][i] for i in g["keep"]])
     VT = g["VT"]
     normal = None
+    fold_n = fold_ao = None
+    if folds and os.path.exists(os.path.join(folds, item["id"] + "_fold_n.png")):
+        fn = Image.open(os.path.join(folds, item["id"] + "_fold_n.png")).convert("RGB")
+        fa = Image.open(os.path.join(folds, item["id"] + "_fold_ao.png")).convert("L")
+        if fn.size[0] != size:
+            fn, fa = fn.resize((size, size), Image.LANCZOS), fa.resize((size, size), Image.LANCZOS)
+        fold_n = normals_of(np.asarray(fn))
+        fold_ao = np.asarray(fa).astype(np.float32) / 255
     if alb["kind"] == "file":
         im = Image.open(os.path.join(assets, alb["path"]))
         im = im.convert("RGBA" if m.get("alpha") else "RGB")
@@ -572,6 +665,8 @@ def paint(item, g, ctx, assets, size, out_tex):
         if m.get("ao"):
             ao = tx.ao_map(os.path.join(assets, m["ao"]), size)
             col = col * (0.45 + 0.55 * ao[..., None])
+        if fold_ao is not None:
+            col = col * fold_ao[..., None]
         col = tx.dilate(col.astype(np.float32), mask)
         rgb = tx.to_srgb8(col)
         g["m_per_uv"] = round(mpu, 4)
@@ -580,13 +675,19 @@ def paint(item, g, ctx, assets, size, out_tex):
         if nim.size[0] > size:
             nim = nim.resize((size, size), Image.LANCZOS)
         normal = np.asarray(nim)
+        if fold_n is not None:
+            px = m.get("fold_detail_mm", 6.0) / 1000 / (g.get("m_per_uv", 1.5) / size)
+            normal = rnm(fold_n, fine_detail(normals_of(normal), px))
+            normal = np.clip(normal * 127.5 + 128, 0, 255).astype(np.uint8)
+    elif fold_n is not None:
+        normal = np.clip(fold_n * 127.5 + 128, 0, 255).astype(np.uint8)
     Image.fromarray(rgb).save(os.path.join(out_tex, item["id"] + "_a.png"))
     if normal is not None:
         Image.fromarray(normal).save(os.path.join(out_tex, item["id"] + "_n.png"))
     return rgb, normal
 
 
-def build(spec_path, out_dir, size):
+def build(spec_path, out_dir, size, folds=None):
     spec = json.load(open(spec_path, encoding="utf-8"))
     body_spec = json.load(open(os.path.join(os.path.dirname(spec_path), spec["body_spec"]), encoding="utf-8"))
     assets = cl.DEFAULT_ASSETS
@@ -689,6 +790,8 @@ def build(spec_path, out_dir, size):
             outer["W"] = remap(outer["W"], ctx["names"], item["reweight"])
         if item.get("smooth_weights"):
             smooth_garment_weights(outer, item["smooth_weights"])
+        if "stiff_collar" in item:
+            report.setdefault("stiff_collar", {})[gid] = stiffen_collar(outer, ctx, **item["stiff_collar"])
         if "cuff_follow" in outer:
             sel, h = outer["cuff_follow"]
             outer["W"][sel] = (1 - h)[:, None] * outer["W"][sel] + h[:, None] * W_under[sel]
@@ -795,6 +898,7 @@ def build(spec_path, out_dir, size):
         dele[:nbody] &= ~mh_dele
     keep_body = [i for i, f in enumerate(ctx["faces"]) if max(f) < nbody and not dele[f].any()]
     P_body = V[:nbody] if ctx["bind_modelled"] else ctx["posed"]
+    P_body0 = P_body
     body_g = {"P": V[:nbody], "faces": ctx["faces"], "keep": keep_body, "W": Wb.copy()}
     allg = dict(garments, Body=body_g)
     # each inner point follows only the layer nearest to it (the skin at the back of the neck lies within reach of
@@ -1063,7 +1167,7 @@ def build(spec_path, out_dir, size):
 
     for item in spec["items"]:
         g = garments[item["id"]]
-        rgb, normal = paint(item, g, ctx, assets, size, out_tex)
+        rgb, normal = paint(item, g, ctx, assets, size, out_tex, folds)
         mat = {"name": item["id"].lower(), "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
                                                                      "metallicFactor": 0,
                                                                      "roughnessFactor": item["material"].get("roughness", 0.8)}}
@@ -1092,6 +1196,26 @@ def build(spec_path, out_dir, size):
                 tv = np.array([t for i in rem for t in fan(g["faces"][i])], np.int64)
                 hid[key] = Pg[tv].astype(np.float32)
     np.savez_compressed(os.path.join(out_dir, "hidden_faces.npz"), **hid)
+    # the kept faces of every mesh as polygons (quads where MakeHuman made quads) with their UVs, in the modelled pose:
+    # folds.py simulates the cloth on them
+    # (whole garments, the faces hidden under other layers too, and the whole body as it was modelled: the collider)
+    cin = {}
+    for gid, g in allg.items():
+        if not g["keep"]:
+            continue
+        if gid == "Body":
+            full = [i for i, f in enumerate(ctx["faces"]) if max(f) < nbody]
+        else:
+            full = sorted(set(g["keep"]) | set(g.get("removed", [])) | set(g.get("removed_out", [])))
+        Pg = P_body0 if gid == "Body" else g["P"]
+        fs = [g["faces"][i] for i in full]
+        fu = [(ctx["fuv"] if gid == "Body" else g["fuv"])[i] for i in full]
+        cin[gid + "/P"] = np.asarray(Pg, np.float32)
+        cin[gid + "/n"] = np.array([len(f) for f in fs], np.int32)
+        cin[gid + "/f"] = np.concatenate([np.asarray(f) for f in fs]).astype(np.int32)
+        cin[gid + "/fuv"] = np.concatenate([np.asarray(u) for u in fu]).astype(np.int32)
+        cin[gid + "/VT"] = np.asarray(ctx["VT"] if gid == "Body" else g["VT"], np.float32)
+    np.savez_compressed(os.path.join(out_dir, "cloth_input.npz"), **cin)
     tgt, jpos = ctx["tgt"], ctx["jpos"]
     info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
             "pelvis_scale": round(float(jpos["pelvis"][1] / tgt["pelvis"]["pos"][1]), 4),
@@ -1109,8 +1233,9 @@ def main():
     ap.add_argument("spec")
     ap.add_argument("out")
     ap.add_argument("--size", type=int, default=2048)
+    ap.add_argument("--folds", default=None, help="folds.py's output folder: fold normal maps and AO for the garments")
     a = ap.parse_args()
-    r = build(a.spec, a.out, a.size)
+    r = build(a.spec, a.out, a.size, a.folds)
     print(json.dumps(r, indent=1))
 
 
