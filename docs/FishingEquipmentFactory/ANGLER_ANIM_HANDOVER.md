@@ -297,3 +297,12 @@ Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m
     | `quit` | koniec sesji |
 
   - Po każdej zmianie gra zapisuje `npc_NNN.png` i `.txt` (chwila, kamera, `GripReport`).
+- **Runda 7 (warianty) i 8 (scalenie): QA 0 FAIL we wszystkich 15 klipach** (`X:/Gra/angler-factory-builds/v06r8`, limity bez zmian).
+
+  | Klip | Co przeszło |
+  |---|---|
+  | rzuty | `pre_move` + klucze co 0,1 s + `wrist_weight` 120 (przy 80 p35 miał jeszcze 10,9 mm dolnika w rękawie) |
+  | cast_prep | `scale_roll_deg` 40 i poza `reach_bail_prep` obrócona o −25° (było −15°) |
+  | zacięcie | `pre_move` + `steady_m` [0,004, 0,3] |
+
+  Klucze cache solvera zależą od wejść klipu, więc rozwiązania wariantów (`v06r7w` rzuty, `v06r7r` cast_prep, `v06r7s` zacięcie) skopiowane do scalonego katalogu dały ten sam wynik bez ponownego solvera.
