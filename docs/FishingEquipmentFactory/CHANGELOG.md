@@ -1,5 +1,104 @@
 # Changelog fabryki
 
+## Rodziny kołowrotków z katalogu, partia 2 i naprawa kontroli (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **Błąd w `family_qa.py`, który unieważnił wyniki ruchu z etapu 1.** W pętli par ruchu zamiana `x, y = y, x` nadpisywała zmienną pętli. Po pierwszej zamianie reszta par danej części nie była już porównywana: na przykład rotor nigdy nie był sprawdzany z korpusem.
+  - Zapis „0 kolizji w ruchu” z etapu 1 był więc niepełny.
+  - Po naprawie stary R001 4000 dał 16 kolizji rotor–korpus (0,39 mm³).
+  - Wszystkie modele etapu 1 przeszły kontrolę od nowa (VISUAL_QA, korekta etapu 1).
+- **Gęsty pomiar luzu** (`family_qa.py`). Próbki co 0,8 mm dawały luz z dokładnością do ~0,5 mm, a boolean nie widzi szczeliny. Dlatego otarcie 0,005 mm przeszło obie kontrole.
+  - Teraz obie części są teselowane z cięciwą 0,02 mm, a trójkąty w miejscu spotkania dzielone do krawędzi 0,25 mm.
+  - Luz to odległość próbki od płaszczyzny stycznej w najbliższej próbce drugiej części. Nie spada niżej niż odległość punktów minus 0,13 mm, więc przy krawędzi zaniża wynik najwyżej o 0,13 mm.
+  - Pomiar obejmuje spoczynek oraz najbliższą pozę każdej pary w każdym ruchu.
+- **Poprawka wyboru miejsca spotkania.** Pierwsza wersja brała trójkąty, których wierzchołki leżą we wspólnym pudełku części. Duże trójkąty płaskiej ściany ramy nie mają tam wierzchołków, więc prowadnik nawijania multiplikatora wychodził „bez luzu” (pusta wartość).
+  - Teraz liczą się trójkąty, które mogą mieć punkt do 1 mm od drugiej części.
+  - Przy okazji pomiar obrotu szpuli multiplikatora skrócił się z 1406 do 370 s.
+- **Próg w partii** (`family_batch_report.py`): luz między różnymi grupami ruchomymi ≥ 0,1 mm, ten sam co w sesji reel-build-2.
+- **Wady znalezione nowym pomiarem, poprawione we własnych plikach rodzin** (moduły V0.4.1 bez zmian):
+  - **nasada ramion rotora** (wada V0.4.1). Loft nasady wybrzusza się za tylną płytę do y ≈ 1,2 i raz na obrót mija górną krawędź czoła korpusu o 0,005 mm; boolean pokazuje 0,4 mm³.
+    - Przesunięcie tylnej płyty do przodu (`back_y` 2,0) psuło fuzję ramienia w R014.
+    - Przesunięcie czoła korpusu do tyłu psuło fuzję korpusu ze stopką.
+    - Dlatego `c_rotor` obcina sam nadmiar: pierścień 0,05 mm za tylną płytą, poza nią. Cięcie jest sprawdzane na siatce, bo objętość OCC tych loftów różni się od siatki o ~4 %.
+    - Luz rotor–korpus wynosi teraz 0,35–0,39 mm.
+  - **dźwignia wolnego biegu**:
+    - pierwszy przekrój łopatki przecinał otwór piasty 0,007 mm bazy od sworznia;
+    - otwór z toczenia dawał sworzniowi tylko 0,05 mm bazy;
+    - loft łopatki wybrzuszał się między uszami poza szerokość piasty (0,116 mm od ucha w R018 2500 według BRepExtrema).
+    - Teraz otwór jest wycinany ponownie po połączeniu z łopatką, z luzem 0,25 mm w rzeczywistej skali, a łopatka między uszami jest przycięta do ścian piasty.
+    - Przy 0,15 mm gęsty pomiar dawał na krawędzi otworu 0,02 mm, bo normalna próbki należała do sąsiedniej ściany i działało dolne ograniczenie.
+  - **koniec drutu kabłąka** przy dużych pałąkach (R022, R054). Loft ostatniego, ciasnego łuku wychodził poza wewnętrzną ścianę uchwytu w stronę tulei zawiasu ramienia rotora: 0,04 i 0,08 mm.
+    - Teraz drut jest przycinany równo ze ścianą uchwytu, tylko w ostatnim łuku.
+    - Cięcie jest sprawdzane: jedna poprawna bryła, ≤ 1 mm³ bazy, środek wyciętej części ≤ 4 mm od końca drutu.
+    - W modelach, które już przechodziły, cięcie niczego nie zmienia (R028: 0,001 mm³; przebudowany).
+  - **centerpin R083**: tylna ściana nakrętki osi stała 0,1 mm przed piastą bębna (gęsty pomiar 0,089). Jest teraz 0,25 mm (`reel_centerpin.py`).
+- **Zapis części sprawdzany** (`build_family.py`). Dwa pliki `.brep` z partii próbnej miały wstawiony bajt NUL i OCC ich nie czytał. Zapis jest teraz czytany z powrotem i w razie błędu ponawiany do 3 razy.
+- **Partie** (`family_batch.sh`):
+  - budowa oraz GLB z kontrolą to osobne zadania w kolejce. Kolejka uznaje slot starszy niż 50 minut za porzucony, a budowa z kontrolą w jednym zadaniu trwała 45–60 minut, więc chodziło więcej niż 3 zadania naraz;
+  - krok, który padł, jest powtarzany raz, a log nieudanej próby zostaje jako `*.fail1.log`;
+  - przy przebudowie usuwane są stare pliki części.
+- **Losowe awarie**:
+  - segfault OCC przy budowie lub kontroli (R014, R070, R006);
+  - cichy zgon eksportu GLB (R057, pusty log);
+  - pusta bryła po odejmowaniu w `reel_front` (sesja reel-build-2).
+  - Każda z nich przy powtórce przeszła bez zmian. Działo się to i przy trzech, i przy czterech zadaniach naraz.
+  - Hipoteza, niesprawdzona: niestabilność pod obciążeniem (pamięć?) albo nadmiar zadań poza kolejką. Zgłoszona użytkownikowi.
+
+## Rodziny kołowrotków z katalogu, etap 1 (2026-12-09, gałąź `claude/reel-references-834a13`)
+- Sześć wzorców z [katalogu 100 kołowrotków](../katalog_modeli/kolowrotki_100.md), każdy w 1–2 rozmiarach katalogowych (10 modeli). Specyfikacje: `specs/reel_r0*.json` (P/D/S/W przy każdym wymiarze, źródło i data). Opis w [REEL_FAMILIES_SPEC.md](REEL_FAMILIES_SPEC.md).
+  - przedni hamulec: R001 C2500S i 4000;
+  - wolny bieg: R018 2500 i 4000;
+  - big pit: R054 5000C;
+  - multiplikator niskoprofilowy: R034 200;
+  - okrągły: R031 200 i 100;
+  - centerpin: R083 1002 i 463.
+- Moduły V0.4.1 i wspólne (`reel_front.py`, `shapes.py`, `build_cad.py`, `clay.py`, `game_reel.py`, `efactory/*`) **bez zmian**. Nowe pliki obok nich:
+  - `cad/reel_spin_family.py`: spinning, wolny bieg i big pit na generatorze V0.4.1 (nadpisania w jednostkach bazy, potem skala z rzeczywistej średnicy szpuli; tylne pokrętło i dźwignia wolnego biegu na uchu korpusu);
+  - `cad/reel_bc_lowprofile.py`, `cad/reel_bc_round.py`, `cad/reel_centerpin.py`: nowe architektury (oś szpuli X, rama/płyty, pokrywy, prowadnik poziomujący, belka kciuka, gwiazda hamulca, podwójna korbka; centerpin: płyta tylna, bęben z portami, rączki, zapadka);
+  - `cad/reel_common.py`: pomocnicze funkcje nowych rodzin;
+  - `cad/build_family.py`: budowa ze specu do `.brep` + `.glb` + `parts.json` (wykończenie każdej części, nawój, pojemność dla grubości z `line_check_mm`);
+  - `cad/family_game.py`: GLB do gry, grupy ruchome z punktów obrotu, L0/L1/L2 z B-rep, budżety ze specu (gdy L0 przekracza budżet, tolerancja rośnie i jest to zapisane w json);
+  - `cad/family_qa.py`: kolizje na dokładnym B-rep, w spoczynku i w ruchu;
+  - `cad/family_render.py`, `family_run.sh`, `render_family_stage1.sh`: rendery przez kolejkę;
+  - `cad/quick_preview.py`: roboczy podgląd bez Blendera.
+- Pojemność z geometrii zgadza się z danymi producenta tam, gdzie były podstawą rdzenia:
+  - 150 m × 0,16 (C2500S);
+  - 180 m × 0,30 (4000);
+  - 160 m × 0,25 i 180 m × 0,30 (wolny bieg);
+  - 300 m × 0,35 (big pit);
+  - 243,8 m × 0,25 przy 251 m podanych (centerpin 1002);
+  - 366,9 m × 0,55 (463).
+- Poprawki w trakcie:
+  - kanał bębna centerpina dotykał nadlewu osi na płycie (101 mm³; nadlew jest teraz 0,35 mm, nie 2,6 mm);
+  - obrys multiplikatora niskoprofilowego był za wysoki (rama jak u okrągłego);
+  - rączki multiplikatorów w spoczynku ustawione na 25–30° (były 70°: gałka nad pokrywą);
+  - multiplikatory po kontroli kolizji: ramię korbki jako płaska płytka (było obrócone), tuleja gałki odsunięta od ramienia, wkręty pokrywy w obrębie pokrywy, otwór pod wkręt pokrętła rzutu, końce belki kciuka przycięte prosto 0,4 mm od płyt (wchodziły w ramę na 11–13 mm³), słupek prowadnika podniesiony o 0,6 mm;
+  - **skala spinningów** (`build_family.py`): `Shape.scale` z build123d nie skaluje `Location`, więc rolka, klips żyłki i gałka zostawały w miejscu bazy 3000 (2–5 mm obok punktów obrotu; w 4000 rolka wchodziła w fartuch szpuli, w big picie gałka w szpulę). Teraz `scale_about_origin`; spinningi przebudowane.
+- `cad/family_qa.py` przepisany dwa razy:
+  - kolizje dalej dokładnie na B-rep, ale boolean liczy się tylko dla par, które według próbek powierzchni mogą się stykać. Trójkąty dzielone do krawędzi ≤ 0,8 mm, każda próbka z normalną. Reguły w VISUAL_QA;
+  - luzy z próbek; dokładna odległość B-rep tylko dla najbliższej pary każdego ruchu;
+  - nowe ruchy: otwieranie kabłąka przy obu końcach skoku i rotor przy obu końcach skoku.
+  Czas spinningu spadł z ponad 2 h (pierwsza wersja nie skończyła) do ~17 min przy obciążonym komputerze. Na starym 4000 dał te same kolizje korbki co wersja wolna: 19, najgorsza 559,24 mm³.
+- **Spinningi, poprawki we własnym pliku rodziny** (`reel_spin_family.py`; moduł V0.4.1 bez zmian):
+  - **korbka** (wada 6 poniżej): ramię odchodzi od piasty skośnie na zewnątrz, najwyżej 35°. Omija obrotowy obrys rotora i zamkniętego kabłąka (mierzony z ich brył) o 1,8 mm w jednostkach bazy. Nakrętka piasty dłuższa o 3–3,7 mm. Po przebudowie 0 kolizji przy obrocie korbki we wszystkich pięciu;
+  - **kabłąk** (wada 8): otwarcie kończy się tam, gdzie ramię kabłąka dochodzi do rotora (ogranicznik), 2° wcześniej. Pałąk drutu jest poszerzany i pochylany do przodu o najmniejszą zmianę (dA² + dpochylenia²), aż przy otwieraniu mija szpulę, klips i pokrętło hamulca o 0,8 mm na pięciu pozycjach skoku. Wynik jest w `parts.json` → `BailOpenDeg`, a `family_qa` otwiera kabłąk do tego kąta.
+    - Drut wchodzi w uchwyt nad uchwytem, a nie nad tuleją zawiasu ramienia rotora. W V0.4.1 punkt (−(x0 − 0,2), py + 5, 6) leży nad tuleją: przy pałąku 29 mm drut mija ją o 0,03 mm, a szerszy pałąk wciągał ostatni łuk splajnu w tuleję (0,2–2,5 mm³).
+    - Dopasowanie pilnuje też prawdziwej odległości drutu od rotora przy każdym kącie otwarcia (≥ 0,2 mm w jednostkach bazy).
+  - **dźwignia wolnego biegu**: piasta (promień 3) wchodziła 1–2 mm w spód ogona korpusu (26–35 mm³ przy każdym kącie: ogon się zwęża, więc obok osi korpus schodzi niżej niż na osi). Oś dźwigni leży teraz 3,45 mm pod najniższym punktem korpusu na szerokości piasty. Łopatka ma szerokość piasty, dopóki nie wyjdzie z uszu (dotykała ich ścianek przy przerzucie).
+- Do zmiany w generatorze V0.4 (opis, nie zmiana; decyzja należy do sesji katalogu):
+  1. Komora hamulca i czoło szpuli mają stałe promienie (14,6 i 18,4 mm), więc rdzeń szpuli nie zejdzie poniżej ok. 16,4 mm w jednostkach bazy. Szpula do cienkiej żyłki o dużej pojemności (głęboka) się nie zbuduje. Lepiej dać te promienie jako ułamek `lip_radius`.
+  2. Korpus skaluje się razem ze szpulą. Big pit i szpule shallow potrzebują osobnej skali korpusu (`housing.scale`) i osobnej skali rotora.
+  3. `clay.py` ma bibliotekę PBR wpisaną na sztywno po nazwach części (kolory Kaminari) i uruchamia `main()` przy imporcie, więc nie da się go użyć dla palety ze specu. Stąd osobny `family_render.py`.
+  4. `game_reel.py` ma grupy wpisane na sztywno dla spinningu. `family_game.py` wyprowadza je z punktów obrotu; to samo przydałoby się w `game_reel.py`.
+  5. Brak wariantu z tylnym hamulcem (SPIN_RD, FREESPOOL_RD w katalogu).
+  6. **Ramię korbki przechodzi przez ramiona rotora.** Gdy korbka jest skierowana do przodu (obrót 240–300° od spoczynku), ramię wchodzi w rotor: w samym benchmarku V0.4.1 to 413 mm³ przy 270°. Rotor robi 5,2 obrotu na obrót korbki, więc przy każdym obrocie jego ramię mija to miejsce. `interference.py` sprawdzał obrót korbki tylko względem korpusu. Ramię idzie 20–33 mm od osi, a rotor z zamkniętym kabłąkiem zakreśla promień 34,9 mm (sam rotor 31,3). Rodziny mają poprawkę we własnym pliku (wyżej); w V0.4.1 zostaje.
+  7. **Zakres skoku szpuli.** Spoczynek generatora to szpula z tyłu (rolka 1,5 mm za przednią wargą), więc szpula jedzie 0…+skok. Tymczasem `interference.py` sprawdza ±skok/2, a docstring `spool_stations` mówi „at mid-stroke”. Przy ±skok/2 rolka wyszłaby przed przednią wargę, a pełnego skoku do przodu nikt nie sprawdzał. Szpula względem rotora przy pełnym +15 mm jest w benchmarku w porządku (rolka 1,1 mm od szpuli), ale kabłąk nie (punkt 8). W grze (V0.5) szpula chodzi ±7,5 mm wokół spoczynku: do ujednolicenia.
+  8. **Kabłąk przy otwieraniu.**
+     - Ramię kabłąka wchodzi w rotor od ok. 120° (5 mm³ przy 130°), a `interference.py` sprawdzał tylko drut i rolkę względem rotora.
+     - Drut, otwierany przy szpuli wysuniętej do przodu, przechodzi przez przednią wargę i pokrętło hamulca: w 4000 do 144 mm³, od połowy skoku.
+     - Powód: oś kabłąka leży 9,6 mm za rolką, a pokrętło hamulca wystaje ok. 15 mm przed wargę. Pokrętło przy pełnym skoku jest więc ~45 mm od osi kabłąka, a drut zakreśla promień 37,8 mm.
+     - Rodziny poprawiają to we własnym pliku (szerszy i pochylony pałąk, ogranicznik). W big picie (skok 45 mm) pałąk wychodzi jednak bardzo duży.
+     - W generatorze lepiej przesunąć oś kabłąka do przodu, bliżej rolki, i obniżyć pokrętło hamulca. Wtedy pałąk może zostać blisko szpuli.
+
 ## 0.5.0 (2026-12-09), kołowrotek w grze: LOD, skala 1:1, ruch
 - `cad/build_cad.py` zapisuje obok każdego GLB bryłę `.brep` (OCC BRepTools).
 - `cad/game_reel.py PARTS OUT.glb --spec SPEC`: grupy ruchome Body / Spool / Rotor / Bail / Crank (węzły w punktach obrotu, siatki względem nich), wykończenia złączone w obrębie grupy (gunmetal, rubber, graphite, copper, satin, steel), trzy LOD teselowane z B-rep (0,05/0,3; 0,2/0,6; 0,5/1,0; L2 bez części < 4,5 mm). Ramka GLB = ramka generatora w metrach (x y z), więc po imporcie glTFast Unity ma (−x, y, z). Wynik `assets/models/factory/reel_spin_3000.glb` (9,3 MB) + `.json`.

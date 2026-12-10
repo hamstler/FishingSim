@@ -1,5 +1,79 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 2
+
+Zrobione:
+- 10 nowych rozmiarów z 197 specyfikacji:
+  - spinning R001 1000, R006 500, R070 500, R028 4000, R044 8000-H;
+  - feeder R061 25QD;
+  - big pit R022 14000;
+  - wolny bieg R014 Big, R057 14000, R073 10000.
+- Przebudowane spinningi z etapu 1.
+- Wszystkie 20 modeli przechodzi automatyczne progi: 0 kolizji w ruchu i w spoczynku między grupami ruchomymi, gęsty luz ≥ 0,1 mm, LOD w budżecie, render. Zestawienie: `renders/etap2/report.md` w katalogu buildów; luzy w VISUAL_QA (partia 2).
+- **Korekta etapu 1**: „0 kolizji w ruchu” było niepełne, bo `family_qa.py` przez błąd pętli nie porównywał części par. Po naprawie i nowym gęstym pomiarze wyszły:
+  - otarcie rotora o korpus (wada V0.4.1);
+  - dźwignia wolnego biegu 0,02 mm od korpusu;
+  - koniec drutu kabłąka big pita;
+  - nakrętka centerpina 0,09 mm od bębna.
+  Wszystkie są poprawione w plikach rodzin; moduły V0.4.1 bez zmian.
+- `family_batch.sh`: budowa i GLB z kontrolą to osobne zadania w kolejce, z jedną powtórką kroku, który padnie.
+
+Uczciwie, słabe punkty (dochodzą do tych z etapu 1):
+- Najciaśniejsze miejsca leżą tuż nad progiem: R031 100 0,101 mm (z B-rep 0,235) i R070 500 0,109 mm.
+- Pojemność bębna jest za mała: R044 84 %, R057 77 % i R073 59 % podanej (stała komora hamulca V0.4.1).
+- Zaokrąglenie końca dźwigni wolnego biegu zawsze odrzucone przez OCC.
+- Losowe awarie OCC i eksportu przy obciążeniu: przyczyna nieznana; partia powtarza krok.
+- Korpus spinningu wciąż jeden dla wszystkich serii.
+- Nic nie jest podpięte w grze.
+
+Dalej:
+- reszta spinningów, feederów, wolnego biegu i big pitów partiami (187 specyfikacji z 197);
+- potem generator tylnego hamulca.
+
+## Stan na 2026-12-09, rodziny kołowrotków z katalogu, etap 1
+
+Zadanie (przez sesję „Dostęp”): budować kołowrotki z [katalogu 100](../katalog_modeli/kolowrotki_100.md) według zasad Project Precision. Etap 1 to sześć wzorców w 1–2 rozmiarach.
+
+Nowe zasady od użytkownika („3+4+5 rób”):
+- Partia, która przejdzie automatyczne QA z progami (kolizje, budżet trójkątów, LOD, rendery), idzie dalej bez czekania na ocenę. Rendery idą do użytkownika zbiorczo, a poprawiam to, co odrzuci.
+- Podział rodzin: sesja reel-build-2 robi spincasty i kołowrotki podlodowe, a po przyjęciu etapu 1 także resztę multiplikatorów i centerpiny. Ta sesja zostaje przy spinningach, karpiowych (wolny bieg, big pit) i feederowych. Opis rodzin: [REEL_FAMILIES_SPEC.md](REEL_FAMILIES_SPEC.md); zmiany: CHANGELOG (etap 1); liczby: PERFORMANCE_REPORT; kolizje i rendery: VISUAL_QA (etap 1).
+
+Zrobione:
+- 10 modeli B-rep w rzeczywistej skali katalogowej:
+  - spinning R001 C2500S i 4000;
+  - wolny bieg R018 2500 i 4000;
+  - big pit R054 5000C;
+  - multiplikator niskoprofilowy R034 200;
+  - okrągły R031 200 i 100;
+  - centerpin R083 1002 i 463.
+- GLB do gry z grupami ruchomymi i trzema LOD w budżecie (L0 ≤ 180 tys., L1 ≤ 70 tys., L2 ≤ 20 tys.), rendery PBR i clay, kontrola kolizji w spoczynku i w ruchu.
+- V0.4.1 i moduły wspólne bez zmian.
+  - Spinningi to specyfikacje na generatorze V0.4.1 (`reel_spin_family.py` tylko go nadpisuje i skaluje).
+  - Nowe architektury są w nowych plikach `reel_bc_lowprofile.py`, `reel_bc_round.py` i `reel_centerpin.py`.
+- Marki fikcyjne (Hokuto, Borealis, Kaminari, Fjordline), bez nadruku rozmiaru. Korbka kręci się do przodu (zapisane w `animation` specu).
+
+Uczciwie, słabe punkty:
+- **Dwie wady V0.4.1 poprawione tylko w rodzinie**: ramię korbki przechodziło przez rotor przy obrocie (413 mm³ w benchmarku), a kabłąk przy otwieraniu wchodził w rotor i w szpulę wysuniętą do przodu. Rodzina odgina ramię korbki i dopasowuje pałąk z ogranicznikiem we własnym pliku (CHANGELOG, punkty 6 i 8). Benchmark V0.4.1 i gra (`reel_spin_3000`) nadal mają obie wady, bo modułu wspólnego nie ruszałem.
+- **Pałąk kabłąka w big picie jest duży** (promień 48 mm w jednostkach bazy zamiast 29, pochylenie 31° zamiast 14°). Wynika to z długiego skoku: pokrętło hamulca wysuwa się 45 mm do przodu, a oś kabłąka leży daleko za rolką. Prawdziwe big pity mają długi, wysunięty pałąk, ale ten pewnie wygląda przesadnie. Lepsza poprawka to oś kabłąka bliżej rolki (generator V0.4).
+- **Korpus spinningu jest jeden dla wszystkich serii**: różnią się paletą i skalą, nie kształtem. Big pit ma przez to proporcje 3000.
+- **Multiplikatory**: brak mechanizmu w środku; pokrywy to gładkie kopuły bez linii charakteru; DC i pokrętło hamulca są tylko symbolem.
+- **Centerpin**: zapadka jako suwak; hamulec dźwigniowy modelu 463 nie jest modelowany.
+- Szpule w renderach są puste. Nawój rysuje gra z danych `winding`.
+- Część wymiarów ma status S lub W (oszacowane z proporcji zdjęć), a nie P lub D. Spis przy każdym wymiarze w specu.
+- Pominięte zaokrąglenia tam, gdzie OCC odmawiał (spis w VISUAL_QA).
+- Luzy w kontroli kolizji liczone z siatki (ograniczenie z góry). Dokładnie z B-rep tylko dla najbliższej pary każdego ruchu.
+- Nic nie jest podpięte w grze. GLB leżą poza repozytorium (5–7 MB każdy), do decyzji, które trafią do `assets/models/factory/`.
+
+Wynik kontroli etapu 1 (VISUAL_QA, etap 1):
+- Wszystkie 10 modeli mają 0 kolizji w ruchu.
+- W spoczynku nie ma kolizji między grupami ruchomymi. Zostają tylko połączenia w obrębie grupy (wkręty, osie, koniec drutu w uchwycie), takie same jak w V0.4.1.
+- Wszystkie LOD mieszczą się w budżecie.
+
+Po etapie 1 (nowa zasada: partia po QA idzie dalej):
+- `cad/family_specs.py` zrobił 197 specyfikacji w `specs/reels/` z wierszy katalogu: spinningi z przednim hamulcem, feedery i match, wolny bieg, big pity.
+- Pominięte: 24 rozmiary z tylnym hamulcem (brak generatora) i 5 rozmiarów etapu 1.
+- `cad/family_batch.sh` buduje partię przez kolejkę i sprawdza progi (`family_batch_report.py`). Najpierw partia próbna: 10 skrajnych rozmiarów (500–14000, feeder 25QD, big pity, wolny bieg 10000/14000).
+
 ## Stan na 2026-12-09, V0.5 (kołowrotek w grze: LOD, skala, ruch)
 
 Użytkownik po akceptacji V0.4.1: etapy „1. LOD i bake”, „2. stałe podpięcie w Unity”; „3. kolejne rodziny” dopiero na jego polecenie (nie zaczęte).
