@@ -1707,7 +1707,11 @@ namespace FishingSim.Game
             Close(arm.Fingers[2], palmNow, 0.95f);
             Close(arm.Fingers[3], palmNow, 1f);
             var t = arm.ThumbFinger;
-            AimThumb(t, knob + n * (KnobRadius + 0.007f), (knob - t.Bones[2].position).normalized);
+            // the thumb's last phalanx flat on the knob's top (the user's drawing; aimed at one point it hooked over it):
+            // its joint over the knob's outer end, its pad pressed down towards the crank's arm
+            var ip = knob + outward * half + n * (KnobRadius + 0.009f);
+            float distal = Vector3.Distance(t.Bones[2].position, t.Bones[3].position);
+            PadThumb(t, ip, ip + (-outward * distal - n * 0.004f).normalized * distal, -n);
             // the clip's fingers away from the knob
             if (onKnob < 0.999f)
             {
@@ -1851,41 +1855,44 @@ namespace FishingSim.Game
             }
         }
 
-        /// <summary>The thumb from rest, its two outer joints bent towards <paramref name="toward"/> until it is as long as
-        /// the way to the target, then turned at its root so its tip lies there.</summary>
-        private static void AimThumb(Finger t, Vector3 target, Vector3 toward)
+
+        /// <summary>
+        /// The thumb's last phalanx laid along a surface: its joint at <paramref name="ip"/> and its tip at
+        /// <paramref name="tip"/>. The knuckle bends (towards <paramref name="toward"/>) until the root reaches the joint at
+        /// the metacarpal and first phalanx's span, the metacarpal turns the joint onto <paramref name="ip"/>, the last
+        /// phalanx turns its tip onto <paramref name="tip"/>.
+        /// </summary>
+        private static void PadThumb(Finger t, Vector3 ip, Vector3 tip, Vector3 toward)
         {
             for (int j = 0; j < 3; j++)
                 t.Bones[j].localRotation = t.Rest[j];
-            float want = Vector3.Distance(t.Bones[0].position, target);
+            float want = Vector3.Distance(t.Bones[0].position, ip);
             var axis = Vector3.Cross(t.Bones[2].position - t.Bones[1].position, toward);
             if (axis.sqrMagnitude > 1e-12f)
             {
                 axis.Normalize();
                 var r1 = t.Bones[1].rotation;
-                var r2 = t.Bones[2].localRotation;
                 float lo = 0f, hi = 1f;
                 for (int i = 0; i < 10; i++)
                 {
                     float mid = (lo + hi) * 0.5f;
-                    BendThumb(t, axis, r1, r2, mid);
-                    if (Vector3.Distance(t.Bones[3].position, t.Bones[0].position) > want) lo = mid;
+                    t.Bones[1].rotation = Quaternion.AngleAxis(mid * 70f, axis) * r1;
+                    if (Vector3.Distance(t.Bones[2].position, t.Bones[0].position) > want) lo = mid;
                     else hi = mid;
                 }
-                BendThumb(t, axis, r1, r2, lo);
+                t.Bones[1].rotation = Quaternion.AngleAxis(lo * 70f, axis) * r1;
             }
-            var from = t.Bones[3].position - t.Bones[0].position;
-            var to = target - t.Bones[0].position;
-            if (from.sqrMagnitude > 1e-10f && to.sqrMagnitude > 1e-10f)
-                t.Bones[0].rotation = Quaternion.FromToRotation(from, to) * t.Bones[0].rotation;
+            void Turn(Transform bone, Vector3 end, Vector3 to)
+            {
+                var from = end - bone.position;
+                var aim = to - bone.position;
+                if (from.sqrMagnitude > 1e-10f && aim.sqrMagnitude > 1e-10f)
+                    bone.rotation = Quaternion.FromToRotation(from, aim) * bone.rotation;
+            }
+            Turn(t.Bones[0], t.Bones[2].position, ip);
+            Turn(t.Bones[2], t.Bones[3].position, tip);
         }
 
-        private static void BendThumb(Finger t, Vector3 axis, Quaternion r1, Quaternion r2, float k)
-        {
-            t.Bones[1].rotation = Quaternion.AngleAxis(k * 55f, axis) * r1;
-            t.Bones[2].localRotation = r2;
-            t.Bones[2].rotation = Quaternion.AngleAxis(k * 70f, axis) * t.Bones[2].rotation;
-        }
 
         /// <summary>
         /// The handle's radius where the hand holds it, measured once per rod model on its meshes in the rod's frame
