@@ -97,9 +97,9 @@ Buildy: `X:/Gra/equipment-factory-builds/family_b/` (części, `qa.json`, logi),
 | reel_r085_kaminari_przerebel_ghost | reel_ice_inline | 55.0 × 85.0 × 75.6 | 6 | 95815 / 25971 / 8929 | 100 % | 0.352 | PASS |
 | reel_r086_ironwood_przerebel_27 | reel_ice_inline | 55.0 × 62.6 × 79.2 | 5 | 104857 / 27777 / 9529 | 100 % | 0.399 | PASS |
 | reel_r091_ostoja_bebenek_r10b | reel_ice_jigger | 45.7 × 74.0 × 84.2 | 4 | 69997 / 17001 / 7625 | - | 0.555 | PASS |
-| reel_r097_borealis_szron_s15 | reel_spin_family | 99.6 × 93.9 × 98.4 | 15 | 110188 / 46458 / 15768 | 100 % | 0.136 | PASS |
-| reel_r097_borealis_szron_s5 | reel_spin_family | 79.3 × 74.7 × 78.2 | 15 | 148429 / 39256 / 17004 | 100 % | 0.107 | PASS |
-| reel_r097_borealis_szron_s8 | reel_spin_family | 90.6 × 85.3 × 89.4 | 15 | 147949 / 41276 / 16970 | 100 % | 0.125 | PASS |
+| reel_r097_borealis_szron_s15 | reel_spin_family | 99.6 × 93.9 × 98.4 | 15 | 109396 / 46752 / 15838 | 100 % | 0.137 | PASS |
+| reel_r097_borealis_szron_s5 | reel_spin_family | 79.3 × 74.7 × 78.2 | 15 | 148161 / 59632 / 16946 | 100 % | 0.107 | PASS |
+| reel_r097_borealis_szron_s8 | reel_spin_family | 90.6 × 85.3 × 89.4 | 15 | 149393 / 41810 / 17040 | 100 % | 0.125 | PASS |
 | reel_r098_ostoja_kapsel_10 | reel_spincast | 92.7 × 74.5 × 75.8 | 9 | 140395 / 31139 / 12025 | 100 % | 0.4 | PASS |
 | reel_r098_ostoja_kapsel_6 | reel_spincast | 87.5 × 71.8 × 70.7 | 9 | 133363 / 30687 / 11579 | 100 % | 0.4 | PASS |
 
@@ -109,10 +109,17 @@ Pojemność wychodzi 100 %, bo rdzeń szpuli liczę z katalogu. G5 sprawdza tu t
 
 ### R097 Borealis Szron S5 / S8 / S15 (mini-spinning, generator pierwszej sesji)
 
-- R097 jest zbudowany na `reel_spin_family.py` z commitu 57295dc pierwszej sesji (gałąź `claude/reel-references-834a13`), a nie z ae69efc, który ma ta gałąź. Na ae69efc R097 nie przechodził: korbka przechodziła przez wirnik, drut kabłąka nachodził na wirnik, a luz korpus–wirnik wynosił 0,005 mm. W 57295dc te trzy wady są poprawione (ramię korbki odsunięte, nowe wejście drutu w uchwyt, `rotor.back_y` +0,4).
-- Do przebudowy użyłem kopii `tools/equipment_factory` z 57295dc i swoich plików `closed_*` (bez merge'a gałęzi). Po merge'u obu gałęzi wystarczy `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`.
-- Najmniejsze luzy w ruchu: kabłąk–wirnik przy otwarciu do ogranicznika 116° (`BailOpenDeg`) 0,107 / 0,125 / 0,136 mm, korpus–wirnik 0,28–0,36 mm, korbka–korpus 0,44–0,55 mm.
-- Pierwsze QA S8 i S15 przerwał segfault OCC przy trzech równoległych procesach, a nie bramka. Powtórzone pojedynczo przeszło.
+- R097 jest zbudowany na `reel_spin_family.py` z commitu e9b76da pierwszej sesji (gałąź `claude/reel-references-834a13`). Ta gałąź ma starszy ae69efc.
+- Na ae69efc R097 nie przechodził QA: korbka zahaczała o wirnik, drut kabłąka nachodził na wirnik, a luz korpus–wirnik wynosił 0,005 mm.
+- W e9b76da te wady są poprawione: ramię korbki odsunięte, nowe wejście drutu w uchwyt, wybrzuszenie nasady ramion wirnika przycięte 0,05 mm za tylną płytą.
+- Do przebudowy użyłem kopii `tools/equipment_factory` z e9b76da i swoich plików `closed_*`, bez merge'a gałęzi.
+- Po merge'u obu gałęzi przebuduj R097, żeby buildy zgadzały się z kodem: `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`. Uruchamiaj z `JOBS=1`.
+- Najmniejsze luzy w ruchu:
+  - kabłąk–wirnik przy otwarciu do ogranicznika 116° (`BailOpenDeg`): 0,107 / 0,125 / 0,137 mm;
+  - korpus–wirnik: ok. 0,29 mm;
+  - korbka–korpus: 0,44–0,55 mm.
+- Budżet LOD1 dla S5 jest prawie wyczerpany: 59 632 z 60 000 trójkątów.
+- Awarie pod obciążeniem: przy trzech równoległych procesach dwa razy był segfault OCC w QA. Raz build S8 padł na pustej bryle w `reel_front.body_parts`, a powtórzony bez zmian przeszedł. Pierwsza sesja widziała to samo i dodatkowo bajty NUL w zapisanych .brep. To losowe, nie zależy od danych, więc przy awarii wystarczy powtórzyć zadanie. Wolę modele po jednym.
 - `closed_qa.py` otwiera kabłąk do ogranicznika generatora (`BailOpenDeg`), jak `family_qa.py`.
 
 ### Czego nie ma, uczciwie
