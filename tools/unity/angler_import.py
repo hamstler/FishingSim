@@ -2,6 +2,7 @@
 """The factory angler (Project Precision: V0.3 body, V0.5 fishing clips) for the Unity game, in one command.
 
     python -I tools/unity/angler_import.py [--v03 DIR_OR_GLB] [--v05 DIR] [--out DIR] [--max 2048]
+    python -I tools/unity/angler_import.py --gear-only [--rod rod_raiden_270] [--reel reel_r001_hokuto_szczyt_c2500s]
 
 Defaults: the newest builds in X:/Gra/angler-factory-builds (v03* with angler_v03.glb, v05 with angler_anim_v05.glb)
 into unity/Assets/StreamingAssets/Models/angler. Run it again when the model-catalog session releases the final V0.3 or
@@ -20,6 +21,9 @@ What it writes (ModelLibrary ids angler/angler_v03 and angler/angler_anim_v05):
                        eyes share it) and "iris_radius", found on the picture for FS/Eye.
   angler_anim_v05.glb  the clips only: every node (skeleton and the drive nodes Rod, Rod_Seg0..9, Reel, Reel_*), the 15
                        animations and their data; no meshes, skins or pictures (29 MB -> ~3 MB).
+  factory/<rod>.glb/.json, factory/<reel>.glb/.json and textures/*.png: the angler's gear (AnglerMotion.FactoryRodId /
+                       FactoryReelId) as Project Precision built it (X:/Gra/equipment-factory-builds: rod_catalog/<rod>/,
+                       family/game/), unchanged; the rod's glb names its pictures ../textures/<name>.png, copied beside.
   angler_anim_v05.json clips.json's facts per clip (length, loop, events, physics) + what the game needs, measured here
                        by forward kinematics on the clips: crank turns per second and in all (> 0 forwards), the crank's
                        angle at t = 0, the cast's back pose (the rod's highest pitch before the release), the bail's open
@@ -489,6 +493,35 @@ def clips(src_glb, clips_json, out_dir):
               f"bail open {f['bail_open_s']}, feet {f['feet_lowest_m']:+.3f} m{extra}")
 
 
+EQUIP = "X:/Gra/equipment-factory-builds"
+
+
+def gear(rod, reel, models):
+    """The angler's rod and reel from the equipment factory's builds into Models/factory (and the rod's pictures)."""
+    import shutil
+    sources = [(os.path.join(EQUIP, "rod_catalog", rod, rod + ".glb"), True),
+               (os.path.join(EQUIP, "family", "game", reel + ".glb"), False)]
+    os.makedirs(os.path.join(models, "factory"), exist_ok=True)
+    for glb, pictures in sources:
+        for path in (glb, glb[:-4] + ".json"):
+            if not os.path.exists(path):
+                raise SystemExit(f"missing {path}")
+            shutil.copy2(path, os.path.join(models, "factory", os.path.basename(path)))
+        if not pictures:
+            continue
+        js, _ = read_glb(glb)
+        for image in js.get("images", []):
+            uri = image.get("uri")
+            if not uri:
+                continue
+            src = os.path.normpath(os.path.join(os.path.dirname(glb), uri))
+            dst = os.path.normpath(os.path.join(models, "factory", uri))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+        print(f"gear {os.path.basename(glb)}: {len(js.get('images', []))} pictures")
+    print(f"gear {rod} + {reel} into {models}")
+
+
 def newest(pattern, must):
     found = [d for d in glob.glob(pattern) if os.path.exists(os.path.join(d, must))]
     if not found:
@@ -502,7 +535,13 @@ def main():
     ap.add_argument("--v05", default="", help="folder with angler_anim_v05.glb and clips.json (default: v05)")
     ap.add_argument("--out", default=os.path.join(ROOT, "unity", "Assets", "StreamingAssets", "Models", "angler"))
     ap.add_argument("--max", type=int, default=2048)
+    ap.add_argument("--rod", default="rod_raiden_270", help="the angler's factory rod (rod_catalog/<id>)")
+    ap.add_argument("--reel", default="reel_r001_hokuto_szczyt_c2500s", help="the angler's factory reel (family/game/<id>)")
+    ap.add_argument("--gear-only", action="store_true", help="only the rod and the reel")
     a = ap.parse_args()
+    gear(a.rod, a.reel, os.path.dirname(a.out))
+    if a.gear_only:
+        return
     v03 = a.v03 or newest(os.path.join(BUILDS, "v03*"), "angler_v03.glb")
     v05 = a.v05 or os.path.join(BUILDS, "v05")
     if v03.endswith(".glb"):
