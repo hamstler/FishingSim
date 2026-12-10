@@ -645,6 +645,13 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
         im = Image.open(os.path.join(assets, alb["path"]))
         im = im.convert("RGBA" if m.get("alpha") else "RGB")
         rgb = np.asarray(im)
+        if alb.get("recolour") or alb.get("alpha_scale"):
+            # e.g. MakeHuman's jet-black lashes in a dark brown, a little thinner
+            rgb = rgb.copy()
+            if alb.get("recolour"):
+                rgb[..., :3] = np.asarray(alb["recolour"], np.uint8)
+            if alb.get("alpha_scale") and rgb.shape[2] == 4:
+                rgb[..., 3] = np.clip(rgb[..., 3] * alb["alpha_scale"], 0, 255).astype(np.uint8)
     else:
         mpu = m_per_uv(g["P"], VT, tv, tt)
         m_per_px = mpu / size
@@ -1155,18 +1162,112 @@ def build(spec_path, out_dir, size, folds=None):
                 used = used[body_g["W"][used][:, cols].sum(1) <= 0.5]      # the hands and the head stay as they are
             depth = st.get("pair_depth_mm", {}).get(pair, st.get("depth_mm", 1.5)) / 1000
             report.setdefault("settled", {})[pair] = settle_under(Pa, used, gb["P"], tg, n, edge_b, depth)
-    meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     skin = spec["skin"]
     images = []
-    skin_png = open(os.path.join(assets, skin["albedo"]), "rb").read()
-    open(os.path.join(out_tex, "Body_a.png"), "wb").write(skin_png)
-    images.append((skin_png, "image/png"))
-    materials = [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0,
-                                                            "roughnessFactor": skin["roughness"]}}]
+    lm = None
+    if skin.get("layout") or any(it.get("procedural") in ("eye", "hair") for it in spec["items"]):
+        import skin as sk
+        lm = sk.landmarks(P_body0, ctx, garments)
+    hair_cards = None
+    hair_item = next((it for it in spec["items"] if it.get("procedural") == "hair"), None)
+    if hair_item is not None:
+        import hair as hr
+        tb = np.array([t for i, f in enumerate(ctx["faces"]) if max(f) < nbody for t in fan(f)], np.int64)
+        body_d = {"P": np.asarray(P_body0, np.float64), "T": tb, "W": body_g["W"]}
+        gh = dict(garments[hair_item["id"]], texture=os.path.join(assets, hair_item["material"]["albedo"]["path"]))
+        hat = garments.get(hair_item.get("hair", {}).get("hat", "Hat"))
+        hdata, report["hair"] = hr.build_hair(hair_item, gh, hat, body_d, ctx, lm, hair_item.get("hair", {}))
+        print("[outfit] hair:", report["hair"], flush=True)
+        brow_item = next((it for it in spec["items"] if it.get("procedural") == "brows"), None)
+        bdata = None
+        if brow_item is not None:
+            gb = dict(garments[brow_item["id"]], texture=os.path.join(assets, brow_item["material"]["albedo"]["path"]))
+            bp_, ba_ = hr.brow_samples(gb)
+            lm["brow_pts"], lm["brow_a"] = (bp_ - lm["mid"]) @ lm["R"].T, ba_     # painted into the skin too
+            bdata, report["brows"] = hr.build_brows(brow_item, gb, body_d, ctx, lm, brow_item.get("brows", {}),
+                                                    hdata["cells"], hdata["kinds"])
+            print("[outfit] brows:", report["brows"], flush=True)
+        hair_cards = (hdata, bdata, hair_item, brow_item)
+    if skin.get("layout"):
+        # V0.3 skin (skin.py): the body's UVs packed anew (head and hands bigger), colour, normal and roughness maps
+        # computed per texel from its point on the modelled body
+        import skin as sk
+        if skin["layout"].get("split_exposed", True):
+            # the neck and throat the clothes leave bare: off the torso's island (~1 px/mm) at the head's density
+            cloth_ids = [it["id"] for it in spec["items"] if it["id"] in garments
+                         and it["id"] not in ("Eyes", "Brows", "Lashes", "Teeth", "Tongue", "Hair")]
+            ex = sk.exposed_faces(ctx, np.asarray(P_body0, np.float64), keep_body,
+                                  [np.asarray(garments[c]["P"], np.float64) for c in cloth_ids], lm,
+                                  skin["layout"].get("exposed", {}))
+            report["skin_split"] = {"faces": len(ex), "uv_copies": sk.split_off(ctx, ex), "cloth": cloth_ids}
+        VT_old = np.asarray(ctx["VT"], np.float64)
+        VT_new, report["skin_layout"] = sk.repack(ctx, skin["layout"])
+        skin_opt = dict(skin, hair=hair_item.get("hair", {})) if hair_item is not None else skin
+        pngs, report["skin"] = sk.bake(ctx, P_body0, VT_old, VT_new, skin_opt, assets, lm, out_tex)
+        ctx["VT"] = VT_new
+        for b in pngs:
+            images.append((b, "image/png"))
+        materials = [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 1.0,
+                                                                "roughnessFactor": 1.0,
+                                                                "metallicRoughnessTexture": {"index": 2}},
+                      "normalTexture": {"index": 1}, "occlusionTexture": {"index": 2}}]
+    else:
+        skin_png = open(os.path.join(assets, skin["albedo"]), "rb").read()
+        open(os.path.join(out_tex, "Body_a.png"), "wb").write(skin_png)
+        images.append((skin_png, "image/png"))
+        materials = [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0,
+                                                                "roughnessFactor": skin["roughness"]}}]
+    meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     report["body"] = {"faces_kept": len(keep_body), "mh_delete_list_vertices": int(dele[:nbody].sum())}
+
+    # V0.3 hair and brows (hair.py): grown before the skin's bake (they fail fast), one atlas and one material for both
+    cards = {}
+    if hair_cards:
+        hdata, bdata, hair_item, brow_item = hair_cards
+        Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, hair_item["id"] + "_a.png"))
+        mat_hair = len(materials)
+        materials.append({"name": "hair", "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
+                                                                   "metallicFactor": 0,
+                                                                   "roughnessFactor": hair_item["material"].get("roughness", 0.45)},
+                          "alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True})
+        images.append((hr.png(hdata["atlas"]), "image/png"))
+        cards[hair_item["id"]] = (hdata, mat_hair)
+        if bdata is not None:
+            Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, brow_item["id"] + "_a.png"))
+            cards[brow_item["id"]] = (bdata, mat_hair)
 
     for item in spec["items"]:
         g = garments[item["id"]]
+        if item["id"] in cards:
+            cd, mat_ = cards[item["id"]]
+            fs = [list(t) for t in cd["T"]]
+            mesh = bd.skinned_mesh(ctx, list(range(len(fs))), cd["P"], cd["W"], item["id"], mat_, faces=fs, fuv=fs,
+                                   VT=cd["UV"])
+            meshes.append(mesh)
+            report["items"][item["id"]] = {"source": "hair.py", "vertices": mesh["vertices"],
+                                           "triangles": int(len(mesh["T"]))}
+            g.update(P=cd["P"], faces=fs, fuv=fs, VT=cd["UV"], keep=list(range(len(fs))), removed=[], removed_out=[])
+            continue
+        if item.get("procedural") == "eye":
+            # V0.3 eyes (eyes.py): a ball with a set-back iris under a clear cornea, at the fitted MakeHuman eye
+            import eyes as ey
+            tb_ = np.array([t for i, f in enumerate(ctx["faces"]) if max(f) < nbody for t in fan(f)], np.int64)
+            parts, imgs, mats, report["eyes"] = ey.build(item, g, ctx, lm, out_tex, len(images), len(materials),
+                                                         body={"P": np.asarray(P_body0, np.float64), "T": tb_})
+            images.extend(imgs)
+            materials.extend(mats)
+            head = ctx["names"].index("head")
+            for name, (P_, T_, UV_, mat_) in parts.items():
+                W_ = np.zeros((len(P_), ctx["W"].shape[1]))
+                W_[:, head] = 1.0
+                fs = [list(t) for t in T_]
+                mesh = bd.skinned_mesh(ctx, list(range(len(fs))), P_, W_, name, mat_, faces=fs, fuv=fs, VT=UV_)
+                meshes.append(mesh)
+                report["items"][name] = {"source": "eyes.py", "vertices": mesh["vertices"],
+                                         "triangles": int(len(mesh["T"]))}
+                if name == item["id"]:           # the QA files (polygons, cloth input) get the new ball
+                    g.update(P=P_, faces=fs, fuv=fs, VT=UV_, keep=list(range(len(fs))), removed=[], removed_out=[])
+            continue
         rgb, normal = paint(item, g, ctx, assets, size, out_tex, folds)
         mat = {"name": item["id"].lower(), "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
                                                                      "metallicFactor": 0,

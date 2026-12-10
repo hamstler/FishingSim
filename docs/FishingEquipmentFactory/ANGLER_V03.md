@@ -46,6 +46,7 @@ Kafle zdjęciowych tkanin mają 26–40 cm na 4096 px, czyli ok. 10–15 px/mm p
 - **Szczeliny przy kamizelce zamknięte** (otwarte z V0.2). Szczegóły i liczby: sekcja „Szczeliny i przenikanie” niżej.
 - **Sztywny kołnierz.** Przebicie na zagięciu kołnierza (z V0.2, 9,3 mm) usunięte. Sekcja „Sztywny kołnierz” niżej.
 - **Fałdy z symulacji tkaniny** (Blender, przez kolejkę) wypalone do normal map i AO koszuli, spodni i kamizelki. Sekcja „Fałdy” niżej.
+- **Skóra, oczy, włosy** (prośba „model ultra realistycznego człowieka”): skóra 4K liczona z geometrii, nowe oczy z rogówką, fryzura i brwi z kart pasm. Sekcja „Skóra, oczy, włosy” niżej.
 
 ## Szczeliny i przenikanie
 
@@ -175,18 +176,108 @@ Ograniczenie: fałdy są wypalone w pozie modelowej i w animacji się nie zmieni
 - `renders/angler_v0.3_folds_before_after.jpg`: zbliżenia tkanin (pierś, plecy, rękaw, pas, kolana, bok nogawki), u góry bez fałd, u dołu z fałdami.
 - `renders/angler_v0.3_collar.jpg`: kołnierz z przodu i z tyłu, mankiet, po sztywnym kołnierzu.
 
-Zbliżenia, strój i pozy są od 2026-12-10 renderami buildu `v03g` (sztywny kołnierz i fałdy).
+Zbliżenia, strój i pozy są od 2026-12-10 renderami buildu `v03h` (sztywny kołnierz, fałdy, skóra, oczy, włosy; normalne w `render.py` poprawione).
 
 Widoczne na zbliżeniach i jeszcze otwarte:
-- Jaśniejsza plama skóry na boku szyi pod uchem (`head_side`; jest już na renderach V0.2). To szew tekstury skóry MakeHumana, do kroku „Skóra” niżej.
+- ~~Jaśniejsza plama skóry na boku szyi pod uchem~~: błąd renderu (normalne na szwach UV), poprawiony; sekcja „Skóra, oczy, włosy”.
 - Krata koszuli nie schodzi się na szwie główki rękawa, z przodu barku (już w V0.2). Do kroku „Tkaniny ze zdjęć”: tam kratę trzeba malować na nowo, zgodnie z kierunkiem nitki na każdej części kroju.
+
+## Skóra, oczy, włosy (2026-12-10)
+
+Prośba użytkownika: „wolałbym abyś przygotował model ultra realistycznego człowieka”. Wybrana droga: „Własny potok, maksimum”, czyli MakeHuman CC0 i własny kod, bez nowych kont i instalacji; szkielet i animacje bez zmian. Uczciwie: wyraźnie lepiej niż było, ale nie poziom skanu.
+
+```
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/v03h --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/render.py X:/Gra/angler-factory-builds/v03h/angler_v03.glb .../render_face --textured --face
+```
+
+Nowe moduły wołane z `outfit.py`: `skin.py`, `eyes.py`, `hair.py`. Opcje są w `specs/angler_v03.json`, każda z opisem `*_status`.
+
+### Skóra (`skin.py`)
+
+- **Nowy układ UV ciała** na obrazie 4096. Wyspy MakeHumana są skalowane według regionu (głowa 1,45, dłonie 1,9, reszta ciała 0,35, stopy 0,3) i pakowane od najniższego miejsca (z obrotem o 90°).
+  - Skóra, której ubranie nie zakrywa (szyja, dekolt), odcięta od wyspy tułowia i pakowana jak głowa (`exposed_faces`, `split_off`): 284 ściany, 118 kopii wierzchołków UV. Test: żadnego punktu tkaniny wzdłuż normalnej ściany w 4,5 cm; potem 2 pierścienie ścian w głąb, żeby szew leżał pod kołnierzem.
+  - Gęstość tekseli: twarz 6,33 px/mm (V0.2: 1,85), szyja 3,86 (było ok. 1,2), dłonie 4,08 (V0.2: 1,05). Reszta ciała 0,64, ale ona jest pod ubraniem.
+- **Każdy teksel liczony z punktu na ciele w pozie modelowej** (8,88 mln tekseli):
+  - kolor MakeHumana; czarny pas przy prawej krawędzi jego obrazu, który trafiał w paznokieć, wypełniony sąsiednimi tekselami;
+  - pory, ze strefami: nos, policzki, czoło, broda, reszta twarzy, dłonie, ciało; bez porów na powiekach i czerwieni warg;
+  - siateczka bruzd skóry i zmarszczki: kurze łapki, łuki pod oczami (faliste, przerywane), czoło, bruzdy nosowo-wargowe, pionowe linie tylko na czerwieni warg;
+  - stawy palców: kilka krzywych, przerywanych łuków nad każdym stawem, zanikających na bokach palca; od spodu bruzdy zgięcia;
+  - zarost (włoski ok. 1,2 mm) w masce z punktów twarzy: wąs do nasady nosa, na szyi linia od płatka ucha w dół i do przodu, nic wewnątrz ust (to, czego nie widać z przodu w pudełku wokół ust);
+  - skóra głowy pod fryzurą przyciemniona do koloru nasady włosów, z krótkimi włoskami, żeby między kartami włosów nie prześwitywała jasna skóra; pod brwiami miękki cień.
+  - Mapy: kolor, normal (z mapy wysokości), szorstkość strefowa (czoło i nos bardziej błyszczące, wargi, zarost) i okluzja z wnęk zmarszczek (glTF metallicRoughness: R okluzja, G szorstkość).
+- Render Cycles: SSS random walk (skin), promień 1 / 0,35 / 0,2 × 4 mm, IOR 1,4.
+
+### Oczy (`eyes.py`)
+
+- Gałka i osobna rogówka zbudowane od nowa na środkach i promieniu dopasowanych sferą do oczu MakeHumana.
+  - Promień gałki 15,6 mm. Prawdziwe oko ma ok. 12 mm, ale widać tylko przód, więc zostaje.
+  - Tęczówka wklęsła 0,45 mm, rogówka o promieniu 7,8 mm z komorą przednią 3,58 mm. W glTF: `KHR_materials_transmission` i `KHR_materials_ior` 1,376. W Blenderze szkło, przezroczyste dla promieni cienia.
+- Obraz 2048 malowany kodem:
+  - tęczówka: włókna, kryza, krypty, bruzdy, brzeg źrenicy, ciemny pierścień przy rąbku;
+  - twardówka: ciepła biel z czerwonymi naczyniami i różową poświatą wokół nich;
+  - cień powiek wypalony z siatki (okluzja: 48 promieni z każdego wierzchołka gałki, zasięg 12 mm).
+- Rzęsy MakeHumana przebarwione z czarnych na ciemnobrązowe i cieńsze o 15 %.
+
+### Włosy i brwi (`hair.py`)
+
+- **Fryzura**: krótkie męskie cięcie wyznaczone geometrycznie od punktów twarzy (`skin.hair_region`):
+  - linia włosów nad czołem, skronie i baki przed uchem do połowy jego wysokości;
+  - łuk ok. 8 mm wokół ucha (ucho zmierzone na głowie hm08);
+  - kark cieniowany ku środkowi; brzeg postrzępiony szumem.
+- **Karty pasm**: atlas 2048 (6 komórek po 26–40 pasm i 2 komórki brwi), trzy warstwy (11, 8 i 5 korzeni na cm², szerokość 4,5–5,5 mm, 7 odcinków).
+  - Czesane od ciemienia w dół i do tyłu. Na ostatnich 2 cm przy brzegu krótsze i płaskie.
+  - W Blenderze: anizotropia 0,7 wzdłuż pasma.
+- **Pod kapeluszem** rośnie tylko pas 2,2 cm nad dolną krawędzią jego opaski. Wysokość włosów jest tam ograniczona odstępem do kapelusza minus 1,5 mm, więc są dociśnięte.
+  - Bez kapelusza głowa byłaby u góry łysa (render kontrolny). Kapelusz jest częścią tej postaci; gdyby kiedyś miał znikać, wystarczy zwiększyć `under_hat_band_m`.
+- 8812 kart, 105 744 trójkątów. To za dużo na grę: LOD i redukcja w V0.4.
+- **Brwi**: 440 kart z dwoma lub trzema grubszymi włosami każda. Korzenie z namalowanych brwi MakeHumana, kierunek od nasady w górę, przy ogonie w dół i na zewnątrz.
+- Odrzucone po próbach:
+  - karty tam, gdzie obraz powłoki włosów MakeHumana ma alfę: łaty jak na mapie i łysy pas pod rondem (test kapelusza łapał też rondo);
+  - brwi malowane w skórze kreskami: przy tej metodzie włoski wychodzą krótkie i przy brzegach brwi wyglądały jak plamki brudu; zostaje sam cień.
+
+### Znalezisko: jasna plama na szyi
+
+Plama z renderów V0.2 i V0.3 (bok szyi pod uchem, ostre proste brzegi) nie była teksturą ani cieniem kapelusza. Sprawdzone renderami: bez kapelusza, bez koszuli, z szerokim słońcem, z SSS Burley; plama zostawała.
+
+Przyczyna: `render.py` budował siatki w Blenderze z wierzchołków rozdzielonych na szwach UV, bez normalnych z glb. Pas ścian między dwoma szwami dostawał przez to normalne liczone tylko z siebie i cieniował się płasko. Teraz `render.py` liczy normalne po zespawanych pozycjach, tak jak są w glb i jak widzi je gra.
+
+Wcześniejsze rendery miały ten błąd. W grze go nie było.
+
+Do szukania takich rzeczy `render.py` ma teraz zmienne środowiska: `FACTORY_HIDE=Hat,Shirt` (pomija siatki), `FACTORY_SUN_ANGLE` (szerokość słońca w radianach), `FACTORY_SSS=BURLEY` (inna metoda SSS).
+
+### Wyniki (build `v03h`, `angler_v03.glb` 67,9 MB, 186 902 trójkątów, z tego włosy 105 744)
+
+| | v03g | **v03h** |
+|---|---|---|
+| `see_qa`: piksele dziur (48 widoków) | 0 | **0** (PASS) |
+| `cloth_qa`: skóra przez koszulę | 19 / 276 klatek, 2,49 mm | 19 / 276, 2,49 mm (bez zmian) |
+| `cloth_qa`: włosy przez kapelusz | 0 (783 wierzchołki pod kapeluszem) | **0** (11 180 wierzchołków kart pod kapeluszem) |
+| `cloth_qa`: pozostałe pary | 0 > 1 mm | 0 > 1 mm |
+| `rig_qa`: rozdarte trójkąty | spodnie 8,3 %, kamizelka 3,4 % | to samo; włosy, brwi, oczy, rogówka 0 |
+
+- `qa.py`: rozciągnięcia ubrań bez zmian. Procenty spadły (np. Fixing_Kneeling 2,69 → 1,61 %), ale tylko dlatego, że liczba trójkątów w mianowniku wzrosła z 26 886 do 44 742 (nowe siatki oczu). To nie jest poprawa ubrania.
+- Szkielet (kości, rest pose) i makra ciała bez zmian. Nowe siatki (włosy, brwi, oczy, rogówka) są skinowane do istniejących kości: włosy i brwi z wag najbliższego punktu skóry, oczy do kości głowy.
+
+### Rendery (Cycles, `render.py --textured`, przez kolejkę, z poprawionymi normalnymi)
+
+- `renders/angler_v0.3_head_before_after.jpg`: głowa z przodu, z boku i z tyłu, u góry build `v03g`, u dołu `v03h`. W górnym rzędzie z boku widać też starą jasną plamę na szyi (błąd renderu, wyżej).
+- `renders/angler_v0.3_face.jpg`: zbliżenia twarzy, oka, policzka i dłoni.
+- `renders/angler_v0.3_closeups.jpg`, `angler_v0.3_outfit.jpg`, `angler_v0.3_poses_vs_villager.jpg`: od teraz z buildu `v03h`.
+
+### Otwarte po tym kroku
+
+- Włosy: 105 tys. trójkątów (LOD w V0.4). Karty brwi trochę zbyt regularne.
+- Linia łez i mięsko łzowe w kąciku oka: jeszcze nie.
+- Dłonie: brak żył i włosków na grzbiecie; siatka MakeHumana na palcach widocznie kanciasta na zbliżeniach (zagęszczenie w V0.4).
+- W grze (HDRP) włosy będą potrzebowały alpha-to-coverage albo dithera: do V0.4.
 
 ## Dalej (kolejność robocza)
 
 1. ~~Fałdy z symulacji tkaniny, sztywny kołnierz~~ (zrobione, wyżej).
 2. Gęstsze ubranie, gdzie gruba siatka tnie cięciwy (zagęszczanie podziałem siatki odrzucone, wyżej). Przy okazji: skóra na przodzie barku (19 klatek, 2,49 mm).
 3. Tkaniny ze zdjęć: splot jako mapa detalu, krata koszuli na splocie lnu, skóra butów.
-4. Skóra: pory, zmarszczki, zarost w mapie detalu; szorstkość strefowa.
-5. Włosy, brwi, rzęsy: karty pasm z krzywych włosów Blendera.
-6. Oczy: rogówka z refrakcją, linia łez, cień powieki.
+4. ~~Skóra: pory, zmarszczki, zarost; szorstkość strefowa~~ (zrobione, wyżej).
+5. ~~Włosy, brwi, rzęsy~~ (karty pasm z własnego kodu zamiast krzywych Blendera; zrobione, wyżej).
+6. ~~Oczy: rogówka z refrakcją, cień powieki~~ (zrobione; linia łez jeszcze nie).
 7. Rendery z HDRI (dzień, złota godzina), zbliżenia, QA, raport do akceptacji.

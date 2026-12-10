@@ -19,7 +19,34 @@
      "path": "eyes/materials/brown_eye.png"
     },
     "roughness": 0.25
-   }
+   },
+   "procedural": "eye",
+   "eye": {
+    "size": 2048,
+    "iris": {
+     "inner": [
+      112,
+      70,
+      30
+     ],
+     "collarette": [
+      150,
+      112,
+      58
+     ],
+     "outer": [
+      88,
+      84,
+      52
+     ],
+     "limbal": [
+      34,
+      32,
+      28
+     ]
+    }
+   },
+   "procedural_status": "(W) eyes.py: MakeHuman's fitted low-poly eye gives only the place and the size; the ball (iris set 0.45 mm back under a 3.4 mm anterior chamber), the clear cornea (radius 7.8 mm, IOR 1.376, KHR_materials_transmission) and the painted hazel iris and sclera are built here; anatomy from textbook averages, colours chosen, not measured"
   },
   {
    "id": "Brows",
@@ -31,7 +58,18 @@
     },
     "alpha": "mask",
     "roughness": 0.7
-   }
+   },
+   "procedural": "brows",
+   "brows": {
+    "length_mm": [
+     5,
+     8
+    ],
+    "width_mm": 1.2,
+    "lift_mm": 0.4,
+    "keep_share": 0.02
+   },
+   "procedural_status": "(W) brow hairs painted into the skin from MakeHuman's brow strip (strokes 6 mm, 0.075 mm) plus cards with two or three thick hairs each for depth"
   },
   {
    "id": "Lashes",
@@ -39,10 +77,17 @@
    "material": {
     "albedo": {
      "kind": "file",
-     "path": "eyelashes/eyelashes01/eyelashes01.png"
+     "path": "eyelashes/eyelashes01/eyelashes01.png",
+     "recolour": [
+      40,
+      30,
+      24
+     ],
+     "alpha_scale": 0.85
     },
     "alpha": "mask",
-    "roughness": 0.7
+    "roughness": 0.7,
+    "albedo_status": "(W) MakeHuman's lashes recoloured from jet black to a dark brown and 15 % thinner (a middle-aged man's lashes, not mascara)"
    }
   },
   {
@@ -79,8 +124,24 @@
     },
     "normal": "hair/short02/short02_normal.png",
     "alpha": "mask",
-    "roughness": 0.6
-   }
+    "roughness": 0.45
+   },
+   "procedural": "hair",
+   "hair": {
+    "hat": "Hat",
+    "colour": [
+     98,
+     76,
+     58
+    ],
+    "grey": [
+     168,
+     160,
+     150
+    ],
+    "grey_share": 0.08
+   },
+   "procedural_status": "(W) a short men's cut grown over the head's skin (skin.hair_region: hairline, sideburns, round the ears, tapered nape) in three card layers; under the hat only a 2 cm band above its rim, pressed flat; the scalp under the cut darkened with short hairs in the skin"
   },
   {
    "id": "Shirt",
@@ -308,7 +369,19 @@
  "skin": {
   "albedo": "skins/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png",
   "roughness": 0.55,
-  "status": "(S) MakeHuman's middle-aged light-skinned male skin picture, CC0"
+  "status": "(S) MakeHuman's middle-aged light-skinned male skin picture, CC0",
+  "layout": {
+   "size": 4096,
+   "margin_px": 16,
+   "head": 1.45,
+   "hand": 1.9,
+   "body": 0.35,
+   "foot": 0.3,
+   "neck": 1.45
+  },
+  "layout_status": "(W) skin.py repack: the body's UV islands on a 4096 picture, MakeHuman's layout scaled by region (head with the neck x1.45, hands x1.9, the clothed rest x0.35, the feet in the boots x0.3): the face from 2.5 to ~7 px/mm, the hands from 1.2 to ~4.5; one material as before The skin the clothes leave bare round the neck (exposed_faces: no cloth along the face's normal within 4.5 cm, grown 2 rings under the collar) is cut off the torso's island and packed at the head's density (the neck below the head island was ~1.2 px/mm and showed as a smooth light patch).",
+  "detail": {},
+  "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here"
  },
  "hide": [
   [
