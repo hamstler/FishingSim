@@ -624,12 +624,41 @@ def rnm(base, detail):
     return r / np.maximum(np.linalg.norm(r, axis=2, keepdims=True), 1e-6)
 
 
+_DETAIL = {}
+
+
 def paint(item, g, ctx, assets, size, out_tex, folds=None):
-    """The item's pictures: returns (albedo RGB(A) uint8, normal RGB uint8 or None). With folds (folds.py's output
-    folder) a garment simulated there gets its folds: the fold normal map under the picture's own fine detail, the
-    fold AO over the colour."""
+    """The item's pictures: returns (albedo RGB(A) uint8, normal RGB uint8 or None, extras). With folds (folds.py's
+    output folder) a garment simulated there gets its folds: the fold normal map under the picture's own fine detail,
+    the fold AO over the colour. With material.photo (fabric.py) its pieces are turned upright first (the pictures made
+    in MakeHuman's layout resampled), the photographed cloth's coarse variation goes into the colour, the normal map
+    and a roughness map (extras["mr"]), its threads into an HDRP detail map (extras["detail"]) for a second UV set
+    (g["VT1"])."""
     m = item["material"]
     alb = m["albedo"]
+    ph = m.get("photo")
+    extras = {}
+    relay = None
+    # only the kept faces have pictures (what lies under a vest or inside the trousers was removed): the pieces are laid
+    # out, the second UV set and the resampling made over them alone (the shirt's tails took a third of the picture)
+    kept_g = dict(g, faces=[g["faces"][i] for i in g["keep"]], fuv=[g["fuv"][i] for i in g["keep"]])
+    if ph:
+        import fabric as fb
+        if ph.get("upright", True):
+            VT_new, phi_vt, rr = fb.relayout(kept_g, size, ph)
+            if rr["turned"]:
+                relay = (np.asarray(g["VT"], np.float64), VT_new, phi_vt, fb.fan_uv(kept_g["fuv"]))
+                g["VT_src"] = g["VT"]
+                g["VT"] = VT_new
+            extras["relayout"] = rr
+
+    def moved(img, normal=False):
+        """A picture made in MakeHuman's layout, in the turned one."""
+        if relay is None:
+            return img
+        old, new, phi, tt_all = relay
+        return fb.resample(img, old, new, tt_all, size, phi, normal=normal)
+
     tv, tt = tx.triangles([g["faces"][i] for i in g["keep"]], [g["fuv"][i] for i in g["keep"]])
     VT = g["VT"]
     normal = None
@@ -639,8 +668,9 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
         fa = Image.open(os.path.join(folds, item["id"] + "_fold_ao.png")).convert("L")
         if fn.size[0] != size:
             fn, fa = fn.resize((size, size), Image.LANCZOS), fa.resize((size, size), Image.LANCZOS)
-        fold_n = normals_of(np.asarray(fn))
-        fold_ao = np.asarray(fa).astype(np.float32) / 255
+        fold_n = normals_of(moved(np.asarray(fn), normal=True))
+        fold_ao = moved(np.asarray(fa)).astype(np.float32) / 255
+    mask = None
     if alb["kind"] == "file":
         im = Image.open(os.path.join(assets, alb["path"]))
         im = im.convert("RGBA" if m.get("alpha") else "RGB")
@@ -652,13 +682,23 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
                 rgb[..., :3] = np.asarray(alb["recolour"], np.uint8)
             if alb.get("alpha_scale") and rgb.shape[2] == 4:
                 rgb[..., 3] = np.clip(rgb[..., 3] * alb["alpha_scale"], 0, 255).astype(np.uint8)
+        col = None
     else:
         mpu = m_per_uv(g["P"], VT, tv, tt)
         m_per_px = mpu / size
         attrs = np.c_[g["T_pose"], g["part"][:, None].astype(np.float32)]
         amap, mask = tx.rasterize(size, VT, tv, tt, attrs)
         if alb["kind"] == "flannel":
-            part = np.rint(amap[..., 3]).astype(int)
+            # the check follows the pattern piece: each UV island takes one body part (fabric.island_parts), flat over
+            # its faces. Per texel (the corners' parts interpolated and rounded) the top of a sleeve was painted partly
+            # as torso and the check turned in steps along a diagonal at the shoulders
+            import fabric as fb
+            lab = fb.islands(kept_g, len(VT))
+            ip = fb.island_parts(kept_g, lab)
+            part_tri = np.array([ip[int(lab[t[0]])] for t in tt], np.float32)
+            flat = np.arange(3 * len(tt)).reshape(-1, 3)
+            pmap, _ = tx.rasterize(size, VT, flat, tt, np.repeat(part_tri, 3)[:, None])
+            part = np.rint(pmap[..., 0]).astype(int)
             jp = ctx["jpos"]
             arm = 0.5 * (jp["upperarm_l"] + jp["hand_l"])
             col = tx.flannel(size, amap[..., :3], part, mask, alb, m_per_px, torso_z=float(jp["spine_02"][2]),
@@ -667,31 +707,59 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
             col = tx.canvas(size, mask, alb, m_per_px)
         elif alb["kind"] == "tint":
             col = tx.tint(os.path.join(assets, alb["path"]), alb["colour"], size)
+            if relay is not None:
+                col = moved(np.clip(col * 255, 0, 255).astype(np.uint8)).astype(np.float32) / 255
         else:
             raise SystemExit("unknown albedo kind " + alb["kind"])
         if m.get("ao"):
             ao = tx.ao_map(os.path.join(assets, m["ao"]), size)
+            if relay is not None:
+                ao = moved((ao * 255).astype(np.uint8)).astype(np.float32) / 255
             col = col * (0.45 + 0.55 * ao[..., None])
         if fold_ao is not None:
             col = col * fold_ao[..., None]
-        col = tx.dilate(col.astype(np.float32), mask)
-        rgb = tx.to_srgb8(col)
         g["m_per_uv"] = round(mpu, 4)
     if m.get("normal"):
         nim = Image.open(os.path.join(assets, m["normal"])).convert("RGB")
         if nim.size[0] > size:
             nim = nim.resize((size, size), Image.LANCZOS)
-        normal = np.asarray(nim)
+        normal = moved(np.asarray(nim), normal=True)
         if fold_n is not None:
             px = m.get("fold_detail_mm", 6.0) / 1000 / (g.get("m_per_uv", 1.5) / size)
             normal = rnm(fold_n, fine_detail(normals_of(normal), px))
             normal = np.clip(normal * 127.5 + 128, 0, 255).astype(np.uint8)
     elif fold_n is not None:
         normal = np.clip(fold_n * 127.5 + 128, 0, 255).astype(np.uint8)
+    if ph and col is not None:
+        st = fb.load_set(ph["set"])
+        key = (ph["set"], ph.get("detail_px", 1024), ph.get("lowpass_mm", 3.0), ph.get("detail_albedo", 1.0),
+               ph.get("detail_normal", 1.0), ph.get("detail_smooth", 1.0))
+        if key not in _DETAIL:
+            _DETAIL[key] = fb.detail_map(st, ph)
+        dimg, L, drep = _DETAIL[key]
+        VT1, urep = fb.uv1_of(kept_g, np.asarray(VT, np.float64), st["tile_m"])
+        g["VT1"] = VT1
+        tt_all = fb.fan_uv(kept_g["fuv"])
+        uvmap, umask = tx.rasterize(size, VT, tt_all, tt_all, VT1.astype(np.float32))
+        mask = umask if mask is None else (mask | umask)
+        col, normal, rough = fb.base_layer(col, normal, mask, uvmap, L, ph, m.get("roughness", 0.8))
+        mr = np.zeros((size, size, 3), np.uint8)
+        mr[..., 0] = 255
+        mr[..., 1] = np.clip(rough * 255 + 0.5, 0, 255).astype(np.uint8)
+        extras.update(mr=mr, detail=dimg,
+                      report={"set": st["id"], "tile_m": round(st["tile_m"], 4), "detail": drep, **urep,
+                              "roughness_p5_p95": [round(float(x), 2) for x in np.percentile(rough[mask], [5, 95])],
+                              **({"relayout": extras["relayout"]} if "relayout" in extras else {})},
+                      detail_opt={"tile_m": round(st["tile_m"], 4), "source": st["source"], "licence": st["licence"]})
+        Image.fromarray(mr).save(os.path.join(out_tex, item["id"] + "_mr.png"))
+        Image.fromarray(dimg).save(os.path.join(out_tex, item["id"] + "_d.png"))
+    if col is not None:
+        col = tx.dilate(col.astype(np.float32), mask)
+        rgb = tx.to_srgb8(col)
     Image.fromarray(rgb).save(os.path.join(out_tex, item["id"] + "_a.png"))
     if normal is not None:
         Image.fromarray(normal).save(os.path.join(out_tex, item["id"] + "_n.png"))
-    return rgb, normal
+    return rgb, normal, extras
 
 
 def build(spec_path, out_dir, size, folds=None):
@@ -1268,7 +1336,7 @@ def build(spec_path, out_dir, size, folds=None):
                 if name == item["id"]:           # the QA files (polygons, cloth input) get the new ball
                     g.update(P=P_, faces=fs, fuv=fs, VT=UV_, keep=list(range(len(fs))), removed=[], removed_out=[])
             continue
-        rgb, normal = paint(item, g, ctx, assets, size, out_tex, folds)
+        rgb, normal, fx = paint(item, g, ctx, assets, size, out_tex, folds)
         mat = {"name": item["id"].lower(), "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
                                                                      "metallicFactor": 0,
                                                                      "roughnessFactor": item["material"].get("roughness", 0.8)}}
@@ -1276,16 +1344,30 @@ def build(spec_path, out_dir, size, folds=None):
         if normal is not None:
             mat["normalTexture"] = {"index": len(images)}
             images.append((png(normal), "image/png"))
+        if "mr" in fx:
+            # roughness from the photographed cloth (G); and its threads as an HDRP detail map on TEXCOORD_1
+            mat["pbrMetallicRoughness"]["roughnessFactor"] = 1.0
+            mat["pbrMetallicRoughness"]["metallicRoughnessTexture"] = {"index": len(images)}
+            images.append((png(fx["mr"]), "image/png"))
+            mat["extras"] = {"detail_map": dict(
+                texture=len(images), texCoord=1, **fx["detail_opt"],
+                packing="Unity HDRP detail map, linear (no sRGB): R albedo (0.5 neutral), G normal Y, "
+                        "B smoothness (0.5 neutral), A normal X; OpenGL normal; one tile of the photographed cloth "
+                        "per UV unit of TEXCOORD_1",
+                albedo_scale=1.0, normal_scale=1.0, smoothness_scale=1.0)}
+            images.append((png(fx["detail"]), "image/png"))
         if item["material"].get("alpha") == "mask":
             mat["alphaMode"] = "MASK"
             mat["alphaCutoff"] = 0.5
             mat["doubleSided"] = True
         materials.append(mat)
         mesh = bd.skinned_mesh(ctx, g["keep"], g["P"], g["W"], item["id"], len(materials) - 1,
-                               faces=g["faces"], fuv=g["fuv"], VT=g["VT"])
+                               faces=g["faces"], fuv=g["fuv"], VT=g["VT"], VT1=g.get("VT1"))
         meshes.append(mesh)
         report["items"][item["id"]] = {"source": item["source"], "vertices": mesh["vertices"],
                                        "triangles": int(len(mesh["T"])), "m_per_uv": g.get("m_per_uv")}
+        if "report" in fx:
+            report["items"][item["id"]]["photo"] = fx["report"]
     path = os.path.join(out_dir, spec["id"] + ".glb")
     bd.write_glb(path, spec, ctx, meshes, materials, images)
     # the faces removed under the clothes, in the modelled pose: see_qa.py checks that none of them can be seen
@@ -1315,7 +1397,8 @@ def build(spec_path, out_dir, size, folds=None):
         cin[gid + "/n"] = np.array([len(f) for f in fs], np.int32)
         cin[gid + "/f"] = np.concatenate([np.asarray(f) for f in fs]).astype(np.int32)
         cin[gid + "/fuv"] = np.concatenate([np.asarray(u) for u in fu]).astype(np.int32)
-        cin[gid + "/VT"] = np.asarray(ctx["VT"] if gid == "Body" else g["VT"], np.float32)
+        # (MakeHuman's layout: folds.py's maps are made in it, paint() turns them into a relaid one)
+        cin[gid + "/VT"] = np.asarray(ctx["VT"] if gid == "Body" else g.get("VT_src", g["VT"]), np.float32)
     np.savez_compressed(os.path.join(out_dir, "cloth_input.npz"), **cin)
     tgt, jpos = ctx["tgt"], ctx["jpos"]
     info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
@@ -1323,6 +1406,11 @@ def build(spec_path, out_dir, size, folds=None):
             "meshes": [m["name"] for m in meshes],
             "materials": {m["name"]: {"alpha": m.get("alphaMode") == "MASK"} for m in materials}}
     json.dump(info, open(os.path.join(out_dir, spec["id"] + ".json"), "w"), indent=1)
+    if spec.get("weight_fit"):
+        # the skin's weights refitted where the blend brings it out through the shirt in the animations (weight_fit.py:
+        # the glb's JOINTS_0/WEIGHTS_0 rewritten, positions and faces kept)
+        import weight_fit
+        report["weight_fit"] = weight_fit.fit(path, spec["weight_fit"])
     report["triangles"] = int(sum(len(m["T"]) for m in meshes))
     report["glb_bytes"] = os.path.getsize(path)
     json.dump(report, open(os.path.join(out_dir, "outfit_report.json"), "w"), indent=1)
