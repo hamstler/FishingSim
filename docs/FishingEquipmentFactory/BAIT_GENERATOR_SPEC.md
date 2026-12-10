@@ -284,7 +284,7 @@ Model w grze to rura po linii środkowej drutu: 10 boków, pierścień co 7° ł
 1. ~~Konik polny (`insect`)~~: zrobione (przynęty 0.3.0).
 2. Shader ruchu z TEXCOORD_1 w Unity (HDRP Shader Graph) i amplituda z `BaitWear.Appeal`.
 3. Przynęta dopasowana do linii drutu haczyka z ekwipunku. Od v0.3 gra chowa haczyk modelu przynęty i przesuwa przynętę na łuk właściwego haczyka (`BendBottom`), ale kształt przynęty zostaje z haczyka, na którym ją zrobiono.
-4. Jętka: ~~węższe, bardziej trójkątne skrzydła~~ (zrobione w 0.3.0); zostaje przezroczystość w grze (alfa w bake'u).
+4. ~~Jętka: węższe, bardziej trójkątne skrzydła (0.3.0); przezroczystość w grze~~: zrobione w 0.3.1 (specyfikacja `translucent`, alfa wypalana z koloru, materiał BLEND).
 5. Chrabąszcz: ~~matowe pokrywy z włoskami~~ (materiał `hairy`, 0.3.0); geometrycznych włosków na przedpleczu nie ma.
 6. Ochotka: puszka głowowa i posuwki.
 7. Miąższ skórki chleba i płatka: pory jako tekstura wysokości, a nie przemieszczenie siatki (przy niższej gęstości siatki brzeg robi się kanciasty).

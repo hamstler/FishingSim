@@ -41,7 +41,7 @@ Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikac
 | bait_ciasto | #10 | 2500 | 800 | 694 | 0.46 | `assets/models/baits/ciasto.glb` |
 | bait_skorka_chleba | #10 | 3000 | 800 | 694 | 1.71 | nie (wariant) |
 | bait_pedrak | #4 | 5000 | 1500 | 738 | 1.47 | `assets/models/baits/pedrak.glb` |
-| bait_jetka | #12 | 5000 | 1500 | 454 | 1.25 | `assets/models/baits/jetka.glb` |
+| bait_jetka | #12 | 5000 | 1500 | 454 | 1.40 | `assets/models/baits/jetka.glb` |
 | bait_chrabaszcz | #6 | 6000 | 1500 | 662 | 1.55 | `assets/models/baits/chrabaszcz.glb` |
 | bait_konik | #10 | 6000 | 1500 | 694 | 1.60 | `assets/models/baits/insect.glb` |
 | bait_kulka_czosnkowa | #6 | 3500 | 800 | 662 | 0.71 | `assets/models/baits/kulka_czosnkowa.glb` |

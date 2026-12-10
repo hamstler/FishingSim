@@ -310,6 +310,13 @@ namespace FishingSim.Game
                     Debug.Log($"SMOKE hooks: {hook} not drawn from its model, or the bait's own hook shows too");
                     ok = false;
                 }
+                // a see-through part (the mayfly's wings) under the water must be drawn opaque: the underwater pass and
+                // the refraction see only opaque depth, and the transparent wing vanished there
+                if (models.Contains("see-through parts see-through"))
+                {
+                    Debug.Log($"SMOKE hooks: {bait}'s see-through parts stay transparent under the water");
+                    ok = false;
+                }
                 if (!models.Contains($"opened {100f * bent:0}%"))
                 {
                     Debug.Log($"SMOKE hooks: {hook} worn {bent:0.0} is not opened by {100f * bent:0}%");

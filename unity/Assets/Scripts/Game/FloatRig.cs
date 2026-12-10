@@ -32,6 +32,12 @@ namespace FishingSim.Game
         private string _hookId = "";
         private Renderer[] _modelOwnHook = System.Array.Empty<Renderer>();
         private float _bent;
+        // see-through parts of the bait model (the mayfly's wings, glTF BLEND): in the air as made; under the water the
+        // renderer's opaque material (the same pictures) takes their place, since the underwater pass and the water's
+        // refraction see only opaque depth and colour, and a transparent wing below the surface vanished
+        private Renderer[] _seeThrough = System.Array.Empty<Renderer>();
+        private Material[][] _seeThroughAir = System.Array.Empty<Material[]>(), _seeThroughWet = System.Array.Empty<Material[]>();
+        private bool _seeThroughWetNow;
 
         /// <summary>
         /// The hook's wear (Profile.HookBent, 0 new .. HookQuality.WornOut): opens the factory model's bend by its morph
@@ -78,7 +84,8 @@ namespace FishingSim.Game
             $"hook model {(_hookModel != null ? _hookModel.name : _hookModelPending != null ? "loading" : "none")} ({_hookId}), "
             + $"bait model {(_model != null ? _model.name : _modelPending != null ? "loading" : "none")} ({_bait}), "
             + $"opened {(_hookModel != null ? OpenedOf(_hookModel) : "-")}, "
-            + $"its own hook {(_modelOwnHook.Length == 0 ? "-" : _modelOwnHook[0].enabled ? "shown" : "hidden")}, built hook {(_hookRenderer.enabled ? "shown" : "hidden")}";
+            + $"its own hook {(_modelOwnHook.Length == 0 ? "-" : _modelOwnHook[0].enabled ? "shown" : "hidden")}, built hook {(_hookRenderer.enabled ? "shown" : "hidden")}"
+            + (_seeThrough.Length == 0 ? "" : $", see-through parts {(_seeThroughWetNow ? "opaque (under water)" : "see-through")}");
 
         public bool Settled => _hookModelPending == null && _modelPending == null;
 
@@ -258,6 +265,7 @@ namespace FishingSim.Game
                 if (r.name.EndsWith("_Hook"))
                     own.Add(r);
             _modelOwnHook = own.ToArray();
+            FindSeeThrough(go);
             _model = go;
             _baitRenderer.enabled = false;
             FitModel();
@@ -288,6 +296,59 @@ namespace FishingSim.Game
                 t.localPosition = _hook.InverseTransformPoint(hookBend.position) - _hook.InverseTransformPoint(baitBend.position);
         }
 
+        /// <summary>Records the model's renderers with transparent materials and their opaque stand-ins.</summary>
+        private void FindSeeThrough(GameObject go)
+        {
+            var rs = new System.Collections.Generic.List<Renderer>();
+            var air = new System.Collections.Generic.List<Material[]>();
+            var wet = new System.Collections.Generic.List<Material[]>();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                Material? solid = null;
+                bool any = false;
+                foreach (var m in mats)
+                {
+                    if (m == null)
+                        continue;
+                    if (m.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast)
+                        any = true;
+                    else
+                        solid ??= m;
+                }
+                if (!any || solid == null)
+                    continue;
+                var w = (Material[])mats.Clone();
+                for (int i = 0; i < w.Length; i++)
+                    if (w[i] != null && w[i].renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast)
+                        w[i] = solid;
+                rs.Add(r);
+                air.Add(mats);
+                wet.Add(w);
+            }
+            _seeThrough = rs.ToArray();
+            _seeThroughAir = air.ToArray();
+            _seeThroughWet = wet.ToArray();
+            _seeThroughWetNow = false;
+        }
+
+        /// <summary>The see-through parts as made in the air, opaque under the water (only on a change).</summary>
+        private void WetSeeThrough(bool wet)
+        {
+            if (wet == _seeThroughWetNow || _seeThrough.Length == 0)
+                return;
+            _seeThroughWetNow = wet;
+            for (int i = 0; i < _seeThrough.Length; i++)
+                if (_seeThrough[i] != null)
+                    _seeThrough[i].sharedMaterials = wet ? _seeThroughWet[i] : _seeThroughAir[i];
+        }
+
+        /// <summary>The bait model's see-through parts are drawn opaque now (under the water), for the smoke test.</summary>
+        public bool SeeThroughOpaque => _seeThroughWetNow;
+
+        /// <summary>How many of the bait model's renderers have see-through parts.</summary>
+        public int SeeThroughParts => _seeThrough.Length;
+
         private void DropModel()
         {
             _modelPending = null;
@@ -295,6 +356,9 @@ namespace FishingSim.Game
                 Object.Destroy(_model);
             _model = null;
             _modelOwnHook = System.Array.Empty<Renderer>();
+            _seeThrough = System.Array.Empty<Renderer>();
+            _seeThroughAir = _seeThroughWet = System.Array.Empty<Material[]>();
+            _seeThroughWetNow = false;
             _baitRenderer.enabled = true;
             FitModel();
         }
@@ -403,6 +467,7 @@ namespace FishingSim.Game
                 _hook.gameObject.SetActive(true);
                 float water = Waves.HeightAt(_hookAt.x, _hookAt.z, Time.time);
                 bool wet = _hookAt.y < water;
+                WetSeeThrough(wet);
                 // gravity on the shot and hook (in the water less its buoyancy) against a quadratic drag: about
                 // a third of a metre a second sinking in the water, the swing of a pendulum in the air
                 var g = wet ? new Vector3(0f, -4f, 0f) : new Vector3(0f, -9.81f, 0f);

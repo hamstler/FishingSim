@@ -334,11 +334,48 @@ def organic(name, rough=0.5, coat=0.0, coat_rough=0.2, sss=0.0, sss_radius=(1.0,
     return m
 
 
+def _math(nt, op, a, b=None, clamp=False):
+    n = nt.nodes.new('ShaderNodeMath')
+    n.operation = op
+    n.use_clamp = clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            n.inputs[i].default_value = v
+        else:
+            nt.links.new(v, n.inputs[i])
+    return n.outputs[0]
+
+
+def _wing_veins(nt, along=22.0, across=8.0, width=0.07):
+    """Vein lines from the wing sheet's own UVMap (x across the chord, y along the wing): `across` longitudinal veins,
+    `along` crossveins wavering a little; 1 on a vein. Drawn in the material, they stay sharp at any bake size (the
+    sheet's 30 x 14 colour grid blurred them away)."""
+    uv = nt.nodes.new('ShaderNodeUVMap')
+    uv.uv_map = "UVMap"
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(uv.outputs['UV'], sep.inputs[0])
+    x, y = sep.outputs['X'], sep.outputs['Y']
+
+    def line(coord, k, w):
+        f = _math(nt, 'FRACT', _math(nt, 'MULTIPLY', coord, k))
+        return _math(nt, 'GREATER_THAN', _math(nt, 'ABSOLUTE', _math(nt, 'SUBTRACT', f, 0.5)), 0.5 - w / 2)
+    wob = _math(nt, 'ADD', y, _math(nt, 'MULTIPLY', _math(nt, 'SINE', _math(nt, 'MULTIPLY', x, 19.0)), 0.006))
+    return _math(nt, 'MAXIMUM', line(x, across, width), line(wob, along, width * 0.8))
+
+
 def membrane(name="Wing"):
-    """Insect wing: thin, see-through, faint interference colours; both faces drawn."""
+    """Insect wing: thin, see-through, faint interference colours, veins drawn from the sheet's UV; both faces drawn."""
     m, nt, b = base._bsdf(name)
     a = _attr(nt)
-    nt.links.new(a.outputs['Color'], b.inputs['Base Color'])
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'MULTIPLY'
+    nt.links.new(_wing_veins(nt), mix.inputs['Factor'])
+    nt.links.new(a.outputs['Color'], mix.inputs[6])
+    mix.inputs[7].default_value = (0.38, 0.36, 0.33, 1.0)
+    nt.links.new(mix.outputs[2], b.inputs['Base Color'])
     base._set(b, metallic=0.0, rough=0.25, spec=0.5, transmission=0.55, ior=1.4)
     _thin_film(b, 380.0, 1.5)
     m.use_backface_culling = False

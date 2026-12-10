@@ -45,6 +45,6 @@ Wykończenia haczyków (`FINISHES`): nikiel, black nickel, brąz, czerwony lakie
 | chityna (chrabąszcz, puszki głowowe) | „Col” (pokrywy, nalot, białe trójkąty); chropowatość 0,45, coat 0,22, sheen 0,15, bump |
 | pędrak | „Col” (przezroczysty kremowy, ciemny worek tylny, przetchlinki); SSS, mokry |
 | miękkie ciało (jętka) | „Col”; SSS |
-| skrzydło | membrana: transmisja 0,55, cienka warstwa, żyłki i plamy z „Col”, bez culling |
+| skrzydło | membrana: transmisja 0,55, cienka warstwa, plamy z „Col”, żyłki z UV skrzydła (`_wing_veins`), bez culling |
 
-Do GLB (v0.2) idzie wypalony materiał (`bait_bake.py`): kolor, normalne i ORM (chropowatość) z pełnego materiału Cycles na nowe UV siatki gry, 512 px (owady i skórka 1024 px). Nie przechodzą: SSS, coat, cienka warstwa, transmisja skrzydeł (w grze nieprzezroczyste). Żywiec zachowuje materiał modelu ryby z gry.
+Do GLB (v0.2) idzie wypalony materiał (`bait_bake.py`): kolor, normalne i ORM (chropowatość) z pełnego materiału Cycles na nowe UV siatki gry, 512 px (owady i skórka 1024 px). Nie przechodzą: SSS, coat, cienka warstwa. Transmisja skrzydeł przechodzi od 0.3.1 jako alfa (specyfikacja `translucent`: drugi materiał BLEND na tych samych teksturach, alfa z jasności koloru). Żywiec zachowuje materiał modelu ryby z gry.

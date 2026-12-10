@@ -1,7 +1,7 @@
 {
  "id": "bait_jetka",
  "generator": "bait_build",
- "generator_version": "0.2.0",
+ "generator_version": "0.3.1",
  "kind": "mayfly",
  "game_bait_id": "jetka",
  "hook": "hook_sode_12_red",
@@ -94,5 +94,21 @@
    "radius_mm": 13.0,
    "view": "side"
   }
- ]
+ ],
+ "translucent": {
+  "material": "Wing",
+  "light": [
+   0.66,
+   0.64,
+   0.52
+  ],
+  "dark": [
+   0.28,
+   0.24,
+   0.16
+  ],
+  "alpha_clear": 0.4,
+  "alpha_dark": 0.92,
+  "status": "P: E. danica dun wings smoky, see-through between the veins; spots and veins nearly opaque"
+ }
 }

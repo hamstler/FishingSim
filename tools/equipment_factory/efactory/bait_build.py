@@ -175,6 +175,19 @@ def render_sets(spec, o, objs, pts, mats, hook):
                 bpy.data.objects.remove(ob)
 
 
+def translucent(spec, ob):
+    """The see-through faces of a joined bait (spec "translucent": {"material": the master material's name, e.g.
+    "Wing", "light"/"dark": sRGB colours of the membrane and its veins, "alpha_clear"/"alpha_dark"}), or None."""
+    t = spec.get("translucent")
+    if not t:
+        return None
+    slots = {i for i, m in enumerate(ob.data.materials) if m is not None and m.name.split(".")[0] == t["material"]}
+    faces = [p.index for p in ob.data.polygons if p.material_index in slots]
+    if not faces:
+        return None
+    return dict(t, faces=faces)
+
+
 def export(spec, o, hook_info):
     """The game's LOD: rebuilt with the hook's LOD0, the bait collapsed to its budget, glTF-safe materials, every
     object under one root at LineAttach; mount points as empties."""
@@ -221,8 +234,11 @@ def export(spec, o, hook_info):
     for ob in bakeable:
         h = highs[ob.name]
         _, paths = bait_bake.bake(h, ob, ob.name, o["out"], px=int(spec.get("bake_px", 512)),
-                                  samples=int(spec.get("bake_samples", 16)))
+                                  samples=int(spec.get("bake_samples", 16)), translucent=translucent(spec, ob))
+        alpha = paths.pop("alpha", None)
         baked[ob.name] = {k: os.path.relpath(v, o["out"]).replace("\\", "/") for k, v in paths.items()}
+        if alpha:
+            baked[ob.name]["alpha"] = alpha
         bpy.data.objects.remove(h)
         if "Col" in ob.data.color_attributes:            # the colour is in the picture now: no COLOR_0 to multiply
             ob.data.color_attributes.remove(ob.data.color_attributes["Col"])

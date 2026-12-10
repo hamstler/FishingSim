@@ -89,21 +89,27 @@
  ],
  "notes": [
   "Ephemera adult: body 20 mm, wings 17 mm, tails 23 mm; hooked through the thorax",
-  "wings are opaque in the game's export (no alpha baked yet)"
+  "wings see-through in the game (spec translucent: alpha baked from the veins' colour)"
  ],
- "size_mb": 1.266,
+ "size_mb": 1.395,
  "baked": {
   "bait_jetka_Bait": {
    "col": "textures/bait_jetka_Bait_col.png",
    "nrm": "textures/bait_jetka_Bait_nrm.png",
-   "orm": "textures/bait_jetka_Bait_orm.png"
+   "orm": "textures/bait_jetka_Bait_orm.png",
+   "alpha": {
+    "texels": 102421,
+    "alpha_mean": 0.47,
+    "alpha_min": 0.4,
+    "alpha_max": 0.92
+   }
   }
  },
  "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
  "lod1": {
   "file": "bait_jetka_lod1.glb",
   "triangles_bait": 1500,
-  "size_mb": 1.148
+  "size_mb": 1.276
  },
  "installed_as": "jetka"
 }

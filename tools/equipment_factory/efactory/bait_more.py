@@ -697,7 +697,7 @@ def mayfly_on_hook(spec, hook, coll, mats):
         objs.append(emit(spec, name, sf, coll, m))
     return {"objects": objs, "points": {"BaitHeld": p},
             "notes": ["Ephemera adult: body %.0f mm, wings %.0f mm, tails %.0f mm; hooked through the thorax"
-                      % (Lb, wl, tl), "wings are opaque in the game's export (no alpha baked yet)"]}
+                      % (Lb, wl, tl), "wings see-through in the game (spec translucent: alpha baked from the veins' colour)"]}
 
 
 # ---------------------------------------------------------------- cockchafer (chrabąszcz)

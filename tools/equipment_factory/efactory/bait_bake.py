@@ -8,6 +8,9 @@ The game's LOD of a bait is its master mesh collapsed to a budget; the master ke
      (the master's shape and its bump), roughness;
   3. roughness packed into a glTF ORM picture (R occlusion 1, G roughness, B metallic) and a glTF-safe material with the
      three pictures; the pictures are saved as PNG beside the GLB (textures/) and packed into it by the exporter.
+  4. see-through parts (an insect's wings: spec "translucent"): the faces that wore that material keep a second glTF
+     material, the same pictures with the colour picture's alpha (BLEND); the alpha is painted from the baked colour
+     over those faces' UV islands only: light membrane -> alpha_clear, dark veins and spots -> alpha_dark.
 """
 import os
 
@@ -70,6 +73,45 @@ def _image(name, px, colour):
     return im
 
 
+def _island_mask(low, faces, px, grow=3):
+    """Texels covered by these faces in UVMap (rasterised triangle fans), grown by a few texels over the bake margin."""
+    me = low.data
+    uv = np.zeros(len(me.loops) * 2, np.float32)
+    me.uv_layers["UVMap"].data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2) * px
+    mask = np.zeros((px, px), bool)
+    for fi in faces:
+        p = me.polygons[fi]
+        ls = list(range(p.loop_start, p.loop_start + p.loop_total))
+        for k in range(1, len(ls) - 1):
+            a, b, c = uv[ls[0]], uv[ls[k]], uv[ls[k + 1]]
+            x0, x1 = int(max(0, np.floor(min(a[0], b[0], c[0])))), int(min(px - 1, np.ceil(max(a[0], b[0], c[0]))))
+            y0, y1 = int(max(0, np.floor(min(a[1], b[1], c[1])))), int(min(px - 1, np.ceil(max(a[1], b[1], c[1]))))
+            if x1 < x0 or y1 < y0:
+                continue
+            xs, ys = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(d) < 1e-12:
+                continue
+            w0 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / d
+            w1 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / d
+            inside = (w0 >= -0.02) & (w1 >= -0.02) & (1 - w0 - w1 >= -0.02)
+            mask[y0:y1 + 1, x0:x1 + 1] |= inside
+    for _ in range(grow):
+        g = mask.copy()
+        g[1:] |= mask[:-1]; g[:-1] |= mask[1:]; g[:, 1:] |= mask[:, :-1]; g[:, :-1] |= mask[:, 1:]
+        mask = g
+    return mask
+
+
+def _linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _luma(c):
+    return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
+
+
 def _bake_into(low, image, kind, sc, extrusion, ray):
     """Points every material slot of the light mesh at one image node, bakes one pass."""
     for m in low.data.materials:
@@ -96,9 +138,11 @@ def _bake_into(low, image, kind, sc, extrusion, ray):
         bpy.ops.object.bake(type=kind, margin=6)
 
 
-def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0):
+def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0, translucent=None):
     """high: the master object (Cycles material), low: the collapsed copy (same shape, same materials).
-    Returns the glTF material put on low (all its faces), and the picture paths."""
+    translucent: {"faces": polygon indices of low, "light"/"dark": sRGB colours of the membrane and its veins,
+    "alpha_clear"/"alpha_dark"} or None.
+    Returns the glTF material put on low (all its faces, the see-through ones get a second), and the picture paths."""
     sc = bpy.context.scene
     _gpu(sc)
     sc.cycles.samples = samples
@@ -118,7 +162,13 @@ def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0):
     high.select_set(True)
     low.select_set(True)
     bpy.context.view_layer.objects.active = low
-    col = _image(name + "_col", px, True)
+    if translucent and translucent.get("faces"):
+        col = bpy.data.images.new(name + "_col", px, px, alpha=True)      # RGBA: the wings' alpha goes in
+        col.colorspace_settings.name = 'sRGB'
+        col.alpha_mode = 'STRAIGHT'
+    else:
+        col = _image(name + "_col", px, True)
+
     nrm = _image(name + "_nrm", px, False)
     rgh = _image(name + "_rgh", px, False)
     _bake_into(low, col, 'DIFFUSE', sc, extrusion, ray)
@@ -133,6 +183,21 @@ def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0):
     o[1::4] = r[0::4]
     o[2::4] = metallic
     orm.pixels.foreach_set(o)
+    alpha_stats = None
+    if translucent and translucent.get("faces"):
+        mask = _island_mask(low, translucent["faces"], px)
+        c = np.zeros(px * px * 4, np.float32)
+        col.pixels.foreach_get(c)
+        c = c.reshape(px, px, 4)
+        # Image.pixels of an sRGB picture reads linear: the spec's sRGB colours are linearised to match
+        lo, hi = (_luma(_linear(np.asarray(translucent[k], np.float32))) for k in ("dark", "light"))
+        t = np.clip((hi - _luma(c[..., :3])) / max(hi - lo, 1e-3), 0.0, 1.0)
+        a0, a1 = float(translucent.get("alpha_clear", 0.35)), float(translucent.get("alpha_dark", 0.9))
+        c[..., 3] = np.where(mask, a0 + (a1 - a0) * t, 1.0)
+        col.pixels.foreach_set(c.ravel())
+        wing = c[..., 3][mask]
+        alpha_stats = {"texels": int(mask.sum()), "alpha_mean": round(float(wing.mean()), 3),
+                       "alpha_min": round(float(wing.min()), 3), "alpha_max": round(float(wing.max()), 3)}
     tex_dir = os.path.join(out_dir, "textures")
     os.makedirs(tex_dir, exist_ok=True)
     paths = {}
@@ -160,5 +225,22 @@ def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0):
     nt.links.new(nm.outputs['Normal'], pb.inputs['Normal'])
     low.data.materials.clear()
     low.data.materials.append(m)
+    if alpha_stats is not None:
+        w = m.copy()
+        w.name = name + "_wing_game"
+        wt = w.node_tree
+        tc = next(n for n in wt.nodes if n.type == 'TEX_IMAGE' and n.image == col)
+        wt.links.new(tc.outputs['Alpha'], wt.nodes["Principled BSDF"].inputs['Alpha'])
+        for attr, val in (("surface_render_method", 'BLENDED'), ("blend_method", 'BLEND')):
+            try:
+                setattr(w, attr, val)
+            except (AttributeError, TypeError):
+                pass
+        w.use_backface_culling = False
+        low.data.materials.append(w)
+        faces = np.zeros(len(low.data.polygons), np.int32)
+        faces[np.asarray(translucent["faces"], np.int64)] = 1
+        low.data.polygons.foreach_set("material_index", faces)
+        paths["alpha"] = alpha_stats
     bpy.data.materials.remove(bm_mat)
     return m, paths

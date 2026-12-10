@@ -13,6 +13,8 @@ Checks per bait (BUILD_DIR/<id>/):
   bake      base colour not flat (std >= MIN_STD over the islands), mean luminance MIN_LUM..MAX_LUM; normal map not
             flat everywhere and mostly facing out (mean B >= 0.6). The bake's misses inside the islands cannot be
             told from the black padding without rasterising the UVs: not checked (look at the renders).
+  translucent  (spec "translucent", e.g. the mayfly's wings) a BLEND material in the GLB and ALPHA_PART of the
+            colour picture's texels see-through (none = the alpha was lost, most = it leaked onto the body)
   Baits made from the game's own fish model (meta "lod1": null, no bake) skip the LOD1 and bake checks.
 Exit 1 when any bait fails. --sheet writes a contact sheet of the q34 material renders.
 """
@@ -33,6 +35,7 @@ LOD_EXTENT = 0.05
 MIN_STD = 0.025
 MIN_LUM, MAX_LUM = 0.03, 0.85
 MIN_NORMAL_STD = 0.002
+ALPHA_PART = (0.01, 0.6)       # share of the colour picture's texels with alpha < 1 (spec translucent)
 
 
 def glb_json(path):
@@ -116,6 +119,17 @@ def check(build, sid):
             bb = np.concatenate(bait)
             out = (bb.max(0) - bb.min(0)).max() / max((bh.max(0) - bh.min(0)).max(), 1e-6)
             rule("visible", out >= 0.15, "bait / hook extent %.2f (>= 0.15)" % out)
+    if spec.get("translucent"):
+        # see-through parts: a BLEND material in the GLB and a colour picture whose alpha is partly below 1
+        blend = [m.get("name", "?") for m in js.get("materials", []) if m.get("alphaMode") == "BLEND"]
+        col = [p for p in tex if "_col" in os.path.basename(p).lower()]
+        frac = 0.0
+        if col:
+            a = np.asarray(Image.open(col[0]).convert("RGBA"), dtype=np.float32)[..., 3] / 255
+            frac = float((a < 0.98).mean())
+        rule("translucent", blend and ALPHA_PART[0] <= frac <= ALPHA_PART[1],
+             "BLEND materials %s, %.1f %% of the colour picture see-through (%.0f-%.0f %%)"
+             % (blend or "none", 100 * frac, 100 * ALPHA_PART[0], 100 * ALPHA_PART[1]))
     for p in ([] if own_fish else tex):
         name = os.path.basename(p).lower()
         im = np.asarray(Image.open(p).convert("RGB"), dtype=np.float32) / 255
