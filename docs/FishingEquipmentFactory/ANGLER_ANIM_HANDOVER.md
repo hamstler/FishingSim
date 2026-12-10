@@ -1,0 +1,238 @@
+# Fabryka klipów wędkarza: przekazanie (angler-anim → angler-game)
+
+Stan na 2026-12-10, gałąź `claude/angler-anim-287156`. Ten plik wystarcza, żeby zbudować poprawne V0.6 bez znajomości historii. Szczegóły V0.5 (wyniki, poprawiona miara, ujęcia do oceny) są w `ANGLER_V05.md`.
+
+## 1. Stan
+
+**V0.5 (gotowe, commit 0fd50bc).**
+- 15 klipów przechodzi QA na każdej klatce przy 30 fps, na siatce V0.2 i na finalnej V0.3 `v03l`, z progami bez zmian.
+- Sprzęt: ławka `rod_spin_270_bench` i `assets/models/factory/reel_spin_3000.glb`.
+- Wyniki w `X:/Gra/angler-factory-builds/v05/`. Tam gra ma dziś klipy.
+
+**V0.6 (rozpoczęte, nieskończone).**
+
+Zrobione (commity 44372ce i ten z tym plikiem):
+- `anim_core.Reel` czyta kołowrotki rodziny fabryki (`family/game/reel_*.json`: `groups`, `points`, `real`).
+  - Pokrętło hamulca i gałkę znajduje po miejscu.
+  - Kabłąk obraca się wokół `BailAxis` o `BailOpenDeg` (116°).
+  - `ReelFoot` siedzi na `ReelMount`.
+  - Przełożenie, skok i promień nawinięcia bierze z `real` i `winding`.
+  - Stara ścieżka (json z `pivots`) działa jak w V0.5.
+- `anim_core.Rod` czyta z json wędki:
+  - `mounts_m`: ReelMount, GripPoint, RearGripPoint, RodRoot, RodTip;
+  - `grip.diameter_mm_at_grip` i `diameter_mm_rear`, jako `grip_radius` i `rear_radius`.
+- `anim_grip.solve_all`: z `grips.from_rod: true` średnice i położenie dolnika (`RearGripPoint`) idą z wędki, a nie z liczb ławki. Bez tej flagi V0.5 jest bez zmian.
+- `anim_scene` i `anim_preview`: materiały renderu dobierane z nazw materiałów rodziny (`family_finish`).
+- `specs/angler_anim_v06.json`:
+  - wędka `rod_raiden_270` (LOD1 + json), kołowrotek `reel_r001_hokuto_szczyt_c2500s` (L1);
+  - postawa według wzoru użytkownika i poprawki z recenzji Codexa (rozdział 5).
+- `anim_build.clip_cast`: opcjonalne klucze `pelvis_back`, `pelvis_release`, `pelvis_follow` (przeniesienie ciężaru) i `left_follow` (lewa dłoń puszcza dolnik po wyrzucie i opada przy biodrze, potem bierze gałkę).
+- `anim_build.clip_strike`: opcjonalne `top_pose` (szczyt zacięcia jako osobna poza `strike_top`, a nie poza holu).
+- `anim_build`: `pose_solver` per klip, `swivel_guide.clips` per klip, `frames_npz_units` w `clips.json`.
+
+Nie zrobione:
+- **Pełne rozwiązanie V0.6 na obecnym sprzęcie nie dobiegło końca.** Wynik próby jest w rozdziale 9.
+- **Finalne V0.6 czeka na dwa wejścia:**
+  - nowe rękojeści `rod_raiden_270` (rod-factory przebudowuje 198 rękojeści; ReelMount, GripPoint, RearGripPoint i `grip.*` się zmienią);
+  - nowa, mniejsza dłoń `v03m`: już gotowa (`X:/Gra/angler-factory-builds/v03m/angler_v03.glb`); chwyty i klipy trzeba na niej przeliczyć (`--regrip`) i sprawdzić QA na v03m.
+- Wynik ma trafić do `X:/Gra/angler-factory-builds/v06` (nie nadpisywać v05).
+- Warianty chwytu per kategoria kołowrotka (baitcasting, centerpin), cele dłoni względem punktów montażu w `clips.json`/`grips.npz` i QA każdego klipu na każdej wędce z `rod_catalog/*/*.json` i każdym kołowrotku z `family/game`. To zadania po V0.6 od Dostępu. Format danych trzeba uzgodnić z grą.
+
+## 2. Jak działa fabryka
+
+Czysty numpy i scipy, deterministycznie. Blender służy tylko do renderów, zawsze `-b` i przez kolejkę.
+
+| plik | rola |
+|---|---|
+| `anim_core.py` | szkielet (65 kości gry, skinning), dwukościowe IK z ciągłym skrętem (`twist_ref`), wędka i kołowrotek z fabryki (części i ich ramy: korbka, rotor, kabłąk, szpula z oscylacją, hamulec), odległość ze znakiem do siatek (KD-tree, normalne ważone polem, liczba nawinięć) |
+| `anim_grip.py` | chwyty na prawdziwych siatkach, liczone raz i trzymane w `OUT/grips.npz` (`--regrip` liczy od nowa); szczegóły niżej |
+| `anim_build.py` | klipy ze specu (`clip_<kind>`), solver póz, wypiekanie klatek, zapis GLB, `clips.json`, `frames.npz` |
+| `anim_qa.py` | QA każdej klatki |
+| `anim_preview.py`, `anim_scene.py`, `anim_render.py`, `anim_sheets.py` | sceny do renderu, render Blender, arkusze i MP4; `--review` daje ujęcia z raportu |
+| `specs/angler_anim_v0X.json` | każda liczba ze statusem: (S) ze źródła, (M) zmierzone, (P) z fizyki, (W) własny wybór |
+
+Nie zmieniać `body.py`, `outfit.py`, `clothes.py` ani `textures.py`: to siatka postaci (model-catalog).
+
+### Kolejność etapów w `anim_build.py`
+
+1. **Chwyty (`anim_grip.solve_all`):**
+   - prawa dłoń na stopce: stopka między środkowym a serdecznym palcem, kciuk na górze, sprawdzana przy 16 kątach rotora;
+   - wariant wskazującego zbierającego żyłkę z rolki (`hook`) i warianty `hold`/`release` do rzutu;
+   - lewa dłoń na gałce (szczypiec kciuk–wskazujący na ściankach gałki, reszta palców podwinięta), na dolniku, na drucie kabłąka, na obrzeżu pokrętła hamulca;
+   - palce domykane do styku, potem rozluźniane tam, gdzie wchodzą w sprzęt.
+2. **Klucze klipu:** funkcja `clip_<kind>` stawia klucze w `Track`:
+   - poza wędki: `rod_at` (punkt uchwytu w świecie), `rod_ypr` (odchylenie, pochylenie nad poziom, obrót);
+   - `torso` (skręt, pochylenie, skłon boczny), `pelvis` (przesunięcie miednicy względem bazy), `poles` (bieguny łokci), `look`;
+   - co trzyma lewa dłoń (`LEFT`) i prawa (`RIGHT`), stan kołowrotka (`theta` w obrotach, `bail`, `drag`, `slip`), `load`.
+
+   Nazwane pozy (`hold`, `wait`, `fight`, `strike_top`, `pump_low`/`pump_high`, `land`, `reach_*`, `cast_ready`) są w `spec.poses`.
+3. **Solver póz (`--solve-only` wystarczy do tego etapu):**
+   - W każdym kluczu i co `max_gap_s` między kluczami Nelder–Mead przesuwa uchwyt (do kilku cm) i obraca wędkę wokół blanku.
+   - Cel: oba nadgarstki w 0,85 progów QA, zasięg ≤ 0,93, przedramiona i grzbiety dłoni poza wędką.
+   - Kierunek wędki i czasy zostają z klipu.
+   - Wynik zapisuje się w cache `OUT/pose_solve/<klip>.json`. Klucz cache to wejścia plus `SOLVER_VERSION` (7), więc zmiana pozy, chwytu albo sprzętu rozwiązuje klip od nowa.
+   - Klip może mieć własny `pose_solver` (np. cast_prep: `max_gap_s` 0,1, `maxfev` 400, 3 starty).
+4. **Wypiekanie klatek (30 fps):**
+   - baza: `Idle_Loop` gry (oddech), stopy przyklejone w `stance` przez IK nóg;
+   - tułów rozłożony na miednicę i trzy kości kręgosłupa;
+   - wędka z ugięciem od `load`, wypychana z tułowia i nóg (`rod_clearance`);
+   - prawa ręka IK do uchwytu;
+   - lewa ręka do ramy tego, co trzyma, z przejściami odsuwanymi od sprzętu (`away`, `clearance`);
+   - łokieć (`swivel`) prowadzony za rozwiązanymi kątami najwyżej `swivel_guide.clips[klip]` (3°) albo `max_step_deg` (6°) na klatkę;
+   - palce mieszane z chwytów, głowa patrzy na `look`.
+5. **Zapis:**
+   - `angler_anim_v0X.glb`: szkielet, węzły napędowe `Rod`, `Rod_Seg*`, `Reel`, `Reel_*` i wszystkie klipy;
+   - `clips.json`: długość, pętla, zdarzenia (`release`, `hook_set`, `grab`, `drag_turned`), krzywe kołowrotka, fizyka rzutu, `frames_npz_units`;
+   - `frames.npz`: lokalne pozy, `Mrod`, stan kołowrotka; theta, drag i slip są w radianach.
+
+Nazw węzłów, klipów i zdarzeń oraz formatu `clips.json` nie zmieniać bez uzgodnienia z angler-game (gra je importuje).
+
+### Polecenia
+
+Zmienne użyte poniżej:
+- `PY=X:/Gra/FishingSim/build/venv/Scripts/python.exe`
+- `BL="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"`
+- `SPEC=tools/angler_factory/specs/angler_anim_v06.json`
+- `OUT=X:/Gra/angler-factory-builds/v06`
+
+Wszystko uruchamiać z katalogu repozytorium.
+
+```
+# 1) chwyty (raz; po zmianie dłoni albo rękojeści: --regrip)
+$PY -I -u tools/angler_factory/anim_build.py $SPEC $OUT --no-glb --clips hold_idle --regrip
+# 2) solver równolegle, jeden proces na klip (~15–40 min na 8 procesach)
+for c in cast_overhead_p100 cast_overhead_p70 cast_overhead_p35 cast_side_p70 cast_prep land_hand bail_close_hand fight_pump drag_tighten drag_loosen strike bail_close_crank fight_hold reel_loop hold_idle; do echo $c; done | \
+  OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 xargs -P 8 -I{} sh -c "$PY -I -u tools/angler_factory/anim_build.py $SPEC $OUT --clips {} --solve-only > $OUT/solve_{}.log 2>&1"
+# 3) pełne zbudowanie (czyta cache solvera) i QA każdej klatki
+$PY -I -u tools/angler_factory/anim_build.py $SPEC $OUT > $OUT/build.log 2>&1
+$PY -I tools/angler_factory/anim_qa.py $SPEC $OUT --every 1          # -> OUT/anim_qa.md, anim_qa.json; exit 1 przy FAIL
+$PY -I tools/angler_factory/anim_qa.py $SPEC $OUT --every 1 --skeleton <inna siatka.glb> --out $OUT/anim_qa_<nazwa>
+# 4) ujęcia do oceny (bok, 3/4, zbliżenia, z oczu, numery klatek) i render przez kolejkę
+$PY -I tools/angler_factory/anim_preview.py $SPEC $OUT $OUT/review_scenes --clips reel_loop,cast_overhead_p70,drag_tighten,fight_pump --step 1 --sheet 8 --review --span reel_loop:0:0.9
+bash /x/Gra/heavy-queue/run.sh "angler-game: render <klip>" "$BL" -b --factory-startup --python tools/angler_factory/anim_render.py -- $OUT/review_scenes/<klip>.npz $OUT/review_renders/<klip> --engine EEVEE --samples 16
+$PY -I tools/angler_factory/anim_sheets.py $OUT/review_scenes $OUT/review_renders $OUT/review_sheets --ffmpeg /x/Gra/tools/ffmpeg/bin/ffmpeg.exe
+```
+
+Jeden klip na szybko: `anim_build.py $SPEC $OUT --no-glb --clips strike` (solver i wypiekanie), potem `anim_qa.py ... --clips strike`.
+
+## 3. Progi QA i skąd się wzięły
+
+Progi wpisano do specu (`qa`), zanim cokolwiek zmierzono. **Nie obniżać ich, żeby klip przeszedł** (polecenie użytkownika). Jeśli próg okaże się fizycznie nieosiągalny, opisać to z liczbami.
+
+| miara | próg | dlaczego |
+|---|---|---|
+| kąty nadgarstka względem przedramienia | zgięcie 70°, wyprost 60°, promieniowe 20°, łokciowe 35° | czynny zakres ruchu dorosłego z zapasem; solver celuje w 0,85 tych liczb |
+| dłoń w wędce lub kołowrotku | 1,5 mm | grubość skóry pod naciskiem; odległość ze znakiem do prawdziwych siatek w każdej klatce |
+| lewa dłoń wobec części ruchomych | 1 mm | korbka, rotor i kabłąk obracają się przez dłoń, więc każde wejście widać |
+| szczypiec na gałce | kciuk i wskazujący −1,5…1,5 mm przy każdym kącie korbki | dłoń ma trzymać, a nie wisieć obok |
+| szczelina prawej dłoni na uchwycie | −1,5…3 mm | dłoń leży na rękojeści |
+| przedramię w tułowiu | 8 mm | rękaw na kamizelce się ugniata; ramię pominięte, bo pod pachą rękaw celowo wchodzi pod kamizelkę |
+| wędka w sylwetce (bez dłoni) | 10 mm | wędka może przycisnąć ubranie, nie może przejść przez ciało |
+| zasięg rąk i nóg | ≤ 0,98 | pełny wyprost wygląda jak zablokowany staw i łamie IK |
+| poślizg stóp | 5 mm; podeszwy −5…20 mm | stopy stoją |
+| rozdarte trójkąty | 1 % (krawędź > 1,8× i > 2 cm) | skinning nie rwie siatki |
+| korbka | tylko do przodu | kołowrotek nie kręci się wstecz |
+| krok łokcia na klatkę | bez progu, tylko informacja | przeskok gałęzi IK dawał dziesiątki cm |
+
+Miara „wędka w sylwetce” jest poprawiona: punkt jest w środku, gdy leży pod powierzchnią ≥ 6 z 8 najbliższych wierzchołków, a głębokość to ich mediana. Stara miara (jeden wierzchołek) dawała fałszywe trafienia przy mankietach i odwróconych normalnych rękawa. Liczby są w `ANGLER_V05.md`. Starą włącza `QA_ROD_NEAREST=1`.
+
+## 4. Wejścia V0.6
+
+| wejście | gdzie | uwagi |
+|---|---|---|
+| wędka | `X:/Gra/equipment-factory-builds/rod_catalog/rod_raiden_270/rod_raiden_270_lod1.glb` + `rod_raiden_270.json` | punkty z `mounts_m`, średnice z `grip`; **niczego nie wpisywać na sztywno**. rod-factory przebudowuje rękojeści i powiadomi o commicie, a po nim trzeba zrobić `--regrip` i rozwiązać od nowa |
+| kołowrotek | `X:/Gra/equipment-factory-builds/family/game/reel_r001_hokuto_szczyt_c2500s.glb` + `.json` | rama jak w całej rodzinie: +Y szpula do przodu, +Z do stopki, korbka po −X, gałka na +Z przy theta 0; przełożenie 5,1, skok 13,5 mm, kabłąk 116°, MaxWindingRadius 21,08 mm |
+| postać | dziś w specu `skeleton` = `X:/Gra/angler-factory-builds/v02/angler_v02.glb`; docelowo **`X:/Gra/angler-factory-builds/v03m/angler_v03.glb` (gotowe, model-catalog c2b09e7)**: dłoń 180 mm zamiast 200, w kostkach 85 mm zamiast 95, smuklejsze palce; te same kości, nazwy i hierarchia, nadgarstek w tym samym miejscu, kości palców o 10 % krótsze (stawy ×0,9 wokół nadgarstka); reszta jak v03l | chwyty liczą się na siatce dłoni ze `skeleton`, więc po zmianie dłoni potrzebne jest `--regrip` i nowy solver. QA na V0.3 przez `--skeleton` działa (dopasowanie póz po nazwach, `remap`); budowania ze `skeleton` = v03 jeszcze nie próbowano |
+| wzór postawy użytkownika | `C:/Users/naskr/AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc/side-session-notes/local_dcc8d681-0861-460b-8878-5e7aedbed3c2/referencja_postawa_wedkarza/` (README + rzuty postawa/zarzut50/zarzut100) | słowa użytkownika: „wzoruj się na tej postawie jeśli chodzi o całe body wędkarza i kończyny, dłonie rób dalej tak jak robisz” |
+| recenzja Codexa | `X:/Gra/angler-factory-builds/reviews/angler_v05_pozycje_codex_build29/README.md` + `poza_*.jpg` | oceny 5–8/10; tabela mówi, które dawne oceny wzięły się ze złego kadru (np. „wymach 4/10” z buildu 27 to ostatnia klatka klipu) |
+
+Liczby ze wzoru:
+- stopy 0,45–0,5 m w przód i tył, przednia noga pionowo, kolana ugięte;
+- wędka ~14° nad poziomem, prawa dłoń 1,15–1,2 m nad ziemią i ~0,3 m przed klatką, łokieć przy boku zgięty ~100°;
+- rzut 50 %: wędka ~35° za pionem nad prawym barkiem, dłonie przy głowie, tułów ~15° w tył;
+- rzut 100 %: prawa ręka prosto w przód na wysokości barku (~1,4 m), wędka ~25°, lewa dłoń przy biodrze.
+
+## 5. Co spec v06 już zmienia (wzór + Codex)
+
+| miejsce | było (v05) | jest (v06) | skąd |
+|---|---|---|---|
+| `stance` | stopy 0,6 m przód–tył, 0,49 m w bok | ~0,46 m i ~0,25 m | wzór; Codex: w bok o 10–15 cm węziej |
+| `pelvis_drop` | [0, −0,04, 0] | [0, −0,07, 0,03] | ugięte kolana, miednica ku przedniej nodze |
+| `hold` / `wait` | rod_at y 1,08/1,03, pochylenie 30°/14° | y 1,15/1,12, z 0,36/0,37, pochylenie 14°/10° | wzór 14°; Codex: reel_loop 30° → 14°, dłoń 8–12 cm wyżej |
+| `reach_*` | — | +6 cm w górę i w przód | za wyższym trzymaniem |
+| `poles` (lewy łokieć) | x 0,35 | x 0,22, y −0,5 | Codex: lewy łokieć 4–6 cm bliżej żeber |
+| `cast.seat_back` | [−0,22, 1,65, 0,24] | [−0,2, 1,61, 0,12] | Codex: dłoń 12–15 cm bliżej ucha |
+| `cast.seat_release` | z 0,515 | z 0,47 | Codex: zostawić zapas na wymach |
+| `cast.seat_follow`, `follow_pitch` | 1,27 m, 20° | 1,4 m, 25° | wzór 100 %: dłoń na wysokości barku, wędka 25° |
+| `cast.torso_back` | pochylenie −6 | −14 | wzór: tułów ~15° w tył |
+| `cast.pelvis_*` | — | tył [0, −0,11, −0,05] → wyrzut [0, −0,08, 0,05] → wymach [0, −0,09, 0,1] | Codex: przeniesienie ciężaru |
+| `cast.left_follow` | lewa zostaje na dolniku | lewa puszcza dolnik i opada przy lewym biodrze | wzór i Codex (wymach) |
+| `strike` | szczyt = poza `fight` | `top_pose: strike_top`: wędka 75°, dłoń 1,25 m i bliżej żeber, tułów −10°, miednica w tył | Codex 5/10: zacięcie wyglądało jak hol |
+| `fight` | rod_at z 0,27 | z 0,22, miednica [0, −0,09, −0,03] | Codex: chwyt bliżej żeber, ciężar w tył |
+| `pump_high` | z 0,25, tułów −6 | z 0,17, tułów −11, miednica wyżej (−0,05) | Codex: nogi i tułów w pompowaniu |
+| `land` + `land_hand.free` | dłoń przy grab na 1,03 m, 0,32 m przed postacią | 0,9 m, 0,43 m; tułów +10° w przód, miednica −0,13 | Codex: dłoń 15–20 cm niżej i dalej w przód |
+| `reach_drag` | tułów 8, look y 1,0 | tułów 4, look y 1,08 | Codex: mniejszy skłon głowy |
+
+Z recenzji Codexa niezrobione:
+- **Hamulec:** przeciwny obrót przedramienia przy dokręcaniu i luzowaniu, dłoń przy czole szpuli. Obrót już ma przeciwne znaki (+45° / −40°), ale chwyt hamulca jest jeden. Potrzebne byłyby dwa chwyty startowe albo większy `catch_offset_deg` w przeciwne strony.
+- **Zamach:** lewa dłoń wyżej, ku brodzie. Wynika z geometrii wędki (dłoń trzyma dolnik), więc to sprawa `seat_back` i `rod_ypr`, a nie osobny cel.
+- **Przygotowanie rzutu:** prawy łokieć niżej.
+- **Łata na prawym barku w wymachu** (`bark_05_090.jpg`): przez koszulę prześwituje skóra lub wnętrze rękawa. To siatka i wagi V0.3 (model-catalog) albo skrajna poza barku. QA tego nie mierzy.
+
+## 6. Pułapki i to, co już zawiodło
+
+- **Globalne `swivel_guide` 3° łamie rzuty, cast_prep i kabłąk ręką** (nadgarstek łokciowy 44°, promieniowy 20–24°, wyprost 63°). Dlatego 3° jest tylko per klip, w spokojnych klipach.
+- **Zmiana specu w trakcie solvera:** procesy czytają spec przy starcie. Zmiana pozy w trakcie miesza wersje. Zatrzymać, poprawić, uruchomić od nowa; cache rozpozna, co trzeba policzyć.
+- **Zamieniając linię `reel` w specu, nie zgubić `drag_turns_full`** (3.0). Bez niego klipy hamulca padają na `KeyError`.
+- **Edycje specu skryptem:** `"pose_solver": {` występuje dwa razy (globalnie i w klipie). Kotwiczyć z wcięciem i sprawdzać `count == 1`.
+- **cast_prep jest najtrudniejszy:** lewa dłoń między kabłąkiem, dolnikiem i gałką przy obracanej wędce. Wymaga `max_gap_s` 0,1, 400 wywołań, 3 startów i pozy `reach_bail_prep` (rod_ypr [45, 26, −15]). Na v06 (sprzęt i postawa) koszt w t = 1,79 s wyszedł 75 przy dobrych wartościach < 3, czyli do poprawy.
+- **Hamulec:** zakres promieniowo-łokciowy nadgarstka (20 + 35 = 55°, solver 0,85 → 47°) mieści jeden obrót bez przekładania palców. 54° (krok kółka w grze) się nie mieści, stąd +45° i −40°.
+- **Przeskok skrętu przedramienia o 180°** był w V0.5 źródłem złych nadgarstków. Nie usuwać `twist_ref` z `two_bone`.
+- **Fałszywe trafienia starej miary wędki** opisuje rozdział 3.
+- **Prawy kciuk 23–26 mm od celu** w logu chwytu to wskazówka, a nie błąd: kciuk leży tam, gdzie dotyka rękojeści. Było tak też w V0.5, które przeszło.
+- **Blender:** tylko `-b` i tylko przez kolejkę. **Python:** zawsze `-I`.
+- **Wędki z katalogu** mają LOD0–LOD3. Do kolizji i renderu brać LOD1, jak ławka w V0.5.
+
+## 7. Otwarte punkty
+
+1. Zbudować V0.6 na finalnej `rod_raiden_270` i dłoni `v03m`:
+   - `skeleton` w specu na v03m, `--regrip`, solver, build do `X:/Gra/angler-factory-builds/v06`;
+   - QA każdej klatki, ujęcia do oceny ze wzorem obok;
+   - raport do Dostępu i do gry.
+2. Recenzja Codexa ponownie na v06 w grze (angler-game).
+3. Dalsze zadania od Dostępu:
+   - warianty chwytu per kategoria kołowrotka;
+   - cele dłoni względem punktów montażu;
+   - QA wszystkich wędek i kołowrotków;
+   - merge `graphics-overhaul` (35b2ecf).
+4. Z raportu V0.5:
+   - przejścia między klipami (różnice `Mrod`, faza korbki);
+   - P1: różnice mocy rzutu i praca ciała w holu;
+   - odkładanie na podpórkę.
+
+## 8. Notatka sesji
+
+Ostatnia notatka angler-anim: `side-session-notes/local_dcc8d681-0861-460b-8878-5e7aedbed3c2/angler-v05-animacje.md`.
+
+## 9. Ostatnia próba V0.6 (obecny sprzęt, przed nową rękojeścią i dłonią)
+
+Spec v06 (wzór i Codex), wędka raiden_270 sprzed nowych rękojeści, siatka V0.2 (`skeleton` w specu), solver na 8 procesach od 12:38. Zatrzymany po ~47 min, zgodnie z poleceniem Dostępu (limit ~30 min).
+
+- **Rozwiązane 13 z 15 klipów:** hold_idle, reel_loop, bail_close_crank, bail_close_hand, drag_tighten, drag_loosen, strike, fight_hold, fight_pump, land_hand, cast_overhead_p35, p70, p100.
+  - Pliki: `X:/Gra/angler-factory-builds/v06_proba/` (`grips.npz`, `pose_solve/`, logi solvera w `solve_logs/`, skrypt równoległy `solve_all.sh` z parametrami SPEC, OUT, LOGS, P).
+- **Nierozwiązane:** cast_prep (21 kluczy, wysokie koszty, np. 269 → 5,8) i cast_side_p70 (16 kluczy).
+- **Koszty końcowe kluczy** (cel < ~1, koszt rośnie z naruszeniem 0,85 progów nadgarstka i zasięgu):
+  - wysokie: strike 4,5, cast_overhead_p35 5,2, cast_prep 5,8;
+  - pozostałe: 0,7–2,7.
+
+  Wysoki koszt nie oznacza, że QA nie przejdzie, ale te klipy trzeba sprawdzić najpierw. Najpewniej poprawi je złagodzenie pozy `strike_top` (np. wędka 70° zamiast 75°, `rod_at` z 0,22) i `seat_back` rzutu.
+- **QA v06_proba nie zostało dokończone.** Uruchomić:
+
+```
+PY=X:/Gra/FishingSim/build/venv/Scripts/python.exe; SPEC=tools/angler_factory/specs/angler_anim_v06.json; OUT=X:/Gra/angler-factory-builds/v06_proba
+C=hold_idle,reel_loop,bail_close_crank,bail_close_hand,drag_tighten,drag_loosen,strike,fight_hold,fight_pump,land_hand,cast_overhead_p35,cast_overhead_p70,cast_overhead_p100
+$PY -I -u tools/angler_factory/anim_build.py $SPEC $OUT --no-glb --clips $C > $OUT/build.log 2>&1   # czyta cache, nie rozwiązuje od nowa
+$PY -I tools/angler_factory/anim_qa.py $SPEC $OUT --every 1 --clips $C                              # -> $OUT/anim_qa.md
+```
+
+Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m chwyty (`--regrip`) i solver trzeba policzyć od nowa, do `X:/Gra/angler-factory-builds/v06`.
