@@ -886,3 +886,31 @@ Arkusze: `renders/bait_new_mat_v0.2.jpg` (nowe przynęty), `bait_new_scale_v0.2.
 Kontrola GLB (`check_glb.py`, import do pustej sceny): konopie, skórka, pędrak, jętka, chrabąszcz i dendrobena w LOD0 i LOD1 mają tekstury, punkty montażowe i właściwe wymiary w mm. LOD1 różni się od LOD0 tylko obrysem z bliska.
 
 Zostaje (v0.3): ~~jętka ma za szerokie skrzydła, a w grze są nieprzezroczyste~~ (poprawione w 0.3.0 i 0.3.1). Pokrywy chrabąszcza wciąż trochę błyszczą. Brzeg skórki chleba jest kanciasty.
+
+## Wędki: chwyt V0.5.2 (2026-12-10)
+
+Narzędzie: `cad/rod_grip.py BUILDS`. Zapisuje `mounts_m.GripPoint`, `mounts_m.RearGripPoint` i `grip` w `<id>.json`, a puste węzły dopisuje we wszystkich GLB (hero i LOD1–3). Zmienia tylko część JSON pliku GLB, siatek nie dotyka. Wynik kontroli jest w `BUILDS/grip_qa.json`.
+
+Kontrola automatyczna, 198 wędek, 792 GLB, 0 błędów:
+- węzeł istnieje i zgadza się z JSON-em do 0,01 mm, punkt leży na osi (x = z = 0);
+- oś jest wewnątrz części: z osi wychodzi 180 promieni w płaszczyźnie przekroju i każdy trafia w przekrój siatki;
+- średnica w przekroju siatki hero (90. percentyl najdalszych trafień; rowki, kanał stopki i okienko uchwytu obniżają tylko część promieni) zgadza się z JSON-em ±0,5 mm. Maksymalny błąd 0,34 mm, średni 0,06 mm.
+
+Uwagi:
+- **13 wędek z rękojeścią carp_abbrev** (rod_stalker_*, rod_karpik_*, rod_koi_*, rod_nordkapp_*, rod_esox_deadbait_*):
+  - OCC zostawił w siatce hero tylny chwyt EVA bez pierścieni między −311 a −257 mm, więc siatka jest tam stożkiem bez wybrzuszenia z projektu.
+  - W tym miejscu siatka ma 25,5 mm, a projekt 26,4 mm.
+  - JSON podaje średnicę zmierzoną na siatce (na niej zamyka się dłoń), a wartość projektową w `diameter_mm_rear_design` (`diameter_source`).
+  - Naprawa wymaga przebudowy tych siatek.
+- **LOD-y** (tylko ostrzeżenia, 264):
+  - LOD1 teseluje chwyty z tolerancją kątową 0,8 rad, więc mają 8 boków i rzadkie pierścienie; średnica wychodzi do 3,4 mm mniejsza niż w projekcie.
+  - LOD2 i LOD3 (lathe 12/10) odbiegają do 0,41 / 0,85 mm.
+  - Dłonie trzymają siatkę hero.
+- W katalogu nie ma wędek castingowych ze spustem ani muchowych czy podlodowych: wszystkie 198 mają kołowrotek stały pod uchwytem `pipe_downlocking`, więc `trigger` = false.
+- Rama RodRig jest wspólna (zaślepka −330, siedzisko 22–144 mm), dlatego `GripPoint` (0, 100, 0) i `RearGripPoint` (0, −264, 0) wypadają tak samo wszędzie poza carp_abbrev (−274: tylny chwyt ma 76 mm, dłoń na jego środku).
+- Średnice różnią się między wędkami: tył 21,1–28,4 mm; w miejscu prawej dłoni wszędzie 20,5 mm (korpus uchwytu).
+- Blender (import glTF): węzły `GripPoint` i `RearGripPoint` w hero i LOD3 wczytują się w swoich miejscach.
+- Ścieżka budowania (`rod_spin.build` → `rod_build`), pełny build kontrolny rod_stalker_270 (`X:/Gra/equipment-factory-builds/rod_grip_check`):
+  - te same punkty (0, 0,1, 0) i (0, −0,274, 0), styl carp_duplex, `extras.grip` w GLB hero i LOD1–3;
+  - OCC znów teseluje tylny chwyt bez wybrzuszenia (25,52 mm wobec 26,36 mm z projektu). Build zapisuje średnicę z projektu, dlatego **po każdej przebudowie wędek trzeba uruchomić `cad/rod_grip.py BUILDS`**: wpisuje średnice z siatki i sprawdza wynik.
+- Przy okazji: `rod_build --textures` wymaga, żeby folder wyjściowy i tekstury były na tym samym dysku (`os.path.relpath`). Wcześniej tego nie odnotowano.

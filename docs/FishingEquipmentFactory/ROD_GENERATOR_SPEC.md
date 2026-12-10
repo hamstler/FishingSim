@@ -92,7 +92,8 @@ Budowa jednej przelotki:
 |---|---|---|
 | RodRoot | (0, −330, 0) | korzeń |
 | ReelMount | (0, 100, −10,25): górna powierzchnia korpusu pod stopką, tu wchodzi `ReelFoot` | korzeń |
-| GripPoint | (0, 30, 0): oś pod dłonią, za nakrętką. `GripRight` w grze ma dziś (0, 30, 30): dłoń na górze | korzeń |
+| GripPoint | (0, 100, 0) od wersji 0.5.2: środek prawej dłoni na osi, na wysokości stopki kołowrotka. Nóżka kołowrotka wypada między palcem środkowym a serdecznym (P). Do 0.5.1 był to (0, 30, 0) | korzeń, `extras.grip` |
+| RearGripPoint | środek lewej dłoni przy rzucie oburęcznym, na osi przy końcu najdalszego chwytu (0.5.2) | korzeń |
 | RodBendReference | (0, 250, 0); stawy `joints_m` w JSON (11 punktów) | korzeń |
 | LineGuidePoint0..7 | środki wkładów (tabela) | dziecko swojej `SegN` |
 | RodTip | środek wkładu szczytowej | dziecko `Seg9` |
