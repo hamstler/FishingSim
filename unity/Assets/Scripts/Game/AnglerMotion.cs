@@ -234,6 +234,7 @@ namespace FishingSim.Game
                     motion._knobLocal = new Vector3(-((float)k[0] - (float)p[0]), (float)k[1] - (float)p[1], (float)k[2] - (float)p[2]);
             }
 
+            ReadBodyFacts(body);
             Dress(body);
             foreach (var r in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
@@ -248,6 +249,9 @@ namespace FishingSim.Game
                 bool lod = r.gameObject.name.Contains("_LOD");
                 if (firstPerson && lod)
                     r.enabled = false;
+                // the head's parts, drawn in first person only when the head is shown (the hair alone is ~100k triangles)
+                if (firstPerson && !lod && System.Array.IndexOf(HeadParts, r.gameObject.name) >= 0)
+                    motion._headParts.Add(r);
             }
             motion._right = motion.MakeArm("r");
             motion._left = motion.MakeArm("l");
@@ -256,6 +260,29 @@ namespace FishingSim.Game
         }
 
         private static readonly HashSet<Mesh> Tangented = new();
+
+        /// <summary>The meshes on the head (hidden with it in first person).</summary>
+        private static readonly string[] HeadParts = { "Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue", "Hat" };
+
+        private readonly List<Renderer> _headParts = new();
+
+        // the body's facts (angler_v03.json, written by angler_import.py): where the irises lie on the eye picture and
+        // whether the model has a cornea of its own over a recessed iris (v03h on)
+        private static Vector4 _iris = new(0.293f, 0.291f, 0.707f, 0.703f);
+        private static float _irisRadius = 0.11f;
+        private static bool _ownCornea;
+
+        private static void ReadBodyFacts(GameObject body)
+        {
+            _ownCornea = ModelLibrary.Find(body.transform, "Cornea") != null;
+            if (ModelLibrary.Json(BodyId) is not { } text)
+                return;
+            var j = JObject.Parse(text);
+            if (j["iris"] is JArray a && a.Count == 4)
+                _iris = new Vector4((float)a[0], (float)a[1], (float)a[2], (float)a[3]);
+            if (j["iris_radius"] != null)
+                _irisRadius = (float)j["iris_radius"]!;
+        }
 
         /// <summary>The bodies without the skin under the sleeves, by the imported mesh.</summary>
         private static readonly Dictionary<Mesh, Mesh> Sleeved = new();
@@ -395,14 +422,19 @@ namespace FishingSim.Game
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                     if (mats[i] != null)
-                        mats[i] = MaterialFor(mats[i]);
+                    {
+                        if (MaterialFor(mats[i]) is { } m)
+                            mats[i] = m;
+                        else
+                            r.enabled = false;  // a cornea without its graph: FS/Eye's own wet coat does instead
+                    }
                 r.sharedMaterials = mats;
             }
         }
 
         private static readonly Dictionary<string, Material> Mats = new();
 
-        private static Material MaterialFor(Material src)
+        private static Material? MaterialFor(Material src)
         {
             string slot = src.name.Replace(" (Instance)", "").Trim().ToLowerInvariant();
             if (Mats.TryGetValue(slot, out var done) && done != null)
@@ -419,15 +451,25 @@ namespace FishingSim.Game
                 if (src.HasProperty(n)) { rough = src.GetFloat(n); break; }
             var albedo = Tex("baseColorTexture", "_BaseMap", "_MainTex", "_BaseColorMap");
             var normal = Tex("normalTexture", "_BumpMap", "_NormalMap");
+            var mr = Tex("metallicRoughnessTexture", "_MetallicGlossMap");
+            float cutoff = -1f;
+            foreach (var n in new[] { "alphaCutoff", "_AlphaCutoff" })
+                if (src.HasProperty(n)) { cutoff = src.GetFloat(n); break; }
             string shader = slot switch
             {
                 "skin" => "FS/Skin",
                 "eyes" => "FS/Eye",
+                "cornea" => "FS/Cornea",
                 "hair" or "brows" or "lashes" => "FS/Hair",
                 "shirt" or "trousers" or "vest" or "hat" => "FS/Cloth",
                 _ => "FS/LitTex",
             };
             var s = Shader.Find(shader);
+            if (s == null && slot == "cornea")
+            {
+                Debug.LogWarning("ANGLER no shader FS/Cornea: the cornea is hidden");
+                return null;
+            }
             if (s == null)
             {
                 Debug.LogWarning($"ANGLER no shader {shader}, {slot} falls back to FS/LitTex");
@@ -444,6 +486,13 @@ namespace FishingSim.Game
             switch (shader)
             {
                 case "FS/Skin":
+                    // the model's occlusion (R) and roughness (G) where it has the picture (v03h on)
+                    if (mr != null)
+                    {
+                        m.SetTexture("_MRMap", mr);
+                        m.SetFloat("_UseMR", 1f);
+                    }
+                    m.SetFloat("_BumpScale", normal != null ? 1f : 0f);
                     m.SetFloat("_Smooth", 0.42f);
                     m.SetFloat("_Pores", 1f);
                     m.SetFloat("_PoreScale", 900f);
@@ -451,11 +500,20 @@ namespace FishingSim.Game
                     break;
                 case "FS/Eye":
                     m.SetFloat("_Smooth", 0.9f);
+                    m.SetVector("_Iris", _iris);
+                    m.SetFloat("_IrisRadius", _irisRadius);
+                    // the model's own cornea and recessed iris: the depth is in the geometry, the rim painted
+                    m.SetFloat("_IrisDepth", _ownCornea ? 0f : 0.0025f);
+                    m.SetFloat("_Limbal", _ownCornea ? 0.15f : 0.45f);
+                    break;
+                case "FS/Cornea":
+                    m.SetFloat("_Smooth", 0.97f);
+                    m.SetFloat("_Alpha", 0.06f);
                     break;
                 case "FS/Hair":
                     m.SetFloat("_Smooth", slot == "hair" ? 0.55f : 0.35f);
                     m.SetFloat("_Aniso", slot == "hair" ? 0.8f : 0.3f);
-                    m.SetFloat("_Cutoff", slot == "hair" ? 0.45f : 0.4f);
+                    m.SetFloat("_Cutoff", cutoff > 0f ? cutoff : slot == "hair" ? 0.45f : 0.4f);
                     m.SetFloat("_BumpScale", normal != null ? 1f : 0f);
                     m.SetFloat("_Cull", 0f);
                     break;
@@ -967,6 +1025,8 @@ namespace FishingSim.Game
                 return;
             // the head hidden (the camera is inside it); its scale is never keyed by the clips
             _head.localScale = Vector3.one * (HideHead ? 0.001f : 1f);
+            foreach (var r in _headParts)
+                r.enabled = !HideHead;
             // the body under the eyes: the eyes (12 cm over the neck joint, 9 cm ahead) 6 cm behind the camera
             var eyes = _neck.position + transform.rotation * new Vector3(0f, 0.12f, 0.09f);
             var want = _camera.transform.position - transform.forward * 0.06f;

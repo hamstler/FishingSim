@@ -514,11 +514,14 @@ spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world", ma
 
 # ---- the factory angler (Project Precision V0.4: Game/AnglerMotion) -------------------------------------------------
 # skin: subsurface scattering with HDRP's Skin profile; hair, brows, lashes: anisotropic strands, cut out, both faces;
-# eyes: the iris refracted under a wet cornea (clear coat); cloth: woven micro-relief over the garment's normal map
+# eyes: the iris refracted under a wet cornea (clear coat); the model's own cornea (v03h on): clear, transparent, only
+# the highlights; cloth: woven micro-relief over the garment's normal map
 spec(name="Skin", hlsl="FSCharacter.hlsl", normal_space="world", material="subsurface", profile="skin", thickness=0.35,
-     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_Smooth", "float", 0.42), ("_Pores", "float", 1.0),
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_MRMap", "tex", "white"), ("_UseMR", "float", 0.0), ("_Smooth", "float", 0.42), ("_Pores", "float", 1.0),
             ("_PoreScale", "float", 900.0), ("_Thickness", "float", 0.35), ("_Cull", "float", 2.0)],
-     frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_Smooth", "_Pores", "_PoreScale", "_Thickness"],
+     frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_MRMap", "_UseMR",
+                         "_Smooth", "_Pores", "_PoreScale", "_Thickness"],
            ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Thickness", "SubsurfaceMask"]))
 spec(name="Hair", hlsl="FSCharacter.hlsl", normal_space="world", material="anisotropy", clip=True, sided=1,
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
@@ -528,9 +531,14 @@ spec(name="Hair", hlsl="FSCharacter.hlsl", normal_space="world", material="aniso
            ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Alpha", "AlphaClipThreshold", "TangentWS", "Anisotropy"]))
 spec(name="Eye", hlsl="FSCharacter.hlsl", normal_space="world", coat=True,
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_Iris", "vector", (0.293, 0.291, 0.707, 0.703)),
-            ("_IrisRadius", "float", 0.11), ("_IrisDepth", "float", 0.0025), ("_Smooth", "float", 0.9), ("_Cull", "float", 2.0)],
-     frag=("FSEyeFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "_MainTex", "_Color", "_Iris", "_IrisRadius", "_IrisDepth", "_Smooth"],
+            ("_IrisRadius", "float", 0.11), ("_IrisDepth", "float", 0.0025), ("_Limbal", "float", 0.45), ("_Smooth", "float", 0.9),
+            ("_Cull", "float", 2.0)],
+     frag=("FSEyeFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "_MainTex", "_Color", "_Iris", "_IrisRadius", "_IrisDepth",
+                        "_Limbal", "_Smooth"],
            ["BaseColor", "NormalWS", "Smoothness", "CoatMask"]))
+spec(name="Cornea", hlsl="FSCharacter.hlsl", normal_space="world", surface="transparent", blend="alpha",
+     props=[("_Color", "color", (1, 1, 1, 1)), ("_Smooth", "float", 0.97), ("_Alpha", "float", 0.06), ("_Cull", "float", 2.0)],
+     frag=("FSCorneaFrag", ["normalWS", "_Color", "_Smooth", "_Alpha"], ["BaseColor", "NormalWS", "Smoothness", "Alpha"]))
 spec(name="Cloth", hlsl="FSCharacter.hlsl", normal_space="world",
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_Smooth", "float", 0.15), ("_Weave", "float", 0.0), ("_Threads", "float", 900.0), ("_Detail", "float", 1.0), ("_Sheen", "float", 0.08),

@@ -8,12 +8,16 @@ into unity/Assets/StreamingAssets/Models/angler. Run it again when the model-cat
 the angler-anim session the final V0.5 clips: the game reads only what this writes, nothing in the code names a build.
 
 What it writes (ModelLibrary ids angler/angler_v03 and angler/angler_anim_v05):
-  angler_v03.glb       the body as built (65-bone skeleton, 12 meshes, materials and pictures), plus LOD meshes made
-                       here by vertex clustering that keeps the UV islands apart (<mesh>_LOD1 ~40 %, <mesh>_LOD2 ~15 %
-                       of the triangles; teeth and tongue left out from LOD1, eyes, brows and lashes from LOD2), the
-                       albedo pictures without alpha re-encoded as JPEG (normal maps and cut-outs stay PNG); the scene
-                       is named AnglerScene, the same as the clips' (the clips' paths start there).
-  angler_v03.json      the source's json (pelvis_scale, materials) + "lods" (meshes per level, triangles) + "source".
+  angler_v03.glb       the body as built (65-bone skeleton, its meshes, materials and pictures), plus LOD meshes made
+                       here (<mesh>_LOD1 ~40 %, <mesh>_LOD2 ~15 % of the triangles): solid meshes by vertex clustering
+                       that keeps the UV islands apart, cut-out strand cards (hair, brows, lashes: alphaMode MASK) by
+                       leaving out whole cards (50 % / 20 % of them; clustering crumpled the cards); teeth, tongue and the
+                       cornea left out from LOD1, eyes, brows and lashes too from LOD2; the albedo pictures without alpha
+                       re-encoded as JPEG (normal maps and cut-outs stay PNG); the scene is named AnglerScene, the same as
+                       the clips' (the clips' paths start there).
+  angler_v03.json      the source's json (pelvis_scale, materials) + "lods" (meshes per level, triangles) + "source" +
+                       "iris" (the irises' centres on the eye picture in Unity's UV, u0 v0 u1 v1: one iris twice when the
+                       eyes share it) and "iris_radius", found on the picture for FS/Eye.
   angler_anim_v05.glb  the clips only: every node (skeleton and the drive nodes Rod, Rod_Seg0..9, Reel, Reel_*), the 15
                        animations and their data; no meshes, skins or pictures (29 MB -> ~3 MB).
   angler_anim_v05.json clips.json's facts per clip (length, loop, events, physics) + what the game needs, measured here
@@ -197,7 +201,27 @@ def simplify(attrs, tris, target):
 
 
 LOD_SHARE = {1: 0.4, 2: 0.15}
-LOD_DROP = {1: {"Teeth", "Tongue"}, 2: {"Teeth", "Tongue", "Eyes", "Brows", "Lashes"}}
+CARD_SHARE = {1: 0.5, 2: 0.2}
+LOD_DROP = {1: {"Teeth", "Tongue", "Cornea"}, 2: {"Teeth", "Tongue", "Cornea", "Eyes", "Brows", "Lashes"}}
+
+
+def thin_cards(attrs, tris, share):
+    """Strand cards (hair, brows): every card (a connected piece) kept or left out whole, about <share> of them, spread
+    evenly over the head (chosen by a hash of the card's centre, the same every run)."""
+    pos = attrs["POSITION"]
+    isl = islands(len(pos), tris)
+    comp = isl[tris[:, 0]]
+    ids, inv, counts = np.unique(comp, return_inverse=True, return_counts=True)
+    inv = inv.reshape(-1)
+    centre = np.zeros((len(ids), 3))
+    np.add.at(centre, inv, pos[tris[:, 0]])
+    centre /= counts[:, None]
+    h = np.mod(np.sin(centre @ np.array([1298.98, 7823.3, 3771.9])) * 43758.5453, 1.0)
+    t = tris[(h < share)[inv]]
+    used = np.unique(t)
+    remap = -np.ones(len(pos), dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    return {name: arr[used] for name, arr in attrs.items()}, remap[t], len(ids)
 
 
 def add_lods(js, binary):
@@ -211,11 +235,16 @@ def add_lods(js, binary):
         tris = accessor(js, binary, prim["indices"]).reshape(-1, 3).astype(np.int64)
         report[0][node["name"]] = len(tris)
         attrs = {k: accessor(js, binary, v) for k, v in prim["attributes"].items()}
+        cards = js["materials"][prim["material"]].get("alphaMode") == "MASK" if "material" in prim else False
         for level in (1, 2):
             if node["name"] in LOD_DROP[level]:
                 continue
-            target = max(int(len(tris) * LOD_SHARE[level]), 60)
-            out, t = simplify(attrs, tris, target)
+            if cards:
+                out, t, n_cards = thin_cards(attrs, tris, CARD_SHARE[level])
+                print(f"  {node['name']} LOD{level}: {len(t)} of {len(tris)} triangles ({CARD_SHARE[level]:.0%} of {n_cards} cards)")
+            else:
+                target = max(int(len(tris) * LOD_SHARE[level]), 60)
+                out, t = simplify(attrs, tris, target)
             new_attrs = {}
             for name, arr in out.items():
                 src = js["accessors"][prim["attributes"][name]]
@@ -266,9 +295,47 @@ def recode_pictures(js, binary, max_side):
     return bytes(out)
 
 
+def find_irises(js, binary):
+    """The irises on the eye material's picture: saturated or dark round blobs on the light sclera (the painted shadow of
+    the lid is grey, so it is left out). Returns ([u0, v0, u1, v1] in Unity's UV (v up), radius in UV) or None."""
+    from scipy import ndimage
+    mats = [m for m in js.get("materials", []) if m.get("name", "").lower() in ("eyes", "eye")]
+    tex = mats[0].get("pbrMetallicRoughness", {}).get("baseColorTexture") if mats else None
+    if tex is None:
+        return None
+    view = js["bufferViews"][js["images"][js["textures"][tex["index"]]["source"]]["bufferView"]]
+    pic = Image.open(io.BytesIO(binary[view.get("byteOffset", 0): view.get("byteOffset", 0) + view["byteLength"]]))
+    side = 512
+    a = np.asarray(pic.convert("RGB").resize((side, side), Image.BILINEAR)).astype(np.float32) / 255.0
+    hi, lo = a.max(axis=2), a.min(axis=2)
+    sat = (hi - lo) / np.maximum(hi, 1e-4)
+    mask = ((sat > 0.2) & (hi < 0.85)) | (hi < 0.12)
+    mask = ndimage.binary_fill_holes(ndimage.binary_opening(mask, iterations=2))
+    labels, n = ndimage.label(mask)
+    blobs = []
+    for i in range(1, n + 1):
+        ys, xs = np.nonzero(labels == i)
+        if len(xs) < side * side * 0.004:
+            continue
+        r = np.sqrt(len(xs) / np.pi)
+        # round: the blob fills most of its bounding circle
+        if len(xs) / (np.pi * max(np.ptp(xs), np.ptp(ys)) ** 2 / 4 + 1) < 0.6:
+            continue
+        blobs.append((len(xs), xs.mean() / side, 1.0 - ys.mean() / side, r / side))
+    blobs = sorted(blobs, reverse=True)[:2]
+    if not blobs:
+        return None
+    blobs = sorted(blobs, key=lambda b: b[1])
+    u0, v0 = blobs[0][1], blobs[0][2]
+    u1, v1 = blobs[-1][1], blobs[-1][2]
+    radius = float(np.mean([b[3] for b in blobs]))
+    return [round(float(x), 4) for x in (u0, v0, u1, v1)], round(radius, 4)
+
+
 def body(src_glb, src_json, out_dir, max_side):
     js, binary = read_glb(src_glb)
     js["scenes"][0]["name"] = SCENE
+    iris = find_irises(js, binary)
     binary = recode_pictures(js, binary, max_side)
     w, report = add_lods(js, binary)
     js["buffers"] = [{"byteLength": len(w.bin)}]
@@ -278,6 +345,9 @@ def body(src_glb, src_json, out_dir, max_side):
     meta["lods"] = {str(k): v for k, v in report.items()}
     meta["lod_triangles"] = {str(k): int(sum(v.values())) for k, v in report.items()}
     meta["source"] = os.path.abspath(src_glb).replace("\\", "/")
+    if iris is not None:
+        meta["iris"], meta["iris_radius"] = iris
+        print(f"irises at {iris[0]} (Unity UV), radius {iris[1]}")
     json.dump(meta, open(os.path.join(out_dir, "angler_v03.json"), "w", encoding="utf-8"), indent=1)
     print(f"body: {out} ({os.path.getsize(out) / 1e6:.1f} MB), triangles per level {meta['lod_triangles']}")
 

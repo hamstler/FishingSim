@@ -1,6 +1,7 @@
 // The factory angler on HDRP (Project Precision V0.4, Game/AnglerMotion): skin with subsurface scattering (HDRP's Skin
 // diffusion profile), hair and brows with anisotropic strands, eyes with a wet cornea and the iris refracted under it,
-// cloth with a woven micro-relief. Written for tools/hdrp/shadergraphs.py (FS/Skin, FS/Hair, FS/Eye, FS/Cloth).
+// cloth with a woven micro-relief, a clear wet cornea over the eyeball. Written for tools/hdrp/shadergraphs.py (FS/Skin,
+// FS/Hair, FS/Eye, FS/Cornea, FS/Cloth).
 #ifndef FS_CHARACTER_HLSL
 #define FS_CHARACTER_HLSL
 
@@ -40,26 +41,33 @@ float3 fc_toWorld(float3 nTS, float3 normalWS, float3 tangentWS, float3 bitangen
 }
 
 // ---- FS/Skin ----------------------------------------------------------------------------------------------------------
-// The albedo as painted; pores and fine creases as a procedural micro-normal that fades out once a pore is under a
-// pixel (no shimmer far away); a slightly oily sheen varying over the face; thickness for HDRP's transmission from the
-// surface's curvature (ears, nose, fingers let the light through, the cheek does not).
+// The albedo as painted, over the model's own normal map (knuckles, creases, wrinkles) and, when the model has one
+// (_UseMR 1), its glTF metallic-roughness picture: R the baked occlusion, G the roughness; pores and fine creases as a
+// procedural micro-normal on top that fades out once a pore is under a pixel (no shimmer far away); a slightly oily
+// sheen varying over the face; thickness for HDRP's transmission from the surface's curvature (ears, nose, fingers let
+// the light through, the cheek does not).
 void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
-    UnityTexture2D mainTex, float4 tint, float smooth, float pores, float poreScale, float thicknessIn,
+    UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, UnityTexture2D mrMap, float useMR,
+    float smooth, float pores, float poreScale, float thicknessIn,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion, out float thickness, out float subsurfaceMask)
 {
     float4 c = FSSample(mainTex, uv0.xy) * tint;
     baseColour = c.rgb;
+    float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
+    tn.xy *= bumpScale;
+    float4 mr = FSSample(mrMap, uv0.xy);
     float2 p = uv0.xy * poreScale;
     float px = max(length(fwidth(p)), 1e-4);
     float near = saturate(1.5 - px * 1.5);
     float3 n1 = fc_noise(p);
     float3 n2 = fc_noise(p * 2.7 + 17.3);
     float2 g = (n1.yz + 0.5 * n2.yz) * pores * near;
-    normal = fc_toWorld(normalize(float3(-g * 0.35, 1.0)), normalWS, tangentWS, bitangentWS);
-    // the pits hold a little shade and the sheen breaks up over them
-    occlusion = 1.0 - 0.12 * near * pores * saturate(0.55 - n1.x);
+    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.35, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
+    // the pits hold a little shade and the sheen breaks up over them; the model's baked occlusion in the creases
+    occlusion = (1.0 - 0.12 * near * pores * saturate(0.55 - n1.x)) * lerp(1.0, mr.r, useMR);
     float oil = fc_noise(uv0.xy * 18.0).x;
-    smoothness = saturate(smooth + (oil - 0.5) * 0.12 - 0.06 * near * pores * (1.0 - n2.x));
+    float base = lerp(smooth, saturate(1.0 - mr.g), useMR);
+    smoothness = saturate(base + (oil - 0.5) * 0.12 - 0.06 * near * pores * (1.0 - n2.x));
     // curvature: how fast the normal turns per metre (thin parts curve tightly)
     float curv = length(fwidth(normalize(normalWS))) / max(length(fwidth(posRWS)), 1e-5);
     thickness = saturate(thicknessIn * (1.0 - saturate(curv * 0.012)));
@@ -91,12 +99,13 @@ void FSHairFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, flo
 }
 
 // ---- FS/Eye -----------------------------------------------------------------------------------------------------------
-// The eyeball's picture (two eyes on one sheet: _Iris.xy and .zw are the irises' centres in UV, _IrisRadius their
-// radius): under the wet cornea (HDRP's clear coat) the iris lies _IrisDepth (m) deep, so it is seen through the cornea
-// bent by refraction (n = 1.336): its picture shifts against the view, the way a real iris sits behind the cornea's
-// dome; a dark limbal ring at its rim; the sclera slightly duller than the cornea.
+// The eyeball's picture (_Iris.xy and .zw are the irises' centres in UV, the same twice when the eyes share one,
+// _IrisRadius their radius; angler_import.py finds them on the picture): under the wet cornea (HDRP's clear coat) the
+// iris lies _IrisDepth (m) deep, so it is seen through the cornea bent by refraction (n = 1.336): its picture shifts
+// against the view, the way a real iris sits behind the cornea's dome (0 when the model has its own cornea over a
+// recessed iris); a dark limbal ring at its rim (_Limbal); the sclera slightly duller than the cornea.
 void FSEyeFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float3 viewWS, float4 uv0,
-    UnityTexture2D mainTex, float4 tint, float4 iris, float irisRadius, float irisDepth, float smooth,
+    UnityTexture2D mainTex, float4 tint, float4 iris, float irisRadius, float irisDepth, float limbalIn, float smooth,
     out float3 baseColour, out float3 normal, out float smoothness, out float coatMask)
 {
     float2 uv = uv0.xy;
@@ -117,10 +126,22 @@ void FSEyeFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bi
     float2 uvIris = uv + shift * inIris;
     float4 c = FSSample(mainTex, uvIris) * tint;
     float limbal = smoothstep(0.7, 1.0, d) * inIris;
-    baseColour = c.rgb * (1.0 - 0.45 * limbal);
+    baseColour = c.rgb * (1.0 - limbalIn * limbal);
     normal = n;
     smoothness = lerp(smooth * 0.85, smooth, inIris);
     coatMask = 1.0;
+}
+
+// ---- FS/Cornea --------------------------------------------------------------------------------------------------------
+// The model's own cornea (V0.3 from build v03h): a clear dome over the eyeball, drawn transparent with HDRP's preserved
+// specular, so it adds only the wet highlights and the sky's reflection; nearly no colour of its own.
+void FSCorneaFrag_float(float3 normalWS, float4 tint, float smooth, float alphaIn,
+    out float3 baseColour, out float3 normal, out float smoothness, out float alpha)
+{
+    baseColour = tint.rgb;
+    normal = normalize(normalWS);
+    smoothness = smooth;
+    alpha = alphaIn;
 }
 
 // ---- FS/Cloth ---------------------------------------------------------------------------------------------------------

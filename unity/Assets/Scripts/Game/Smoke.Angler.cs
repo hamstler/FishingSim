@@ -213,6 +213,26 @@ namespace FishingSim.Game
                     var t = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(t, "angler_npc_hands");
                     Destroy(t);
+                    // the face: eyes (iris, cornea), brows, hair cards, skin
+                    if (ModelLibrary.Find(npc.transform, "Head") is { } head)
+                    {
+                        var face = head.position + root.up * 0.07f;
+                        // the camera still for half a second (a jump in one frame drew HDRP's motion blur over the face)
+                        float still = 0f;
+                        while (still < 0.6f)
+                        {
+                            face = head.position + root.up * 0.07f;
+                            var cam = face + root.forward * 0.7f + root.right * 0.22f + root.up * 0.02f;
+                            side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(face - cam, Vector3.up));
+                            side.fieldOfView = 30f;
+                            still += Time.deltaTime;
+                            yield return null;
+                        }
+                        yield return new WaitForEndOfFrame();
+                        t = ScreenCapture.CaptureScreenshotAsTexture();
+                        SaveFull(t, "angler_npc_face");
+                        Destroy(t);
+                    }
                     side.fieldOfView = 45f;
                 }
                 // the levels of detail

@@ -153,6 +153,16 @@ użytkownika. Naprawione po rundzie 1:
 - **Lewa dłoń nie trzymała gałki (~11 cm obok).** Pozycję gałki klipu liczono przed podejściem ciała.
 - **Skóra przebijała przez rękawy:** w FPP na prawym przedramieniu, u NPC na lewym.
 
+Build v03h (model-catalog, bec1da3, jeszcze nie ostateczny), wczytany tym samym poleceniem; build 9, smoke OK:
+- **Włosy i brwi:** karty pasm z alfą. LOD-y powstają przez pomijanie całych kart (`thin_cards`). Włosy mają 105 744 / 53 148 / 21 096 trójkątów (50 % / 20 % z 8812 kart). Klasterowanie wierzchołków zgniotłoby karty. Próg alfy jest brany z glTF.
+- **Oko:** jedna tęczówka na środku obrazka, `angler_import` wykrywa ją sam (dla v03g wykrywanie zgadza się z ręcznymi wartościami z dokładnością 0,005 UV). Gałka ma tęczówkę cofniętą o 0,7 mm, więc FS/Eye nie dodaje paralaksy (`_IrisDepth` 0, słabszy limbus).
+- **Rogówka:** nowy graf FS/Cornea, przezroczysty z zachowanym odbiciem (alfa 0,06, gładkość 0,97). Bez grafu rogówka jest ukrywana.
+- **Skóra:** FS/Skin czyta teraz normal mapę modelu oraz `Body_mr` (R okluzja, G szorstkość), gdy jest. Na zbliżeniach widać knykcie i zmarszczki.
+- **Głowa w FPP:** włosy, brwi, rzęsy, oczy, rogówka, zęby, język i kapelusz są w FPP wyłączone razem z głową.
+- **Trójkąty ciała:** 186 902 / 75 557 / 25 049 na LOD0/1/2.
+- **Wydajność z ciałem w FPP:** 11,18 ms wobec 11,02 ms bez ciała.
+- **Otwarte w v03h:** brwi na zbliżeniu twarzy są bardzo rzadkie. Karty z progiem alfy tracą pokrycie w mniejszych mipach; potrzebne alpha-to-coverage albo podniesienie alfy w mipach.
+
 Nadal otwarte (runda 2):
 - **FPP:** prawe przedramię zasłania część korpusu kołowrotka. Kadrowanie trzyma rękojeść ok. 20 cm pod oczami, więc
   każde ramię, które tam sięga, jest blisko kamery. Pomogłoby niższe kadrowanie wędki (`GripArms.FrameOnly`), ale to
