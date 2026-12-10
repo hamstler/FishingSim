@@ -1,6 +1,6 @@
 # Generator przynęt spinningowych (Project Precision)
 
-Wersja generatora **0.7.1** (2026-12-09; geometria masterów bez zmian od 0.7.0, zmiany dotyczą LOD-ów), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md), a w 0.7.0 dodać rodziny, rozmiary (3–4 na model) i do 10 kolorystyk.
+Wersja generatora **0.8.0** (2026-12-10; blachy masterów wytłoczone na całej powierzchni, LOD-y spódniczek i drutów, sześć nowych rodzin metalowych), stan: **benchmark, niezaakceptowany przez użytkownika**. Wersja 0.1.0 (etap 1) i 0.2.0 były oceniane; użytkownik kazał poprawiać według list v0.2–v0.6 (VISUAL_QA.md), a w 0.7.0 dodać rodziny, rozmiary (3–4 na model) i do 10 kolorystyk.
 
 Jedna parametryczna maszyna, która ze specu JSON buduje sztuczną przynętę spinningową: korpus, osprzęt (kotwice, kółka łącznikowe, oczka, trzonek, paletka, główka jigowa) i punkty montażowe. Wynik jest deterministyczny: ten sam spec daje ten sam plik. Marki i modele są wymyślone (Loirette, Nordvik, Saimaa Craft, Kawase, Bayou Bill, Highland Fly Co. z `tools/tackle/generate_tackle.py`). Kształty wynikają z typu przynęty, nie z konkretnego produktu.
 
@@ -258,6 +258,16 @@ Wynik:
   - `soft_lod_size`: liczba pierścieni nie rośnie z długością gumy (udział długości 88 mm ograniczony do 0,75–1, bo LOD wybiera się po wielkości na ekranie); na LOD3 12 boków zamiast 8;
   - budżety: zestaw na główce offsetowej dostaje do budżetów gumy LOD2 +250, LOD3 +100 (`OFFSET_RIG_BUDGET_ADD` w `cad/lure_series.py`: główka, sprężynka i hak offsetowy); żaba LOD2 3000, LOD3 1900 (dwa oczy z kopułkami, dwa kopczyki, hak podwójny, dwie nogi po min. 6 pasków); spinnerbait LOD2 4800, LOD3 2700; tail-spinner LOD3 1500;
   - sprawdzone i odrzucone dla blach: tekstura LOD2–3 512 / 256 px zamiast 256 / 128 i gęstsza czasza (8 pierścieni na LOD2) nie zmieniły błędu koloru w kontroli z odległości gry (wahadłówka 8,7 → 8,8 / 9,0 %, obrotówka bez zmian), więc zostały wycofane.
+- Od 0.8.0 (otwarte punkty 0.7.1):
+  - **blachy** (wahadłówki, paletki): przyczyną błędu LOD2–3 był master, nie LOD. Płaską ścianę blanku OCC tesseluje kilkoma długimi cięciwami (do 22 mm), a `press()` przesuwa tylko wierzchołki, więc czasza mastera, hero i LOD1 nie była wytłoczona w środku (dno 1,9 mm za płytko). Przebudowana blacha LOD2–3 miała czaszę prawdziwą i dlatego różniła się od hero. Teraz `lure_bodies.refine` dzieli przed tłoczeniem każdą krawędź dłuższą niż `PRESS_EDGE` (0,05 szerokości blachy, wahadłówka 65 × 23 mm: 1,15 mm) w połowie, zgodnie dla sąsiednich trójkątów (siatka zostaje szczelna: objętość mastera i LOD2 963 / 962 mm³). `blank_lod` próbkuje obrys osobno po obu stronach, z oboma czubkami (równe próbkowanie po łuku ucinało tylny czubek, 1,2 mm z 65 mm). Sprawdzone też: LOD2–3 z decymacji mastera zamiast przebudowy daje błąd koloru 14–18 % (gorzej), więc przebudowa zostaje;
+  - normalne blach na LOD2–3 są wypiekane z mastera (`PLATE_NORMAL_FROM_MASTER`, wyłącza `LURE_PLATE_NFM=0`): po poprawce tłoczenia master i przebudowana blacha leżą na sobie, a polerowana blacha jest najbardziej czuła na normalne (willow LOD2 7,9 → 6,2 %, wahadłówka LOD3 mieści się od 160 px);
+  - paletki wieszane na kółku (`Assembly.chain`: tail-spinner, willow spinnerbaitu) gubiły flagę `lod_rebuild` (szła tylko jako `part_lod_rebuild`) i na LOD2–3 były decymowane z mastera; teraz flagi `lod_*` przechodzą wprost;
+  - **haki**: sam próg wygładzania (`SMOOTH_ANGLE` 100° dla drutu i haków) nie zmienił niczego: normalne były gładkie. Przyczyną jest odbicie: czarny polerowany hak o 4 bokach odbija softbox całą ścianą i wychodzi jasnoszary, a na hero ten sam odblask to cienka linia uśredniona w pikselu. Pojedyncze haki (jigowe, offsetowe) mają na LOD-ach co najmniej 6 boków (`SINGLE_HOOK_MIN_SIDES`, `tube(..., n_min)`), a haki na LOD2–3 dostają materiał `game_<klucz>_far` o szorstkości co najmniej 0,5 (`LOD_HOOK_ROUGH`; zastępuje uśrednione odbicie, jak specular anti-aliasing), co nie kosztuje trójkątów;
+  - sprężynka główki offsetowej: `tube()` zostawia na LOD-ach udział `LURE_TESS` punktów, więc z 2,5 zwoju zostawały 3 punkty na zwój i zygzak; teraz zostaje co najmniej 8 na zwój;
+  - **paski spódniczki leżą płasko na kołnierzu** (master też): szerokość wokół kołnierza, grubość promieniowo, jak paski cięte z arkusza silikonu. Do 0.7.1 `sweep` kładł pierwszą oś przekroju (szerokość) wzdłuż promienia, więc paski stały na sztorc, a płaskie wstążki LOD-ów leżały: w kontroli z odległości gry całe paski były szerokie na hero i cienkie na LOD2 (i odwrotnie);
+  - **spódniczki, nogi żaby, włos kotwicy**: każdy poziom ma wszystkie paski mastera na ich własnych torach (podzbiór szerszych pasków zmieniał obrys o 12–31 %). Hero (nowy poziom `LURE_TESS` 0,4, budowany przez `lure_game.sh` jako `tess/t040`, `swap_wires(..., skirts_only=True)`; decymacja mastera rwała cienkie paski na strzępy) i LOD1 mają paski o przekroju prostokąta; LOD2–3 płaskie wstążki (`flat_ribbon`) z drugim paskiem w poprzek o szerokości grubości paska (`cross`): sama wstążka widziana z boku znikała, a pasek mastera pokazuje wtedy swoje 0,3 mm (nogi żaby traciły całe paski). Paski spódniczek mają na poziomach gry 1,5 raza więcej rzędów (`rows_scale` 1,5: przy 4–5 rzędach na LOD2–3 cięciwy przecinały fale pasków o 1–2 mm i końce pasków lądowały gdzie indziej niż na hero). Włos kotwicy (0,18 × 0,08 mm, gęsty) to skrzyżowane wstążki już od LOD1, z mniejszą liczbą rzędów (`ribbon_tess` 0,3, `rows_scale` 0,75, `min_rows` 3);
+  - **układ wypieku pasków** (`lure_game.strand_layout`): Smart UV kładł długie, faliste paski w mapach, które zawijały się na siebie i na sąsiednie paski, więc na małym atlasie kolor jednego paska przykrywał drugi (biało-czerwona spódniczka wychodziła na LOD2 prawie biała). Teraz każdy pasek ma własną kolumnę atlasu (u z generatora = numer paska, v = długość, miejsce w kolumnie z osi głównej przekroju), kolumny w k pasmach (co najmniej 6 tekseli szerokości), a opaska na kołnierzu ma pasek przy prawej krawędzi;
+  - decymacja nie przekracza budżetu (do 0.7.1 dopuszczała +2 %); koraliki na LOD3 mają profil z 4 punktów (−64 trójkąty na obrotówce: LOD3 obrotówek mieścił się w 1400 tylko z tolerancją);
 
 ## Serie, rozmiary i kolorystyki (0.7.0)
 
@@ -353,7 +363,17 @@ X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/l
   - nogi: dwa osobne pęczki pasków ze spódniczki (`LegL`, `LegR`), wychodzące z tylnych narożników i rozchylone na zewnątrz (`legs/splay_deg`), każdy z osią przy korpusie;
   - malowanie (`soft_plastic`, 0.7.0): ciemniejszy grzbiet (`soft_back`), jasny brzuch (`soft_belly`, `soft_belly_to`), nieregularne plamy na grzbiecie i bokach (`soft_spots`: kolor, wielkość w mm, udział komórek), brodawkowata skóra (`skin_mm`).
 
-## Ograniczenia 0.7.0 (uczciwie)
+## Nowe rodziny (0.8.0): metal z katalogu gry
+
+Sześć kształtów, które gra ma w katalogu (`tools/tackle/generate_tackle.py`), a fabryka jeszcze nie miała. Każdy to seria 3–4 rozmiarów z 8–10 kolorystykami; masy zbudowanych modeli zgadzają się z grą w granicach 4 %.
+- **Obrotówka wydłużona** (`spinner_long`, Loirette Saule): paletka willow (`willow_blade`, 34 × 13 mm dla nr 3, płytka czasza z żebrem), wąsko odchylona (15°), dłuższy mosiężny korpus; nr 1–4 (3 / 6 / 9 / 17 g).
+- **Obrotówka z chwostem** (`spinner_tail`, Loirette Plumet): okrągła paletka i kotwica uzbrojona włosiem (`_dressed_treble`): pęczek 72 włosów 1,5 × długości kotwicy, przywiązany nicią pod oczkiem i spływający wzdłuż trzonka za łuki. Materiał `tail_hair` (matowa keratyna z połyskiem, kolory włosów jak spódniczka z `tail_colours`, ciemniej przy wiązaniu). Paleta `tail`: 8 kolorystyk (paletka + włos); nr 2–4 (6 / 10 / 16 g); budżety 45000 / 9000 / 3300 / 2100 (72 włosy jako skrzyżowane wstążki).
+- **Obrotówka z ołowianą główką** (`spinner_headed`, Loirette Plombée): pocisk z ołowiu odlany na trzonku przed paletką (`front_stack`, `_spinner_lead_head`); promienie profilu skalowane tak, żeby ołów ważył masę z gry minus osprzęt (P), malowany (`lead_paint`) z dwoma oczami; 4 / 7 / 12 / 18 g; budżety LOD2 / LOD3 2900 / 1550 (obrotówka 2500 / 1400 plus główka z oczami).
+- **Wahadłówka wąska** (`spoon_narrow`, Nordvik Sild): obrys `narrow`, 60 × 14 mm dla 14 g, grubość z masy (2,7 mm), lekki skręt 5°; 10 / 14 / 22 / 30 g.
+- **Wahadłówka szeroka** (`spoon_wide`, Nordvik Brede): obrys `wide`, 70 × 32 mm dla 15 g, cienka (1,0 mm), szeroka płytka czasza; 5 / 8 / 15 / 24 g.
+- **Pilker** (`spoon_jig`, Nordvik Stål Jig): gruba stalowa sztabka (obrys `narrow`, 80 × 17 × 5,1 mm dla 40 g; grubość z masy stali), prawie płaska z lekkim wygięciem w banan, zaokrąglone krawędzie, duże kółka i kotwica; 12 / 20 / 40 / 60 g.
+
+## Ograniczenia (stan 0.8.0, uczciwie)
 
 - Tęcza holo zależy od kąta patrzenia; wypiek do gry utrwala widok na wprost, więc w GLB naklejka jest prawie srebrna. Prawdziwe holo w grze potrzebuje maski naklejki i shadera po stronie Unity.
 - Blachy LOD2–3 nie mają otworów (poniżej piksela w tych odległościach); kółko przechodzi przez pełną blachę.
@@ -362,13 +382,13 @@ X:/Gra/FishingSim/build/venv/Scripts/python.exe -I tools/equipment_factory/cad/l
 - Brokat gumy (płatki 0,28 mm) jest mniejszy niż teksel atlasu 1024: w grze zostaje tylko średni kolor.
 - Swimbait: balast wewnętrzny nie jest modelowany.
 - Przypon wisi prosto (poza spoczynkowa); gięcie drutu jest po stronie gry.
-- Nowe rodziny 0.7.0 nie przeszły jeszcze kontroli „z odległości gry” (`lure_lodcheck.py`) ani gięcia (`--bend`); ich progi LOD nie są zmierzone.
+- Gięcia (`--bend`) nowych rodzin 0.7.0 nie sprawdzałem; kontrolę „z odległości gry” przeszły w 0.7.1–0.8.0 (VISUAL_QA).
 - Paski spódniczki i nogi żaby są sztywne (w manifeście `skinned_hint`): kołysanie zostaje po stronie silnika (tkanina albo łańcuch kości).
 - Paletka willow (spinnerbait) i blacha cykady: fazka B-rep udaje się nie zawsze (`try_fillet`); przy porażce krawędź zostaje ostra. Przy grubości 0,35–0,9 mm i tłoczeniu tak też bywa w prawdziwych przynętach, ale nie jest to zamierzone.
 - Masa żaby: builder liczy hak i nogi, a powłokę (S) i wewnętrzne obciążenie tylko zapisuje; ciężaru wewnątrz nie modeluje.
 - Żaba nie ma szwu formy ani łap przednich; jej grzbiet jest gładką superelipsą, a skóra ma brodawki tylko w mapie normalnych.
 - Cykada: masa blachy w kontroli masy liczona gęstością mosiądzu (8,5), dobór ołowiu stalą (7,85); różnica ok. 0,3 g przy 14 g.
-- Blachy (wahadłówki, obrotówka) mieszczą się w tolerancji kontroli „z odległości gry” tylko na LOD1: tekstury LOD2–3 (256 / 128 px) rozmywają paski i odblask (błąd koloru 6–11 %).
-- Gumy na LOD3 są kanciaste (6–8 boków): przy 40–320 px błąd koloru 5–8 %, więc w praktyce kończą na LOD2.
+- Blachy: od 0.8.0 (normalne z mastera) wahadłówka klasyczna i obrotówka okrągła przechodzą na LOD2–3. Pilker (`spoon_jig`) z tłoczeniem młotkowym nie przechodzi nawet LOD1 przy 80 / 40 px: drobne wgłębienia dają odblaski mniejsze niż piksel (aliasing połysku), które na każdym poziomie wypadają inaczej. Paletka willow (obrotówka długa) na LOD3 wychodzi poza tolerancję (VISUAL_QA v0.8).
+- Gumy na LOD3 mają 12 boków od 0.7.1 i przechodzą kontrolę; raki i żaba mają na LOD2–3 błąd 4–5 % na końcach pasków i nóg.
 - Stick po wygięciu ma na hero i LOD1 ciemne smugi: cienkie trójkąty z decymacji gładkiego walca.
 - Progi LOD zmierzone z jednego kąta (q34) i w świetle studia; widok spod wody i ruch nie były sprawdzane.

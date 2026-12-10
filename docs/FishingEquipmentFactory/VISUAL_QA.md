@@ -945,3 +945,44 @@ Uwagi:
   - te same punkty (0, 0,1, 0) i (0, −0,274, 0), styl carp_duplex, `extras.grip` w GLB hero i LOD1–3;
   - OCC znów teseluje tylny chwyt bez wybrzuszenia (25,52 mm wobec 26,36 mm z projektu). Build zapisuje średnicę z projektu, dlatego **po każdej przebudowie wędek trzeba uruchomić `cad/rod_grip.py BUILDS`**: wpisuje średnice z siatki i sprawdza wynik.
 - Przy okazji: `rod_build --textures` wymaga, żeby folder wyjściowy i tekstury były na tym samym dysku (`os.path.relpath`). Wcześniej tego nie odnotowano.
+
+## v0.8 (2026-12-10): otwarte punkty LOD z 0.7.1 (blachy powyżej LOD1, spódniczki, hak offsetowy) + nowe serie metalu
+
+Zadanie z sesji nadrzędnej: domknąć otwarte punkty z 5f8ee01 bez czekania na ocenę, jeśli QA przechodzi. Prośba użytkownika: „Fix the open LODs”.
+
+Rendery: [renders/lure_v0.8_lodcheck.jpg](renders/lure_v0.8_lodcheck.jpg) (12 przedstawicieli: hero / LOD1 / LOD2 / LOD3 przy 160 / 80 / 40 px, piksele powiększone bez wygładzania), pełna tabela: [renders/lure_v0.8_lodcheck.md](renders/lure_v0.8_lodcheck.md); arkusze katalogu nowych serii `renders/lure_v0.8_<seria>_catalog.jpg`.
+
+### Kontrola 1: budżety trójkątów
+
+Przedstawiciele: wszystkie poziomy w budżecie (decymacja nie dopuszcza już 2 % ponad). Budżety podniesione i zapisane w specach: obrotówka z ołowianą główką LOD2 / LOD3 2900 / 1550, obrotówka z chwostem 3300 / 2100. Pełne przeliczenie katalogu: patrz „Nie sprawdzone” niżej.
+
+### Kontrola 2: z odległości gry (kolor ≤ 4 %, obrys ≤ 8 % względem hero)
+
+Najtańszy poziom w tolerancji przy 160 / 80 / 40 px (w nawiasie 0.7.1 przy 160 px):
+
+| Przynęta | 160 px | 80 px | 40 px | Co zmieniło wynik |
+|---|---|---|---|---|
+| wahadłówka 18 | **LOD3** (LOD1) | **LOD3** | **LOD3** | normalne blachy z mastera |
+| obrotówka okrągła 3 | **LOD2** (LOD1) | **LOD2** | **LOD3** | normalne z mastera, koraliki |
+| tail-spinner 14 | **LOD2** (LOD1) | **LOD2** | **LOD2** | paletka przebudowywana na kółku, szorstki hak |
+| żaba 6 | LOD1 (LOD1) | **LOD2** | **LOD2** | nogi: skrzyżowane wstążki, układ UV pasków |
+| główka offsetowa 5 | **LOD1** (hero) | LOD1 | hero¹ | hak 6 boków + szorstki materiał: hak jest czarny |
+| spinnerbait 14 | hero (hero) | LOD1 | LOD1 | paski leżą płasko na kołnierzu: obrys LOD2 13 → 6 % |
+| obrotówka z chwostem 3 (nowa) | LOD2 | LOD2 | LOD2 | |
+| obrotówka z główką 12 (nowa) | LOD2 | **LOD3** | **LOD3** | |
+| wahadłówka szeroka 15 (nowa) | LOD2 | **LOD3** | **LOD3** | |
+| wahadłówka wąska 14 (nowa) | LOD1 | LOD1 | LOD1 | LOD2: kolor 4,8–5,6 % |
+| obrotówka długa (willow) 3 (nowa) | hero | LOD1 | LOD2 | LOD3: kolor 9,5–11 % |
+| pilker 40 g (nowy) | hero | hero | hero | LOD1: kolor 4,9 / 6,5 / 8,8 % (tłoczenie młotkowe) |
+
+¹ Przy 40 px drut główki offsetowej ma 1 piksel; obrys 17 % to różnica jednego piksela na całej długości haka, także LOD1 względem hero. Przy 80 px wszystkie poziomy są w tolerancji obrysu.
+
+### Ocena (moja, nie użytkownika)
+
+- **Domknięte**: blachy (wahadłówka klasyczna do LOD3, obrotówka okrągła do LOD2–3), hak główki offsetowej (ciemny na każdym LOD-zie), paletka tail-spinnera, nogi żaby (LOD2 od 80 px).
+- **Prawie**: spinnerbait LOD2 przy 80 / 40 px: kolor 5,0 / 4,3 %, obrys 8,1 / 7,8 %. Na zbliżeniu (renders/lure_v0.8_lodcheck.jpg) LOD-y wyglądają jak hero; reszta błędu to pojedyncze paski i druty o grubości piksela.
+- **Otwarte**:
+  - wahadłówka wąska LOD2: kolor ok. 5 %, choć na zbliżeniu nie widzę różnicy (odblask na wąskiej blasze);
+  - willow LOD3: mosiężny korpus pod paletką wychodzi jaśniejszy;
+  - pilker: tłoczenie młotkowe daje odblaski mniejsze niż piksel. Każdy poziom (inna tekstura i siatka) uśrednia je inaczej, więc nawet LOD1 nie mieści się w tolerancji koloru; tę różnicę widać tylko w porównaniu piksel w piksel. Naprawa (mapa normalnych z rozmytym tłoczeniem na LOD-ach albo szorstkość rosnąca z odległością w shaderze gry) jest do następnej wersji.
+- **Nie sprawdzone**: pełne przeliczenie 103 pozostałych geometrii z nowymi zasadami (budżety i wygląd) idzie w kolejce ciężkich zadań; wyniki dopiszę w następnej wersji. Widok spod wody i ruch nadal nie były sprawdzane.

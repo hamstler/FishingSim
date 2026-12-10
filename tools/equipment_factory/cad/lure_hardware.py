@@ -49,6 +49,10 @@ class Part:
 
 # ------------------------------------------------------------------ treble
 
+# single hooks (jig, offset) on the game LODs: at least 6 sides (see lure_mesh.tube)
+SINGLE_HOOK_MIN_SIDES = 6
+
+
 def treble(size="#6", mat="hook_black_nickel", phase_deg=0.0, seg=14, point_style="needle"):
     """A treble of three brazed hooks: the shank is three touching wires (centres 2r/sqrt(3) off the axis), one of
     them continuing into the eye loop; each hook bends in a round bend into an in-turned needle point with a barb on
@@ -315,7 +319,7 @@ def jig_hook(size="2/0", eye_angle_deg=90.0, mat="hook_black_nickel", collar_len
     msk = s > s0
     u = (s[msk] - s0) / lp
     rr[msk] = r * np.maximum(1 - u, 0) ** 0.75 + 0.012 * d * (1 - u)
-    meshes = [tube(path, rr, seg, caps=("flat", "point"))]
+    meshes = [tube(path, rr, seg, caps=("flat", "point"), n_min=SINGLE_HOOK_MIN_SIDES)]
     # barb on the inner (lower) side of the point
     ib = int(np.searchsorted(s, s0 + 0.32 * lp))
     pb = path[ib]
@@ -380,7 +384,7 @@ def offset_hook(size="3/0", drop=5.0, mat="hook_black_nickel", seg=14, neck=None
     msk = sarc > s0
     u = (sarc[msk] - s0) / lp
     rr[msk] = r * np.maximum(1 - u, 0) ** 0.75 + 0.012 * d * (1 - u)
-    meshes = [tube(path, rr, seg, caps=("flat", "point"))]
+    meshes = [tube(path, rr, seg, caps=("flat", "point"), n_min=SINGLE_HOOK_MIN_SIDES)]
     ib = int(np.searchsorted(sarc, s0 + 0.32 * lp))
     pb = path[ib]
     tb = path[min(ib + 1, len(path) - 1)] - path[max(ib - 1, 0)]
@@ -652,25 +656,45 @@ def hang_frame(parent_R, parent_hang_local, parent_t, parent_plane_normal_world,
 
 # ------------------------------------------------------------------ silicone / rubber skirt
 
+def flat_ribbon(P, up, width):
+    """A flat strip of width along the path (2 vertices a row), its face turned to up (the skirt's radial
+    direction); UV u = the arc length (mm), as sweep's."""
+    P = np.asarray(P, float)
+    T = np.gradient(P, axis=0)
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+    side = np.cross(T, np.asarray(up, float)[None, :])
+    side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+    V = np.empty((2 * len(P), 3))
+    V[0::2] = P - side * width / 2
+    V[1::2] = P + side * width / 2
+    i = np.arange(len(P) - 1) * 2
+    F = np.concatenate([np.stack([i, i + 1, i + 3], 1), np.stack([i, i + 3, i + 2], 1)])
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    UV = np.stack([np.repeat(s, 2), np.tile([0.0, 1.0], len(P))], 1)
+    return Mesh(V, F, UV)
+
+
 def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sag=0.12, band_len=2.4, seed=1,
-          mat="skirt", spread=None, name="Skirt"):
+          mat="skirt", spread=None, name="Skirt", ribbon_tess=0.15, rows_scale=1.5, min_rows=4, cross=True):
     """A skirt as tied on a jig or spinnerbait collar: a rubber band round the collar (z from 0 back to -band_len)
     and flat silicone strands (width x thick) from under the band's rear edge, flaring back along -Z by flare_deg,
     sagging (sag x length at the tip) and wavering a little. UV u = the strand's index / strands (the material picks
     each strand's colour from it), v along the strand. spread: angles (deg) of a partial skirt (frog legs: two
-    bunches), None = all round. Origin = the band's front centre on the axis."""
+    bunches), None = all round. Origin = the band's front centre on the axis. ribbon_tess: flat ribbons under this
+    LURE_TESS (hair of 0.18 mm: from LOD1); rows_scale, min_rows: rows along a strand on the game levels (1.5: with
+    16 x sqrt(TESS) rows, 4-5 on LOD2-3, the chords cut the strands' waves by 1-2 mm and moved their tips). cross: a
+    ribbon strand gets a second strip across it as wide as the strand is thick (a lone flat ribbon seen edge-on
+    vanished, where the master's strand still shows its thickness: frog legs lost whole strands on LOD2-3)."""
     rng = np.random.default_rng(seed)
-    rows = max(4, int(round(16 * TESS ** 0.5))) if TESS < 1.0 else 16
-    if TESS < 1.0:
-        # game LODs: LOD1 60 %, LOD2 32 %, LOD3 20 % of the strands (at least 6), each wider so the bunch keeps its
-        # bulk on screen (at most 1.8x: wider ones read as planks). The kept strands are the master's own (every
-        # random draw is made for all of them, the others are skipped): new draws for fewer strands put them
-        # elsewhere than the hero's, 12-31 % of the outline in the game-distance check
-        keep = max(min(strands, 6), int(round(strands * min(1.0, 4 * TESS))))
-        width *= min(1.8, (strands / keep) ** 0.5)
-    else:
-        keep = strands
-    sec = rounded_rect2d(width, thick, thick * 0.45, 2 if TESS >= 1.0 else (1 if TESS >= 0.15 else 0))
+    rows = max(min_rows, int(round(16 * rows_scale * TESS ** 0.5))) if TESS < 1.0 else 16
+    # game levels keep every strand of the master on its own random path (a subset of wider strands moved the
+    # outline 12-31 % in the game-distance check): fewer rows along each, a plain 4-sided strand from 0.15
+    # (hero 0.4, LOD1), a flat double-sided ribbon under it (LOD2-3: the 0.3 mm thickness is under a pixel there)
+    ribbon = TESS < ribbon_tess
+    # sweep() lays the section's first axis along up (the radial direction here): thick radially, the width round the
+    # collar, so a strand lies flat on the collar as one cut from a sheet does (until 0.8.0 the strands stood on edge,
+    # and the LOD ribbons, lying flat, differed from them strand by strand)
+    sec = rounded_rect2d(thick, width, thick * 0.45, 2 if TESS >= 1.0 else 0)
     meshes = []
     if spread is None:
         angs = (np.arange(strands) + 0.5 * (np.arange(strands) % 2)) * 2 * math.pi / strands
@@ -678,7 +702,6 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
     else:
         angs = np.radians(np.concatenate([rng.normal(a, s, strands // len(spread)) for a, s in spread]))
     order = rng.permutation(len(angs))
-    kept = set(np.round(np.linspace(0, len(angs) - 1, min(keep, len(angs)))).astype(int).tolist())
     r0 = collar_r + thick * 0.6
     for k, a in enumerate(angs):
         L = length * (1 + rng.normal(0, 0.06))
@@ -690,11 +713,19 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
         x = rad * np.cos(aa)
         y = rad * np.sin(aa) - sag * L * s ** 2
         z = -band_len * 0.7 - np.cos(fl) * L * s
-        if k not in kept:
-            continue
         P = np.stack([x, y, z], 1)
         radial = np.array([math.cos(a), math.sin(a), 0.0])
-        m = sweep(P, sec, caps=("flat", "flat"), up=tuple(radial))
+        if ribbon:
+            # a w x t strand seen at an angle shows w|cos| + t|sin|, two crossed strips only the larger of the two:
+            # on average 2/pi t less, so the ribbon is that much wider (LOD2 strands read a pixel thinner at 160 px)
+            m = flat_ribbon(P, radial, width + (2 / math.pi) * thick if cross else width)
+            if cross:
+                T = np.gradient(P, axis=0)
+                T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+                side = np.cross(T, radial[None, :]).mean(0)
+                m = merge([m, flat_ribbon(P, side / max(np.linalg.norm(side), 1e-9), thick)], mat, name)
+        else:
+            m = sweep(P, sec, caps=("flat", "flat"), up=tuple(radial))
         m.UV = np.stack([np.full(len(m.V), (order[k] + 0.5) / len(angs)), np.clip(m.UV[:, 0] / max(L, 1e-3), 0, 1)],
                         1) if m.UV is not None else None
         meshes.append(m)
@@ -703,5 +734,5 @@ def skirt(collar_r, length, strands=48, width=0.9, thick=0.3, flare_deg=14.0, sa
     band.UV = np.zeros((len(band.V), 2))
     meshes.append(band)
     return Part(name, [merge(meshes, mat, name)],
-                info={"kind": "skirt", "strands": len(kept), "length_mm": length, "strand_mm": [width, thick],
+                info={"kind": "skirt", "strands": len(angs), "length_mm": length, "strand_mm": [width, thick],
                       "status": "S"})

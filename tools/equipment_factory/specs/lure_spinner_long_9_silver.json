@@ -1,0 +1,127 @@
+{
+ "id": "lure_spinner_long_9_silver",
+ "generator": "lure_factory",
+ "generator_version": "0.8.0",
+ "type": "lure",
+ "family": "spinner",
+ "units": "mm; shaft on the Z axis, +Z the line eye; root origin = the line eye's inner far point",
+ "clevis": {
+  "width": 1.8,
+  "thick": 0.3,
+  "reach": 2.7,
+  "span": 2.4
+ },
+ "hook": {
+  "treble": "#6",
+  "mat": "hook_black_nickel",
+  "phase": 0
+ },
+ "finish": {
+  "kind": "metal",
+  "blade_metal": [
+   0.93,
+   0.93,
+   0.95
+  ],
+  "blade_hammered": true
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2500,
+  "lod3": 1400
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "shape": "long",
+ "category": "spinner_long_blade",
+ "display": {
+  "brand": "Loirette",
+  "model": "Saule",
+  "size_label": "nr 3",
+  "colour": "srebrna"
+ },
+ "game_item": "l_spinner_long_9_srebrna",
+ "weight_g": 9,
+ "seed": 3103,
+ "dimension_status": "(S) willow blade 34 x 13 mm on a 0.8 mm shaft, body 20 mm: a size-3 long-blade spinner class; (P) the body's profile, grooves, the blade's cup and the bead stack are the generator's own design",
+ "shaft": {
+  "length": 38.0,
+  "wire_d": 0.8,
+  "front_eye_id": 2.4,
+  "rear_eye_id": 2.6,
+  "wraps": 2.5
+ },
+ "blade": {
+  "length": 34.0,
+  "width": 13.0,
+  "thickness": 0.5,
+  "outline": "willow_blade",
+  "hole_d": 1.5,
+  "hole_from_front": 1.9,
+  "cup_radius": 34.0,
+  "deepest": 0.5,
+  "rib": 0.35
+ },
+ "stack": [
+  {
+   "kind": "bead",
+   "d": 3.2,
+   "mat": "brass_polished"
+  },
+  {
+   "kind": "body",
+   "length": 22.0,
+   "mat": "brass_polished",
+   "profile": [
+    [
+     0.6,
+     0.0
+    ],
+    [
+     2.5,
+     0.08
+    ],
+    [
+     3.88,
+     0.3
+    ],
+    [
+     4.38,
+     0.55
+    ],
+    [
+     4.0,
+     0.8
+    ],
+    [
+     2.75,
+     0.95
+    ],
+    [
+     0.6,
+     1.0
+    ]
+   ],
+   "grooves": [
+    0.4,
+    0.66
+   ]
+  },
+  {
+   "kind": "bead",
+   "d": 3.0,
+   "mat": "bead_red"
+  }
+ ],
+ "pose": {
+  "hook_trail_deg": 90,
+  "blade_flare_deg": 15
+ },
+ "references": "type study only (long willow-blade spinner); no product copied"
+}
