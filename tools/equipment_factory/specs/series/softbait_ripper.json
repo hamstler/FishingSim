@@ -1,0 +1,106 @@
+{
+ "series": "softbait_ripper",
+ "base_spec": "lure_ripper_100_pearl",
+ "id": "lure_ripper_{size}",
+ "length_key": "soft_body/length",
+ "game": "l_softbait_ripper_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "5",
+   "length": 44,
+   "weight_g": 5,
+   "label": "5 cm / 5 g",
+   "game_size": "5",
+   "set": {
+    "jig_head/weight_g": 5,
+    "jig_head/hook": "#2",
+    "jig_head/hook_mass_g": 0.25
+   }
+  },
+  {
+   "key": "7",
+   "length": 61.6,
+   "weight_g": 10,
+   "label": "7 cm / 10 g",
+   "game_size": "7",
+   "set": {
+    "jig_head/weight_g": 10,
+    "jig_head/hook": "1/0",
+    "jig_head/hook_mass_g": 0.45
+   }
+  },
+  {
+   "key": "10",
+   "length": 88,
+   "weight_g": 15,
+   "label": "10 cm / 15 g",
+   "game_size": "10"
+  },
+  {
+   "key": "14",
+   "length": 123.2,
+   "weight_g": 25,
+   "label": "14 cm / 25 g",
+   "game_size": "14",
+   "set": {
+    "jig_head/weight_g": 25,
+    "jig_head/hook": "3/0",
+    "jig_head/hook_mass_g": 1.0
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "perlowa",
+   "base": true
+  },
+  {
+   "key": "seledynowa_fluo"
+  },
+  {
+   "key": "motor_oil"
+  },
+  {
+   "key": "rozowa_fluo"
+  },
+  {
+   "key": "srebrny_brokat"
+  },
+  {
+   "key": "watermelon"
+  },
+  {
+   "key": "pumpkin"
+  },
+  {
+   "key": "naturalny"
+  },
+  {
+   "key": "ognisty"
+  },
+  {
+   "key": "czarny"
+  }
+ ],
+ "rigs": [
+  {
+   "key": "offset",
+   "label": "główka offsetowa",
+   "family": "softbait_offset",
+   "sizes": {
+    "5": {
+     "weight_g": 3
+    },
+    "7": {
+     "weight_g": 5
+    },
+    "10": {
+     "weight_g": 7
+    },
+    "14": {
+     "weight_g": 10
+    }
+   }
+  }
+ ]
+}

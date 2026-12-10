@@ -243,6 +243,60 @@ Uczciwa ocena (szczegóły w VISUAL_QA.md): sylwetka, uchwyt z gwintem i przelot
 - Żaden wymiar nie pochodzi ze zdjęć ani katalogu.
 
 Niezrobione: materiały PBR i bake, LOD1–3, warianty serii (długości, moce, typy wędek), podpięcie w Unity (ścieżka z k = 1 zamiast `FitLength`/`DressRod`). **Czeka na ocenę renderów przez użytkownika.**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.1, **niezaakceptowane**
+
+- **0.7.1** (budżety LOD i kontrola z odległości gry): wszystkie 92 geometrie mieszczą się w budżetach trójkątów na każdym poziomie (w 0.7.0 52 poziomy były ponad). Ripper i inne gumy przechodzą kontrolę na LOD3. Blachy nadal tylko na LOD1 (przyczyna nieustalona). Spódniczki, hak główki offsetowej i paletka tail-spinnera na LOD2–3 nie przechodzą kontroli. VISUAL_QA v0.7.1, [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg).
+
+- **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawione w 0.7.1.
+
+### Wcześniej (0.6.0)
+
+Użytkownik ocenił 0.1.0 i 0.2.0 i kazał poprawiać według list v0.2–v0.5 z VISUAL_QA.md. Lista v0.6 (punkty 1–2) jest zrobiona, maska holo czeka na Unity. Dodano pierwsze nowe rodziny (crank, jerk, vib, pencil, shad, twister, worm, stick na zestawie Texas); warianty serii i Unity są celowo poza tym krokiem.
+
+Zrobione:
+- **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`, `lure_game.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
+- **Benchmarki**: minnow 90 (okoń), wahadłówka classic 18 g (okoń i holo), obrotówka round nr 3, ripper 10 cm na główce 15 g, swimbait łamany 160, popper 60, przypon stalowy 20 cm 12 kg i arkusz kontrolny osprzętu.
+- **v0.2**: swimbait z przegubami kula–gniazdo, pokrywa skrzelowa, kołnierze oczek, linia podziału formy, łuski folii, goła fazka wahadłówki, agrafka z krętlikiem; eksport do gry (wypalone tekstury, hero + LOD1–3, skóra ogonów, kontrola po odczycie).
+- **v0.3**:
+  - kieszeń steru w woblerach i kieszeń ogniwa w nosie segmentu swimbaita;
+  - wahadłówka z naklejką holo;
+  - krętlik łożyskowy z kółkami zgrzewanymi i przypon stalowy z tulejkami i agrafką;
+  - normal mapy LOD-ów wypalane high→low, decymacja trafiająca w budżet, kółka z jednym zwojem na LOD3: LOD3 mieści się w budżecie z dokładnością do 3 % (poza wahadłówką +10 % i ripperem +34 %).
+- **v0.4**:
+  - naklejka holo wycięta po obrysie blachy, tęcza mocniejsza przy skośnym widoku;
+  - blacha wahadłówki, paletka obrotówki i główka jigowa na LOD2–3 budowane od nowa w niskiej rozdzielczości (obrys zachowany, bez decymacji) i wypiekane na własnej siatce;
+  - ripper LOD3 902 / 900 trójkątów (budżet podniesiony do 900);
+  - opcja renderu `--floor` dla luster.
+- **v0.5**:
+  - guma rippera i ogon swimbaita na LOD2–3 budowane od nowa (żebra w mapie normalnych z mastera, skóra zachowana);
+  - korpus, koraliki i strzemiączko obrotówki na LOD2–3 z buildu o mniejszej gęstości;
+  - wszystkie LOD-y mieszczą się w budżecie z dokładnością do 1,3 % (budżety LOD3 obrotówki 1400 i wahadłówek 1000 podniesione do osprzętu).
+- **v0.6**:
+  - render gięcia gum kośćmi na każdym LOD-zie (`--bend`): wagi działają na każdym poziomie;
+  - kontrola „z odległości gry” (`--sizes`, `--frame`, `cad/lure_lodcheck.py`): błąd koloru i obrysu każdego LOD-u względem hero przy 320 / 160 / 80 / 40 px i zmierzone progi przełączania;
+  - nowe rodziny: woblery crank 70, jerk 100, vib 70, pencil 90, shad 80; gumy twister 60 i worm 80 na główce; stick 100 na zestawie Texas (ołów przelotowy, hak offsetowy EWG `offset_hook`, ogon `curl_tail`);
+  - kolory gum w specu liniowe; poprawka grubości `blank()`.
+- **Rendery**:
+  - v0.6: [renders/lure_v0.6_bend.jpg](renders/lure_v0.6_bend.jpg), [renders/lure_v0.6_lodcheck.jpg](renders/lure_v0.6_lodcheck.jpg), [renders/lure_v0.6_families.jpg](renders/lure_v0.6_families.jpg);
+  - v0.5: [renders/lure_v0.5_lod.jpg](renders/lure_v0.5_lod.jpg);
+  - v0.4: [renders/lure_v0.4_holo.jpg](renders/lure_v0.4_holo.jpg), [renders/lure_v0.4_lod.jpg](renders/lure_v0.4_lod.jpg);
+  - v0.3: [renders/lure_v0.3_pockets.jpg](renders/lure_v0.3_pockets.jpg), [renders/lure_v0.3_hardware.jpg](renders/lure_v0.3_hardware.jpg), [renders/lure_v0.3_lod.jpg](renders/lure_v0.3_lod.jpg);
+  - wcześniejsze: `renders/lure_v0.1_*.jpg`, `renders/lure_v0.2_*.jpg`;
+  - pełne PNG: `X:\Gra\equipment-factory-builds\lures\renders\`, GLB do gry: `X:\Gra\equipment-factory-builds\lures\game\`.
+
+Uczciwa ocena (szczegóły w VISUAL_QA.md):
+- kieszeń steru i krętlik łożyskowy wyglądają dobrze;
+- naklejka holo w renderze mastera jest teraz wyraźna także w 3/4; po wypieczeniu do gry traci tęczę (zależy od kąta patrzenia, wypiek utrwala jeden kąt);
+- paletka obrotówki na LOD2–3 trzyma obrys i gładkie odbicie, główka rippera na LOD3 jest okrągła;
+- guma rippera na LOD2 wygląda jak master (żebra z mapy normalnych), na LOD3 ma 8 równych boków zamiast brył;
+- budżety LOD3 obrotówki i wahadłówek zostały podniesione, nie zmieszczone: osprzęt to większość trójkątów;
+- woblery: LOD3 mieści się w tolerancji (kolor 4 %, obrys 8 %) nawet przy 320 px; gumy kończą na LOD2 (LOD3 kanciasty); blachy tylko LOD1, bo tekstury LOD2–3 (256/128 px) rozmywają paski i odblask;
+- stick po wygięciu ma na hero i LOD1 ciemne smugi z decymacji.
+
+Nie zrobione:
+- rodziny craw, frog, tail-spinner, spinnerbait, cykada, główka offsetowa jako osobny produkt;
+- warianty serii i Unity (dopiero po akceptacji benchmarku);
+- propozycje v0.7 w VISUAL_QA.md.
 
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 

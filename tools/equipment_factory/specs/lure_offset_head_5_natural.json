@@ -1,0 +1,74 @@
+{
+ "id": "lure_offset_head_5_natural",
+ "generator": "lure_factory",
+ "generator_version": "0.7.0",
+ "type": "lure",
+ "family": "offset_head",
+ "shape": "round",
+ "category": "terminal_offset_jig_head",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Weedless Head",
+  "size_label": "2/0 · 5 g",
+  "colour": "ołów naturalny"
+ },
+ "game_item": null,
+ "weight_g": 5,
+ "seed": 9201,
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the hook's eye (line tie)",
+ "dimension_status": "(S) offset (EWG) hook class 2/0 (cad/lure_hardware.py OFFSET_HOOKS), keeper coil 2.5 turns; (P) head diameter from 5 g of lead, eye place, keeper radius. No maker's drawings.",
+ "head": {
+  "shape": "round",
+  "mat": "lead_paint",
+  "eyes": true,
+  "eye_angle": 55,
+  "eye_elev": 20
+ },
+ "hook": {
+  "size": "2/0",
+  "hook_mass_g": 0.45,
+  "mat": "hook_black_nickel"
+ },
+ "keeper": {
+  "length": 5.0,
+  "turns": 2.5,
+  "wire_d": 0.45,
+  "radius": 1.7
+ },
+ "finish": {
+  "kind": "lead",
+  "head_colour": [
+   0.25,
+   0.26,
+   0.28
+  ],
+  "head_rough": 0.55,
+  "head_coat": 0.0,
+  "head_eye": [
+   0.25,
+   0.26,
+   0.28
+  ],
+  "factor_colours": {
+   "eye_pupil": [
+    0.25,
+    0.26,
+    0.28
+   ]
+  }
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 16000,
+  "lod1": 4000,
+  "lod2": 1600,
+  "lod3": 800
+ },
+ "textures": {
+  "bake": 512,
+  "game": 512
+ },
+ "references": "type study only (offset / weedless jig head class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
+}

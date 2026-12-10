@@ -1,0 +1,82 @@
+{
+ "series": "softbait_stick",
+ "base_spec": "lure_stick_100_motor_oil",
+ "id": "lure_stick_{size}",
+ "length_key": "soft_body/length",
+ "game": "l_softbait_stick_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "7",
+   "length": 75,
+   "weight_g": 3.5,
+   "label": "7,5 cm / 3,5 g",
+   "set": {
+    "bullet/weight_g": 3.5,
+    "hook/size": "1/0"
+   }
+  },
+  {
+   "key": "10",
+   "length": 100,
+   "weight_g": 5,
+   "label": "10 cm / 5 g",
+   "game_size": "10"
+  },
+  {
+   "key": "13",
+   "length": 130,
+   "weight_g": 7,
+   "label": "13 cm / 7 g",
+   "game_size": "13",
+   "set": {
+    "bullet/weight_g": 7,
+    "hook/size": "3/0"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "motor_oil",
+   "base": true
+  },
+  {
+   "key": "zielony"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "watermelon"
+  },
+  {
+   "key": "pumpkin"
+  },
+  {
+   "key": "bialy"
+  },
+  {
+   "key": "junebug"
+  },
+  {
+   "key": "naturalny"
+  }
+ ],
+ "rigs": [
+  {
+   "key": "offset",
+   "label": "główka offsetowa",
+   "family": "softbait_offset",
+   "sizes": {
+    "7": {
+     "weight_g": 3
+    },
+    "10": {
+     "weight_g": 5
+    },
+    "13": {
+     "weight_g": 7
+    }
+   }
+  }
+ ]
+}

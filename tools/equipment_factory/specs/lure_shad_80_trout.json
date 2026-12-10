@@ -1,0 +1,214 @@
+{
+ "generator": "lure_factory",
+ "generator_version": "0.6.0",
+ "type": "lure",
+ "family": "wobbler",
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the tow point (line tie ring)",
+ "hollow_mats": [
+  "body_paint"
+ ],
+ "wear": "new",
+ "lod": "master",
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "id": "lure_shad_80_trout",
+ "shape": "shad",
+ "category": "wobbler_floating_shad",
+ "display": {
+  "brand": "Saimaa Craft",
+  "model": "Kuha Shad",
+  "size_label": "80 F",
+  "colour": "pstrąg"
+ },
+ "game_item": "l_wobbler_shad_8_pstrag",
+ "weight_g": 12,
+ "seed": 7501,
+ "mass_note": "hollow ABS body with rattles: not computed",
+ "dimension_status": "(S) 80 mm floating shad class (deep body, height ~30 % of the length, width ~18 %, a medium round lip at ~40 deg); (P) station table, lip outline, eye place. No maker's drawings.",
+ "body": {
+  "length": 80.0,
+  "nose_round": 0.08,
+  "tail_round": 0.03,
+  "gill": {
+   "u": 0.19,
+   "bulge": 0.05,
+   "height": 0.14,
+   "edge": 0.005
+  },
+  "stations": [
+   [
+    0.0,
+    0.04,
+    -0.05,
+    0.038,
+    2.2
+   ],
+   [
+    0.06,
+    0.09,
+    -0.095,
+    0.068,
+    2.3
+   ],
+   [
+    0.15,
+    0.13,
+    -0.135,
+    0.088,
+    2.4
+   ],
+   [
+    0.28,
+    0.152,
+    -0.152,
+    0.093,
+    2.5
+   ],
+   [
+    0.42,
+    0.15,
+    -0.148,
+    0.09,
+    2.5
+   ],
+   [
+    0.57,
+    0.128,
+    -0.126,
+    0.077,
+    2.4
+   ],
+   [
+    0.71,
+    0.095,
+    -0.093,
+    0.056,
+    2.3
+   ],
+   [
+    0.84,
+    0.063,
+    -0.06,
+    0.03,
+    2.2
+   ],
+   [
+    0.94,
+    0.046,
+    -0.043,
+    0.014,
+    2.1
+   ],
+   [
+    1.0,
+    0.04,
+    -0.037,
+    0.01,
+    2.0
+   ]
+  ]
+ },
+ "mesh": {
+  "nu": 260,
+  "nv": 128
+ },
+ "eye": {
+  "t": 0.11,
+  "h": 0.3,
+  "diameter": 5.0,
+  "dimple": 0.65,
+  "sink": 0.55
+ },
+ "lip": {
+  "t": 0.035,
+  "angle_deg": 38,
+  "length": 14.0,
+  "root_width": 10.5,
+  "width": 12.5,
+  "insert": 3.4,
+  "thickness": 1.05,
+  "tip_round": 0.95,
+  "raise": 1.7
+ },
+ "line_tie": {
+  "at": "nose",
+  "t": 0.006,
+  "phi": 0.8,
+  "inner_d": 1.8,
+  "wire_d": 0.8,
+  "stem": 3.0,
+  "ring": "#2"
+ },
+ "hooks": [
+  {
+   "at": "belly",
+   "eye_inner_d": 1.9,
+   "eye_wire_d": 0.8,
+   "ring": "#3",
+   "treble": "#6",
+   "phase": 30,
+   "t": 0.4
+  },
+  {
+   "at": "tail",
+   "eye_inner_d": 1.9,
+   "eye_wire_d": 0.8,
+   "ring": "#3",
+   "treble": "#6",
+   "phase": 90
+  }
+ ],
+ "pose": {
+  "hook_trail_deg": 12,
+  "tail_trail_deg": 20
+ },
+ "finish": {
+  "kind": "hard_paint",
+  "pattern": "dots",
+  "back": [
+   0.16,
+   0.18,
+   0.06
+  ],
+  "flank": [
+   0.62,
+   0.62,
+   0.42
+  ],
+  "belly": [
+   0.94,
+   0.92,
+   0.86
+  ],
+  "band": [
+   0.92,
+   0.42,
+   0.46
+  ],
+  "dot_colour": [
+   0.05,
+   0.05,
+   0.03
+  ],
+  "dot_pitch_mm": 3.4,
+  "dot_mm": 0.6,
+  "foil": "holo_scale",
+  "gill": true,
+  "gill_u": 0.19,
+  "gill_bulge": 0.05,
+  "clear_coat": 1.0,
+  "length_mm": 80,
+  "girth_mm": 56,
+  "scale_mm": 1.2
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 60000,
+  "lod1": 12000,
+  "lod2": 4500,
+  "lod3": 2400
+ },
+ "references": "type study only (floating shad crank class); no product copied"
+}

@@ -1,0 +1,97 @@
+{
+ "series": "softbait_worm",
+ "base_spec": "lure_worm_80_red",
+ "id": "lure_worm_{size}",
+ "length_key": "soft_body/length",
+ "game": "l_softbait_worm_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "6",
+   "length": 57,
+   "weight_g": 3.5,
+   "label": "6 cm / 3,5 g",
+   "set": {
+    "jig_head/weight_g": 3.5,
+    "jig_head/hook": "#2",
+    "jig_head/hook_mass_g": 0.3
+   }
+  },
+  {
+   "key": "8",
+   "length": 76,
+   "weight_g": 5,
+   "label": "8 cm / 5 g",
+   "game_size": "8"
+  },
+  {
+   "key": "10",
+   "length": 95,
+   "weight_g": 7,
+   "label": "10 cm / 7 g",
+   "set": {
+    "jig_head/weight_g": 7,
+    "jig_head/hook": "1/0",
+    "jig_head/hook_mass_g": 0.5
+   }
+  },
+  {
+   "key": "12",
+   "length": 114,
+   "weight_g": 10,
+   "label": "12 cm / 10 g",
+   "set": {
+    "jig_head/weight_g": 10,
+    "jig_head/hook": "2/0",
+    "jig_head/hook_mass_g": 0.7
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "czerwony",
+   "base": true
+  },
+  {
+   "key": "brazowy"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "zielony"
+  },
+  {
+   "key": "junebug"
+  },
+  {
+   "key": "dzdzownica"
+  },
+  {
+   "key": "motor_oil"
+  },
+  {
+   "key": "watermelon"
+  }
+ ],
+ "rigs": [
+  {
+   "key": "offset",
+   "label": "główka offsetowa",
+   "family": "softbait_offset",
+   "sizes": {
+    "6": {
+     "weight_g": 3
+    },
+    "8": {
+     "weight_g": 5
+    },
+    "10": {
+     "weight_g": 7
+    },
+    "12": {
+     "weight_g": 10
+    }
+   }
+  }
+ ]
+}
