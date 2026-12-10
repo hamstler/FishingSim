@@ -38,6 +38,12 @@ namespace FishingSim.Game
         private Renderer[] _seeThrough = System.Array.Empty<Renderer>();
         private Material[][] _seeThroughAir = System.Array.Empty<Material[]>(), _seeThroughWet = System.Array.Empty<Material[]>();
         private bool _seeThroughWetNow;
+        // the factory's motion data played on the bait model (free parts wriggle in the water)
+        private BaitMotion? _motion;
+        private bool _wireFitted;
+
+        /// <summary>How lively the bait is, 0..1 (Fishing: BaitWear.Appeal of its freshness, 0 with a bare hook).</summary>
+        public float Liveliness { get; set; } = 1f;
 
         /// <summary>
         /// The hook's wear (Profile.HookBent, 0 new .. HookQuality.WornOut): opens the factory model's bend by its morph
@@ -85,7 +91,9 @@ namespace FishingSim.Game
             + $"bait model {(_model != null ? _model.name : _modelPending != null ? "loading" : "none")} ({_bait}), "
             + $"opened {(_hookModel != null ? OpenedOf(_hookModel) : "-")}, "
             + $"its own hook {(_modelOwnHook.Length == 0 ? "-" : _modelOwnHook[0].enabled ? "shown" : "hidden")}, built hook {(_hookRenderer.enabled ? "shown" : "hidden")}"
-            + (_seeThrough.Length == 0 ? "" : $", see-through parts {(_seeThroughWetNow ? "opaque (under water)" : "see-through")}");
+            + (_seeThrough.Length == 0 ? "" : $", see-through parts {(_seeThroughWetNow ? "opaque (under water)" : "see-through")}")
+            + $", moving meshes {_motion?.Parts ?? 0}"
+            + (_wireFitted && _motion != null ? System.FormattableString.Invariant($", fitted to the hook wire (held part {_motion.GapBefore:0.00} -> {_motion.GapAfter:0.00} mm from it)") : "");
 
         public bool Settled => _hookModelPending == null && _modelPending == null;
 
@@ -266,6 +274,7 @@ namespace FishingSim.Game
                     own.Add(r);
             _modelOwnHook = own.ToArray();
             FindSeeThrough(go);
+            _motion = BaitMotion.Of(go);
             _model = go;
             _baitRenderer.enabled = false;
             FitModel();
@@ -286,14 +295,64 @@ namespace FishingSim.Game
                     r.enabled = _hookModel == null;
             if (_model == null)
                 return;
-            float k = _modelHookLength > 0f ? Mathf.Clamp(_hookLength / _modelHookLength, 0.8f, 1.25f) : 1f;
             var t = _model.transform;
-            t.localScale = Vector3.one * (k / _hookLength);
             t.localPosition = Vector3.zero;
+            t.localScale = Vector3.one / _hookLength;
+            // fitted to the item hook's wire: the model at real size, what the wire holds carried onto the item hook's
+            // eye -> bend -> point line (BaitMotion.Fit), the free part following its hold point
+            // (not a bait on a hair: it hangs from the bend, not on the wire)
+            float k = _modelHookLength > 0f ? Mathf.Clamp(_hookLength / _modelHookLength, 0.8f, 1.25f) : 1f;
+            if (_hookModel != null && _motion != null && ModelLibrary.Find(t, "HairExit") == null
+                && WireOf(_hookModel.transform, t) is { } to && WireOf(t, t) is { } from
+                && ModelLibrary.Find(t, "BaitHeld") is { } held)
+            {
+                _motion.Fit(t, from, to, t.InverseTransformPoint(held.position), SurfaceOf(_hookModel, t), k);
+                _wireFitted = true;
+                return;
+            }
+            _motion?.Fit(t, null, null, Vector3.zero);
+            _wireFitted = false;
+            t.localScale = Vector3.one * (k / _hookLength);
             // on another pattern the bend sits elsewhere: the bait follows the item hook's bend (in the hook's units)
             if (_hookModel != null && ModelLibrary.Find(_hookModel.transform, "BendBottom") is { } hookBend
                 && ModelLibrary.Find(t, "BendBottom") is { } baitBend)
                 t.localPosition = _hook.InverseTransformPoint(hookBend.position) - _hook.InverseTransformPoint(baitBend.position);
+        }
+
+        /// <summary>Up to ~800 vertices of a hook model's meshes in <paramref name="space"/>'s coordinates (the fit's
+        /// measure; once per fit).</summary>
+        private static Vector3[] SurfaceOf(GameObject hook, Transform space)
+        {
+            var pts = new System.Collections.Generic.List<Vector3>();
+            var vs = new System.Collections.Generic.List<Vector3>();
+            foreach (var r in hook.GetComponentsInChildren<Renderer>(true))
+            {
+                var mesh = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null;
+                if (mesh is not { isReadable: true })
+                    continue;
+                vs.Clear();
+                mesh.GetVertices(vs);
+                var m = space.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                int step = Mathf.Max(1, vs.Count / 800);
+                for (int i = 0; i < vs.Count; i += step)
+                    pts.Add(m.MultiplyPoint3x4(vs[i]));
+            }
+            return pts.ToArray();
+        }
+
+        /// <summary>The wire line eye -> bend bottom -> point of a hook (its nodes under <paramref name="hook"/>) in
+        /// <paramref name="space"/>'s coordinates; null when a node is missing.</summary>
+        private static Vector3[]? WireOf(Transform hook, Transform space)
+        {
+            var w = new Vector3[3];
+            string[] names = { "LineAttach", "BendBottom", "PointTip" };
+            for (int i = 0; i < 3; i++)
+            {
+                if (ModelLibrary.Find(hook, names[i]) is not { } n)
+                    return null;
+                w[i] = space.InverseTransformPoint(n.position);
+            }
+            return w;
         }
 
         /// <summary>Records the model's renderers with transparent materials and their opaque stand-ins.</summary>
@@ -352,9 +411,12 @@ namespace FishingSim.Game
         private void DropModel()
         {
             _modelPending = null;
+            _motion?.Release();
             if (_model != null)
                 Object.Destroy(_model);
             _model = null;
+            _motion = null;
+            _wireFitted = false;
             _modelOwnHook = System.Array.Empty<Renderer>();
             _seeThrough = System.Array.Empty<Renderer>();
             _seeThroughAir = _seeThroughWet = System.Array.Empty<Material[]>();
@@ -460,6 +522,7 @@ namespace FishingSim.Game
                 _hookAt = mouth;
                 _hookVel = Vector3.zero;
                 OnBottom = false;
+                _motion?.Tick(Time.time, 0f, false);
                 _hook.gameObject.SetActive(false);
             }
             else
@@ -468,6 +531,7 @@ namespace FishingSim.Game
                 float water = Waves.HeightAt(_hookAt.x, _hookAt.z, Time.time);
                 bool wet = _hookAt.y < water;
                 WetSeeThrough(wet);
+                _motion?.Tick(Time.time, Liveliness, wet);
                 // gravity on the shot and hook (in the water less its buoyancy) against a quadratic drag: about
                 // a third of a metre a second sinking in the water, the swing of a pendulum in the air
                 var g = wet ? new Vector3(0f, -4f, 0f) : new Vector3(0f, -9.81f, 0f);

@@ -100,9 +100,10 @@
   }
  ],
  "notes": [
-  "Melolontha melolontha 26 mm, hooked through the thorax from side to side"
+  "Melolontha melolontha 26 mm, hooked through the thorax from side to side",
+  "260 hairs on the pronotum and 120 under the thorax (geometry in the renders, baked into the game's maps)"
  ],
- "size_mb": 1.552,
+ "size_mb": 1.614,
  "baked": {
   "bait_chrabaszcz_Bait": {
    "col": "textures/bait_chrabaszcz_Bait_col.png",
@@ -114,7 +115,7 @@
  "lod1": {
   "file": "bait_chrabaszcz_lod1.glb",
   "triangles_bait": 1500,
-  "size_mb": 1.392
+  "size_mb": 1.454
  },
  "installed_as": "chrabaszcz"
 }

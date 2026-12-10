@@ -3102,7 +3102,10 @@ namespace FishingSim.Game
             _line.SetPositions(_ropePts, pts.Length);
             // under the float: the line on through its eye to the shot and the hook, taut under their weight
             if (Method == FishingMethod.Float && State is RodState.Flying or RodState.Waiting or RodState.Nibble or RodState.Bite or RodState.Fight)
+            {
+                _floatRig.Liveliness = _baitOn ? BaitWear.Appeal(_baitFresh) : 0f;
                 _floatRig.Step(dt, b, FloatDepth, State == RodState.Fight ? HookPosition : null);
+            }
             else
                 _floatRig.Hide();
         }

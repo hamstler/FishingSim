@@ -283,7 +283,7 @@ namespace FishingSim.Game
             // the last three: one hook new, half worn and worn out (stage C: its bend opens by the morph target "open")
             foreach (var (hook, bait, bent) in new[] { ("hak5", "worm", 0f), ("h_hokuto_curve_6", "boilie", 0f), ("h_ironwood_worm_2_0", "worm", 0f),
                          ("h_ostoja_krysztal_14", "maggot", 0f), ("h_fjordline_chinu_10", "corn", 0f), ("h_kaminari_feeder_12", "boilie", 0f), ("hak5", "rosowka", 0f), ("h_borealis_aberdeen_8", "rosowka", 0f),
-                         ("hak5", "maggot", 0f), ("h_fjordline_chinu_10", "insect", 0f), ("h_kaminari_match_12", "jetka", 0f), ("h_hokuto_iseama_6", "chrabaszcz", 0f), ("h_fjordline_sode_16", "ochotka", 0f),
+                         ("hak5", "maggot", 0f), ("h_fjordline_chinu_10", "insect", 0f), ("h_kaminari_match_12", "jetka", 0f), ("h_hokuto_iseama_6", "chrabaszcz", 0f), ("h_fjordline_sode_16", "ochotka", 0f), ("h_borealis_aberdeen_8", "bread", 0f),
                          ("h_targ_okragly_10", "boilie", 0f), ("h_targ_okragly_10", "boilie", 0.5f), ("h_targ_okragly_10", "boilie", 1f) })
             {
                 Rod.Profile.Owned.Add(hook);
@@ -309,6 +309,29 @@ namespace FishingSim.Game
                 {
                     Debug.Log($"SMOKE hooks: {hook} not drawn from its model, or the bait's own hook shows too");
                     ok = false;
+                }
+                // living baits move by the factory's motion data (free parts in the water)
+                if (bait is "worm" or "rosowka" or "maggot" or "ochotka" && models.Contains("moving meshes 0"))
+                {
+                    Debug.Log($"SMOKE hooks: {bait} has no moving mesh (motion data TEXCOORD_1 not read)");
+                    ok = false;
+                }
+                // a factory hook: what the wire holds is carried onto its wire, nearer to it than the old shift by the bend
+                // (not the baits on a hair: they hang from the bend)
+                if (hook.StartsWith("h_") && bait is not ("boilie" or "kulka_czosnkowa" or "kulka_plywajaca"))
+                {
+                    var gap = System.Text.RegularExpressions.Regex.Match(models, @"held part (-?[0-9.]+) -> (-?[0-9.]+) mm");
+                    if (!gap.Success)
+                    {
+                        Debug.Log($"SMOKE hooks: {bait} on {hook} is not fitted to the hook wire");
+                        ok = false;
+                    }
+                    else if (float.Parse(gap.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)
+                             > float.Parse(gap.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 0.1f)
+                    {
+                        Debug.Log($"SMOKE hooks: {bait} on {hook} lies farther from the wire after the fit ({gap.Value})");
+                        ok = false;
+                    }
                 }
                 // a see-through part (the mayfly's wings) under the water must be drawn opaque: the underwater pass and
                 // the refraction see only opaque depth, and the transparent wing vanished there
@@ -339,7 +362,7 @@ namespace FishingSim.Game
             // the bait models in the air on the bank (the same camera, beside the angler): a fault in the model or its
             // material shows here too, the underwater light does not; and the materials as glTFast made them
             var shelf = Player.Camera.transform.position + ahead * 0.6f + Vector3.down * 0.25f;
-            foreach (string id in new[] { "worm", "rosowka", "maggot", "corn", "boilie", "insect", "jetka", "chrabaszcz", "ochotka" })
+            foreach (string id in new[] { "worm", "rosowka", "maggot", "corn", "boilie", "insect", "jetka", "chrabaszcz", "ochotka", "bread" })
             {
                 string mid = "baits/" + id;
                 ModelLibrary.Start(mid);

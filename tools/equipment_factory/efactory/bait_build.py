@@ -194,8 +194,22 @@ def export(spec, o, hook_info):
     clear()
     coll = geo.collection(spec["id"] + "_game")
     mats = bait_mat.library(spec)
-    hook, hob, res, pts = build(spec, o, coll, mats, lod0=True)
+    hook, hob, res, pts = build(dict(spec, _export=True), o, coll, mats, lod0=True)
     bait = [ob for ob in res["objects"] if ob.type == 'MESH']
+    # a builder may give the game a smoother mesh of a part (bread: without its pores, which a collapsed mesh turned
+    # into a jagged outline): that mesh is the light one, the detailed part only the master the maps are baked from
+    masters = {}
+    for k, ob in enumerate(bait):
+        sm = (res.get("low") or {}).get(ob.name)
+        if sm is None:
+            continue
+        name = ob.name
+        ob.name = name + "_detailed"
+        sm.name = name
+        masters[name] = ob
+        bait[k] = sm
+    if masters:
+        res["objects"] = bait + [ob for ob in res["objects"] if ob.type != 'MESH']
     if spec["kind"] != "livebait" and len(bait) > 1:
         # one bait = one mesh, one baked texture set, one material in the game (an insect has ~40 parts)
         bpy.ops.object.select_all(action='DESELECT')
@@ -216,11 +230,30 @@ def export(spec, o, hook_info):
                 and spec.get("bake", True)]
     highs = {}
     for ob in bakeable:
+        if ob.name in masters:
+            h = masters.pop(ob.name)
+            h.name = ob.name + "_master"
+            highs[ob.name] = h
+            continue
         h = ob.copy()
         h.data = ob.data.copy()
         h.name = ob.name + "_master"
         coll.objects.link(h)
         highs[ob.name] = h
+    for h in masters.values():                     # (a detailed part that is not baked is not exported either)
+        bpy.data.objects.remove(h)
+    # parts only for the bake (a beetle's hairs), {game part name: object}: joined into that part's master, never into
+    # the game's mesh (each part is baked from its own master only)
+    for name, ob in res.get("bake_only", {}).items():
+        target = highs.get(name) or highs.get(spec["id"] + "_Bait")     # (the parts are joined before the bake)
+        if target is None:
+            bpy.data.objects.remove(ob)
+            continue
+        bpy.ops.object.select_all(action='DESELECT')
+        ob.select_set(True)
+        target.select_set(True)
+        bpy.context.view_layer.objects.active = target
+        bpy.ops.object.join()
     if before > budget:
         ratio = budget / before
         for ob in bait:
@@ -234,7 +267,8 @@ def export(spec, o, hook_info):
     for ob in bakeable:
         h = highs[ob.name]
         _, paths = bait_bake.bake(h, ob, ob.name, o["out"], px=int(spec.get("bake_px", 512)),
-                                  samples=int(spec.get("bake_samples", 16)), translucent=translucent(spec, ob))
+                                  samples=int(spec.get("bake_samples", 16)), translucent=translucent(spec, ob),
+                                  depth_mm=float(spec.get("bake_depth_mm", 0.0)))
         alpha = paths.pop("alpha", None)
         baked[ob.name] = {k: os.path.relpath(v, o["out"]).replace("\\", "/") for k, v in paths.items()}
         if alpha:

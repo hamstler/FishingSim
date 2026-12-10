@@ -1,7 +1,7 @@
 {
  "id": "bait_dendrobena_bunch",
  "generator": "bait_build",
- "generator_version": "0.2.0",
+ "generator_version": "0.3.3",
  "kind": "worm",
  "game_bait_id": "worm",
  "hook": "hook_chinu_1_0_bronze",
@@ -91,7 +91,7 @@
    "seed": 13
   }
  ],
- "note": "a bunch of three hooked once each (catfish, eel, big perch); the bodies are not checked for contact",
+ "note": "a bunch of three hooked once each (catfish, eel, big perch); the centrelines are relaxed apart and the bodies pressed into soft contact (bait_shapes._relax_bunch, _squash)",
  "macros": [
   {
    "name": "knot",

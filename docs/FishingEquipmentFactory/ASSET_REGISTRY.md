@@ -28,10 +28,10 @@ Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikac
 | bait_maggots_3 | #16 | 3000 | 796 | 454 | 0.68 | `assets/models/baits/maggot.glb` |
 | bait_corn_2 | #10 | 3000 | 800 | 694 | 0.40 | `assets/models/baits/corn.glb` |
 | bait_boilie_hair | #6 | 3499 | 798 | 662 | 0.64 | `assets/models/baits/boilie.glb` |
-| bait_bread_flake | #10 | 3500 | 800 | 470 | 0.98 | `assets/models/baits/bread.glb` |
+| bait_bread_flake | #10 | 3500 | 800 | 470 | 0.77 | `assets/models/baits/bread.glb` |
 | bait_livebait_ukleja | #2 | 30000 | – | 758 | 2.69 | `assets/models/baits/livebait.glb` |
 | bait_dendrobena_head_twice | #4 | 4000 | 800 | 738 | 1.00 | `assets/models/baits/worm.glb` |
-| bait_dendrobena_bunch | 1/0 | 8000 | 800 | 742 | 1.24 | nie (wariant) |
+| bait_dendrobena_bunch | 1/0 | 8000 | 800 | 742 | 1.22 | nie (wariant) |
 | bait_ochotka | #16 | 2600 | 800 | 454 | 0.78 | `assets/models/baits/ochotka.glb` |
 | bait_pinkie_2 | #16 | 2200 | 800 | 454 | 0.47 | nie (wariant) |
 | bait_konopie | #16 | 1500 | 800 | 454 | 0.37 | `assets/models/baits/konopie.glb` |
@@ -39,10 +39,10 @@ Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikac
 | bait_kasza_3 | #12 | 1800 | 800 | 454 | 0.44 | `assets/models/baits/kasza.glb` |
 | bait_pellet_8 | #6 | 1500 | 800 | 662 | 0.42 | nie (wariant) |
 | bait_ciasto | #10 | 2500 | 800 | 694 | 0.46 | `assets/models/baits/ciasto.glb` |
-| bait_skorka_chleba | #10 | 3000 | 800 | 694 | 1.71 | nie (wariant) |
+| bait_skorka_chleba | #10 | 3000 | 800 | 694 | 2.34 | nie (wariant) |
 | bait_pedrak | #4 | 5000 | 1500 | 738 | 1.47 | `assets/models/baits/pedrak.glb` |
 | bait_jetka | #12 | 5000 | 1500 | 454 | 1.40 | `assets/models/baits/jetka.glb` |
-| bait_chrabaszcz | #6 | 6000 | 1500 | 662 | 1.55 | `assets/models/baits/chrabaszcz.glb` |
+| bait_chrabaszcz | #6 | 6000 | 1500 | 662 | 1.61 | `assets/models/baits/chrabaszcz.glb` |
 | bait_konik | #10 | 6000 | 1500 | 694 | 1.60 | `assets/models/baits/insect.glb` |
 | bait_kulka_czosnkowa | #6 | 3500 | 800 | 662 | 0.71 | `assets/models/baits/kulka_czosnkowa.glb` |
 | bait_kulka_plywajaca | #6 | 3500 | 800 | 662 | 0.68 | `assets/models/baits/kulka_plywajaca.glb` |

@@ -1,7 +1,7 @@
 {
  "id": "bait_bread_flake",
  "generator": "bait_build",
- "generator_version": "0.1.0",
+ "generator_version": "0.3.3",
  "kind": "bread",
  "game_bait_id": "bread",
  "hook": "hook_chinu_10_spade_nickel",
@@ -65,5 +65,6 @@
    "radius_mm": 4.0,
    "view": "side"
   }
- ]
+ ],
+ "bake_depth_mm": 0.7
 }

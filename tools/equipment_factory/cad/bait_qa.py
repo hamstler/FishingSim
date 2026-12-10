@@ -6,6 +6,8 @@ fixed.
 
 Checks per bait (BUILD_DIR/<id>/):
   files     GLB, LOD1 GLB, meta JSON, the three baked pictures, every render the spec's views ask for
+  fresh     the export is newer than the spec (a build that failed in Blender leaves the last export behind, and every
+            other rule would pass on it)
   budget    bait triangles <= budget, LOD1 <= lod1_tris x 1.05, LOD1 < LOD0
   size      GLB <= MAX_MB
   geometry  every POSITION accessor finite, the model's extent EXTENT mm (a scale error shows here), LOD1's extent
@@ -89,6 +91,9 @@ def check(build, sid):
     if not (os.path.exists(glb) and os.path.exists(meta_p)):
         return res
     meta = json.load(open(meta_p, encoding="utf-8"))
+    spec_p = os.path.join(HERE, "specs", sid + ".json")
+    fresh = os.path.getmtime(glb) >= os.path.getmtime(spec_p)
+    rule("fresh", fresh, "export %s the spec" % ("newer than" if fresh else "OLDER than"))
     tb, bud = meta["triangles_bait"], meta["budget"]
     rule("budget", tb <= bud, "bait %d / %d triangles" % (tb, bud))
     l1 = (meta.get("lod1") or {})

@@ -1,7 +1,7 @@
 {
  "id": "bait_skorka_chleba",
  "generator": "bait_build",
- "generator_version": "0.2.0",
+ "generator_version": "0.3.3",
  "kind": "crust",
  "game_bait_id": "bread",
  "hook": "hook_chinu_10_blacknickel",
@@ -71,5 +71,6 @@
    "radius_mm": 8.0,
    "view": "q34"
   }
- ]
+ ],
+ "bake_depth_mm": 0.45
 }

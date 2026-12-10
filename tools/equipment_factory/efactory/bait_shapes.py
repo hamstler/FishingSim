@@ -179,23 +179,9 @@ def hang(start, direction, length_mm, shape, seed, step=0.25):
     return np.array(out)
 
 
-def worm_on_hook(spec, hook, coll, mats):
-    """rig "threaded": the worm pushed up the shank from the bend, head under the eye, the point out through its side
-    and the rest hanging; "head_twice": hooked twice through the head end, the body free; "once": hooked once through
-    its middle (both halves hanging)."""
-    if spec.get("bunch"):
-        objs, notes, held = [], [], None
-        for k, entry in enumerate(spec["bunch"]):
-            sub = dict(spec)
-            sub.pop("bunch")
-            sub["worm"] = {**spec["worm"], **entry.get("worm", {})}
-            sub.update({kk: v for kk, v in entry.items() if kk != "worm"})
-            sub["name_suffix"] = str(k)
-            r = worm_on_hook(sub, hook, coll, mats)
-            objs += r["objects"]
-            notes += ["worm %d: %s" % (k, n) for n in r["notes"]]
-            held = r["points"]["BaitHeld"] if held is None else held
-        return {"objects": objs, "points": {"BaitHeld": held}, "notes": notes}
+def _worm_path(spec, hook):
+    """The worm's centreline for its rig (mm, head first), where it is held (arc length), where it hangs free from,
+    the hold point and notes."""
     w = spec["worm"]
     rig = spec.get("rig", "threaded")
     seed = spec.get("seed", 1)
@@ -220,7 +206,7 @@ def worm_on_hook(spec, hook, coll, mats):
         path = np.vstack([on, free[1:]])
         # smooth the kink where the body leaves the wire (the worm's own stiffness)
         path = smooth_join(path, len(on), 8)
-        surf = worm_body(path, w, seed, held_s=0.0, free_from=used)
+        hs, ff = 0.0, used
         notes.append("threaded: %.1f mm on the wire (shank and bend), %.1f mm hanging" % (used, L - used))
         held = p_exit
     elif rig == "head_twice":
@@ -237,7 +223,7 @@ def worm_on_hook(spec, hook, coll, mats):
         d_end = head[-1] - head[-2]
         free = hang(head[-1], d_end, L - used, spec.get("hang", {}), seed)
         path = np.vstack([head, free[1:]])
-        surf = worm_body(path, w, seed, held_s=0.0, free_from=used)
+        hs, ff = 0.0, used
         held = p2
         notes.append("hooked twice through the first %.0f mm" % used)
     elif rig == "head_once":
@@ -254,7 +240,7 @@ def worm_on_hook(spec, hook, coll, mats):
         used = bc.length(head)
         free = hang(head[-1], head[-1] - head[-2], L - used, spec.get("hang", {}), seed)
         path = np.vstack([head, free[1:]])
-        surf = worm_body(path, w, seed, held_s=hm, free_from=used)
+        hs, ff = hm, used
         held = p1
         notes.append("hooked once through the head end (%.1f mm from the tip)" % hm)
     else:  # once, through the middle (or at "body_at" of its length)
@@ -268,9 +254,109 @@ def worm_on_hook(spec, hook, coll, mats):
         a = hang(p1, -y + np.array([0, 0, -0.15]), half, spec.get("hang", {}), seed)
         b = hang(p1, y + np.array([0, 0, -0.15]), L - half, spec.get("hang", {}), seed + 7)
         path = np.vstack([a[::-1], b[1:]])
-        surf = worm_body(path, w, seed, held_s=half, free_from=None)
+        hs, ff = half, None
         held = p1
         notes.append("hooked once at %.0f %% of its length" % (100 * spec.get("body_at", 0.5)))
+    return {"path": path, "held_s": hs, "free_from": ff, "held": held, "notes": notes}
+
+
+def _relax_bunch(entries, w, passes=80, press=0.12):
+    """Worms of a bunch hang from nearby stitches and, built one by one, passed through each other. Their centrelines
+    are relaxed like ropes: points of two worms closer than their summed radii (less `press` of a radius, so they
+    still press a little and the contact flattening below has something to do) are pushed apart, each worm keeps its
+    point spacing (its length) and a little smoothness; the stitch (2.5 radii round the hold) stays where the wire
+    holds it. Returns the deepest centreline overlap before and after (mm)."""
+    R = w["diameter_mm"] / 2
+    P = [np.array(e["path"], float) for e in entries]
+    radii, fixed, rest = [], [], []
+    for e, p in zip(entries, P):
+        S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+        L = S[-1]
+        radii.append(np.array([R * worm_radius_profile(si / L, w) for si in S]))
+        fixed.append(np.abs(S - e["held_s"]) < 2.5 * R)
+        rest.append(np.linalg.norm(np.diff(p, axis=0), axis=1))
+
+    def worst():
+        m = 0.0
+        for a in range(len(P)):
+            for b in range(a + 1, len(P)):
+                d = np.linalg.norm(P[a][:, None] - P[b][None], axis=2)
+                m = max(m, float(np.max(radii[a][:, None] + radii[b][None] - d)))
+        return max(0.0, m)
+    before = worst()
+    for _ in range(passes):
+        for a in range(len(P)):
+            for b in range(a + 1, len(P)):
+                dv = P[a][:, None] - P[b][None]
+                d = np.linalg.norm(dv, axis=2)
+                want = (radii[a][:, None] + radii[b][None]) * (1 - press)
+                over = np.maximum(want - d, 0.0)
+                if not over.any():
+                    continue
+                n = dv / np.maximum(d, 1e-6)[..., None]
+                push = n * (over * 0.5)[..., None]
+                pa = push.sum(axis=1)
+                pb = -push.sum(axis=0)
+                P[a][~fixed[a]] += pa[~fixed[a]] * 0.5
+                P[b][~fixed[b]] += pb[~fixed[b]] * 0.5
+        for k, p in enumerate(P):
+            # keep the spacing (the worm does not stretch), then a light smoothing of the free part
+            for _ in range(3):
+                for i in range(len(p) - 1):
+                    seg = p[i + 1] - p[i]
+                    ln = max(np.linalg.norm(seg), 1e-9)
+                    corr = seg * (1 - rest[k][i] / ln) * 0.5
+                    if not fixed[k][i]:
+                        p[i] += corr
+                    if not fixed[k][i + 1]:
+                        p[i + 1] -= corr
+            sm = p.copy()
+            sm[1:-1] = p[1:-1] * 0.8 + (p[:-2] + p[2:]) * 0.1
+            free = ~fixed[k]
+            free[0] = free[-1] = False
+            p[free] = sm[free]
+    for e, p in zip(entries, P):
+        e["path"] = p
+    return before, worst()
+
+
+def worm_on_hook(spec, hook, coll, mats):
+    """rig "threaded": the worm pushed up the shank from the bend, head under the eye, the point out through its side
+    and the rest hanging; "head_twice": hooked twice through the head end, the body free; "once": hooked once through
+    its middle (both halves hanging). A "bunch" of worms is relaxed apart and pressed into soft contact."""
+    if spec.get("bunch"):
+        subs, entries = [], []
+        for k, entry in enumerate(spec["bunch"]):
+            sub = dict(spec)
+            sub.pop("bunch")
+            sub["worm"] = {**spec["worm"], **entry.get("worm", {})}
+            sub.update({kk: v for kk, v in entry.items() if kk != "worm"})
+            sub["name_suffix"] = str(k)
+            subs.append(sub)
+            entries.append(_worm_path(sub, hook))
+        w = spec["worm"]
+        before, after_relax = _relax_bunch(entries, w, passes=spec.get("relax_passes", 80))
+        surfs = [worm_body(e["path"], sub["worm"], sub.get("seed", 1), held_s=e["held_s"], free_from=e["free_from"])
+                 for e, sub in zip(entries, subs)]
+        cls = []
+        for sf in surfs:
+            cl = sf.V.mean(axis=1)
+            cls.append(np.hstack([cl, np.linalg.norm(sf.V - cl[:, None, :], axis=2).mean(axis=1)[:, None]]))
+        squashed = _squash(surfs, cls) if spec.get("squash", True) else 0
+        left = _overlap_vertices(surfs, cls)
+        objs, notes = [], []
+        for k, (sf, e, sub) in enumerate(zip(surfs, entries, subs)):
+            objs.append(bc.to_object(spec["id"] + "_Worm" + sub["name_suffix"], sf.to_bmesh(), coll, (mats["worm"],)))
+            notes += ["worm %d: %s" % (k, n) for n in e["notes"]]
+        notes.append("bunch contact: centrelines %.2f mm into each other before, %.2f mm after relaxing (pressed "
+                     "%.0f %% of a radius on purpose); %d vertices flattened onto contact planes, %.3f mm left after"
+                     % (before, after_relax, 100 * 0.12, squashed, left))
+        return {"objects": objs, "points": {"BaitHeld": entries[0]["held"]}, "notes": notes,
+                "qa_overlap_mm": left}
+    e = _worm_path(spec, hook)
+    w = spec["worm"]
+    surf = worm_body(e["path"], w, spec.get("seed", 1), held_s=e["held_s"], free_from=e["free_from"])
+    held, notes = e["held"], e["notes"]
     bm = surf.to_bmesh()
     ob = bc.to_object(spec["id"] + "_Worm" + spec.get("name_suffix", ""), bm, coll, (mats["worm"],))
     objs = [ob]
@@ -900,8 +986,9 @@ def bread_flake(spec, hook, coll, mats):
             cav += dcell * bc.smoothstep(0.03, 0.22 / sc * 1.1, edge)
         cav *= 1 - 0.85 * pinch
         n = np.array(dv)
-        return p - n * cav, cav, pinch
+        return p - n * cav, cav, pinch, p
     V = np.zeros((nv, nu, 3))
+    Vs = np.zeros((nv, nu, 3))            # the same flake without its pores: the game's mesh (the pores go to its maps)
     uv = np.zeros((nv, nu + 1, 2))
     col = np.ones((nv, nu, 4))
     crumb = np.array(bc.srgb(b["colour"]))
@@ -912,8 +999,9 @@ def bread_flake(spec, hook, coll, mats):
         for j in range(nu):
             th = TAU * j / nu
             dv = (math.sin(phi) * math.cos(th), math.sin(phi) * math.sin(th), math.cos(phi))
-            p, cav, pinch = shape(dv)
+            p, cav, pinch, smooth = shape(dv)
             V[i, j] = centre + p
+            Vs[i, j] = centre + smooth
             uv[i, j] = (j / nu, v)
             f = min(1.0, cav / 0.35)
             c = crumb * (1 - 0.5 * f) + shade * 0.5 * f
@@ -937,7 +1025,12 @@ def bread_flake(spec, hook, coll, mats):
     surf.uv2_a = surf.uv2_b = (0, 0)
     bm = surf.to_bmesh()
     ob = bc.to_object(spec["id"] + "_Bread", bm, coll, (mats["bread"],))
-    return {"objects": [ob], "points": {"BaitHeld": centre},
+    low = {}
+    if spec.get("_export"):
+        surf.V = Vs
+        surf.pole_a, surf.pole_b = centre + shape((0, 0, -1))[3], centre + shape((0, 0, 1))[3]
+        low[ob.name] = bc.to_object(spec["id"] + "_BreadSmooth", surf.to_bmesh(), coll, (mats["bread"],))
+    return {"objects": [ob], "points": {"BaitHeld": centre}, "low": low,
             "notes": ["crumb flake %.0f x %.0f x %.0f mm pinched on the shank" % tuple(b["size_mm"])]}
 
 

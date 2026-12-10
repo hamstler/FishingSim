@@ -1,7 +1,7 @@
 {
  "id": "bait_chrabaszcz",
  "generator": "bait_build",
- "generator_version": "0.2.0",
+ "generator_version": "0.3.3",
  "kind": "chafer",
  "game_bait_id": "chrabaszcz",
  "hook": "hook_iseama_6_ptfe",
@@ -29,7 +29,10 @@
   ],
   "lamellae": 7,
   "hook_x_mm": 3.6,
-  "hook_z_mm": -0.8
+  "hook_z_mm": -0.8,
+  "hairs_pronotum": 260,
+  "hairs_under": 120,
+  "hair_status": "S: M. melolontha pronotum with short grey-white hairs lying back, longer at the lateral margins; sternum with long pale yellow felt"
  },
  "place": {
   "at": 0.5,

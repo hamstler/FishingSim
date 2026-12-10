@@ -166,6 +166,28 @@ def emit(spec, name, surf, coll, mat):
     return bc.to_object("%s_%s" % (spec["id"], name), surf.to_bmesh(), coll, (mat,))
 
 
+def hair_tube(points, r, colour, around=3):
+    """One fine hair (seta) through its control points: a thin tube of few rings, tapering to a point."""
+    P = bc.catmull([np.asarray(q, float) for q in points], 3)
+    L = bc.length(P)
+    P, _ = bc.resample(P, max(L / 4.0, 1e-4))
+    s = bc.tube_surface(P, lambda i, si, th: r * (1 - 0.7 * si / max(L, 1e-9)), around, up=(0, 0, 1))
+    s.pole_a = P[0]
+    s.pole_b = P[-1] + s.T[-1] * r * 0.3
+    s.col = np.ones((s.n, s.k, 4))
+    s.col[:, :, :3] = colour
+    s.col_a = s.col_b = (*colour, 1)
+    return s
+
+
+def emit_many(spec, name, surfs, coll, mat):
+    """Many small surfaces (hairs) as one mesh object."""
+    bm = None
+    for sf in surfs:
+        bm = sf.to_bmesh(bm)
+    return bc.to_object("%s_%s" % (spec["id"], name), bm, coll, (mat,))
+
+
 # ---------------------------------------------------------------- seeds, grains, pellets
 
 def _voronoi_edge(p, scale, off):
@@ -354,11 +376,15 @@ def crust_on_hook(spec, hook, coll, mats):
     crust, crust_dark, crumb, pore = (lin(g["colour_crust"]), lin(g["colour_crust_dark"]), lin(g["colour_crumb"]),
                                       lin(g.get("colour_pore", (0.66, 0.6, 0.48))))
 
+    smooth_only = [False]
+
     def f(d):
         p = superq(d, ax, ay, az, 1.0, g.get("squareness", 0.35))     # square in plan, round edges in thickness
         v = Vector(p)
         torn = bc.smoothstep(0.6, 0.95, max(abs(d[0]), abs(d[2])))
         p = p * (1 + 0.09 * torn * noise.fractal(v * 0.6 + off, 0.5, 2.0, 2))
+        if smooth_only[0]:
+            return p, crumb                      # the game's mesh: the blisters, cracks and pores go to its maps
         top = p[1] > ay - tc
         if top:
             blister = 0.06 * max(0.0, noise.noise(v * 1.8 + off))
@@ -388,7 +414,14 @@ def crust_on_hook(spec, hook, coll, mats):
     move(surf, fmv)
     motion(surf, p, 0.0, 0.03)
     ob = emit(spec, "Crust", surf, coll, mats["bread"])
-    return {"objects": [ob], "points": {"BaitHeld": p},
+    low = {}
+    if spec.get("_export"):
+        smooth_only[0] = True
+        sm = blob(f, g.get("around", 120), g.get("rings", 96))
+        move(sm, fmv)
+        motion(sm, p, 0.0, 0.03)
+        low[ob.name] = emit(spec, "CrustSmooth", sm, coll, mats["bread"])
+    return {"objects": [ob], "points": {"BaitHeld": p}, "low": low,
             "notes": ["crust piece %.0f x %.0f mm, %.0f mm thick (crust %.1f mm), hooked once through the crust"
                       % (2 * ax, 2 * az, 2 * ay, tc)]}
 
@@ -904,6 +937,54 @@ def chafer_on_hook(spec, hook, coll, mats):
             parts.append(("Tarsus%d%s" % (k, "LR"[sgn > 0]), limb([ankle, (ankle + end) / 2 + np.array([0, 0, 0.2 * s]),
                                                                   end], 0.16 * s, 0.1 * s, brown, 8, 6, 5, 0.3),
                           mats["chitin"]))
+    # hairs: short grey-white hairs lying back over the pronotum (denser at its sides and front), a fringe of longer
+    # ones along its lateral margins, and the long pale yellow felt under the thorax between the legs
+    rnd = random.Random(seed * 131)
+    hairs, felt_back = [], []
+    pa_, pb_, pc_ = 2.9 * s, 4.3 * s, 2.7 * s
+    grey = lin(g.get("colour_hair", (0.74, 0.71, 0.64)))
+    felt = lin(g.get("colour_felt", (0.86, 0.8, 0.6)))
+
+    def on_pronotum(d):
+        q = d / math.sqrt((d[0] / pa_) ** 2 + (d[1] / pb_) ** 2 + (d[2] / pc_) ** 2)
+        n = np.array([q[0] / pa_ ** 2, q[1] / pb_ ** 2, q[2] / pc_ ** 2])
+        return pc + q, n / np.linalg.norm(n)
+    n_top, n_under = g.get("hairs_pronotum", 260), g.get("hairs_under", 120)
+    # for the bake the hairs are drawn thicker (hair_bake_thicken): a 0.036 mm hair is a fraction of a texel of the game's
+    # map (about 0.09 mm a texel on the pronotum) and would average away; at ~1 texel it reads as the hairs' streaks
+    thick = g.get("hair_bake_thicken", 3.0) if spec.get("_export") else 1.0
+    # ... and darker in proportion (a hair three times as wide covers three times the surface: its colour moves towards
+    # the black chitin under it so the pronotum is about as grey overall as with the fine hairs)
+    if thick > 1.0:
+        grey = black + (grey - black) * (1.6 / thick)
+        felt = black + (felt - black) * (1.6 / thick)
+    while len(hairs) < n_top:
+        d = np.array([rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1)])
+        d /= np.linalg.norm(d)
+        if d[2] < -0.35 or d[0] < -0.75:            # not under it, not where the elytra cover its back edge
+            continue
+        if rnd.random() > 0.45 + 0.55 * abs(d[1]) + 0.3 * max(0.0, d[0]):
+            continue                                # sparser on the disc, denser at the sides and front
+        base, n = on_pronotum(d)
+        back = np.array([-1.0, 0.25 * d[1], 0.0])
+        back -= n * (n @ back)
+        back /= np.linalg.norm(back)
+        margin = bc.smoothstep(0.75, 0.95, abs(d[1])) * (1 - bc.smoothstep(0.1, 0.5, abs(d[2])))
+        ln = s * (0.45 + 0.35 * rnd.random() + 0.7 * margin)
+        tip = base + (back * 0.85 + n * (0.35 + 0.3 * margin)) * ln
+        mid = base + n * ln * 0.25 + (tip - base) * 0.45
+        hairs.append(hair_tube([base, mid, tip], 0.018 * s * thick, grey * (0.85 + 0.3 * rnd.random())))
+    for _ in range(n_under):
+        x = rnd.uniform(-1.2, 5.4) * s
+        y = rnd.uniform(-1.6, 1.6) * s
+        base = np.array([x, y, -2.0 * s - 0.25 * s * (abs(y) / (1.6 * s)) ** 2])
+        ln = s * rnd.uniform(1.0, 1.7)
+        dv = np.array([-0.45 + rnd.uniform(-0.2, 0.2), rnd.uniform(-0.35, 0.35), -1.0])
+        dv /= np.linalg.norm(dv)
+        tip = base + dv * ln
+        (hairs if x >= 1.5 * s else felt_back).append(
+            hair_tube([base, base + dv * ln * 0.5 + np.array([-0.1 * s, 0, 0]), tip], 0.022 * s * thick,
+                      felt * (0.85 + 0.25 * rnd.random())))
     A = np.array([g.get("hook_x_mm", 3.4) * s, 0, g.get("hook_z_mm", -0.6) * s])
     p, t, Z = hook_frame(hook, spec["place"])
     fmv = mover(A, (0, 1, 0), (0, 0, 1), p, t, Z)
@@ -912,8 +993,23 @@ def chafer_on_hook(spec, hook, coll, mats):
         move(sf, fmv)
         motion(sf, p, 0.0 if name in ("Abdomen", "Pronotum", "Head") else 0.35, 0.02)
         objs.append(emit(spec, name, sf, coll, m))
-    return {"objects": objs, "points": {"BaitHeld": p},
-            "notes": ["Melolontha melolontha %.0f mm, hooked through the thorax from side to side" % L]}
+    for sf in hairs + felt_back:
+        move(sf, fmv)
+        motion(sf, p, 0.0, 0.02)
+    # the hairs are a picture in the game (baked into the colour and normal maps of the part they grow on): hundreds of
+    # tubes in its mesh would take the body's triangles; in the factory's renders they are geometry
+    groups = {part: emit_many(spec, name, group, coll, mats["chitin"])
+              for part, name, group in (("Pronotum", "Hairs", hairs), ("Abdomen", "HairsBelly", felt_back)) if group}
+    bake_only = {}
+    for part, hob in groups.items():
+        if spec.get("_export"):
+            bake_only["%s_%s" % (spec["id"], part)] = hob
+        else:
+            objs.append(hob)
+    return {"objects": objs, "points": {"BaitHeld": p}, "bake_only": bake_only,
+            "notes": ["Melolontha melolontha %.0f mm, hooked through the thorax from side to side" % L,
+                      "%d hairs on the pronotum and %d under the thorax (geometry in the renders, baked into the "
+                      "game's maps)" % (n_top, n_under)]}
 
 
 # ---------------------------------------------------------------- grasshopper (konik polny)

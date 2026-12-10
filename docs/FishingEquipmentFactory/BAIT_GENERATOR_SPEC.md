@@ -141,7 +141,7 @@ Każda miękka przynęta eksportuje drugie UV (glTF `TEXCOORD_1`, w Blenderze �
 - x = długość łuku od miejsca, w którym haczyk trzyma ciało (mm/100);
 - y = swoboda 0..1, gdzie 0 to część trzymana przez haczyk, a 1 to wolny koniec.
 
-Zaplanowany vertex shader w grze (HDRP Shader Graph, bez kości):
+Ruch w grze (0.3.3, `BaitMotion.Tick` na CPU, bez kości i bez Shader Graph; pierwotny plan był shaderem):
 - `offset = N_side · A · y² · sin(2π(x/λ − f·t) + φ)`;
 - dodatkowo wolny ogon kołysze się z grawitacją jako wolniejsza fala.
 
@@ -282,11 +282,11 @@ Model w grze to rura po linii środkowej drutu: 10 boków, pierścień co 7° ł
 ## Na następną wersję (v0.4)
 
 1. ~~Konik polny (`insect`)~~: zrobione (przynęty 0.3.0).
-2. Shader ruchu z TEXCOORD_1 w Unity (HDRP Shader Graph) i amplituda z `BaitWear.Appeal`.
-3. Przynęta dopasowana do linii drutu haczyka z ekwipunku. Od v0.3 gra chowa haczyk modelu przynęty i przesuwa przynętę na łuk właściwego haczyka (`BendBottom`), ale kształt przynęty zostaje z haczyka, na którym ją zrobiono.
+2. ~~Ruch z TEXCOORD_1 w Unity i amplituda z `BaitWear.Appeal`~~: zrobione w 0.3.3 na CPU (`BaitMotion.Tick`), nie w Shader Graph.
+3. ~~Przynęta dopasowana do linii drutu haczyka z ekwipunku~~: zrobione w 0.3.3 (`BaitMotion.Fit`: przekształcenie oczko → kolano → grot, wolne części sztywno za `BaitHeld`; kulki na włosie bez zmian). Linia drutu to trzy punkty, więc na mocno zakrzywionym łuku przeszycie leży przy drucie, a nie dokładnie na nim.
 4. ~~Jętka: węższe, bardziej trójkątne skrzydła (0.3.0); przezroczystość w grze~~: zrobione w 0.3.1 (specyfikacja `translucent`, alfa wypalana z koloru, materiał BLEND).
-5. Chrabąszcz: ~~matowe pokrywy z włoskami~~ (materiał `hairy`, 0.3.0); geometrycznych włosków na przedpleczu nie ma.
+5. ~~Chrabąszcz: matowe pokrywy z włoskami (0.3.0), geometryczne włoski na przedpleczu~~: zrobione w 0.3.3 (geometria w renderach, wypalone w mapy gry).
 6. ~~Ochotka: puszka głowowa i posuwki~~: zrobione w 0.3.2 (`bait_more.bloodworm_parts`).
-7. Miąższ skórki chleba i płatka: pory jako tekstura wysokości, a nie przemieszczenie siatki (przy niższej gęstości siatki brzeg robi się kanciasty).
-8. Pęczek robaków: kontakt między ciałami jak u czerwi.
+7. ~~Miąższ skórki chleba i płatka: pory jako mapa~~: zrobione w 0.3.3 (gładka bryła do gry, pory tylko w masterze bake'u, `bake_depth_mm`).
+8. ~~Pęczek robaków: kontakt między ciałami~~: zrobione w 0.3.3 (`_relax_bunch` + `_squash`, 0,26 mm zostaje).
 9. ~~Widoczne wygięcie zużytego haczyka (etap C)~~: zrobione w hook_series 0.4.0 (blend shape „open”, waga z `Profile.HookBent`). Przynęta na łuku nie idzie za rozgięciem: zostaje przy `BendBottom` nowego haczyka.

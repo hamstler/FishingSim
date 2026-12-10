@@ -138,10 +138,12 @@ def _bake_into(low, image, kind, sc, extrusion, ray):
         bpy.ops.object.bake(type=kind, margin=6)
 
 
-def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0, translucent=None):
+def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0, translucent=None, depth_mm=0.0):
     """high: the master object (Cycles material), low: the collapsed copy (same shape, same materials).
     translucent: {"faces": polygon indices of low, "light"/"dark": sRGB colours of the membrane and its veins,
     "alpha_clear"/"alpha_dark"} or None.
+    depth_mm: how far the master's detail lies below the light mesh (a smoothed light mesh over pores): the rays reach
+    that far in.
     Returns the glTF material put on low (all its faces, the see-through ones get a second), and the picture paths."""
     sc = bpy.context.scene
     _gpu(sc)
@@ -157,7 +159,7 @@ def bake(high, low, name, out_dir, px=512, samples=8, metallic=0.0, translucent=
         p.material_index = 0
     size = max(high.dimensions)
     extrusion = max(size * 0.02, 0.00005)
-    ray = extrusion * 2.5
+    ray = extrusion * 2.5 + depth_mm * 0.001
     bpy.ops.object.select_all(action='DESELECT')
     high.select_set(True)
     low.select_set(True)

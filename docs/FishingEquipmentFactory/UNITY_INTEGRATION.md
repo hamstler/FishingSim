@@ -64,7 +64,8 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
 - **Układ**: początek GLB = LineAttach (oczko), trzonek w dół −Y jak w haczyku z MeshKit. Obrót wokół Y liczony z węzła `PointTip` tak, by ostrze wypadło na +Z jak w starym haczyku, bez zakładania, jak importer odbija osie.
 - **Skala**: model ma prawdziwe wymiary na własnym haczyku (`hook_length_mm` w JSON-ie). Gdy gracz ma haczyk innego rozmiaru, cały model skaluje się w stronę jego długości, ale najwyżej o ±25 %, żeby przynęta została blisko prawdziwej wielkości. Przy większej różnicy haczyk w wodzie ma zły numer (świadomy kompromis v0.2; docelowo: przynęta osobno od haczyka i dopasowanie do linii drutu).
 - **Materiał**: glTF PBR z wypalonymi teksturami (kolor, normalne, ORM) przez glTFast; cienie wyłączone jak w reszcie zestawu.
-- **Nie zrobione**: LOD1 (`<id>_lod1.glb` jest w wyjściu fabryki, nie instaluję go: przynęta w wodzie jest widoczna tylko z bliska), shader ruchu z TEXCOORD_1 („Motion”), punkty `BaitHeld`/`HairExit` w logice gry, przynęta `insect` (konik polny) bez modelu.
+- **Ruch i dopasowanie do drutu** (0.3.3, `Game/BaitMotion.cs`): `BaitMotion.Of(model)` kopiuje siatki przynęty (bez `*_Hook`) z UV „Motion” (uv2 = TEXCOORD_1). `Fit` przenosi część trzymaną na drut haczyka z ekwipunku po węzłach `LineAttach`/`BendBottom`/`PointTip` obu modeli, a wolne części sztywno za `BaitHeld`; modele z `HairExit` (kulki) zostają przy dopasowaniu do kolana. `Tick` kołysze wolne części w wodzie, z siłą `FloatRig.Liveliness` = `BaitWear.Appeal(świeżość)` (Fishing, metoda spławikowa). `Describe` podaje liczbę ruchomych siatek i odległość części trzymanej od haczyka przed/po.
+- **Nie zrobione**: LOD1 (`<id>_lod1.glb` jest w wyjściu fabryki, nie instaluję go: przynęta w wodzie jest widoczna tylko z bliska); ruch przynęty na gruncie i na spinningu (tylko zestaw spławikowy ma model przynęty).
 - **Sprawdzone**: kompilacja FloatRig.cs i ModelLibrary.cs kompilatorem Roslyn z referencjami do bibliotek Unity 6000.6.4f1 i glTFast (bez błędów w tych plikach). **Nie** sprawdzone: build Unity i gra uruchomiona z modelami (do zrobienia przez kolejkę ciężkich zadań).
 
 ## Haczyki gry (v0.3: podpięte w FloatRig i sklepie)
@@ -86,7 +87,7 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
   - GLB ma cel morfingu „open” (`extras.targetNames`), glTFast robi z niego blend shape na `SkinnedMeshRenderer`;
   - `FloatRig.OpenHook(model, bent)` ustawia wagę `bent / HookQuality.WornOut` × waga klatki blend shape'a (glTFast zostawia glTF-owe 1, a nie unity'owe 100: waga 100 wyrzucała drut stokrotnie dalej, co wyszło w pierwszym smoke'u); `FloatRig.Bent` przychodzi z `Fishing.ApplyTackle` i z `WearHook` (każde zużycie w holu), więc haczyk otwiera się na bieżąco;
   - `TacklePreview.HookBent`: sklep pokazuje własny haczyk gracza w jego stanie (cudzy, czyli nowy z półki, ma 0);
-  - przynęta nie idzie za otwieraniem się łuku; `BendBottom` przesuwa się nieznacznie, więc przynęta zostaje tam, gdzie była;
+  - przynęta nie idzie za otwieraniem się łuku: dopasowanie do drutu (0.3.3) liczy się z węzłów haczyka w spoczynku, nie z rozgiętego blend shape'a;
   - smoke `hooks`: ten sam haczyk (`h_targ_okragly_10`) nowy, w połowie zużyty i zużyty do końca; test sprawdza, że waga blend shape to 0/50/100 %.
 - **Poprawione po smoke'u** (2026-12-09):
   - pod wodą czerwie, kukurydza i rosówka były białe: Underwater.shader dodawał rozproszone światło wody jako stałą
