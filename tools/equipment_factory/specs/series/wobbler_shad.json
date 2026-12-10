@@ -1,0 +1,83 @@
+{
+ "series": "wobbler_shad",
+ "base_spec": "lure_shad_80_trout",
+ "id": "lure_shad_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_shad_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "60",
+   "length": 60,
+   "weight_g": 6,
+   "label": "60 SR",
+   "set": {
+    "hooks/*/treble": "#10",
+    "hooks/*/ring": "#2",
+    "line_tie/ring": "#1"
+   }
+  },
+  {
+   "key": "80",
+   "length": 80,
+   "weight_g": 12,
+   "label": "80 SR",
+   "game_size": "8"
+  },
+  {
+   "key": "100",
+   "length": 100,
+   "weight_g": 18,
+   "label": "100 SR",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  },
+  {
+   "key": "120",
+   "length": 120,
+   "weight_g": 25,
+   "label": "120 SR",
+   "game_size": "12",
+   "set": {
+    "hooks/*/treble": "#2",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "pstrag",
+   "base": true
+  },
+  {
+   "key": "okon"
+  },
+  {
+   "key": "ploc"
+  },
+  {
+   "key": "ukleja"
+  },
+  {
+   "key": "tygrys_fluo"
+  },
+  {
+   "key": "szczupaczek"
+  },
+  {
+   "key": "czarno_zloty"
+  },
+  {
+   "key": "rak"
+  },
+  {
+   "key": "niebieski_chrom"
+  },
+  {
+   "key": "karas"
+  }
+ ]
+}

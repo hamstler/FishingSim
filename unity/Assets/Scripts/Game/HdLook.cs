@@ -20,6 +20,21 @@ namespace FishingSim.Game
         /// <summary>Lux of the sun at the Built-in intensity 1.9 (a clear noon) and per unit of the moon's.</summary>
         public const float SunLux = 120000f, MoonLuxPerUnit = 0.8f;
 
+        /// <summary>
+        /// The automatic exposure's band at full night (EV100, after the compensation; DayCycle blends it towards the
+        /// day's -4..16 as the sun rises). A narrow band: with -4 as the floor, a view away from the moon (the ground,
+        /// the far shore) was brightened four stops into a blue daytime sky with white clouds, and the exposure jumped
+        /// between that and black as the view turned (Fable's review, 0.21). FISHSIM_NIGHT_EV="min,max" overrides it
+        /// for the smoke's calibration.
+        /// </summary>
+        public static readonly float NightEvMin = NightEv(0, -2.7f), NightEvMax = NightEv(1, -1.0f);
+
+        private static float NightEv(int index, float fallback)
+        {
+            var parts = System.Environment.GetEnvironmentVariable("FISHSIM_NIGHT_EV")?.Split(',');
+            return parts != null && parts.Length == 2 && float.TryParse(parts[index], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : fallback;
+        }
+
         private static Volume? _volume;
 
         public static VisualEnvironment Environment { get; private set; } = null!;

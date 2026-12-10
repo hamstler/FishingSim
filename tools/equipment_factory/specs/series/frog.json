@@ -1,0 +1,231 @@
+{
+ "series": "frog",
+ "base_spec": "lure_frog_60_green",
+ "id": "lure_frog_{size}",
+ "length_key": "body/length",
+ "game": "l_softbait_frog_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "5",
+   "length": 44.0,
+   "weight_g": 10,
+   "label": "5 cm / 10 g",
+   "set": {
+    "hook/size": "2/0",
+    "hook/wire_d": 1.0,
+    "hook/gap": 7.6,
+    "hook/spread": 8.0,
+    "legs/length": 24.0,
+    "legs/strands": 20,
+    "body/shell_mass_g": 4.2,
+    "eye/diameter": 5.2
+   }
+  },
+  {
+   "key": "6",
+   "length": 52.0,
+   "weight_g": 14,
+   "label": "6 cm / 14 g",
+   "game_size": "6"
+  },
+  {
+   "key": "7",
+   "length": 62.0,
+   "weight_g": 18,
+   "label": "7 cm / 18 g",
+   "set": {
+    "hook/size": "4/0",
+    "hook/wire_d": 1.2,
+    "hook/gap": 10.8,
+    "hook/spread": 11.3,
+    "legs/length": 33.0,
+    "legs/strands": 28,
+    "body/shell_mass_g": 8.0,
+    "eye/diameter": 6.8
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "zaba",
+   "base": true
+  },
+  {
+   "key": "czarny",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#141414",
+      0.6
+     ],
+     [
+      "#5a2a9a",
+      0.4
+     ]
+    ],
+    "soft_back": "#0c0c0c",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#e6e2d6",
+    "soft_belly_to": -0.0025,
+    "soft_spots": null
+   }
+  },
+  {
+   "key": "zolty",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#ffd114",
+      0.6
+     ],
+     [
+      "#ff7a14",
+      0.4
+     ]
+    ],
+    "soft_back": "#c88a10",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#fff2b8",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#5a3a10",
+     "mm": 2.2,
+     "amount": 0.5,
+     "size": 0.38
+    }
+   }
+  },
+  {
+   "key": "bialy",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#f0f0ec",
+      0.6
+     ],
+     [
+      "#c8140c",
+      0.4
+     ]
+    ],
+    "soft_back": "#d6d4ca",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#ffffff",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#8a8a80",
+     "mm": 2.2,
+     "amount": 0.35,
+     "size": 0.38
+    }
+   }
+  },
+  {
+   "key": "brazowy",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#5a3a1c",
+      0.6
+     ],
+     [
+      "#d9a040",
+      0.4
+     ]
+    ],
+    "soft_back": "#3a2612",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#e6d0a0",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#1a1008",
+     "mm": 2.2,
+     "amount": 0.55,
+     "size": 0.38
+    }
+   }
+  },
+  {
+   "key": "zielony_fluo",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#7ad61e",
+      0.6
+     ],
+     [
+      "#141414",
+      0.4
+     ]
+    ],
+    "soft_back": "#2e8a10",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#f4f0a8",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#163a06",
+     "mm": 2.2,
+     "amount": 0.5,
+     "size": 0.38
+    }
+   }
+  },
+  {
+   "key": "watermelon",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#4a6a2a",
+      0.6
+     ],
+     [
+      "#141414",
+      0.4
+     ]
+    ],
+    "soft_back": "#3a5222",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#d8d8aa",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#14180c",
+     "mm": 2.2,
+     "amount": 0.55,
+     "size": 0.38
+    }
+   }
+  },
+  {
+   "key": "pumpkin",
+   "finish": {
+    "skirt_colours": [
+     [
+      "#c66a1e",
+      0.6
+     ],
+     [
+      "#141414",
+      0.4
+     ]
+    ],
+    "soft_back": "#8a4a14",
+    "soft_back_from": -0.0005,
+    "soft_back_to": 0.004,
+    "soft_belly": "#f0d8a0",
+    "soft_belly_to": -0.0025,
+    "soft_spots": {
+     "colour": "#2e1608",
+     "mm": 2.2,
+     "amount": 0.5,
+     "size": 0.38
+    }
+   }
+  }
+ ]
+}

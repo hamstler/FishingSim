@@ -1,0 +1,84 @@
+{
+ "id": "bait_pinkie_2",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "maggots",
+ "game_bait_id": "maggot",
+ "hook": "hook_sode_16_red",
+ "seed": 9,
+ "maggot": {
+  "species": "Lucilia larva (pinkie)",
+  "length_mm": 11.0,
+  "diameter_mm": 2.3,
+  "segments": 12,
+  "curl": 0.026,
+  "end_round": 0.3,
+  "end_skin_mm": 0.7,
+  "status": "S: pinkies 9-12 mm x 2-2.5 mm; pinkish from the dye/diet; colours P",
+  "colour": [
+   0.93,
+   0.64,
+   0.6
+  ],
+  "colour_gut": [
+   0.55,
+   0.36,
+   0.32
+  ],
+  "around": 24,
+  "edge_offset": 0.55
+ },
+ "places": [
+  {
+   "at": 0.36,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": -40,
+   "roll_deg": 0
+  },
+  {
+   "at": 0.5,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 5,
+   "roll_deg": 120
+  }
+ ],
+ "budget_tris": 2200,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "q34_back",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "hooking",
+   "at": "BendBottom",
+   "offset": [
+    0,
+    0,
+    -1.0
+   ],
+   "radius_mm": 4.5,
+   "view": "low"
+  },
+  {
+   "name": "spade_knot",
+   "at": "SpadeTop",
+   "offset": [
+    0,
+    0,
+    -1.5
+   ],
+   "radius_mm": 3.0,
+   "view": "front"
+  }
+ ],
+ "auto_place": true,
+ "auto_tries": 400,
+ "contact_mm": 0.35,
+ "swing_limit_deg": 55,
+ "note": "no game id of its own: the game's maggot bait (FloatRig) could use it for small hooks"
+}

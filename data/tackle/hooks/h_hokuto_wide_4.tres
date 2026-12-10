@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Wide Gape #4 · haczyk"
+Size = 8.0
+RealSize = 4
+Strength = 7.70
+WeightG = 0.0956
+Price = 21
+RequiredLevel = 4
+Stars = 4
+Series = "hokuto_wide"
+Pattern = "wide_gape"
+Eye = "ring"
+Finish = "ptfe"
+WireMm = 0.616
+Description = "Rozmiar #4, szeroki łuk, teflon, średni drut 0.62 mm, jakość 4/5. Wytrzymałość 7.7 kg, rozgina się od 6.6 kg, trwałość wysoka, 0.096 g. Szeroki łuk z teflonem, na karpia i lina."

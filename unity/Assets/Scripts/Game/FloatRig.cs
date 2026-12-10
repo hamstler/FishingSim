@@ -1,4 +1,5 @@
 using UnityEngine;
+using FishingSim.Data;
 
 namespace FishingSim.Game
 {
@@ -20,6 +21,89 @@ namespace FishingSim.Game
         private Vector3 _hookAt, _hookVel;
         private bool _live;
         private string _bait = "";
+        private readonly MeshRenderer _hookRenderer, _baitRenderer;
+        // the bait factory's model of the bait on its own hook (StreamingAssets/Models/baits/<bait id>.glb), real size
+        private GameObject? _model;
+        private string? _modelPending;
+        private float _hookLength = 0.014f, _modelHookLength;
+        // the hook item's own factory model (StreamingAssets/Models/hooks/<hook id>.glb: its shape, eye and finish), real size
+        private GameObject? _hookModel;
+        private string? _hookModelPending;
+        private string _hookId = "";
+        private Renderer[] _modelOwnHook = System.Array.Empty<Renderer>();
+        private float _bent;
+        // see-through parts of the bait model (the mayfly's wings, glTF BLEND): in the air as made; under the water the
+        // renderer's opaque material (the same pictures) takes their place, since the underwater pass and the water's
+        // refraction see only opaque depth and colour, and a transparent wing below the surface vanished
+        private Renderer[] _seeThrough = System.Array.Empty<Renderer>();
+        private Material[][] _seeThroughAir = System.Array.Empty<Material[]>(), _seeThroughWet = System.Array.Empty<Material[]>();
+        private bool _seeThroughWetNow;
+        // the factory's motion data played on the bait model (free parts wriggle in the water)
+        private BaitMotion? _motion;
+        private bool _wireFitted;
+
+        /// <summary>How lively the bait is, 0..1 (Fishing: BaitWear.Appeal of its freshness, 0 with a bare hook).</summary>
+        public float Liveliness { get; set; } = 1f;
+
+        /// <summary>
+        /// The hook's wear (Profile.HookBent, 0 new .. HookQuality.WornOut): opens the factory model's bend by its morph
+        /// target "open" (tools/equipment_factory/cad/hook_series.py: the worn-out hook, point ~45 deg out).
+        /// </summary>
+        public float Bent
+        {
+            get => _bent;
+            set
+            {
+                _bent = value;
+                if (_hookModel != null)
+                    OpenHook(_hookModel, value);
+            }
+        }
+
+        /// <summary>Sets a hook model's "open" blend shape from the wear; false for a model without it.</summary>
+        public static bool OpenHook(GameObject model, float bent)
+        {
+            bool any = false;
+            float share = Mathf.Clamp01(bent / Core.Methods.HookQuality.WornOut);
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = skin.sharedMesh;
+                int shape = mesh != null ? mesh.GetBlendShapeIndex("open") : -1;
+                if (shape < 0)
+                    continue;
+                // the full shape sits at its frame's weight: glTFast keeps glTF's 1, not Unity's usual 100 (a weight
+                // of 100 threw the wire a hundred times as far)
+                skin.SetBlendShapeWeight(shape, share * mesh!.GetBlendShapeFrameWeight(shape, 0));
+                any = true;
+            }
+            return any;
+        }
+
+        [System.Serializable]
+        private sealed class BaitMeta
+        {
+            public float hook_length_mm;
+        }
+
+        /// <summary>The smoke test's view of what is drawn: the hook model, the bait model, the bait model's own hook.</summary>
+        public string Describe() =>
+            $"hook model {(_hookModel != null ? _hookModel.name : _hookModelPending != null ? "loading" : "none")} ({_hookId}), "
+            + $"bait model {(_model != null ? _model.name : _modelPending != null ? "loading" : "none")} ({_bait}), "
+            + $"opened {(_hookModel != null ? OpenedOf(_hookModel) : "-")}, "
+            + $"its own hook {(_modelOwnHook.Length == 0 ? "-" : _modelOwnHook[0].enabled ? "shown" : "hidden")}, built hook {(_hookRenderer.enabled ? "shown" : "hidden")}"
+            + (_seeThrough.Length == 0 ? "" : $", see-through parts {(_seeThroughWetNow ? "opaque (under water)" : "see-through")}")
+            + $", moving meshes {_motion?.Parts ?? 0}"
+            + (_wireFitted && _motion != null ? System.FormattableString.Invariant($", fitted to the hook wire (held part {_motion.GapBefore:0.00} -> {_motion.GapAfter:0.00} mm from it)") : "");
+
+        public bool Settled => _hookModelPending == null && _modelPending == null;
+
+        private static string OpenedOf(GameObject model)
+        {
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (skin.sharedMesh != null && skin.sharedMesh.GetBlendShapeIndex("open") is var shape and >= 0)
+                    return $"{100f * skin.GetBlendShapeWeight(shape) / Mathf.Max(skin.sharedMesh.GetBlendShapeFrameWeight(shape, 0), 1e-6f):0}%";
+            return "no shape";
+        }
 
         /// <summary>Where the hook is (world).</summary>
         public Vector3 HookAt => _hookAt;
@@ -60,10 +144,12 @@ namespace FishingSim.Game
                 hook.Tube(Ring(i), Ring(i + 1), 0.016f, 0.016f, 6, steel, steel);
             }
             _hook = Part("Hook", hook.ToMesh("Rig hook"), _metal, 1f);
+            _hookRenderer = _hook.GetComponent<MeshRenderer>();
             var bait = new GameObject("Bait");
             bait.transform.SetParent(_hook, false);
             _baitMesh = bait.AddComponent<MeshFilter>();
             var br = bait.AddComponent<MeshRenderer>();
+            _baitRenderer = br;
             br.sharedMaterial = _baitPaint;
             br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _root.gameObject.SetActive(false);
@@ -85,19 +171,258 @@ namespace FishingSim.Game
 
         public float LineDiameter { set => _line.Diameter = value; }
 
-        /// <summary>The hook's size (the hook's number, as HookData.RealSize: n &gt; 0 = #n, n &lt; 0 = n/0) and the bait on it.</summary>
-        public void Dress(int realSize, string baitId)
+        /// <summary>The hook (its size, as HookData.RealSize: n &gt; 0 = #n, n &lt; 0 = n/0, and its own model) and the bait on it.</summary>
+        public void Dress(HookData? hookItem, string baitId)
         {
+            int realSize = hookItem?.RealSize ?? 10;
+            string hookId = hookItem?.ItemId ?? "";
+            if (hookId != _hookId)
+            {
+                _hookId = hookId;
+                DropHookModel();
+                string hid = "hooks/" + hookId;
+                if (hookId.Length > 0 && System.IO.File.Exists(ModelLibrary.FileOf(hid)))
+                {
+                    ModelLibrary.Start(hid);
+                    _hookModelPending = hid;
+                }
+            }
             // a #10 is about 14 mm long, a #20 6 mm, a 1/0 26 mm
             float length = realSize > 0 ? Mathf.Clamp(0.031f * Mathf.Pow(0.925f, realSize), 0.004f, 0.03f) : 0.03f + 0.004f * -realSize;
             _hook.localScale = Vector3.one * length;
+            _hookLength = length;
             if (baitId == _bait)
+            {
+                FitModel();
                 return;
+            }
             _bait = baitId;
             var old = _baitMesh.sharedMesh;
             _baitMesh.sharedMesh = BaitMesh(baitId);
             if (old != null)
                 Object.Destroy(old);
+            DropModel();
+            string id = "baits/" + baitId;
+            if (System.IO.File.Exists(ModelLibrary.FileOf(id)))
+            {
+                ModelLibrary.Start(id);
+                _modelPending = id;
+            }
+        }
+
+        /// <summary>Puts the hook item's model on once it has loaded (the built hook, or the bait model's own hook, meanwhile).</summary>
+        private void TakeHookModel()
+        {
+            if (_hookModelPending == null || !ModelLibrary.Settled(_hookModelPending))
+                return;
+            string id = _hookModelPending;
+            _hookModelPending = null;
+            var go = ModelLibrary.Spawn(id, _hook);
+            if (go == null)
+                return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Face(go.transform);
+            _hookModel = go;
+            OpenHook(go, _bent);
+            FitModel();
+        }
+
+        /// <summary>Origin at the eye (LineAttach), shank down -Y: turns a factory model so its point lies towards +Z as the
+        /// built hook's does (whichever way the importer mirrored the axes).</summary>
+        private static void Face(Transform t)
+        {
+            t.localPosition = Vector3.zero;
+            t.localRotation = Quaternion.identity;
+            t.localScale = Vector3.one;
+            var tip = ModelLibrary.Find(t, "PointTip");
+            if (tip != null)
+            {
+                var p = t.InverseTransformPoint(tip.position);
+                t.localRotation = Quaternion.Euler(0f, -Mathf.Atan2(p.x, p.z) * Mathf.Rad2Deg, 0f);
+            }
+        }
+
+        private void DropHookModel()
+        {
+            _hookModelPending = null;
+            if (_hookModel != null)
+                Object.Destroy(_hookModel);
+            _hookModel = null;
+        }
+
+        /// <summary>Puts the factory's model on once it has loaded (the built bait stays meanwhile, and if it is missing).</summary>
+        private void TakeModel()
+        {
+            if (_modelPending == null || !ModelLibrary.Settled(_modelPending))
+                return;
+            string id = _modelPending;
+            _modelPending = null;
+            var go = ModelLibrary.Spawn(id, _hook);
+            if (go == null)
+                return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var meta = ModelLibrary.Json(id);
+            _modelHookLength = meta != null ? JsonUtility.FromJson<BaitMeta>(meta).hook_length_mm * 0.001f : 0f;
+            // the model's origin is the eye (where the line is tied), its shank down -Y like the built hook
+            Face(go.transform);
+            // the bait model was made on a hook of its own (node <spec>_Hook): the hook item's model takes its place
+            var own = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                if (r.name.EndsWith("_Hook"))
+                    own.Add(r);
+            _modelOwnHook = own.ToArray();
+            FindSeeThrough(go);
+            _motion = BaitMotion.Of(go);
+            _model = go;
+            _baitRenderer.enabled = false;
+            FitModel();
+        }
+
+        /// <summary>
+        /// The model is real size on its own hook. The hook in use may be another size: the whole model is scaled towards
+        /// it, but by no more than a quarter either way, so the bait stays near its real size.
+        /// </summary>
+        private void FitModel()
+        {
+            if (_hookModel != null)
+                _hookModel.transform.localScale = Vector3.one / _hookLength;     // real size under the hook's scale
+            // the built hook only while no factory hook shows; the bait model's own hook only without the item's
+            _hookRenderer.enabled = _hookModel == null && _model == null;
+            foreach (var r in _modelOwnHook)
+                if (r != null)
+                    r.enabled = _hookModel == null;
+            if (_model == null)
+                return;
+            var t = _model.transform;
+            t.localPosition = Vector3.zero;
+            t.localScale = Vector3.one / _hookLength;
+            // fitted to the item hook's wire: the model at real size, what the wire holds carried onto the item hook's
+            // eye -> bend -> point line (BaitMotion.Fit), the free part following its hold point
+            // (not a bait on a hair: it hangs from the bend, not on the wire)
+            float k = _modelHookLength > 0f ? Mathf.Clamp(_hookLength / _modelHookLength, 0.8f, 1.25f) : 1f;
+            if (_hookModel != null && _motion != null && ModelLibrary.Find(t, "HairExit") == null
+                && WireOf(_hookModel.transform, t) is { } to && WireOf(t, t) is { } from
+                && ModelLibrary.Find(t, "BaitHeld") is { } held)
+            {
+                _motion.Fit(t, from, to, t.InverseTransformPoint(held.position), SurfaceOf(_hookModel, t), k);
+                _wireFitted = true;
+                return;
+            }
+            _motion?.Fit(t, null, null, Vector3.zero);
+            _wireFitted = false;
+            t.localScale = Vector3.one * (k / _hookLength);
+            // on another pattern the bend sits elsewhere: the bait follows the item hook's bend (in the hook's units)
+            if (_hookModel != null && ModelLibrary.Find(_hookModel.transform, "BendBottom") is { } hookBend
+                && ModelLibrary.Find(t, "BendBottom") is { } baitBend)
+                t.localPosition = _hook.InverseTransformPoint(hookBend.position) - _hook.InverseTransformPoint(baitBend.position);
+        }
+
+        /// <summary>Up to ~800 vertices of a hook model's meshes in <paramref name="space"/>'s coordinates (the fit's
+        /// measure; once per fit).</summary>
+        private static Vector3[] SurfaceOf(GameObject hook, Transform space)
+        {
+            var pts = new System.Collections.Generic.List<Vector3>();
+            var vs = new System.Collections.Generic.List<Vector3>();
+            foreach (var r in hook.GetComponentsInChildren<Renderer>(true))
+            {
+                var mesh = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null;
+                if (mesh is not { isReadable: true })
+                    continue;
+                vs.Clear();
+                mesh.GetVertices(vs);
+                var m = space.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                int step = Mathf.Max(1, vs.Count / 800);
+                for (int i = 0; i < vs.Count; i += step)
+                    pts.Add(m.MultiplyPoint3x4(vs[i]));
+            }
+            return pts.ToArray();
+        }
+
+        /// <summary>The wire line eye -> bend bottom -> point of a hook (its nodes under <paramref name="hook"/>) in
+        /// <paramref name="space"/>'s coordinates; null when a node is missing.</summary>
+        private static Vector3[]? WireOf(Transform hook, Transform space)
+        {
+            var w = new Vector3[3];
+            string[] names = { "LineAttach", "BendBottom", "PointTip" };
+            for (int i = 0; i < 3; i++)
+            {
+                if (ModelLibrary.Find(hook, names[i]) is not { } n)
+                    return null;
+                w[i] = space.InverseTransformPoint(n.position);
+            }
+            return w;
+        }
+
+        /// <summary>Records the model's renderers with transparent materials and their opaque stand-ins.</summary>
+        private void FindSeeThrough(GameObject go)
+        {
+            var rs = new System.Collections.Generic.List<Renderer>();
+            var air = new System.Collections.Generic.List<Material[]>();
+            var wet = new System.Collections.Generic.List<Material[]>();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                Material? solid = null;
+                bool any = false;
+                foreach (var m in mats)
+                {
+                    if (m == null)
+                        continue;
+                    if (m.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast)
+                        any = true;
+                    else
+                        solid ??= m;
+                }
+                if (!any || solid == null)
+                    continue;
+                var w = (Material[])mats.Clone();
+                for (int i = 0; i < w.Length; i++)
+                    if (w[i] != null && w[i].renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast)
+                        w[i] = solid;
+                rs.Add(r);
+                air.Add(mats);
+                wet.Add(w);
+            }
+            _seeThrough = rs.ToArray();
+            _seeThroughAir = air.ToArray();
+            _seeThroughWet = wet.ToArray();
+            _seeThroughWetNow = false;
+        }
+
+        /// <summary>The see-through parts as made in the air, opaque under the water (only on a change).</summary>
+        private void WetSeeThrough(bool wet)
+        {
+            if (wet == _seeThroughWetNow || _seeThrough.Length == 0)
+                return;
+            _seeThroughWetNow = wet;
+            for (int i = 0; i < _seeThrough.Length; i++)
+                if (_seeThrough[i] != null)
+                    _seeThrough[i].sharedMaterials = wet ? _seeThroughWet[i] : _seeThroughAir[i];
+        }
+
+        /// <summary>The bait model's see-through parts are drawn opaque now (under the water), for the smoke test.</summary>
+        public bool SeeThroughOpaque => _seeThroughWetNow;
+
+        /// <summary>How many of the bait model's renderers have see-through parts.</summary>
+        public int SeeThroughParts => _seeThrough.Length;
+
+        private void DropModel()
+        {
+            _modelPending = null;
+            _motion?.Release();
+            if (_model != null)
+                Object.Destroy(_model);
+            _model = null;
+            _motion = null;
+            _wireFitted = false;
+            _modelOwnHook = System.Array.Empty<Renderer>();
+            _seeThrough = System.Array.Empty<Renderer>();
+            _seeThroughAir = _seeThroughWet = System.Array.Empty<Material[]>();
+            _seeThroughWetNow = false;
+            _baitRenderer.enabled = true;
+            FitModel();
         }
 
         /// <summary>The bait on the bend of the hook, in the hook's units (its length = 1).</summary>
@@ -182,6 +507,8 @@ namespace FishingSim.Game
         {
             if (!_root.gameObject.activeSelf)
                 _root.gameObject.SetActive(true);
+            TakeHookModel();
+            TakeModel();
             dt = Mathf.Min(dt, 0.05f);
             if (!_live)
             {
@@ -195,6 +522,7 @@ namespace FishingSim.Game
                 _hookAt = mouth;
                 _hookVel = Vector3.zero;
                 OnBottom = false;
+                _motion?.Tick(Time.time, 0f, false);
                 _hook.gameObject.SetActive(false);
             }
             else
@@ -202,6 +530,8 @@ namespace FishingSim.Game
                 _hook.gameObject.SetActive(true);
                 float water = Waves.HeightAt(_hookAt.x, _hookAt.z, Time.time);
                 bool wet = _hookAt.y < water;
+                WetSeeThrough(wet);
+                _motion?.Tick(Time.time, Liveliness, wet);
                 // gravity on the shot and hook (in the water less its buoyancy) against a quadratic drag: about
                 // a third of a metre a second sinking in the water, the swing of a pendulum in the air
                 var g = wet ? new Vector3(0f, -4f, 0f) : new Vector3(0f, -9.81f, 0f);

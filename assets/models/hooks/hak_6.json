@@ -1,0 +1,79 @@
+{
+ "id": "hak_6",
+ "generator": "hook_series",
+ "generator_version": "0.4.0",
+ "series": "kaminari_iseama",
+ "stars": 3,
+ "pattern": "iseama",
+ "eye": "ring",
+ "finish": "black_nickel",
+ "size": 6,
+ "label": "#6",
+ "wire_mm": 0.558,
+ "length_mm": 19.48,
+ "hook_length_mm": 19.42,
+ "gape_mm": 9.51,
+ "throat_mm": 7.77,
+ "valid": true,
+ "mass_g": 0.0616,
+ "triangles": 1286,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py) x pattern wire_scale",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 45.5,
+  "point_tip": [
+   0.014057,
+   -0.014814,
+   -0.0
+  ],
+  "point_from_shank_mm": 13.48,
+  "status": "S (shape), P (wear: HookQuality)"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000573,
+   -0.00057,
+   -0.0
+  ],
+  "BendBottom": [
+   0.005609,
+   -0.018467,
+   -0.0
+  ],
+  "PointTip": [
+   0.010243,
+   -0.010141,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.005609,
+   -0.01295,
+   -0.0
+  ],
+  "BarbTip": [
+   0.010316,
+   -0.012103,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

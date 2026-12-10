@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Hokuto Curve #10 · haczyk",
+ "Size": 5.0,
+ "RealSize": 10,
+ "Strength": 6.37,
+ "WeightG": 0.0441,
+ "Price": 16,
+ "RequiredLevel": 3,
+ "Stars": 4,
+ "Series": "hokuto_curve",
+ "Pattern": "curved_shank",
+ "Eye": "ring",
+ "Finish": "camo",
+ "WireMm": 0.536,
+ "Description": "Rozmiar #10, wygięty trzonek, kamuflaż, gruby drut 0.54 mm, jakość 4/5. Wytrzymałość 6.4 kg, rozgina się od 5.5 kg, trwałość wysoka, 0.044 g. Wygięty trzonek, karpiowy przypon włosowy."
+}

@@ -1,0 +1,97 @@
+{
+ "id": "reel_r091_ostoja_bebenek_r10b",
+ "catalogue": {
+  "id": "R091",
+  "row": "R-10B",
+  "source": "https://www.fishusa.com/HT-Enterprises-Little-Jigger-Ice-Reel/",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_ice_jigger",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "ice_straight",
+ "display": {
+  "brand": "OSTOJA",
+  "model": "BĘBENEK",
+  "size_label": "R-10B",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 5200,
+ "real": {
+  "spool_diameter_mm": 74.0,
+  "spool_width_mm": 19.0,
+  "reel_diameter_mm": 76.0,
+  "gear_ratio": 1.0
+ },
+ "geometry": {
+  "core_radius": 18.5,
+  "flange_thickness": 2.2,
+  "ports": 5,
+  "port_radius": 0.42,
+  "handle_radius": 0.8,
+  "handle_length": 20.0,
+  "handle_knob_radius": 5.5,
+  "foot_gap": 8.0
+ },
+ "line_check_mm": [
+  0.2
+ ],
+ "finish": {
+  "Bracket": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.45,
+   "axis": "X",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.62,
+    0.07,
+    0.05
+   ],
+   "rough": 0.35,
+   "axis": "X",
+   "turned": true
+  },
+  "Handle": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.78,
+    0.74,
+    0.64
+   ],
+   "rough": 0.4,
+   "axis": "X",
+   "turned": true
+  },
+  "TensionNut": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "X",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 80000,
+  "lod1": 30000,
+  "lod2": 10000
+ },
+ "animation": {
+  "spool": "about X, 1:1 with the handle (direct drive)",
+  "tension": "the wing nut sets friction"
+ },
+ "dimension_status": "P: reel diameter 76 and width 19 (the seller's page as the catalogue read it), no gearing; S: spool flange 74 (1 mm under the reel's 76 on each side); W: core 0.5 R, bracket, foot, ports, handle, wing nut and line keeper (no free photographs of ice reels)",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; no photographs: an original design"
+}

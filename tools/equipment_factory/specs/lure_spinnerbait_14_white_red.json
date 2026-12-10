@@ -1,0 +1,143 @@
+{
+ "id": "lure_spinnerbait_14_white_red",
+ "generator": "lure_factory",
+ "generator_version": "0.7.0",
+ "type": "lure",
+ "family": "spinnerbait",
+ "shape": "spinnerbait",
+ "category": "spinnerbait_tandem",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Reed Blade",
+  "size_label": "14 g",
+  "colour": "biały z czerwoną główką"
+ },
+ "game_item": "l_spinner_spinnerbait_14_bialy_z_czerwona_glowa",
+ "weight_g": 14,
+ "seed": 9501,
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the R-bend's tow point",
+ "dimension_status": "(S) spinnerbait class: 0.9 mm wire, arms 30 / 52 mm, jig hook 3/0, willow 32 x 11 mm + Colorado 16 x 12 mm blades, 56-strand skirt 45 mm; (P) head size from the weight left after 3.5 g of hardware, arm angles, skirt flare. No maker's drawings.",
+ "wire": {
+  "d": 0.9,
+  "lower": 30.0,
+  "lower_deg": 30.0,
+  "upper": 52.0,
+  "upper_deg": 21.0,
+  "loop_id": 2.0
+ },
+ "head": {
+  "kz": 1.25,
+  "collar_len": 6.0,
+  "eye_angle": 48,
+  "eye_elev": 14
+ },
+ "hook": {
+  "size": "3/0",
+  "mat": "hook_black_nickel"
+ },
+ "hardware_mass_g": 3.5,
+ "skirt": {
+  "length": 45.0,
+  "strands": 56,
+  "width": 0.9,
+  "thick": 0.3,
+  "flare_deg": 12.0,
+  "sag": 0.1,
+  "band": 2.6
+ },
+ "blade": {
+  "length": 32.0,
+  "width": 11.0,
+  "thickness": 0.35,
+  "outline": "willow_blade",
+  "hole_d": 1.4,
+  "hole_from_front": 1.6,
+  "cup_radius": 34.0,
+  "deepest": 0.5,
+  "rib": 0.0
+ },
+ "blade2": {
+  "length": 16.0,
+  "width": 12.0,
+  "thickness": 0.35,
+  "outline": "round_blade",
+  "hole_d": 1.4,
+  "hole_from_front": 1.5,
+  "cup_radius": 14.0,
+  "deepest": 0.5,
+  "rib": 0.0,
+  "at": 0.6
+ },
+ "clevis": {
+  "width": 1.7,
+  "thick": 0.28,
+  "reach": 2.6,
+  "span": 2.4
+ },
+ "bead_d": 3.2,
+ "ring": "#2",
+ "pose": {
+  "blade_flare_deg": 30,
+  "blade_trail_deg": 84
+ },
+ "finish": {
+  "kind": "spinnerbait",
+  "head_colour": [
+   0.62,
+   0.02,
+   0.015
+  ],
+  "head_eye": [
+   0.95,
+   0.85,
+   0.1
+  ],
+  "skirt_colours": [
+   [
+    [
+     0.86,
+     0.86,
+     0.84
+    ],
+    0.8
+   ],
+   [
+    [
+     0.6,
+     0.02,
+     0.015
+    ],
+    0.2
+   ]
+  ],
+  "skirt_flake": [
+   0.85,
+   0.85,
+   0.9
+  ],
+  "blade_metal": [
+   0.93,
+   0.93,
+   0.95
+  ],
+  "blade_hammered": false,
+  "blade_mm": [
+   11.0,
+   32.0
+  ]
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 60000,
+  "lod1": 12000,
+  "lod2": 4800,
+  "lod3": 2700
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "references": "type study only (tandem spinnerbait class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
+}

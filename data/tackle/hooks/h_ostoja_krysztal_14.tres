@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Kryształ #14 · haczyk"
+Size = 3.0
+RealSize = 14
+Strength = 1.33
+WeightG = 0.0091
+Price = 5
+RequiredLevel = 1
+Stars = 2
+Series = "ostoja_krysztal"
+Pattern = "crystal"
+Eye = "spade"
+Finish = "tin"
+WireMm = 0.293
+Description = "Rozmiar #14, kryształ, cynowany, cienki drut 0.29 mm, jakość 2/5. Wytrzymałość 1.3 kg, rozgina się od 1.0 kg, trwałość przeciętna, 0.009 g. Kanciaste kolano, lekki na drobne przynęty."

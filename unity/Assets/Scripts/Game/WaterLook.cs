@@ -36,6 +36,7 @@ namespace FishingSim.Game
         private int _probeRes = -1;
         private CustomPassVolume? _volume;
         private UnderwaterPass? _pass;
+        private Volume? _underLight;
         private float _appliedMurk = -1f;
 
         private static readonly int MurkId = Shader.PropertyToID("_Murk");
@@ -138,6 +139,21 @@ namespace FishingSim.Game
             _pass.name = "Underwater";
             _pass.Material = new Material(shader) { name = "Underwater" };
             _pass.enabled = false;
+
+            // under the water nothing mirrors the sky: between water and a wet bait, a fish or a stone the reflectance is
+            // ((1.4 - 1.33) / 2.73)^2, under a thousandth, and the sky shows only through the Snell window, so the probes'
+            // and the sky's reflections are all but taken away while the eye is below (smooth baits, rosówka 0.12,
+            // corn 0.15, maggots 0.31 rough, mirrored the bright sky and the dark scene's exposure blew them out white)
+            var lightGo = new GameObject("UnderwaterLight");
+            lightGo.transform.SetParent(transform, false);
+            _underLight = lightGo.AddComponent<Volume>();
+            _underLight.isGlobal = true;
+            _underLight.priority = 50f;
+            _underLight.weight = 0f;
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "Underwater light";
+            profile.Add<IndirectLightingController>(true).reflectionLightingMultiplier.Override(0.05f);
+            _underLight.sharedProfile = profile;
         }
 
         private void OnEnable() => Settings.Changed += EnsureProbe;
@@ -169,6 +185,8 @@ namespace FishingSim.Game
             if (_pass == null)
                 return;
             _pass.enabled = under;
+            if (_underLight != null)
+                _underLight.weight = under ? 1f : 0f;
             if (!under)
                 return;
             var shallow = _water.GetColor("_Shallow").linear;
@@ -185,12 +203,17 @@ namespace FishingSim.Game
             mat.SetVector("_UWBody", new Vector4(body.r / top, body.g / top, body.b / top, 1f));
             mat.SetVector("_UWExtinction", new Vector4(ext.x, ext.y, ext.z, 0f));
             mat.SetVector("_UWParams", new Vector4(at.y, Waves.HeightAt(at.x, at.z), Shader.GetGlobalFloat("_Daylight"), Waves.Time));
+            // the scattered light in the sun's units (a white surface under one Built-in sun unit is LuxPerUnit / pi
+            // cd/m2), the night's floor in the moon's
+            mat.SetVector("_UWLight", new Vector4(HdLook.LuxPerUnit / Mathf.PI, 4f * HdLook.MoonLuxPerUnit / Mathf.PI, 0f, 0f));
         }
 
         private void OnDestroy()
         {
             if (_pass?.Material != null)
                 Destroy(_pass.Material);
+            if (_underLight != null && _underLight.sharedProfile != null)
+                Destroy(_underLight.sharedProfile);
         }
 
         /// <summary>

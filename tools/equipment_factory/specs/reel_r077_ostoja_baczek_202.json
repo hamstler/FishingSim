@@ -1,0 +1,170 @@
+{
+ "id": "reel_r077_ostoja_baczek_202",
+ "catalogue": {
+  "id": "R077",
+  "row": "202 (rozm. 30)",
+  "source": "https://www.zebco.com/en/shop/reels/spincast-8ae78137/202bkreel",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_spincast",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "spincast",
+ "display": {
+  "brand": "OSTOJA",
+  "model": "BĄCZEK",
+  "size_label": "202",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 5003,
+ "real": {
+  "spool_diameter_mm": 45.2,
+  "winding_diameter_mm": 43.2,
+  "gear_ratio": 2.8,
+  "retrieve_cm": 38,
+  "mass_g": 176,
+  "line": "10 lb-101 m",
+  "capacity_rows_mm_m": [
+   [
+    0.28,
+    101
+   ]
+  ]
+ },
+ "geometry": {
+  "spool_width": 13.2,
+  "core_radius": 12.961,
+  "flange_thickness": 1.4,
+  "mount": "over",
+  "drag": "star",
+  "crank_arm": 36.2,
+  "knob_length": 20.4,
+  "star_radius": 0.5,
+  "button_radius": 0.42,
+  "nose_hole": 3.5,
+  "cover_grooves": [
+   0.5
+  ],
+  "nose_out": 0.3,
+  "dome_n": 2.2,
+  "body_length": 0.9
+ },
+ "line_check_mm": [
+  0.28
+ ],
+ "finish": {
+  "Body": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.06,
+    0.062,
+    0.066
+   ],
+   "rough": 0.42,
+   "axis": "Y",
+   "turned": true
+  },
+  "Cover": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.3,
+   "axis": "Y",
+   "turned": true
+  },
+  "LineRing": {
+   "kind": "polished",
+   "colour": [
+    0.86,
+    0.86,
+    0.88
+   ],
+   "rough": 0.06,
+   "axis": "Y",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.06,
+    0.062,
+    0.066
+   ],
+   "rough": 0.5,
+   "axis": "Y",
+   "turned": true
+  },
+  "Rotor": {
+   "kind": "brushed",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.25,
+   "axis": "Y",
+   "turned": true
+  },
+  "Crank": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.12,
+   "axis": "X",
+   "turned": true
+  },
+  "Knob": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "Button": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.12,
+    0.13,
+    0.15
+   ],
+   "rough": 0.35,
+   "axis": "Y",
+   "turned": true
+  },
+  "StarDrag": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "X",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 150000,
+  "lod1": 60000,
+  "lod2": 18000
+ },
+ "animation": {
+  "crank": "forward (the knob over the top towards the rod tip)",
+  "rotor_per_crank": 2.8,
+  "spool": "fixed while reeling; turns about Y only when the drag slips",
+  "release": "thumb button pressed forwards (ButtonTravel) and held through the cast"
+ },
+ "dimension_status": "P: gear ratio 2.8, retrieve 38 cm, mass 176 g, capacity 10 lb-101 m; D: spool flange = winding diameter 43.2 / 2 + 1 mm, core 12.96 and width 13.2 from the capacity (packing 0.85, the width chosen for a core of 0.6 R, the core solved for it; US line classes as mono 2 lb = 0.13 mm, 4 lb = 0.18 mm, 6 lb = 0.23 mm, 8 lb = 0.25 mm, 10 lb = 0.28 mm, 12 lb = 0.3 mm, 15 lb = 0.33 mm, 20 lb = 0.38 mm (S)); S: head, cover, body, stem, foot and crank proportioned to the spool from the free-licence photos build/reel_refs/R078 and R080; W: profiles, grooves, drag star, button / trigger, palette",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; build/reel_refs/R078 (CC0), R080 (CC BY-SA 4.0); proportions only, original design"
+}

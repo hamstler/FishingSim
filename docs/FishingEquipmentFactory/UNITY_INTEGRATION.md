@@ -85,3 +85,65 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
   - Obrót osi (`FromToRotation(up, Axis)`) liczony jest w `Rebuild`, bo `Awake` biegł przed ustawieniem osi.
 - Shader FS/Tackle, tryb 10 (nawinięta żyłka): `_Braid` 0 = mono, 1 = plecionka, 2 = fluorocarbon (twardszy połysk, mocniejszy lakier, inne pasmo anizotropii). `Fishing.SpoolMaterial` przekazuje rodzaj żyłki z `LineData.Kind`.
 - Smoke: `FISHSIM_SMOKE=1 FISHSIM_SMOKE_HANDS=1 FISHSIM_FACTORY_REEL=...`. Log potwierdza 15 części i żyłkę g_zylka_016 303 m z 404 m (wypełnienie 0,75). Ujęcia z oka wędkarza: `factory_eye_*`, `factory_eye_wide_*`, w południe i o złotej godzinie.
+## Wędki: rod_spin_270_bench V0.1 (niepodpięta)
+
+Co daje eksport (`cad/rod_build.py`): `OUT/<id>.glb` w ramie RodRig (metry; blank wzdłuż +Y, kołowrotek i przelotki po −Z; glTF = rama Godota, bez obrotu) oraz `OUT/<id>.json`.
+- Węzły: `Handle` (rękojeść, uchwyt, zaślepka w ramie wędki), `Seg0..Seg9` z translacją na stawie (y = 0,25 + i·L_sekcji). Siatki w układzie sekcji, nazwane `<węzeł>_<materiał>`. Puste węzły `RodRoot`, `ReelMount`, `GripPoint`, `RodBendReference` oraz `LineGuidePoint0..7` i `RodTip` pod swoimi sekcjami.
+- JSON: `mounts_m`, `joints_m`, `section_length_m_for_game` (0,212 dla 2,7 m), tabela przelotek, przebieg żyłki, dopasowanie stopki kołowrotka.
+
+Jak gra wczytuje dziś wędki Meshy (`Fishing.cs` RodRig, `TackleLook.cs`): części `Handle` i `Seg0..Seg9` robione na sekcję 0,3 m. `TackleLook.FitLength` rozciąga je do `SectionLength` = (L − 0,58)/10, a `DressRod` dobudowuje przelotki.
+
+Plan podpięcia (po akceptacji wyglądu):
+1. Rozpoznać model fabryczny po `generator` w JSON-ie. Wtedy **k = 1** (sekcje mają już prawdziwą długość, `FitLength` ich nie rozciąga) i **bez `DressRod`** (przelotki są w modelu).
+2. `LineGuidePoint0..7` i `RodTip` jako punkty linii zamiast markerów `LineGuide<i>` budowanej wędki.
+3. `ReelMount` jako miejsce stopki kołowrotka (dziś `SeatCentre`). Złożenie z kołowrotkiem fabrycznym V0.2 sprawdzić zrzutem w grze.
+4. `GripPoint` (0, 0,03, 0) to oś pod dłonią. `GripRight` gry leży na (0, 0,03, 0,03), czyli dłoń na górze. Do uzgodnienia z IK zrzutem z pierwszej osoby.
+5. glTFast odbija x: wędka jest symetryczna w x, więc bez wpływu.
+
+## Wędki V0.5: tekstury (niepodpięte, nic w Unity nie zmienione)
+
+- GLB odwołują się do tekstur przez względne URI (`../textures/<rodzaj>_base|orm|nrm.png`), więc katalog `textures/` musi trafić do Unity razem z modelami w tym samym układzie folderów (glTFast wczytuje zewnętrzne obrazy względem pliku). Tekstury nie są osadzane: 198 wędek × 4 poziomy dzieli 45 plików.
+- Materiał glTF: baseColorTexture × baseColorFactor (kolor serii), metallicRoughnessTexture i occlusionTexture z jednego ORM, normalTexture (OpenGL, +Y w górę obrazka), sampler REPEAT z mipmapami. GLB mają własne TANGENT (konwencja glTF), więc glTFast nie musi ich liczyć.
+- Do sprawdzenia przy podpięciu (P): czy glTFast w HDRP bierze nasze tangenty i czy normal mapa nie jest odwrócona (render kontrolny w grze z bocznym światłem na pierścieniach korka); import ORM jako tekstury liniowej (nie sRGB); kompresja BC7 (kolor) i BC5 (normal), wtedy wszystkie 15 rodzajów to ok. 66 MB pamięci GPU, a jedna wędka używa 5–8 z nich.
+## Przynęty na haczyk (v0.2: podpięte w FloatRig, nieuruchomione w grze)
+
+- **Pliki**: `assets/models/baits/<id przynęty w grze>.glb` + `.json`, kopiowane z wyjścia fabryki przez `cad/bait_install.py` (tabela `INSTALL`: jeden model na id). Istniejący krok CI (`tools/unity/convert_glb.py assets/models → StreamingAssets/Models`) przenosi je do Unity bez zmian w workflow; PNG zostają PNG (konwerter przerabia tylko WebP i zbyt duże obrazy).
+- **Wczytanie** (`unity/Assets/Scripts/Game/FloatRig.cs`): `Dress(realSize, baitId)` jak dotąd buduje przynętę z MeshKit, a jeśli istnieje `Models/baits/<baitId>.glb`, zaczyna ładowanie przez `ModelLibrary.Start`. `Step` co klatkę sprawdza `ModelLibrary.Settled` i wtedy wiesza model pod haczykiem (`TakeModel`), ukrywa haczyk i przynętę z MeshKit. Brak modelu albo błąd wczytania: zostaje MeshKit.
+- **Układ**: początek GLB = LineAttach (oczko), trzonek w dół −Y jak w haczyku z MeshKit. Obrót wokół Y liczony z węzła `PointTip` tak, by ostrze wypadło na +Z jak w starym haczyku, bez zakładania, jak importer odbija osie.
+- **Skala**: model ma prawdziwe wymiary na własnym haczyku (`hook_length_mm` w JSON-ie). Gdy gracz ma haczyk innego rozmiaru, cały model skaluje się w stronę jego długości, ale najwyżej o ±25 %, żeby przynęta została blisko prawdziwej wielkości. Przy większej różnicy haczyk w wodzie ma zły numer (świadomy kompromis v0.2; docelowo: przynęta osobno od haczyka i dopasowanie do linii drutu).
+- **Materiał**: glTF PBR z wypalonymi teksturami (kolor, normalne, ORM) przez glTFast; cienie wyłączone jak w reszcie zestawu.
+- **Ruch i dopasowanie do drutu** (0.3.3, `Game/BaitMotion.cs`): `BaitMotion.Of(model)` kopiuje siatki przynęty (bez `*_Hook`) z UV „Motion” (uv2 = TEXCOORD_1). `Fit` przenosi część trzymaną na drut haczyka z ekwipunku po węzłach `LineAttach`/`BendBottom`/`PointTip` obu modeli, a wolne części sztywno za `BaitHeld`; modele z `HairExit` (kulki) zostają przy dopasowaniu do kolana. `Tick` kołysze wolne części w wodzie, z siłą `FloatRig.Liveliness` = `BaitWear.Appeal(świeżość)` (Fishing, metoda spławikowa). `Describe` podaje liczbę ruchomych siatek i odległość części trzymanej od haczyka przed/po.
+- **Nie zrobione**: LOD1 (`<id>_lod1.glb` jest w wyjściu fabryki, nie instaluję go: przynęta w wodzie jest widoczna tylko z bliska); ruch przynęty na gruncie i na spinningu (tylko zestaw spławikowy ma model przynęty).
+- **Sprawdzone**: kompilacja FloatRig.cs i ModelLibrary.cs kompilatorem Roslyn z referencjami do bibliotek Unity 6000.6.4f1 i glTFast (bez błędów w tych plikach). **Nie** sprawdzone: build Unity i gra uruchomiona z modelami (do zrobienia przez kolejkę ciężkich zadań).
+
+## Haczyki gry (v0.3: podpięte w FloatRig i sklepie)
+
+- **Pliki**: `assets/models/hooks/<id haczyka>.glb` + `.json` (`cad/hook_series.py --install`). Ten sam krok CI co przy przynętach przenosi je do `StreamingAssets/Models/hooks`. JSON jest w ASCII, bo konwerter czyta go kodowaniem systemu.
+- **FloatRig**: `Dress(HookData, baitId)` ładuje `hooks/<id>` (`TakeHookModel`).
+  - Model obraca się po `PointTip` jak model przynęty i ma prawdziwą wielkość pod skalą haczyka.
+  - Węzły `*_Hook` w modelu przynęty są wtedy ukryte, a przynęta przesuwa się tak, by jej `BendBottom` wypadł na `BendBottom` haczyka.
+  - Bez modelu haczyka zostaje haczyk z modelu przynęty, a bez obu modeli: MeshKit.
+- **Sklep**:
+  - `GameRoot.InventoryIcon` bierze miniaturę `hooks/<seria>` z atlasu, a gdy jej brak, zwykłą ikonę „hook”.
+  - `TacklePreview` pokazuje obracany model `hooks/<id>`. Najmniejszy kadr kamery zmalał z 25 do 3 mm, bo haczyk ma wymiary w milimetrach.
+- **Sprawdzone** (2026-12-09, build Unity 6000.6.4f1 i smoke `FISHSIM_SMOKE_ONLY=hooks`):
+  - wszystkie 6 haczyków z testu wczytuje się z modeli, a haczyk z modelu przynęty jest ukryty;
+  - w wodzie widać kształty i kolory (kamuflaż, niebieski offset, brąz);
+  - sklep pokazuje miniatury serii i obracany model haczyka.
+- **Nie sprawdzone**: kadr podglądu dla haczyka #24 (4,8 mm).
+- **Zużycie widać na modelu** (hook_series 0.4.0, etap C):
+  - GLB ma cel morfingu „open” (`extras.targetNames`), glTFast robi z niego blend shape na `SkinnedMeshRenderer`;
+  - `FloatRig.OpenHook(model, bent)` ustawia wagę `bent / HookQuality.WornOut` × waga klatki blend shape'a (glTFast zostawia glTF-owe 1, a nie unity'owe 100: waga 100 wyrzucała drut stokrotnie dalej, co wyszło w pierwszym smoke'u); `FloatRig.Bent` przychodzi z `Fishing.ApplyTackle` i z `WearHook` (każde zużycie w holu), więc haczyk otwiera się na bieżąco;
+  - `TacklePreview.HookBent`: sklep pokazuje własny haczyk gracza w jego stanie (cudzy, czyli nowy z półki, ma 0);
+  - przynęta nie idzie za otwieraniem się łuku: dopasowanie do drutu (0.3.3) liczy się z węzłów haczyka w spoczynku, nie z rozgiętego blend shape'a;
+  - smoke `hooks`: ten sam haczyk (`h_targ_okragly_10`) nowy, w połowie zużyty i zużyty do końca; test sprawdza, że waga blend shape to 0/50/100 %.
+- **Poprawione po smoke'u** (2026-12-09):
+  - pod wodą czerwie, kukurydza i rosówka były białe: Underwater.shader dodawał rozproszone światło wody jako stałą
+    do bufora HDRP, który jest już przemnożony przez ekspozycję, więc tło nie jaśniało, a automatyczna ekspozycja
+    rosła do granicy i przynęty oświetlone prawdziwym słońcem się przepalały. Teraz rozproszone światło jest
+    w jednostkach fizycznych (`_UWLight`: HdLook.LuxPerUnit / pi w dzień, księżyc w nocy) razy
+    GetCurrentExposureMultiplier(); dodatkowo pod wodą odbicia nieba na przedmiotach są stłumione do 5 %
+    (WaterLook: Volume `UnderwaterLight`, IndirectLightingController), bo niebo widać spod wody tylko w oknie Snella.
+    Skutek uboczny: woda z bliska jest jaśniejsza, a dno znika wcześniej niż przedtem;
+  - „robak przy łuku" okazał się fałszywym alarmem: dendrobena (`worm`) jest z założenia zakładana za głowę
+    (head_twice); rosówka (`rosowka`, nawleczona) na hak5 i aberdeen #8 kryje trzonek.

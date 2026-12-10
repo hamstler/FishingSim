@@ -1,0 +1,98 @@
+{
+ "id": "bait_dendrobena_head_twice",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "worm",
+ "game_bait_id": "worm",
+ "hook": "hook_baitholder_4_bronze",
+ "seed": 6,
+ "budget_tris": 4000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "rig": "head_twice",
+ "worm": {
+  "species": "Dendrobaena veneta (dendrobena), adult bait worm",
+  "length_mm": 82,
+  "diameter_mm": 4.2,
+  "segments": 110,
+  "clitellum_segments": [
+   25,
+   32
+  ],
+  "status": "S: bait dendrobena 60-120 mm x 3.5-5 mm, clitellum about segments 25/26-31/32; banded colouring P from photographs",
+  "colour_dorsal": [
+   0.3,
+   0.06,
+   0.11
+  ],
+  "colour_posterior": [
+   0.4,
+   0.1,
+   0.14
+  ],
+  "colour_ventral": [
+   0.6,
+   0.34,
+   0.32
+  ],
+  "colour_clitellum": [
+   0.66,
+   0.32,
+   0.26
+  ],
+  "colour_furrow": [
+   0.72,
+   0.52,
+   0.34
+  ],
+  "head_len": 0.06,
+  "tail_len": 0.15,
+  "tail_flatten": 0.35,
+  "clitellum_swell": 0.08,
+  "furrow_width": 0.13,
+  "furrow_depth": 0.04,
+  "segment_warp": 0.22,
+  "ring_step": 0.16,
+  "around": 26,
+  "colour_note": "the pale intersegmental bands of dendrobena come from colour_furrow (lighter than the body)"
+ },
+ "hang": {
+  "sag": 0.07,
+  "curl": 0.1,
+  "curl_len": 22.0,
+  "tail_coil": 0.1,
+  "plane": [
+   0.3,
+   1,
+   0
+  ]
+ },
+ "macros": [
+  {
+   "name": "stitches",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    1.0
+   ],
+   "radius_mm": 7.0,
+   "view": "q34"
+  },
+  {
+   "name": "point",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -1.5
+   ],
+   "radius_mm": 4.5,
+   "view": "side"
+  }
+ ]
+}

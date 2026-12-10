@@ -98,3 +98,19 @@ Generator: `cad/reel_front.py` + `specs/reel_spin_3000_v03.json`. Pomocnicze fun
 - `one_solid` ostrzega, gdy boolean zostawia rozłączne bryły. Dzięki temu w V0.3 wykryto zgubiony mostek rolki.
 
 **Kontrola:** `cad/interference.py` sprawdza na B-rep wspólną objętość par części w ruchu: oscylacja szpuli × obrót rotora, obrót rotora × korpus, otwieranie kabłąka 0…open_angle × szpula na obu końcach skoku, obrót korbki × korpus. Podaje też luzy spoczynkowe. `cad/section_drawing.py` rysuje wymiarowany przekrój szpuli z tego samego profilu, z którego tokarka robi bryłę. `cad/silhouette_fit.py` dopasowuje sylwetkę do zdjęcia (IoU, Chamfer).
+## Wędki: technologia według części (`cad/rod_spin.py`)
+
+Jednostki: mm w ramie RodRig (blank wzdłuż +Y, dolnik y = −330, przelotki po −Z). GLB w metrach bez obrotu osi (rama RodRig = rama glTF).
+
+| Część | Metoda | Uwagi |
+|---|---|---|
+| blank, korki, zaślepka, kapsel, pierścienie, korpus uchwytu, nakrętka | obrót profilu (krawędzie L/S obracane wokół Y), końce zaokrąglone ćwiartką elipsy | otwór po profilu blanku (dokładne pasowanie) |
+| gwint | trapez 60° przeciągany po `Helix` (Frenet) | ukryty pod nakrętką w większości: kandydat do odchudzenia |
+| rowki nakrętki | walce-frezy tarczowe R ≈ 87 mm | frezy kuliste dawały bryły nieważne |
+| kaptury | loft koło → „jajo” (wykładnik 2,6), minus otwór i szczelina stopki (pas między łukami R 13 i R 16,2) | zaokrąglenia OCC wylotu i tyłu |
+| rama przelotki | stopka: loft 6 przekrojów-pasm; noga: ten sam pas wzdłuż krzywej Béziera (`loft_along`), pierwsza styczna wzdłuż blanku | jedna bryła po fuzji z oprawą |
+| oprawa i wkład | obrót profilu na osi przelotki (oprawa z kanałem i wargami, wkład z półokrągłym wnętrzem) | |
+| omotka | loft 16 przekrojów r(φ) = blank + powłoka + garb stopki z ramionami żywicy, minus blank, stopka i nogi | podział na pasek ozdobny i główną część pudełkiem |
+| cięcie na sekcje | blank ∩ pudełka między płaszczyznami stawów | części przypisane do sekcji według środka |
+
+Teselacja: zawsze `BRepTools.Clean_s` przed `tessellate` (OCC trzyma pierwszą triangulację). Master 0,01 mm / 0,1 rad, gra 0,05 / 0,3, drobne części 0,08 / 0,6.

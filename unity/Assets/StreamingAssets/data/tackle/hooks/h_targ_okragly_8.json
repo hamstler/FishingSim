@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Targowy Okrągły #8 · haczyk",
+ "Size": 6.0,
+ "RealSize": 8,
+ "Strength": 2.68,
+ "WeightG": 0.0437,
+ "Price": 4,
+ "RequiredLevel": 1,
+ "Stars": 0,
+ "Series": "targ_okragly",
+ "Pattern": "round",
+ "Eye": "ring",
+ "Finish": "nickel",
+ "WireMm": 0.501,
+ "Description": "Rozmiar #8, okrągły, niklowany, średni drut 0.50 mm, jakość 0/5. Wytrzymałość 2.7 kg, rozgina się od 1.6 kg, trwałość bardzo niska, 0.044 g. Tani hak z miękkiej stali, rozgina się przy większej rybie."
+}

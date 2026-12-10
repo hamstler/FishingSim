@@ -1,0 +1,71 @@
+{
+ "id": "bait_kasza_3",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "seeds",
+ "game_bait_id": "kasza",
+ "hook": "hook_sode_12_red",
+ "seed": 5,
+ "budget_tris": 1800,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "seed_bait": {
+  "what": "cooked pearl barley (pęczak)",
+  "shape": "barley",
+  "material": "grain",
+  "length_mm": 5.8,
+  "width_mm": 3.9,
+  "thickness_mm": 3.4,
+  "crease_mm": 0.35,
+  "status": "S: pearl barley 4-6 mm, swells ~20 % when cooked; colours P",
+  "colour": [
+   0.87,
+   0.8,
+   0.65
+  ],
+  "colour_crease": [
+   0.52,
+   0.4,
+   0.25
+  ],
+  "around": 40,
+  "rings": 30
+ },
+ "places": [
+  {
+   "at": 0.1,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": -25
+  },
+  {
+   "at": 0.62,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 20
+  },
+  {
+   "at": 0.42,
+   "from": "bend_end",
+   "to": "tip",
+   "swing_deg": 60
+  }
+ ],
+ "macros": [
+  {
+   "name": "grains",
+   "at": "BaitHeld",
+   "offset": [
+    1.5,
+    0,
+    0
+   ],
+   "radius_mm": 6.0,
+   "view": "q34"
+  }
+ ]
+}

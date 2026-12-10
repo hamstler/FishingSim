@@ -1,0 +1,77 @@
+{
+ "series": "offset_head",
+ "base_spec": "lure_offset_head_5_natural",
+ "id": "lure_offset_head_{size}",
+ "game": null,
+ "sizes": [
+  {
+   "key": "3",
+   "weight_g": 3,
+   "label": "1/0 · 3 g",
+   "set": {
+    "hook/size": "1/0",
+    "hook/hook_mass_g": 0.35,
+    "keeper/radius": 1.5
+   }
+  },
+  {
+   "key": "5",
+   "weight_g": 5,
+   "label": "2/0 · 5 g"
+  },
+  {
+   "key": "7",
+   "weight_g": 7,
+   "label": "3/0 · 7 g",
+   "set": {
+    "hook/size": "3/0",
+    "hook/hook_mass_g": 0.6,
+    "keeper/radius": 1.9
+   }
+  },
+  {
+   "key": "10",
+   "weight_g": 10,
+   "label": "4/0 · 10 g",
+   "set": {
+    "hook/size": "4/0",
+    "hook/hook_mass_g": 0.8,
+    "keeper/radius": 2.1,
+    "keeper/length": 6.0
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "naturalny",
+   "base": true
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "czerwony"
+  },
+  {
+   "key": "seledynowy"
+  },
+  {
+   "key": "bialy"
+  },
+  {
+   "key": "pomaranczowy"
+  },
+  {
+   "key": "zielony"
+  },
+  {
+   "key": "brazowy"
+  },
+  {
+   "key": "zloty"
+  },
+  {
+   "key": "rozowy"
+  }
+ ]
+}

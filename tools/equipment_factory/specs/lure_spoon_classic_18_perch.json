@@ -1,0 +1,23 @@
+{
+  "id": "lure_spoon_classic_18_perch",
+  "generator": "lure_factory", "generator_version": "0.1.0", "type": "lure",
+  "family": "spoon", "shape": "classic", "category": "spoon_casting_classic",
+  "display": {"brand": "Nordvik", "model": "Fjell", "size_label": "18 g", "colour": "okoniowa"},
+  "game_item": "l_spoon_classic_6_5_okoniowa",
+  "weight_g": 18, "hardware_mass_g": 0.55,
+  "seed": 1801,
+  "units": "mm; +Y up, +Z front (line ring), plate lying with its painted convex face up; root origin = the line ring's far end",
+  "dimension_status": "(S) 65 x 23 mm outline of a classic 18 g casting spoon class; (P) thickness computed from the game's weight and brass density, dish radii and hole places are the generator's choice",
+  "plate": {"length": 65.0, "width": 23.0, "outline": "classic", "metal": "brass", "hole_d": 1.9,
+            "hole_front": 2.8, "hole_rear": 2.9, "cross_radius": 26.0, "long_radius": 120.0, "deepest": 0.56,
+            "twist_deg": 0.0, "edge_round": 0.32, "paint": "convex"},
+  "rings": {"Line": "#3", "Hook1": "#3"},
+  "hook": {"treble": "#4", "mat": "hook_black_nickel", "phase": 0},
+  "pose": {"hook_trail_deg": 80},
+  "finish": {"kind": "plate_paint", "pattern": "bars", "main": [0.42, 0.55, 0.08], "accent": [0.98, 0.62, 0.06],
+             "bars": 5, "bar_colour": [0.04, 0.06, 0.02], "back_metal": [0.92, 0.92, 0.94], "back_hammered": false},
+  "wear": "new", "lod": "master",
+  "budgets": {"master": "unlimited", "hero": 30000, "lod1": 6000, "lod2": 1800, "lod3": 1000},
+  "textures": {"bake": 1024, "game": 1024},
+  "references": "type study only (classic casting spoon); no product copied"
+}

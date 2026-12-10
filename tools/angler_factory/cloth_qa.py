@@ -1,4 +1,4 @@
-"""Project Precision, the angler V0.2: does skin or an inner layer poke through the clothes in the animations?
+"""Project Precision, the angler V0.2-V0.3: does skin or an inner layer poke through the clothes in the animations?
 
     python -I tools/angler_factory/cloth_qa.py MODEL.glb [--frames 12] [--out DIR]
 
@@ -7,9 +7,13 @@ REACH of the outer layer and behind it (at least 0.5 mm inside along the outer l
 on the outer layer's open edge (a cuff, a collar, the hem: there the inner layer may show). In every animation frame
 each covered vertex's signed distance is measured from its partner: the point of the outer surface nearest to it in
 the modelled pose, followed as the same point of the cloth (its triangle and barycentric weights) into every pose; a face's outside is the side away from the inner layer in the modelled pose, or from the skeleton where that layer
-is farther than 5 cm). A vertex more than 1 mm outside counts as poking through. In the modelled pose every inner vertex
+is farther than 5 cm). A vertex more than 1 mm outside counts as poking through when it also lies more than 1 mm
+outside the outer layer's nearest surface in that frame (outside_nearest: a point deep under a garment, partnered
+to a small triangle of a fold, saw that plane turn round in a bend and counted as through while well inside; each
+outer triangle's outside is decided once, in the modelled pose, against the whole skin incl. what outfit.py removed
+under the clothes, from hidden_faces.npz next to the model). In the modelled pose every inner vertex
 within reach is also checked: the line from where it grows (the nearest scalp point for hair, the nearest bone for skin
-and cloth) must not cross the outer layer more than 1 mm before the vertex (leaving out 1.5 cm next to the
+and cloth) must not cross the outer layer more than 1 mm before the vertex, confirmed the same way (leaving out 1.5 cm next to the
 outer layer's open edges, where the order may turn round on purpose: a trouser hem over a boot).
 
 Writes DIR/cloth_qa.json and cloth_qa.md; exit 1 when any frame has a vertex through by more than LIMIT_MM.
@@ -143,6 +147,58 @@ def tracked_depth(Pi, Po, I, tri, bary, side):
     return np.einsum("ij,ij->i", Pi - q, n)
 
 
+def whole_skin(model_path, meshes, bind):
+    """The skin's points and outward normals in the modelled pose, with what outfit.py removed under the clothes put
+    back from hidden_faces.npz (as face centres and normals): the kept skin alone has holes exactly under the clothes."""
+    P, N = bind["Body"]
+    hp = os.path.join(os.path.dirname(os.path.abspath(model_path)), "hidden_faces.npz")
+    if not os.path.exists(hp):
+        return P, N
+    hz = np.load(hp)
+    T = np.concatenate([hz[k] for k in ("Body", "Body__out") if k in hz.files]).astype(float)
+    if not len(T):
+        return P, N
+    I = meshes["Body"]["I"]
+    # which way the winding turns relative to outwards (the kept faces' corner normals tell)
+    kn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+    turn = 1.0 if np.einsum("ij,ij->i", kn, N[I].sum(1)).sum() >= 0 else -1.0
+    fn = turn * np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+    return np.concatenate([P, T.mean(1)]), np.concatenate([N, fn])
+
+
+def outer_sides(Po, I, skinP, skinN):
+    """+1 or -1 per triangle of the outer mesh: its outside is where its winding's normal turns times this, the side
+    that agrees with the nearest skin point's outward normal in the modelled pose (the whole skin: with the skin under
+    a vest removed, the nearest skin to its armhole was the inner arm, which turned the vest inside out there). A
+    triangle keeps its winding in every pose, so the sign holds in every frame."""
+    n = np.cross(Po[I[:, 1]] - Po[I[:, 0]], Po[I[:, 2]] - Po[I[:, 0]])
+    _, js = cKDTree(skinP).query(Po[I].mean(1))
+    return np.where(np.einsum("ij,ij->i", n, skinN[js]) >= 0, 1.0, -1.0)
+
+
+def outside_nearest(Pq, Po, I, edge, sides, reach=0.02):
+    """Signed distance (m) of each point from the nearest point of the outer mesh within reach, positive outside
+    (outer_sides). 0 where that nearest point is farther than reach or on the mesh's open edge itself (beside a hem,
+    not through it). Confirms what tracked_depth finds: a point deep under a garment, partnered to a small triangle of
+    a fold, saw that triangle's plane turn round in a bend and counted as through while it lay well inside."""
+    cand = candidates(I, Po, Pq, k=8)
+    tri, bary = partner(Pq, Po, I, cand)
+    q = np.einsum("vk,vkc->vc", bary, Po[I[tri]])
+    n = sides[tri, None] * np.cross(Po[I[tri, 1]] - Po[I[tri, 0]], Po[I[tri, 2]] - Po[I[tri, 0]])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    sd = np.einsum("ij,ij->i", Pq - q, n)
+    d = np.linalg.norm(Pq - q, axis=1)
+    # beside a hem: the nearest point lies on the open edge's line itself (on a triangle side whose two corners are
+    # both on the edge); anywhere else on a rim triangle the point is through it
+    e = edge[I[tri]]
+    on_rim = np.zeros(len(Pq), bool)
+    for x, y, z in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        on_rim |= e[:, x] & e[:, y] & (bary[:, z] < 1e-4)
+        on_rim |= e[:, x] & (bary[:, y] < 1e-4) & (bary[:, z] < 1e-4)
+    return np.where((d < reach) & ~on_rim, sd, 0.0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
@@ -169,6 +225,7 @@ def main():
     Wbind = model.world(bind_local)
     segs = np.array([[Wbind[model.parent[ni]][:3, 3], Wbind[ni][:3, 3]] for ni in model.joints
                      if model.parent.get(ni) in model.joints])
+    skinP, skinN = whole_skin(a.model, meshes, bind) if "Body" in bind else (None, None)
     pairs = []
     for inner, outer in PAIRS:
         if inner not in meshes or outer not in meshes:
@@ -184,6 +241,7 @@ def main():
         covered = (d[:, 0] < REACH.get(outer, REACH["*"])) & (depth < INSIDE) & ~edge[j].any(1)
         idx = np.where(covered)[0]
         I = meshes[outer]["I"]
+        sides = outer_sides(Po, I, skinP, skinN) if skinP is not None else None
         # loose strands poking out would turn the hat's outside inwards: hair is judged against the scalp (or the head's
         # bone where the scalp under the hat was removed)
         side = outward_from(Po, I, bind["Body"][0] if inner == "Hair" and "Body" in bind else Pi, segs)
@@ -201,15 +259,22 @@ def main():
         if len(near_out) and edge.any():
             de, _ = cKDTree(Po[edge]).query(Pi[near_out])
             beyond = np.where(de > RIM, beyond, 0.0)
+        flag = np.where(beyond > THROUGH)[0]
+        if len(flag) and "Body" in bind:
+            # and really outside the outer layer there (the line from a bone can cross a garment's inward fold)
+            sd = outside_nearest(Pi[near_out[flag]], Po, I, edge, sides)
+            beyond[flag] = np.where(sd > THROUGH, beyond[flag], 0.0)
         through_bind = int((beyond > THROUGH).sum())
+        through_bind_at = [[round(float(x), 3) for x in Pi[v]] for v in near_out[beyond > THROUGH][:10]]
         through_bind_mm = round(float(beyond.max() * 1000), 2) if len(beyond) else 0.0
         ok = bd_ < INSIDE           # behind the surface by both measures (a lining's face can be nearer than the shell)
         tri, bary = partner(Pi[idx[ok]], Po, I, cand[ok]) if ok.any() else (np.zeros(0, int), np.zeros((0, 3)))
-        pairs.append(dict(inner=inner, outer=outer, idx=idx[ok], cand=cand[ok], side=side, bind_depth=bd_[ok],
-                          tri=tri, bary=bary, through_bind=through_bind, through_bind_mm=through_bind_mm,
+        pairs.append(dict(inner=inner, outer=outer, idx=idx[ok], cand=cand[ok], side=side, bind_depth=bd_[ok], edge=edge,
+                          tri=tri, bary=bary, sides=sides, through_bind=through_bind, through_bind_at=through_bind_at, through_bind_mm=through_bind_mm,
                           dropped=int((~ok).sum())))
     rows = {f"{p['inner']}>{p['outer']}": {"covered": int(len(p["idx"])), "not_behind_face": p["dropped"],
-                                            "through_in_modelled_pose": p["through_bind"], "frames": 0, "frames_through": 0,
+                                            "through_in_modelled_pose": p["through_bind"],
+                                            "through_in_modelled_pose_at": p["through_bind_at"], "frames": 0, "frames_through": 0,
                                             "worst_mm": 0.0, "worst_at": None, "worst_count": 0,
                                             "by_animation": {}} for p in pairs}
     for name in anims.by_name:
@@ -226,6 +291,10 @@ def main():
                 Pi = P[p["inner"]][0][p["idx"]]
                 Po, No = P[p["outer"]]
                 depth = tracked_depth(Pi, Po, meshes[p["outer"]]["I"], p["tri"], p["bary"], p["side"])
+                flag = np.where(depth > THROUGH)[0]
+                if len(flag) and p["sides"] is not None:
+                    sd = outside_nearest(Pi[flag], Po, meshes[p["outer"]]["I"], p["edge"], p["sides"])
+                    depth[flag] = np.where(sd > THROUGH, np.minimum(depth[flag], sd), 0.0)
                 through = depth > THROUGH
                 worst = float(depth.max() * 1000)
                 r["frames"] += 1
@@ -235,7 +304,12 @@ def main():
                 if through.any():
                     r["frames_through"] += 1
                 if worst > r["worst_mm"]:
-                    r.update(worst_mm=round(worst, 2), worst_at=f"{name}@{f:.2f}", worst_count=int(through.sum()))
+                    r.update(worst_mm=round(worst, 2), worst_at=f"{name}@{f:.2f}", worst_count=int(through.sum()),
+                             worst_where=[round(float(x), 3) for x in bind[p["inner"]][0][p["idx"][int(depth.argmax())]]])
+                if through.any():
+                    spots = r.setdefault("spots", {})
+                    for v in p["idx"][through]:
+                        spots[int(v)] = max(spots.get(int(v), 0.0), round(float(depth[list(p["idx"]).index(v)] * 1000), 1))
     ok = all(r["worst_mm"] <= LIMIT_MM and r["through_in_modelled_pose"] == 0 for r in rows.values())
     rep = {"model": a.model, "frames_per_animation": a.frames, "animations": len(anims.by_name),
            "through_mm": THROUGH * 1000, "limit_mm": LIMIT_MM, "pass": ok, "pairs": rows}

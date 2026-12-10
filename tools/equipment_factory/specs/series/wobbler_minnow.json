@@ -1,0 +1,85 @@
+{
+ "series": "wobbler_minnow",
+ "base_spec": "lure_minnow_90_perch",
+ "id": "lure_minnow_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_minnow_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "50",
+   "length": 50,
+   "weight_g": 4,
+   "label": "50 F",
+   "game_size": "5",
+   "set": {
+    "hooks/*/treble": "#12",
+    "hooks/*/ring": "#1",
+    "line_tie/ring": "#1"
+   }
+  },
+  {
+   "key": "70",
+   "length": 70,
+   "weight_g": 7,
+   "label": "70 F",
+   "game_size": "7",
+   "set": {
+    "hooks/*/treble": "#10",
+    "hooks/*/ring": "#2",
+    "line_tie/ring": "#2"
+   }
+  },
+  {
+   "key": "90",
+   "length": 90,
+   "weight_g": 11,
+   "label": "90 F",
+   "game_size": "9"
+  },
+  {
+   "key": "110",
+   "length": 110,
+   "weight_g": 16,
+   "label": "110 F",
+   "game_size": "11",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "okon",
+   "base": true
+  },
+  {
+   "key": "ploc"
+  },
+  {
+   "key": "ukleja"
+  },
+  {
+   "key": "pstrag"
+  },
+  {
+   "key": "tygrys_fluo"
+  },
+  {
+   "key": "czarno_zloty"
+  },
+  {
+   "key": "szczupaczek"
+  },
+  {
+   "key": "clown"
+  },
+  {
+   "key": "niebieski_chrom"
+  },
+  {
+   "key": "rak"
+  }
+ ]
+}

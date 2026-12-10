@@ -40,3 +40,17 @@ cad/winding.py   ─> OUT/Line_<pct>.glb (nawój dla wypełnień)
 cad/clay.py      ─> rendery clay w Blenderze (heavy-queue): widoki, makra, rozstrzał, siatka   [clay_run.sh, render_set.sh]
 ```
 Generator v0.1 (`efactory/`, `build.py`) zostaje bez zmian jako punkt odniesienia (tag `factory-reel-v0.1`).
+
+## Wędki (`tools/equipment_factory/cad/rod_*`)
+
+```
+specs/rod_<id>.json ─> cad/rod_build.py (venv: build123d/OCCT, numpy)
+              ├─ cad/rod_spin.py   SpinningRod: blank + nasuwka, rękojeść, uchwyt (gwint, nakrętka, kaptury),
+              │                    przelotki (rama, wkład, omotka), szczytowa, zaczep, cięcie blanku na sekcje
+              ├─ cad/shapes.py     wspólne krzywe, lofty, obroty (bez zmian)
+              └─ cad/rod_glb.py    GLB z hierarchią (Handle, Seg0..9, puste węzły punktów), wygładzone normalne
+          ─> OUT/parts/<Part>.glb + parts.json (master, rama RodRig)
+          ─> OUT/<id>.glb (gra) + OUT/<id>.json (punkty, stawy, przelotki, żyłka, stopka, trójkąty)
+cad/rod_clay.py ─> rendery clay w Blenderze (heavy-queue): części albo GLB gry, `--bend` zgina stawy  [rod_render.sh, rod_render_set.sh]
+```
+Wspólne moduły kołowrotka (`build_cad.py`, `clay.py`, `glb.py`, `efactory/*`) nie są zmieniane. Wędka ma własne pliki z prefiksem `rod_`.

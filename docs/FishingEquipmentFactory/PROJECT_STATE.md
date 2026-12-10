@@ -153,6 +153,150 @@ Uczciwa ocena:
 - W grze kołowrotek wychodzi mniejszy od modelu Meshy: bounds 8–9 cm, bo rodzic montażu ma swoją skalę. Do sprawdzenia przy podpinaniu na stałe.
 - Nie ma LOD, bake'a ani budżetu trójkątów do gry: teselacja renderu to ~1,07 mln trójkątów.
 - Gra przy spojrzeniu w dół pokazuje płaską szarą bryłę `Angler` (SkinnedMeshRenderer pod `Wedkarz-szkielet`). To nie należy do fabryki, ale widać to w ujęciach z oka.
+## Wędki: materiały V0.5 (2026-12-10), **czeka na ocenę użytkownika**
+
+Prośba użytkownika: „tekstury chropowatości, wygląd prawdziwego korka i pianki EVA” + poprawka LOD2.
+- **Tekstury** (`cad/rod_textures.py`, MATERIAL_LIBRARY.md): 15 rodzajów, wspólne dla całego katalogu, `X:\Gra\equipment-factory-builds\rod_catalog\textures\` (43 MB PNG). Odtwarzalne z kodu, bez pobranych zdjęć.
+- **UV i tangenty** (`cad/rod_uv.py`): wszystkie 198 wędek × 4 poziomy (792 GLB). QA materiałów (`rod_material_qa.py`): 0 błędów.
+- **LOD2**: szczytówka zachowana we wszystkich wędkach (23 przebudowane), budżety dalej spełnione (0 ponad budżetem).
+- **Rendery**: `renders/rod_materials_v0.5_*.jpg` (VISUAL_QA.md, V0.5).
+- **V0.5.1, gatunki korka** (prośba użytkownika: „warianty korka”): flor, standard, aglomerat, burl, gumokorek; 82 wędki z korkiem przeteksturowane, QA 0 błędów. Rendery `renders/rod_materials_v0.5.1_cork_*.jpg`.
+
+Czego nie ma: zużycia (`wear`), napisów/logo serii, przezroczystości szkła, anizotropii metalu (glTF bez rozszerzeń) i sprawdzenia w Unity (glTFast, HDRP). Tekstury leżą obok GLB jako osobne pliki, więc w Unity trzeba je skopiować razem z modelami (UNITY_INTEGRATION.md).
+
+## Wędki: katalog V0.4 (2026-12-09), 70 serii / 198 wędek, **czeka na ocenę użytkownika**
+
+Prośba użytkownika: „~70 różnych wędek, każda w kilku długościach, ze swoją specyfiką gięcia, po analizie sklepów”. Co jest zrobione:
+- **Badanie rynku:** ROD_MARKET_STUDY.md (typowe zakresy, źródła).
+- **Katalog:** ROD_CATALOG.md.
+  - 27 serii z gry: te same id, długości i marki.
+  - 43 nowe serie: spinning UL/pstrąg/finesse/jig/big bait/morski, feedery i pickery, gruntówki, sumowe, karpiowe, spod/marker, odległościówki, bolonki do 8 m, teleskopy, surf.
+- **Model gięcia:** `cad/rod_bend.py`, elastica dużych ugięć, krzywa testowa przy 80°, akcja z udziału górnej 1/3. Każda wędka osiąga zadaną krzywą testową i deklarowaną akcję.
+- **Wykresy gięcia:** `X:\Gra\equipment-factory-builds\rod_catalog\charts\` (5 arkuszy).
+- **Generator V0.4:** profil blanku ze specu, N części (nasuwki, teleskop), malowany szczyt, opcjonalne odcinki rękojeści, przelotki z dala od wylotów łączeń.
+- **Budowa:** `X:\Gra\equipment-factory-builds\rod_catalog\<id>\` (GLB gry + LOD1–3 + `<id>.json` z blokiem `game_rod_data`). Liczby są w PERFORMANCE_REPORT.md (V0.4).
+- **Zestawienia:** `rod_catalog\lineups\` (GLB gry w skali 1:1).
+- **Budżety (V0.4.1):** wszystkie 198 wędek mieszczą się w budżetach hero, LOD1, LOD2 i LOD3. Zgrubiane są tylko dalekie przelotki. QA przeszło (PERFORMANCE_REPORT.md, VISUAL_QA.md, V0.4.1).
+
+Czego nie ma:
+- **Materiały.** Od V0.5 tekstury kafelkowe i UV (sekcja wyżej).
+- **Podpięcie w grze.** Unity i RodData bez zmian. Blok `game` czeka na decyzję, czy gra ma czytać `JointStiffness`.
+- **Kategorie bez generatora:** casting, mucha, podlodówka.
+- **Wspólny uchwyt.** Wszystkie wędki mają uchwyt benchmarku. Karpiówki i surfy na rynku mają inne uchwyty (np. skręcane nakrętki 20+ mm) i grubsze dolniki. Tutaj blank musi zmieścić się w rdzeniu gwintu 17,4 mm.
+
+## Wędki: stan na 2026-12-09, rod_spin_270_bench V0.3, **zaakceptowane przez użytkownika (2026-12-09)**
+
+V0.3 (otwarte punkty V0.2):
+- normalne z powierzchni B-rep;
+- gładka omotka (obwiednia, analityczny przekrój);
+- klin żywicy na każdej przelotce;
+- zwężony koniec środnika;
+- zaokrąglona pięta zaczepu;
+- LOD2–3 z profilu toczenia.
+
+Hero 77,3 tys., LOD1–3 18,0 / 5,8 / 1,3 tys. (wszystko w budżecie). Arkusze `renders/rod_spin_270_v0.3_*.jpg`. Co zostało (VISUAL_QA.md, sekcja V0.3):
+- dołki przy palcu stopki w omotce (tylko makro);
+- wąska szczelina rozwidlenia;
+- pięta zaczepu nadal jak blaszka.
+
+Użytkownik zaakceptował geometrię V0.3 z tymi drobiazgami. Materiały, warianty serii i podpięcie w Unity czekają na jego decyzję, od czego zacząć.
+
+## Wędki: rod_spin_270_bench V0.2
+
+V0.2 (lista użytkownika po V0.1):
+- rama przelotek z tłoczonego pasa, rama zbierająca KL-podobna;
+- klin żywicy;
+- kanał i okno w uchwycie;
+- pięta zaczepu;
+- hero 75,9 tys. i LOD1–3 (18,1 / 7,9 / 3,1 tys.).
+
+Build w `X:\Gra\equipment-factory-builds\rod_v02\`, arkusze `renders/rod_spin_270_v0.2_*.jpg`. Otwarte punkty są w VISUAL_QA.md (sekcja V0.2):
+- szew rozwidlenia ramy zbierającej;
+- grudkowata omotka nad stopką;
+- brak klina na Guide3;
+- pięta zaczepu wciąż jak języczek;
+- LOD2–3 ponad budżetem, LOD3 z zagnieceniami.
+
+Stan V0.1 (opis poniżej):
+
+Zrobione (gałąź `claude/rod-factory-2fc006`):
+- **Generator B-rep** `tools/equipment_factory/cad/rod_spin.py` (build123d / OCCT) ze specu `specs/rod_spin_270_bench.json`. Benchmark: BOREALIS GLIMT 270 S, spinning 270 cm, 10–30 g, Fast, 2 sekcje.
+  - Blank z prawem zwężania zależnym od akcji, nasuwka z omotką.
+  - Rękojeść dzielona z korka, zaślepka z kieszenią na logo.
+  - Uchwyt rurowy: gwint helisą, nakrętka z frezowanymi rowkami, dwa kaptury z gniazdem stopki.
+  - 8 przelotek z ramą z jednego pasa blachy, osobnym wkładem i omotką-powłoką. Szczytowa, zaczep.
+  - 65 brył, wszystkie ważne.
+- **Budowa i eksport** `cad/rod_build.py` (~80 s):
+  - części do GLB i plik parts.json;
+  - GLB gry w ramie RodRig: `Handle` + `Seg0..Seg9` na stawach, siatki według materiału, punkty RodRoot, ReelMount, GripPoint, RodTip, LineGuidePoint0..7, RodBendReference;
+  - JSON z punktami, stawami, tabelą przelotek, kontrolą przebiegu żyłki i dopasowania stopki kołowrotka V0.2.
+- **Rendery clay**: `cad/rod_clay.py`, `rod_render.sh`, `rod_render_set.sh`. Wędka z boku i 3/4, rękojeść, uchwyt, nakrętka, kaptur, przelotki, omotka, szczytowa, nasuwka, zaślepka, zaczep, siatki, GLB prosty i zgięty. Arkusze `renders/rod_spin_270_v0.1_*.jpg`.
+- **Specyfikacja**: [ROD_GENERATOR_SPEC.md](ROD_GENERATOR_SPEC.md) (wymiary ze statusem, tabela przelotek, punkty montażowe).
+
+Liczby: master 4,32 mln trójkątów; GLB gry 95,7 tys. (budżet hero 80 tys. przekroczony o 20 %), 3,1 MB.
+
+Uczciwa ocena (szczegóły w VISUAL_QA.md): sylwetka, uchwyt z gwintem i przelotki z omotkami są wiarygodne. **To jeszcze nie jest poziom premium.**
+- Przelotka zbierająca ma cienkie druciane nogi zamiast tłoczonej ramy KL.
+- Przy końcu omotki widać ząbek pasa i wgniecenie powłoki.
+- Zaczep kończy się klockiem, a korpus uchwytu to walec.
+- Brak napisów, materiałów i LOD.
+- Żaden wymiar nie pochodzi ze zdjęć ani katalogu.
+
+Niezrobione: materiały PBR i bake, LOD1–3, warianty serii (długości, moce, typy wędek), podpięcie w Unity (ścieżka z k = 1 zamiast `FitLength`/`DressRod`). **Czeka na ocenę renderów przez użytkownika.**
+## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.1, **niezaakceptowane**
+
+- **0.7.1** (budżety LOD i kontrola z odległości gry): wszystkie 92 geometrie mieszczą się w budżetach trójkątów na każdym poziomie (w 0.7.0 52 poziomy były ponad). Ripper i inne gumy przechodzą kontrolę na LOD3. Blachy nadal tylko na LOD1 (przyczyna nieustalona). Spódniczki, hak główki offsetowej i paletka tail-spinnera na LOD2–3 nie przechodzą kontroli. VISUAL_QA v0.7.1, [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg).
+
+- **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawione w 0.7.1.
+
+### Wcześniej (0.6.0)
+
+Użytkownik ocenił 0.1.0 i 0.2.0 i kazał poprawiać według list v0.2–v0.5 z VISUAL_QA.md. Lista v0.6 (punkty 1–2) jest zrobiona, maska holo czeka na Unity. Dodano pierwsze nowe rodziny (crank, jerk, vib, pencil, shad, twister, worm, stick na zestawie Texas); warianty serii i Unity są celowo poza tym krokiem.
+
+Zrobione:
+- **Generator** `tools/equipment_factory/cad/lure_*.py` + `efactory/lure_blender.py`, `lure_mat.py`, `lure_game.py`. Opis, konwencje i tabele rozmiarów: [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md). Spec JSON daje deterministycznie GLB (drzewo pivotów, przeguby, punkty `pt_*`) i manifest (trójkąty, punkty, kości, kontrola masy).
+- **Benchmarki**: minnow 90 (okoń), wahadłówka classic 18 g (okoń i holo), obrotówka round nr 3, ripper 10 cm na główce 15 g, swimbait łamany 160, popper 60, przypon stalowy 20 cm 12 kg i arkusz kontrolny osprzętu.
+- **v0.2**: swimbait z przegubami kula–gniazdo, pokrywa skrzelowa, kołnierze oczek, linia podziału formy, łuski folii, goła fazka wahadłówki, agrafka z krętlikiem; eksport do gry (wypalone tekstury, hero + LOD1–3, skóra ogonów, kontrola po odczycie).
+- **v0.3**:
+  - kieszeń steru w woblerach i kieszeń ogniwa w nosie segmentu swimbaita;
+  - wahadłówka z naklejką holo;
+  - krętlik łożyskowy z kółkami zgrzewanymi i przypon stalowy z tulejkami i agrafką;
+  - normal mapy LOD-ów wypalane high→low, decymacja trafiająca w budżet, kółka z jednym zwojem na LOD3: LOD3 mieści się w budżecie z dokładnością do 3 % (poza wahadłówką +10 % i ripperem +34 %).
+- **v0.4**:
+  - naklejka holo wycięta po obrysie blachy, tęcza mocniejsza przy skośnym widoku;
+  - blacha wahadłówki, paletka obrotówki i główka jigowa na LOD2–3 budowane od nowa w niskiej rozdzielczości (obrys zachowany, bez decymacji) i wypiekane na własnej siatce;
+  - ripper LOD3 902 / 900 trójkątów (budżet podniesiony do 900);
+  - opcja renderu `--floor` dla luster.
+- **v0.5**:
+  - guma rippera i ogon swimbaita na LOD2–3 budowane od nowa (żebra w mapie normalnych z mastera, skóra zachowana);
+  - korpus, koraliki i strzemiączko obrotówki na LOD2–3 z buildu o mniejszej gęstości;
+  - wszystkie LOD-y mieszczą się w budżecie z dokładnością do 1,3 % (budżety LOD3 obrotówki 1400 i wahadłówek 1000 podniesione do osprzętu).
+- **v0.6**:
+  - render gięcia gum kośćmi na każdym LOD-zie (`--bend`): wagi działają na każdym poziomie;
+  - kontrola „z odległości gry” (`--sizes`, `--frame`, `cad/lure_lodcheck.py`): błąd koloru i obrysu każdego LOD-u względem hero przy 320 / 160 / 80 / 40 px i zmierzone progi przełączania;
+  - nowe rodziny: woblery crank 70, jerk 100, vib 70, pencil 90, shad 80; gumy twister 60 i worm 80 na główce; stick 100 na zestawie Texas (ołów przelotowy, hak offsetowy EWG `offset_hook`, ogon `curl_tail`);
+  - kolory gum w specu liniowe; poprawka grubości `blank()`.
+- **Rendery**:
+  - v0.6: [renders/lure_v0.6_bend.jpg](renders/lure_v0.6_bend.jpg), [renders/lure_v0.6_lodcheck.jpg](renders/lure_v0.6_lodcheck.jpg), [renders/lure_v0.6_families.jpg](renders/lure_v0.6_families.jpg);
+  - v0.5: [renders/lure_v0.5_lod.jpg](renders/lure_v0.5_lod.jpg);
+  - v0.4: [renders/lure_v0.4_holo.jpg](renders/lure_v0.4_holo.jpg), [renders/lure_v0.4_lod.jpg](renders/lure_v0.4_lod.jpg);
+  - v0.3: [renders/lure_v0.3_pockets.jpg](renders/lure_v0.3_pockets.jpg), [renders/lure_v0.3_hardware.jpg](renders/lure_v0.3_hardware.jpg), [renders/lure_v0.3_lod.jpg](renders/lure_v0.3_lod.jpg);
+  - wcześniejsze: `renders/lure_v0.1_*.jpg`, `renders/lure_v0.2_*.jpg`;
+  - pełne PNG: `X:\Gra\equipment-factory-builds\lures\renders\`, GLB do gry: `X:\Gra\equipment-factory-builds\lures\game\`.
+
+Uczciwa ocena (szczegóły w VISUAL_QA.md):
+- kieszeń steru i krętlik łożyskowy wyglądają dobrze;
+- naklejka holo w renderze mastera jest teraz wyraźna także w 3/4; po wypieczeniu do gry traci tęczę (zależy od kąta patrzenia, wypiek utrwala jeden kąt);
+- paletka obrotówki na LOD2–3 trzyma obrys i gładkie odbicie, główka rippera na LOD3 jest okrągła;
+- guma rippera na LOD2 wygląda jak master (żebra z mapy normalnych), na LOD3 ma 8 równych boków zamiast brył;
+- budżety LOD3 obrotówki i wahadłówek zostały podniesione, nie zmieszczone: osprzęt to większość trójkątów;
+- woblery: LOD3 mieści się w tolerancji (kolor 4 %, obrys 8 %) nawet przy 320 px; gumy kończą na LOD2 (LOD3 kanciasty); blachy tylko LOD1, bo tekstury LOD2–3 (256/128 px) rozmywają paski i odblask;
+- stick po wygięciu ma na hero i LOD1 ciemne smugi z decymacji.
+
+Nie zrobione:
+- rodziny craw, frog, tail-spinner, spinnerbait, cykada, główka offsetowa jako osobny produkt;
+- warianty serii i Unity (dopiero po akceptacji benchmarku);
+- propozycje v0.7 w VISUAL_QA.md.
 
 ## Stan na 2026-12-09, V0.2 (przebudowa geometrii), **niezaakceptowane**
 
@@ -231,3 +375,28 @@ bash /x/Gra/heavy-queue/run.sh "kto: reel" "C:/Program Files/Blender Foundation/
 ```
 
 Sama budowa trwa ok. 9 s, wszystkie rendery (96 próbek, 1200×900, RTX 3080 OptiX) ok. 40 s, a eksport GLB ok. 12 s. Blender uruchamiamy tylko bez okna i tylko przez kolejkę ciężkich zadań.
+
+## Przynęty na haczyk: stan na 2026-12-10 (generator 0.3.3)
+
+Lista v0.4 z BAIT_GENERATOR_SPEC.md jest domknięta (0.3.0–0.3.3, zob. CHANGELOG): konik polny, przezroczyste skrzydła jętki, ochotka z głową, pory chleba w mapach, pęczek w kontakcie, włoski chrabąszcza, ruch przynęty w wodzie (`BaitMotion`) i przynęta na drucie haczyka z ekwipunku. Sprawdzone: QA fabryki 24/24, build Unity i smoke `hooks` OK (2026-12-10). Ruch w grze sprawdzony tylko tym, że siatka się porusza (smoke liczy ruchome siatki); zrzut nie pokazuje ruchu, ocena na żywo należy do użytkownika.
+
+## Przynęty na haczyk: stan na 2026-12-09 (generator v0.2.0)
+
+Etap 1 (v0.1) zaakceptowany. Specyfikacja: [BAIT_GENERATOR_SPEC.md](BAIT_GENERATOR_SPEC.md), iteracje: [VISUAL_QA.md](VISUAL_QA.md#przynęty-na-haczyk-v02-iteracje-2026-12-09).
+
+### Zrobione w v0.2
+
+- **Bake do GLB**: kolor, normalne i chropowatość z materiału Cycles; przynęta jako jedna siatka z jednym materiałem. Sprawdzone renderem GLB po imporcie.
+- **23 przynęty** (6 z v0.1 poprawionych i 17 nowych): dendrobena (dwa razy przez głowę, pęczek 3), ochotka, pinkie, konopie, groch, kasza, pellet, ciasto, skórka chleba, pędrak, jętka, chrabąszcz, kulka czosnkowa, pop-up, ukleja przez grzbiet, martwa płoć.
+- **LOD1** dla wszystkich poza rybami; **LOD0 haczyka** 454–758 tr.
+- **Unity**: 18 modeli w `assets/models/baits/` (17,4 MB), `FloatRig.cs` wczytuje je przez ModelLibrary. Kod skompilowany Roslynem z bibliotekami Unity; **nie** zbudowany w Unity i nie uruchomiony w grze.
+
+### Uczciwa ocena
+
+Z bliska w Cycles najlepiej wyglądają robaki, pędrak, chrabąszcz, kulki, ciasto, groch i ryby. Słabiej: skórka chleba (rendery pokazują głównie miąższ, brzeg kanciasty po decymacji). W grze będzie mniej niż w renderach: SSS, mokry coat i przezroczystość nie przechodzą przez bake. Przynęta w wodzie ma ±25 % skali względem haczyka gracza.
+
+### Otwarte
+
+- `HookData.WeightG` w grze jest ok. 3× większe niż masa drutu z B-rep. Decyzja użytkownika: zostawić czy przeliczyć.
+- Lista v0.3 w BAIT_GENERATOR_SPEC.md: konik polny, shader ruchu, przynęta niezależna od rozmiaru haczyka, poprawki jętki i chrabąszcza.
+

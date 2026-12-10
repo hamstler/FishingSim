@@ -96,7 +96,7 @@ def contacts(P, N, part, keys):
     return out
 
 
-SKIP_MESHES = ("Brows", "Eyes", "Lashes", "Hair", "Head_Hood")
+SKIP_MESHES = ("Brows", "Eyes", "Lashes", "Hair", "Head_Hood", "Teeth", "Tongue")
 
 
 def merged_mesh(model):

@@ -34,6 +34,7 @@ namespace FishingSim.Game
 
         /// <summary>What the line (with the hook) holds and what the rod holds (kg): the HUD's two load bars.</summary>
         public float LineLimit { get; private set; } = 3f;
+
         public float RodLimit { get; private set; } = 3f;
         public float Distance => _bobber != null ? Flat(_bobber.position - Player.transform.position).magnitude : 0f;
         public float DepthHere { get; private set; }
@@ -48,6 +49,9 @@ namespace FishingSim.Game
 
         /// <summary>The reel turns (line out and the left button held).</summary>
         public bool Reeling { get; private set; }
+
+        /// <summary>The rod raised with the right mouse button (in the fight: the pump; AnglerMotion holds the lift's top).</summary>
+        public bool Lifting { get; private set; }
 
         /// <summary>A well-fed angler waits less for a bite (the meal's buff).</summary>
         public Func<float> BiteBonus { get; set; } = () => 0f;
@@ -64,13 +68,15 @@ namespace FishingSim.Game
         private Vector3 _velocity, _origin;
         private float _stateTime, _biteTimer, _nibbleLeft, _dip, _lineSlack = 1f;
         private bool _readyToStrike;
-        private float _hookHold = 0.8f;
-
+    
         // ---- the blank, the reel and the line (Godot: RodRig + FishingRod.UpdateBend/UpdateLine)
         private Core.Physics.RodBendModel? _bendModel;
         private RodData? _bendFor;
         private readonly Core.Physics.LineRope _rope = new();
         private bool _ropeLive;
+        /// <summary>A reel model's front drag knob, when it has one as its own part (the factory reels' DragKnob): turned by DragSetting.</summary>
+        private Transform? _dragKnob;
+
         private float _lineLength, _bailOpen, _drawTight, _bitePull, _crankAngle, _spoolFill = 1f, _section = SegmentLength;
         private readonly List<Transform> _guides = new();
         private readonly Vector3[] _ropePts = new Vector3[Core.Physics.LineRope.Points];
@@ -688,7 +694,7 @@ namespace FishingSim.Game
                 GripLeft.localPosition = new Vector3(0f, -0.2f, 0.02f);
                 foreach (Transform c in _reelModel)
                     Destroy(c.gameObject);
-                _rotor = _crank = _bail = _spoolLine = _lineExit = _spoolMover = null;
+                _rotor = _crank = _bail = _spoolLine = _lineExit = _spoolMover = _dragKnob = null;
                 _spoolRenderer = null;
                 _spoolStroke = 0f;
                 _spoolBand = Vector2.zero;
@@ -742,6 +748,7 @@ namespace FishingSim.Game
                         _mountScale = reelScale;
                         // the moving parts are stored in their own pivots' frames (meshy_rod_split.py): each goes to its pivot
                         (_rotor, _crank, _bail) = AssembleReel(model.transform, frames);
+                        _dragKnob = ModelLibrary.Find(model.transform, "DragKnob");
                         _bailAxis = frames.bail_axis is { Length: 3 } ? M(frames.bail_axis).normalized : Vector3.right;
                         // the wound line cut out of the body, shrinking towards the spool's axis as line goes out
                         var rotorAt = M(frames.rotor);
@@ -1602,7 +1609,8 @@ namespace FishingSim.Game
             _line.Diameter = _inRodLine.Diameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
             _floatRig.LineColour = _line.Color;
             _floatRig.LineDiameter = Mathf.Max(line?.Diameter ?? 0.25f, 0.05f) * 0.001f;
-            _floatRig.Dress(Hook?.RealSize ?? 10, Profile.Bait);
+            _floatRig.Bent = Profile.BentOf(Profile.Hook);
+            _floatRig.Dress(Hook, Profile.Bait);
             if (_frame != null)
             {
                 ShowModels(rod, Reel, line);
@@ -1611,12 +1619,7 @@ namespace FishingSim.Game
                 if (_spoolRenderer != null)
                     _spoolRenderer.sharedMaterial = winding;
             }
-            var hook = Hook;
-            // a worn line holds less (LineWear.Strength)
-            float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
-            EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hook?.Strength ?? 1f));
-            LineLimit = Mathf.Min(lineHold, hook?.Strength ?? 1f);
-            RodLimit = rod?.MaxLoad ?? 1f;
+            UpdateLimits();
             if (rod != null && bait() is { } b)
                 Method = FishingSim.Core.Methods.Method.For(rod.Kind, b.Kind);
             // the blank: ten springy joints, stiffer the more power, the whole blank working on a slow rod
@@ -1670,6 +1673,11 @@ namespace FishingSim.Game
         public string WantedRodModel => Rod != null && Rod.Model.Length > 0 ? Rod.Model : "rods/float_ostoja";
         public string WantedReelModel => Reel != null && Reel.Model.Length > 0 ? Reel.Model : "reels/small_hokuto";
 
+        /// <summary>Seconds both mouse buttons must be up after the cursor is captured before a click counts.</summary>
+        private const float MouseArmSeconds = 0.15f;
+        private bool _mouseArmed;
+        private float _mouseQuietSince = -1f;
+
         private void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -1681,9 +1689,27 @@ namespace FishingSim.Game
                 ApplyTackle();
             }
             bool canAct = !Blocked && Cursor.lockState == CursorLockMode.Locked;
-            bool lmbDown = canAct && Input.GetMouseButtonDown(0) || SmokeCharge && State == RodState.Idle, lmb = canAct && Input.GetMouseButton(0) || SmokeReel || SmokeCharge,
-                lmbUp = canAct && Input.GetMouseButtonUp(0);
-            bool rmbDown = canAct && Input.GetMouseButtonDown(1), rmb = canAct && Input.GetMouseButton(1);
+            // the click that closes a menu (F1's card, the shop, the pause menu) never reaches the rod: once the cursor
+            // is captured again the mouse buttons count only after both have been up for a moment (Fable's review:
+            // closing the F1 card with its button cast the rig onto the bank)
+            if (!canAct)
+            {
+                _mouseArmed = false;
+                _mouseQuietSince = -1f;
+            }
+            else if (!_mouseArmed)
+            {
+                if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+                    _mouseQuietSince = -1f;
+                else if (_mouseQuietSince < 0f)
+                    _mouseQuietSince = Time.unscaledTime;
+                else if (Time.unscaledTime - _mouseQuietSince > MouseArmSeconds)
+                    _mouseArmed = true;
+            }
+            bool mouse = canAct && _mouseArmed;
+            bool lmbDown = mouse && Input.GetMouseButtonDown(0) || SmokeCharge && State == RodState.Idle, lmb = mouse && Input.GetMouseButton(0) || SmokeReel || SmokeCharge,
+                lmbUp = mouse && Input.GetMouseButtonUp(0);
+            bool rmbDown = mouse && Input.GetMouseButtonDown(1), rmb = mouse && Input.GetMouseButton(1);
             if (canAct)
             {
                 // wheel: the drag; with Ctrl the float's depth (FloatDepth 0.2-6 m, only between casts)
@@ -1882,7 +1908,10 @@ namespace FishingSim.Game
 
         /// <summary>The cast's forward swing: seconds from the release to the end tackle leaving the tip (-1 = not swinging).</summary>
         private float _swing = -1f;
-        private const float SwingSeconds = 0.16f, CastLift = 60f;
+        /// <summary>The cast's forward swing, release to the end tackle leaving the tip (s; AnglerMotion times its stroke by it).</summary>
+        public const float SwingSeconds = 0.16f;
+
+        private const float CastLift = 60f;
 
         private void Cast()
         {
@@ -2279,7 +2308,7 @@ namespace FishingSim.Game
             if (!wasSnagged && lure.Snagged)
             {
                 Said?.Invoke("Zaczep! RMB: szarpnij, LMB: ciągnij.");
-                Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerSnag, HookWear.Max);
+                Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.Snag(Hook?.Stars ?? 3), HookWear.Max);
             }
             return false;
         }
@@ -2432,7 +2461,8 @@ namespace FishingSim.Game
                 // Strike.Efficiency: a long stretchy line and slack lose the strike's force; a loose drag too
                 float efficiency = Strike.Efficiency(Distance, LineItem?.Stretch ?? 0.5f, Slack)
                     * Strike.DragFactor(DragSetting * (Reel?.DragMax ?? 3f));
-                float chance = 0.95f * (1f - 0.4f * lateness) * efficiency * HookWear.SetFactor(Profile.DullOf(Profile.Hook));
+                float chance = 0.95f * (1f - 0.4f * lateness) * efficiency * HookWear.SetFactor(Profile.DullOf(Profile.Hook))
+                    * HookQuality.HoldFactor(Profile.BentOf(Profile.Hook));
                 if (_rng.NextFloat() < chance)
                     StartFight(1f - 0.4f * lateness);
                 else
@@ -2475,7 +2505,6 @@ namespace FishingSim.Game
             var gear = new FightGear(reel.DragMax, EffectiveLimit, shock, reel.ReelSpeed, SpoolCapacityNow, Core.Physics.SpoolCapacity.CoreRatio(_capSize));
             var to = Flat(_bobber.position - Player.transform.position);
             _origin = Player.transform.position;
-            _hookHold = hold;
             _hookedAt = _bobber.position;
             _tilt = 0f;
             _run = 0f;
@@ -2486,7 +2515,7 @@ namespace FishingSim.Game
             Disturbance.Add(0.3f);       // a fish thrashing on the hook frightens the others
             Fight = new FightModel(FishProfile.From(Species!, Weight), gear, _rng, Mathf.Max(to.magnitude, 2.5f), Mathf.Atan2(to.x, to.z), DragSetting)
             {
-                HookHold = hold,
+                HookHold = hold * HookQuality.HoldFactor(Profile.BentOf(Profile.Hook)),
             };
             ShowFishModel(Species!);
             float length = Species!.LengthRef * Mathf.Pow(Mathf.Max(Weight, 0.005f), 0.33f);
@@ -2501,9 +2530,29 @@ namespace FishingSim.Game
         {
             var fight = Fight!;
             var outcome = fight.Step(dt, DragSetting, reeling, lifting);
-            // the load wears the line (more near its breaking point)
+            // the load wears the line (more near its breaking point) and, above the steel's yield (lower on a cheap
+            // hook), bends the hook; both hold less from that moment on
             if (LineItem != null)
                 Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.FromLoad(fight.Tension, LineItem.Strength, dt), LineWear.Max);
+            if (Hook is { } hookNow)
+            {
+                float before = Profile.BentOf(Profile.Hook);
+                float after = HookQuality.Bend(before, fight.Tension, hookNow.Strength, hookNow.Stars, dt);
+                if (after > before)
+                    WearHook(hookNow, after - before);
+                // bent all the way open: the fish slides off
+                if (HookQuality.Worn(after))
+                {
+                    Cue?.Invoke(Core.Audio.OneShot.LineSnap, 0.6f);
+                    Said?.Invoke($"Haczyk {hookNow.Label} rozgiął się do końca i ryba spadła. Haczyk do wyrzucenia.");
+                    Profile.Destroy(Profile.Hook);
+                    Profile.UseBait();
+                    LoseFish();
+                    return;
+                }
+            }
+            UpdateLimits();
+            fight.EffectiveLimit = EffectiveLimit;
             if (outcome == FightOutcome.Ongoing)
             {
                 // a leap: the fish clears the water and shakes its head; a rod held high (or a weakly set hook) loses it
@@ -2586,7 +2635,16 @@ namespace FishingSim.Game
                     _lastFightSeconds = fight.Elapsed;
                     // every fish wears the line a little and blunts the hook; the fight takes some twist out
                     Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.PerFish, LineWear.Max);
-                    Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight), HookWear.Max);
+                    Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight, Hook?.Stars ?? 3), HookWear.Max);
+                    if (Hook is { } usedHook)
+                    {
+                        // worn out: it held this fish, but it goes to the bin
+                        if (HookQuality.Worn(Profile.BentOf(Profile.Hook)))
+                        {
+                            Said?.Invoke($"Haczyk {usedHook.Label} jest zużyty i wygięty. Do wyrzucenia.");
+                            Profile.Destroy(Profile.Hook);
+                        }
+                    }
                     Profile.LineTwist[Profile.Line] = Mathf.Max(0f, Profile.TwistOf(Profile.Line) - LineTwist.FightRelief(fight.Elapsed));
                     // the swim is fished a little more; a shoaling fish's shoal stays about
                     Swim.Add(_hookedAt.x, _hookedAt.z, Profile.Clock + 1f);
@@ -2634,6 +2692,8 @@ namespace FishingSim.Game
         /// fish's mouth in the fight), whether the hook lies on the bottom, the hooked fish's heading.</summary>
         internal Vector3 SmokeFloatEye => _bobber.TransformPoint(Vector3.down * .07f);
         internal Vector3 SmokeRigHook => _floatRig.HookAt;
+        internal string SmokeRigModels => _floatRig.Describe();
+        internal bool SmokeRigSettled => _floatRig.Settled;
         internal bool SmokeRigOnBottom => _floatRig.OnBottom;
         internal Vector3 SmokeFishHeading => Fight is { } f ? new Vector3(Mathf.Sin(f.Heading), 0f, Mathf.Cos(f.Heading)) : Vector3.forward;
 
@@ -2780,11 +2840,40 @@ namespace FishingSim.Game
             Said?.Invoke($"{predator.SpeciesName} chwycił holowaną rybę ({prey})!");
         }
 
-        /// <summary>The weakest link breaks: a rod snaps, a line parts (hook lost with it) or a hook opens.</summary>
+        /// <summary>
+        /// What the tackle holds now (kg): a worn line (LineWear.Strength) and a bent hook (HookQuality.Strength) hold
+        /// less. ApplyTackle and every fight tick (both wear during the fight) call it.
+        /// </summary>
+        private void UpdateLimits()
+        {
+            var rod = Rod;
+            var line = LineItem;
+            var hook = Hook;
+            float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
+            float hookHold = hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
+            EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hookHold));
+            LineLimit = Mathf.Min(lineHold, hookHold);
+            RodLimit = rod?.MaxLoad ?? 1f;
+        }
+
+        /// <summary>Bends the hook in use a little more (Core/Methods/HookQuality); a banner when it starts to show.</summary>
+        private void WearHook(HookData hook, float wear)
+        {
+            string id = Profile.Hook;
+            float bent = Profile.BentOf(id), now = Mathf.Min(bent + wear, HookQuality.WornOut);
+            Profile.HookBent[id] = now;
+            _floatRig.Bent = now;
+            if (bent < 0.4f && now >= 0.4f)
+                Said?.Invoke($"Haczyk się wygina ({hook.Label}): rybę trzyma już słabiej.");
+        }
+
+        /// <summary>The weakest link breaks: a rod snaps, a line parts (hook lost with it) or a hook opens (worn ones sooner).</summary>
         private void BreakTackle()
         {
             Cue?.Invoke(Core.Audio.OneShot.LineSnap, 1f);
-            float line = LineItem?.Strength ?? 0f, rod = Rod?.MaxLoad ?? 0f, hook = Hook?.Strength ?? 0f;
+            float line = LineItem != null ? LineWear.Strength(LineItem.Strength, Profile.WearOf(Profile.Line)) : 0f;
+            float rod = Rod?.MaxLoad ?? 0f;
+            float hook = Hook != null ? HookQuality.Strength(Hook.Strength, Profile.BentOf(Profile.Hook)) : 0f;
             if (rod <= line && rod <= hook)
             {
                 Said?.Invoke($"Wędka pękła! ({Rod?.DisplayName})");
@@ -2792,7 +2881,9 @@ namespace FishingSim.Game
             }
             else if (hook < line)
             {
-                Said?.Invoke("Haczyk się rozgiął. Haczyk stracony.");
+                Said?.Invoke(Profile.BentOf(Profile.Hook) >= 0.4f
+                    ? "Wygięty haczyk rozgiął się do końca. Haczyk stracony."
+                    : "Haczyk się rozgiął. Haczyk stracony.");
                 Profile.Destroy(Profile.Hook);
             }
             else
@@ -2875,6 +2966,9 @@ namespace FishingSim.Game
             bool open = State is RodState.Charging or RodState.Flying || _bailManual;
             // opened by the finger (about a third of a second), snapped shut by the crank's turn or after the cast
             SetBail(Mathf.MoveTowards(_bailOpen, open ? 1f : 0f, dt * (open ? (_bailManual ? 3.2f : 7f) : 9f)));
+            // the drag knob: its full range is 3 turns (angler_anim_v05.json reel.drag_turns_full), tightened clockwise seen from the front
+            if (_dragKnob != null)
+                _dragKnob.localRotation = Quaternion.AngleAxis(-DragSetting * 3f * 360f, Vector3.up);
             _bitePull = Mathf.MoveTowards(_bitePull, State == RodState.Bite && Method == FishingMethod.Bottom ? 1f : 0f, dt * 3f);
 
             // the blank: every joint bends by the line's moment about it (RodBendModel), in the plane of the line
@@ -2900,16 +2994,16 @@ namespace FishingSim.Game
             // first quarter second so a quick click still shows the rod going back
             float charge = State == RodState.Charging && _swing < 0f
                 ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f * Mathf.Clamp01(_stateTime / 0.25f))) : 0f;
+            Lifting = Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
             float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
-                : Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed)
-                    ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
+                : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
             _rodRoot.localRotation = Quaternion.Slerp(_rodRoot.localRotation, RestTurn(lift), 1f - Mathf.Exp(-dt * rate));
             if (_framed)
                 _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
-            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) || SmokeReel) && !Blocked;
+            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) && _mouseArmed || SmokeReel) && !Blocked;
             Reeling = reeling;
             if (reeling)
                 SetCrank(_crankAngle + dt * CrankTurns * 2f * Mathf.PI);     // the crank at the turns the line comes in by
@@ -3071,7 +3165,10 @@ namespace FishingSim.Game
             _line.SetPositions(_ropePts, pts.Length);
             // under the float: the line on through its eye to the shot and the hook, taut under their weight
             if (Method == FishingMethod.Float && State is RodState.Flying or RodState.Waiting or RodState.Nibble or RodState.Bite or RodState.Fight)
+            {
+                _floatRig.Liveliness = _baitOn ? BaitWear.Appeal(_baitFresh) : 0f;
                 _floatRig.Step(dt, b, FloatDepth, State == RodState.Fight ? HookPosition : null);
+            }
             else
                 _floatRig.Hide();
         }

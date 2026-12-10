@@ -23,7 +23,7 @@ POSES = [("Idle_Loop", 0.0), ("Walk_Loop", 0.25), ("Walk_Loop", 0.75), ("Idle_Fo
 
 
 # ------------------------------------------------------------------ Blender side
-def blender_main(npz, compare, out):
+def blender_main(npz, compare, out, closeups=False):
     import bpy
     import numpy as np
     from mathutils import Vector
@@ -37,6 +37,7 @@ def blender_main(npz, compare, out):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.samples = 48
+    sc.cycles.transparent_max_bounces = 128     # layered hair cards: the default 8 ended rays in black
     sc.cycles.use_denoising = True
     sc.cycles.device = "CPU"
     sc.render.resolution_x, sc.render.resolution_y = 700, 1000
@@ -98,7 +99,7 @@ def blender_main(npz, compare, out):
 
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
     sun.data.energy = 3.0
-    sun.data.angle = 0.2
+    sun.data.angle = float(os.environ.get("FACTORY_SUN_ANGLE", "0.2"))   # debugging shadows: a wider sun
     sun.rotation_euler = (np.radians(50), 0, np.radians(30))
     sc.collection.objects.link(sun)
 
@@ -109,6 +110,20 @@ def blender_main(npz, compare, out):
         me.update()
         for poly in me.polygons:
             poly.use_smooth = True
+        # smooth normals over the welded surface, as the glb has them: its vertices are split at UV seams, Blender
+        # shaded each side of a seam on its own, and a strip of faces between two seams came out as a flat, lighter
+        # patch (the "light patch on the neck" since V0.2)
+        T = np.asarray(I, np.int64)
+        if len(T) and T.ndim == 2 and T.shape[1] == 3:
+            _, inv = np.unique(np.round(V / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+            inv = np.asarray(inv).ravel()
+            fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+            acc = np.zeros((inv.max() + 1, 3))
+            for c in range(3):
+                np.add.at(acc, inv[T[:, c]], fn)
+            nv = acc[inv]
+            nv /= np.maximum(np.linalg.norm(nv, axis=1, keepdims=True), 1e-12)
+            me.normals_split_custom_set_from_vertices(nv.tolist())
         o = bpy.data.objects.new(name, me)
         o.data.materials.append(clay)
         sc.collection.objects.link(o)
@@ -181,6 +196,22 @@ def blender_main(npz, compare, out):
         mat.use_nodes = True
         nt = mat.node_tree
         bs = nt.nodes["Principled BSDF"]
+        if name == "Cornea":
+            # clear glass (IOR 1.376) for the camera, transparent for shadow rays (no caustic-dark eyes)
+            bs.inputs["Base Color"].default_value = (1, 1, 1, 1)
+            bs.inputs["Roughness"].default_value = 0.02
+            bs.inputs["IOR"].default_value = 1.376
+            bs.inputs["Transmission Weight"].default_value = 1.0
+            out_ = nt.nodes["Material Output"]
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+            lp = nt.nodes.new("ShaderNodeLightPath")
+            mix = nt.nodes.new("ShaderNodeMixShader")
+            nt.links.new(lp.outputs["Is Shadow Ray"], mix.inputs["Fac"])
+            nt.links.new(bs.outputs["BSDF"], mix.inputs[1])
+            nt.links.new(tr.outputs["BSDF"], mix.inputs[2])
+            nt.links.new(mix.outputs["Shader"], out_.inputs["Surface"])
+            mats[name] = mat
+            return mat
         bs.inputs["Roughness"].default_value = 0.8 if name != "Body" else 0.5
         a = os.path.join(tex_dir, name + "_a.png")
         if os.path.exists(a):
@@ -189,6 +220,15 @@ def blender_main(npz, compare, out):
             nt.links.new(im.outputs["Color"], bs.inputs["Base Color"])
             if name in ("Brows", "Lashes", "Hair"):
                 nt.links.new(im.outputs["Alpha"], bs.inputs["Alpha"])
+                if name in ("Hair", "Brows"):
+                    # strand cards: glossier, the highlight stretched across the strands (they run along v)
+                    bs.inputs["Roughness"].default_value = 0.42
+                    bs.inputs["Anisotropic"].default_value = 0.7
+                    bs.inputs["Anisotropic Rotation"].default_value = 0.25
+                    tg = nt.nodes.new("ShaderNodeTangent")
+                    tg.direction_type = "UV_MAP"
+                    tg.uv_map = "UV"
+                    nt.links.new(tg.outputs["Tangent"], bs.inputs["Tangent"])
                 try:
                     mat.blend_method = "CLIP"
                 except Exception:
@@ -201,7 +241,27 @@ def blender_main(npz, compare, out):
             nm = nt.nodes.new("ShaderNodeNormalMap")
             nt.links.new(im.outputs["Color"], nm.inputs["Color"])
             nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
-        if name == "Body":
+        mr = os.path.join(tex_dir, name + "_mr.png")
+        if os.path.exists(mr):
+            # glTF metallic-roughness picture: G = roughness
+            im = nt.nodes.new("ShaderNodeTexImage")
+            im.image = bpy.data.images.load(mr)
+            im.image.colorspace_settings.name = "Non-Color"
+            sep = nt.nodes.new("ShaderNodeSeparateColor")
+            nt.links.new(im.outputs["Color"], sep.inputs["Color"])
+            nt.links.new(sep.outputs["Green"], bs.inputs["Roughness"])
+        if name == "Body" and os.path.exists(mr):
+            # the V0.3 skin: random-walk subsurface scattering through a few millimetres (red furthest), IOR 1.4,
+            # a faint sheen of the fine body hair
+            if hasattr(bs, "subsurface_method"):
+                bs.subsurface_method = os.environ.get("FACTORY_SSS", "RANDOM_WALK_SKIN")
+            bs.inputs["Subsurface Weight"].default_value = 1.0
+            bs.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.2)
+            bs.inputs["Subsurface Scale"].default_value = 0.004
+            bs.inputs["IOR"].default_value = 1.4
+            bs.inputs["Sheen Weight"].default_value = 0.12
+            bs.inputs["Sheen Roughness"].default_value = 0.35
+        elif name == "Body":
             bs.inputs["Subsurface Weight"].default_value = 0.15
             bs.inputs["Subsurface Radius"].default_value = (0.01, 0.004, 0.0025)
         mats[name] = mat
@@ -212,7 +272,10 @@ def blender_main(npz, compare, out):
             I_ = src["I"]
             return [make(label, src[f"P{k}"], I_)]
         objs = []
+        hide = set(filter(None, os.environ.get("FACTORY_HIDE", "").split(",")))   # debugging: leave meshes out
         for nm in list(src["meshes"]):
+            if nm in hide:
+                continue
             o = make(f"{label}_{nm}", src[f"P{k}_{nm}"], src[f"I_{nm}"])
             uv = src[f"UV_{nm}"]
             me = o.data
@@ -231,6 +294,69 @@ def blender_main(npz, compare, out):
             bpy.data.objects.remove(x, do_unlink=True)
 
     os.makedirs(out, exist_ok=True)
+    if closeups:
+        # perspective close-ups of the modelled pose: where clothes meet skin and hair (rims, brim, collar, cuffs)
+        o = make_set(labels[0], 0)
+        lo, hi = bounds(o)
+        cx, cy, top = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]
+        cam.data.type = "PERSP"
+        cam.data.lens = 85
+        sc.render.resolution_x, sc.render.resolution_y = 900, 900
+        head = Vector((cx, cy, top - 0.13))
+        neck = Vector((cx, cy, top - 0.30))
+        wrist = Vector((lo[0] + 0.09 * (hi[0] - lo[0]), cy, top - 0.80))     # the left cuff (Blender -X)
+        feet = Vector((cx, cy, 0.08))
+        shots = [("head_front", head, (0, -1, 0.05), 0.9), ("head_side", head, (1, 0, 0.05), 0.9),
+                 ("head_back", head, (0, 1, 0.1), 0.9), ("head_below", head, (0.3, -1, -0.45), 0.9),
+                 ("collar_front", neck, (0.25, -1, 0.15), 1.0), ("collar_back", neck, (-0.2, 1, 0.2), 1.0),
+                 ("cuff", wrist, (-0.2, -1, -0.1), 0.8), ("boots", feet, (0.5, -1, 0.35), 1.6)]
+        if closeups == "cloth":
+            # the clothes themselves (folds): chest, back, sleeve, waist, knees, the legs from the side
+            chest, waist = Vector((cx, cy, top - 0.45)), Vector((cx, cy, top - 0.85))
+            knees, shin = Vector((cx, cy, top - 1.25)), Vector((cx, cy, top - 1.35))
+            arm = Vector((lo[0] + 0.22 * (hi[0] - lo[0]), cy, top - 0.55))
+            shots = [("chest", chest, (0.3, -1, 0.1), 1.5), ("back", chest, (-0.3, 1, 0.1), 1.5),
+                     ("sleeve", arm, (-0.5, -1, 0.1), 1.1), ("waist", waist, (0.25, -1, 0.0), 1.4),
+                     ("knees", knees, (0.3, -1, 0.05), 1.4), ("legs_side", shin, (1, -0.25, 0.05), 1.9)]
+        if closeups == "face":
+            # the skin and the eyes up close: the face, one eye, the cheek and stubble, the back of a hand
+            def verts(nm):
+                dg = bpy.context.evaluated_depsgraph_get()
+                for x in o:
+                    if x.name.endswith("_" + nm):
+                        ev = x.evaluated_get(dg)
+                        me = ev.to_mesh()
+                        co = np.empty(len(me.vertices) * 3)
+                        me.vertices.foreach_get("co", co)
+                        M = np.array(ev.matrix_world)
+                        w = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+                        ev.to_mesh_clear()
+                        return w
+                return None
+            E = verts("Eyes")
+            B = verts("Body")
+            eye = Vector(E[E[:, 0] > cx].mean(0)) if E is not None else head + Vector((0.032, -0.08, 0.03))
+            arm = B[(B[:, 0] < cx - 0.12) & (B[:, 2] > 0.5) & (B[:, 2] < 1.2)]
+            hand = arm[arm[:, 2] < arm[:, 2].min() + 0.17].mean(0)
+            hand = Vector(hand)
+            cheek = eye + Vector((0.0, -0.01, -0.05))
+            shots = [("face_front", head + Vector((0, 0, 0.02)), (0, -1, 0.05), 0.55),
+                     ("face_three", head + Vector((0, 0, 0.02)), (0.7, -1, 0.08), 0.55),
+                     ("eye", eye, (0.15, -1, 0.05), 0.16),
+                     ("cheek", cheek, (0.8, -1, 0.0), 0.22),
+                     ("hand", hand, (-0.6, -1, 0.3), 0.32)]
+        sun.rotation_euler = (np.radians(50), 0, np.radians(30))
+        for name, at, dirn, dist in shots:
+            d_ = Vector(dirn).normalized()
+            cam.location = at + d_ * dist
+            cam.rotation_euler = (at - cam.location).to_track_quat("-Z", "Y").to_euler()
+            wall = backdrop("wall", 0, plain)
+            wall.location = at - d_ * 1.5
+            wall.rotation_euler = (-d_).to_track_quat("Z", "Y").to_euler()
+            sc.render.filepath = os.path.join(out, f"close_{name}.png")
+            bpy.ops.render.render(write_still=True)
+            bpy.data.objects.remove(wall, do_unlink=True)
+        return
     for k, label in enumerate(labels):
         o = make_set(label, k)
         views = ("front", "side", "back") if label in ("modelled", "rest") else ("three",)
@@ -322,14 +448,36 @@ def prepare(model_path, out, npz_name="poses.npz", textured=False):
     return [p[0] for p in poses]
 
 
-def sheets(out, labels, title, textured=False):
-    from PIL import Image, ImageDraw, ImageFont
+def closeup_sheet(out, title, cloth=False, face=False):
+    from PIL import Image, ImageDraw
+    names = ["head_front", "head_side", "head_back", "head_below", "collar_front", "collar_back", "cuff", "boots"]
+    if cloth:
+        names = ["chest", "back", "sleeve", "waist", "knees", "legs_side"]
+    if face:
+        names = ["face_front", "face_three", "eye", "cheek", "hand"]
+    ims = [Image.open(os.path.join(out, f"close_{n}.png")).convert("RGB") for n in names]
+    w, h = ims[0].size
+    cols = 3 if (cloth or face) else 4
+    sheet = Image.new("RGB", (w * cols, h * 2 + 50), (245, 245, 245))
+    dr = ImageDraw.Draw(sheet)
+    dr.text((12, 10), f"{title}: close-ups of the modelled pose (Cycles)", fill=(20, 20, 20), font=font(30))
+    for i, (im, n) in enumerate(zip(ims, names)):
+        x, y = (i % cols) * w, 50 + (i // cols) * h
+        sheet.paste(im, (x, y))
+        dr.text((x + 10, y + 8), n, fill=(30, 30, 30), font=font(22))
+    sheet.save(os.path.join(out, "sheet_cloth.png" if cloth else "sheet_face.png" if face else "sheet_closeups.png"))
 
-    def font(size):
-        for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):
-            if os.path.exists(f):
-                return ImageFont.truetype(f, size)
-        return ImageFont.load_default()
+
+def font(size):
+    from PIL import ImageFont
+    for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):
+        if os.path.exists(f):
+            return ImageFont.truetype(f, size)
+    return ImageFont.load_default()
+
+
+def sheets(out, labels, title, textured=False):
+    from PIL import Image, ImageDraw
 
     def join(files, names, path, head):
         ims = [Image.open(os.path.join(out, f)).convert("RGB") for f in files]
@@ -370,7 +518,7 @@ def sheets(out, labels, title, textured=False):
 def main():
     if "--" in sys.argv:            # inside Blender
         args = sys.argv[sys.argv.index("--") + 1:]
-        blender_main(args[0], args[1] if args[1] != "-" else None, args[2])
+        blender_main(args[0], args[1] if args[1] != "-" else None, args[2], args[3] if len(args) > 3 else False)
         return
     import argparse
     ap = argparse.ArgumentParser()
@@ -381,7 +529,18 @@ def main():
     ap.add_argument("--title", default="angler_v01")
     ap.add_argument("--reference", default="mh_male_worker", help="a villager id rendered in the same frames ('' = none)")
     ap.add_argument("--textured", action="store_true", help="every mesh with its pictures (MODEL's textures/ folder)")
+    ap.add_argument("--closeups", action="store_true", help="only close-ups of the modelled pose (head, collar, cuff, boots)")
+    ap.add_argument("--cloth", action="store_true", help="only close-ups of the clothes (chest, back, sleeve, waist, knees, legs)")
+    ap.add_argument("--face", action="store_true", help="only close-ups of the skin and the eyes (face, eye, cheek, hand)")
     a = ap.parse_args()
+    if a.closeups or a.cloth or a.face:
+        prepare(a.model, a.out, textured=a.textured)
+        mode = "cloth" if a.cloth else "face" if a.face else "closeups"
+        subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
+                        os.path.join(a.out, "poses.npz"), "-", a.out, mode], check=True)
+        closeup_sheet(a.out, a.title, cloth=a.cloth, face=a.face)
+        print("[render] close-ups in", a.out)
+        return
     labels = prepare(a.model, a.out, textured=a.textured)
     if a.reference:
         prepare(a.reference, a.out, "poses_ref.npz")

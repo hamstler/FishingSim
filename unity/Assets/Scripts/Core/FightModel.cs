@@ -83,7 +83,14 @@ public sealed class FightModel
     public const float StaminaPace = 0.15f;
 
     private readonly FishProfile _fish;
-    private readonly FightGear _gear;
+    private FightGear _gear;
+
+    /// <summary>The weakest link now (kg): a line or a hook worn in this very fight holds less from that moment on.</summary>
+    public float EffectiveLimit
+    {
+        get => _gear.EffectiveLimit;
+        set => _gear = _gear with { EffectiveLimit = MathF.Max(value, 0.01f) };
+    }
     private readonly IRng _rng;
     private float _phaseTimer;
     private float _burstTimer;

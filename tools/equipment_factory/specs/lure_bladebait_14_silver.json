@@ -1,0 +1,106 @@
+{
+ "id": "lure_bladebait_14_silver",
+ "generator": "lure_factory",
+ "generator_version": "0.7.0",
+ "type": "lure",
+ "family": "bladebait",
+ "shape": "bladebait",
+ "category": "metal_blade_bait",
+ "display": {
+  "brand": "Nordvik",
+  "model": "Sirkka",
+  "size_label": "14 g · 55 mm",
+  "colour": "srebrna"
+ },
+ "game_item": null,
+ "weight_g": 14,
+ "seed": 9401,
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the tow ring's pull point",
+ "dimension_status": "(S) blade-bait class proportions (0.8 mm steel plate, 3 line holes, lead belly on the lower front edge, two trebles #8 on split rings); (P) outline curves, lead size from the weight (plate density taken as brass 8.5 in the mass check, steel 7.85 in the lead sizing). No maker's drawings.",
+ "plate": {
+  "length": 55.0,
+  "height": 20.0,
+  "thickness": 0.8,
+  "hole_d": 1.5,
+  "line_holes": [
+   0.2,
+   0.27,
+   0.34
+  ],
+  "back_share": 0.56,
+  "back_a": 0.72,
+  "back_b": 0.62,
+  "belly_a": 0.62,
+  "belly_b": 0.75,
+  "tail_h": 0.07
+ },
+ "lead": {
+  "u0": 0.04,
+  "u1": 0.55,
+  "height": 0.36,
+  "half_width": 2.6,
+  "exponent": 2.4
+ },
+ "line_hole": 1,
+ "hardware_mass_g": 1.0,
+ "rings": {
+  "Line": "#2",
+  "Hook1": "#2",
+  "Hook2": "#2"
+ },
+ "hook": {
+  "treble": "#8",
+  "belly_u": 0.6,
+  "tail_u": 0.9,
+  "phase": 0,
+  "mat": "hook_black_nickel"
+ },
+ "pose": {
+  "hook_trail_deg": 20,
+  "tail_trail_deg": 75
+ },
+ "finish": {
+  "kind": "plate_paint",
+  "pattern": "metal",
+  "face_metal": [
+   0.9,
+   0.9,
+   0.92
+  ],
+  "main": [
+   0.8,
+   0.8,
+   0.82
+  ],
+  "accent": [
+   0.8,
+   0.8,
+   0.82
+  ],
+  "back_metal": [
+   0.9,
+   0.9,
+   0.92
+  ],
+  "plate_mm": [
+   20.0,
+   55.0
+  ],
+  "face_rough": 0.45,
+  "back_hammered": false
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2500,
+  "lod3": 1400
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "references": "type study only (blade bait class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
+}

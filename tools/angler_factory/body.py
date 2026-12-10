@@ -482,6 +482,9 @@ def write_glb(path, spec, ctx, meshes, materials, images=None):
     gltf = {"asset": {"version": "2.0", "generator": "angler_factory/body.py " + spec["generator_version"]},
             "scene": 0, "scenes": [{"nodes": [len(nodes) - 1]}], "nodes": nodes,
             "meshes": gl_meshes, "skins": [skin], "materials": materials}
+    used = sorted({e for m in materials for e in m.get("extensions", {})})
+    if used:
+        gltf["extensionsUsed"] = used
     if images:
         gl_images = []
         for data, mime in images:

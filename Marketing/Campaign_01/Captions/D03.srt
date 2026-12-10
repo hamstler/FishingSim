@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+These numbers come from the game, live.
+
+2
+00:00:02,150 --> 00:00:07,900
+Line tension in kilograms.
+
+3
+00:00:08,150 --> 00:00:14,900
+Above the drag: the spool gives line.
+
+4
+00:00:15,150 --> 00:00:21,900
+Below it: every turn gains line back.
+
+5
+00:00:22,150 --> 00:00:26,900
+A 6 kg carp, still not beaten.
+
+6
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator

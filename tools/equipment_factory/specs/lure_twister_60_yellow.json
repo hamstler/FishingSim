@@ -1,0 +1,161 @@
+{
+ "generator": "lure_factory",
+ "generator_version": "0.6.0",
+ "type": "lure",
+ "family": "softbait_jig",
+ "units": "mm; +Y up, +Z nose; root origin = the jig hook eye's inner top (where the line pulls)",
+ "pose": {},
+ "wear": "new",
+ "lod": "master",
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "id": "lure_twister_60_yellow",
+ "shape": "twister",
+ "category": "softbait_curly_tail_on_round_jig",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Curly",
+  "size_label": "6 cm / 7 g",
+  "colour": "żółty"
+ },
+ "game_item": "l_softbait_twister_6_zolty",
+ "weight_g": 7,
+ "seed": 2006,
+ "mass_note": "the game's WeightG is the jig head's; the soft body adds its own mass",
+ "dimension_status": "(P) ball diameter from 7 g of lead; (S) #1 jig hook, 6 cm curly-tail grub class (body 32 mm, sickle tail ~36 mm curling ~210 deg down); station table, rings and tail shape the generator's design",
+ "jig_head": {
+  "weight_g": 7,
+  "hook_mass_g": 0.4,
+  "collar_r": 2.0,
+  "collar_len": 5.0,
+  "hook": "#1",
+  "mat": "lead_paint",
+  "eye_d": 3.4,
+  "eye_angle": 58,
+  "eye_elev": 16
+ },
+ "soft_body": {
+  "length": 32.0,
+  "nose_round": 0.03,
+  "stations": [
+   [
+    0.0,
+    0.1,
+    -0.1,
+    0.1,
+    2.0
+   ],
+   [
+    0.1,
+    0.135,
+    -0.135,
+    0.13,
+    2.0
+   ],
+   [
+    0.3,
+    0.145,
+    -0.145,
+    0.138,
+    2.0
+   ],
+   [
+    0.55,
+    0.135,
+    -0.135,
+    0.128,
+    2.0
+   ],
+   [
+    0.78,
+    0.11,
+    -0.11,
+    0.1,
+    2.0
+   ],
+   [
+    0.92,
+    0.085,
+    -0.085,
+    0.07,
+    2.1
+   ],
+   [
+    1.0,
+    0.075,
+    -0.075,
+    0.055,
+    2.2
+   ]
+  ],
+  "rings": {
+   "t0": 0.06,
+   "t1": 0.72,
+   "count": 9,
+   "depth": 0.06,
+   "width": 0.17
+  },
+  "tail": {
+   "kind": "curl",
+   "width": 9.0,
+   "length": 36.0,
+   "turn_deg": 215,
+   "thick_root": 1.7,
+   "thick_tip": 0.45,
+   "power": 1.45,
+   "bone_s": [
+    0.3,
+    0.6,
+    1.0
+   ]
+  },
+  "bone_t": [
+   0.45,
+   0.75
+  ]
+ },
+ "finish": {
+  "kind": "soft",
+  "soft_colour": [
+   1.0,
+   0.6383,
+   0.0072
+  ],
+  "pearl": 0.06,
+  "pearl_colour": [
+   1.0,
+   0.95,
+   0.7
+  ],
+  "glitter": 0.05,
+  "flake_mm": 0.3,
+  "glitter_colour": [
+   0.89,
+   0.2633,
+   0.0134
+  ],
+  "sss": 0.5,
+  "head_colour": [
+   0.8481,
+   0.7874,
+   0.6739
+  ],
+  "head_eye": [
+   0.6921,
+   0.01,
+   0.0049
+  ],
+  "colour_space": "linear (Blender base colour); from the game's sRGB colour"
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2000,
+  "lod3": 1000
+ },
+ "references": "type study only (curly-tail grub on a round jig head); no product copied",
+ "budgets_note": "LOD3 1000: the hook alone takes ~490 triangles"
+}

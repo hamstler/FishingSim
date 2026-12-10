@@ -1,0 +1,71 @@
+{
+ "series": "wobbler_jerk",
+ "base_spec": "lure_jerk_100_perch",
+ "id": "lure_jerk_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_jerk_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "80",
+   "length": 80,
+   "weight_g": 14,
+   "label": "80 S",
+   "set": {
+    "hooks/*/treble": "#6",
+    "hooks/*/ring": "#3",
+    "line_tie/ring": "#3"
+   }
+  },
+  {
+   "key": "100",
+   "length": 100,
+   "weight_g": 22,
+   "label": "100 S",
+   "game_size": "10"
+  },
+  {
+   "key": "120",
+   "length": 120,
+   "weight_g": 35,
+   "label": "120 S",
+   "set": {
+    "hooks/*/treble": "#2",
+    "hooks/*/ring": "#5",
+    "line_tie/ring": "#4"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "okon",
+   "base": true
+  },
+  {
+   "key": "ploc"
+  },
+  {
+   "key": "tygrys_fluo"
+  },
+  {
+   "key": "szczupaczek"
+  },
+  {
+   "key": "pstrag"
+  },
+  {
+   "key": "czarno_zloty"
+  },
+  {
+   "key": "ukleja"
+  },
+  {
+   "key": "clown"
+  },
+  {
+   "key": "rak"
+  },
+  {
+   "key": "karas"
+  }
+ ]
+}

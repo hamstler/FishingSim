@@ -56,6 +56,22 @@ namespace FishingSim.Game
 
         public bool Loading => _modelId.Length != 0 && !ModelLibrary.Settled(_modelId);
 
+        private float _hookBent;
+
+        /// <summary>The shown hook's wear (the angler's own hook: Profile.HookBent; 0 for a new one): opens its bend.</summary>
+        public float HookBent
+        {
+            get => _hookBent;
+            set
+            {
+                if (Mathf.Approximately(value, _hookBent))
+                    return;
+                _hookBent = value;
+                if (_model != null && _item is HookData && FloatRig.OpenHook(_model, value))
+                    _dirty = true;
+            }
+        }
+
         public bool Draw(Rect area, Resource item, LineData? mountedLine = null)
         {
             if (!ReferenceEquals(_item, item) || !ReferenceEquals(_previewLine, mountedLine))
@@ -111,6 +127,8 @@ namespace FishingSim.Game
             {
                 RodData rod => string.IsNullOrEmpty(rod.Model) ? "rods/float_ostoja" : rod.Model,
                 ReelData reel => string.IsNullOrEmpty(reel.Model) ? "reels/small_hokuto" : reel.Model,
+                // the hook item's factory model (tools/equipment_factory/cad/hook_series.py), real size
+                HookData hook => "hooks/" + hook.ItemId,
                 FishSpecies fish => "fish/" + Path.GetFileNameWithoutExtension(fish.ResourcePath),
                 _ => "",
             };
@@ -119,6 +137,7 @@ namespace FishingSim.Game
             _turn = item switch
             {
                 RodData => Quaternion.Euler(0f, -15f, -62f),
+                HookData => Quaternion.Euler(0f, -20f, 0f),
                 FishSpecies => Quaternion.Euler(3f, -82f, -3f),
                 _ => Quaternion.Euler(18f, -35f, -14f),
             };
@@ -133,6 +152,8 @@ namespace FishingSim.Game
             if (model == null)
                 return false;
             _model = model;
+            if (item is HookData)
+                FloatRig.OpenHook(model, _hookBent);
             if (item is FishSpecies)
                 model.transform.SetParent(_stage.transform, false);
 
@@ -250,7 +271,7 @@ namespace FishingSim.Game
             float horizontal = Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x);
             float vertical = Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y);
             _camera.aspect = aspect;
-            _camera.orthographicSize = Mathf.Max(.025f, Mathf.Max(horizontal / aspect, vertical) * 1.18f / _zoom);
+            _camera.orthographicSize = Mathf.Max(.003f, Mathf.Max(horizontal / aspect, vertical) * 1.18f / _zoom);
             _camera.transform.localPosition = new Vector3(0f, 0f, -Mathf.Max(2f, extent.magnitude * 3f));
             HdLook.StudioRender(_camera);
         }

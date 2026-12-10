@@ -181,6 +181,287 @@
   - tryb 10 shadera rozróżnia fluorocarbon;
   - `Fishing.SpoolMaterial` przekazuje rodzaj żyłki;
   - smoke robi ujęcia `factory_eye_*` z oka wędkarza.
+## Wędki 0.5.1 (2026-12-10), gatunki korka
+- `rod_textures.py`: cztery nowe rodzaje korka. `cork_flor` (premium: mało, drobne przetchlinki, jaśniejszy i równiejszy), `cork_agglo` (aglomerat: granulki ~1 mm ze spoinami), `cork_burl` (burl: ciemne i jasne kawałki ~1,1 mm z ciemnym rysunkiem, w pierścieniach 12,7 mm), `cork_rubber` (gumokorek: granulki korka w szarej gumie). Granulki to ważony diagram Woronoja oglądany przez okresowe zniekształcenie, więc mają zaokrąglone, nierówne obrysy. Stare rodzaje mają te same bajty (stała kolejność ziaren `SEED_ORDER`).
+- `rod_catalog.py`: `look.cork` z gatunkiem dla każdej rękojeści (tył / środek / przód) według klasy blanku (`CORK_GRADE`) oraz akcent z tyłu: gumokorek w karpiówkach z korkiem, burl w pstrągówkach (`CORK_REAR`). Specyfikacje różnią się tylko tym polem.
+- `rod_uv.py`: siatka korka (wszystkie rękojeści w jednym prymitywie) jest dzielona po trójkątach według najbliższego zakresu rękojeści i dostaje materiały `cork`, `cork_flor`, `cork_agglo`, `cork_burl`, `cork_rubber` (drugi gatunek jako węzeł potomny `Handle_cork_<gatunek>`).
+- 82 wędki z korkiem przeteksturowane, QA materiałów: 792 GLB, 0 błędów.
+
+## Wędki 0.5.0 (2026-12-10), materiały: UV, tekstury kafelkowe, poprawka LOD2
+- `cad/rod_textures.py`: 15 rodzajów tekstur PBR (kolor sRGB, ORM, normal OpenGL) malowanych z szumu w numpy, kafelki bez szwu (szum filtrowany na torusie, odległości okresowe), wysokości w mm i prawdziwe nachylenie w normal mapie. Korek (6 klejonych pierścieni po 12,7 mm, każdy pod własnym kątem, przetchlinki, kit korkowy, spoiny), EVA (pory 0,05–0,18 mm, komórki pianki), koszulka X, guma, uchwyt grafitowy, aluminium toczone, ramy przelotek, nić omotki pod żywicą i 7 wykończeń blanku (połysk, mat, metalik, karbon nieszlifowany, jesion, szkło, splot 3K).
+- `cad/rod_uv.py`: UV owinięte wokół osi blanku w prawdziwych mm (całkowita liczba kafli dookoła części, losowe przesunięcie na część), rzut płaski na denkach, biegunowy (koncentryczne ślady toczenia) dla aluminium, rzut na (r, y) dla ścianek omotki nad stopką, rzut pudełkowy dla ram przelotek. Tangenty glTF. `retexture` przerabia gotowy GLB bez przebudowy OCC.
+- `rod_glb.write_assembly`: TEXCOORD_0, TANGENT, tekstury jako wspólne pliki obok (URI względne, nie osadzone). `rod_build.py --textures DIR`, `rod_catalog_build.py` bierze `OUT/textures` sam.
+- `cad/rod_material_qa.py`: kontrola wszystkich GLB (pliki tekstur, liczności i skończoność UV/tangentów, tangenty jednostkowe i prostopadłe do normalnej, rozciągnięcie tekseli z wykrywaniem złych szwów).
+- `cad/rod_material_sheet.py` + `rod_material_contact.py`: zbliżenia materiałów z GLB gry w studiu Cycles (rękojeść, korek/EVA, makro, stopka, uchwyt, przelotka, omotka, blank, szczyt) i arkusze.
+- LOD2: przy pomijaniu części szczytówka idzie na sam koniec kolejki (`fit_budgets`). W V0.4.1 23 wędki traciły na LOD2 ramę szczytówki; po przebudowie mają ją, a zamiast niej odpadły 34 ramy przelotek pośrednich.
+
+## Wędki 0.4.1 (2026-12-09), budżety trójkątów
+- `rod_build.fit_budgets`: poziom ponad budżetem zgrubia tylko tor przelotek, tym mocniej, im dalej od uchwytu. Pierścienie i ramy zgrubiają z siłą 0,3. Gdy to nie wystarcza, pomija części od najdalszej przelotki. Siatki są wspólne z budową (`level_mesh`, pamięć podręczna). Zapis w `<id>.json` jako `budget_fit`.
+- Przebudowane 122 wędki ponad budżetem. Teraz 0 wędek ponad budżetem na którymkolwiek poziomie. Na LOD2 w 23 wędkach pominięte są ramy szczytówki lub najdalszych przelotek.
+- `rod_catalog_build.sh`: STREAMS (równoległe zadania kolejki), IDS_FILE, FORCE. `rod_catalog_stats.py`: trójkąty z `<id>.json`, wiersz zgodności z budżetami.
+- `rod_guide_compare.py`: zbliżenia przelotek z dwóch budów, przed i po. `rod_lineup.py` można importować.
+
+## Wędki 0.4.0 (2026-12-09), katalog 70 serii / 198 wędek
+- Badanie rynku (ROD_MARKET_STUDY.md): typowe zakresy dla 20 kategorii z publicznych stron sklepów i producentów, bez kopiowania danych konkretnych produktów.
+- `catalog/rod_series.py`: 27 serii z gry (te same id, marki i długości) + 43 nowe serie (ultralekkie, pstrągowe, drop shot, jig, big bait, sandaczowe pionowe, morskie, pilkery, szczupakowe, teleskopy, pickery, feedery dalekie i rzeczne, węgorzowe, linowe, sumowe gruntowe, markerówki, spodówki, odległościówki, bolonki do 8 m, surf).
+- `cad/rod_bend.py`: model gięcia blanku. Elastica dużych ugięć liczona strzałem od szczytu. Krzywa testowa przy 80° pochylenia szczytu, akcja jako udział górnej 1/3 w obrocie przy 10 % TC. `solve_blank` dobiera średnicę szczytu, dolnika i wykładnik zbieżności tak, żeby osiągnąć TC i akcję w granicach uchwytu (rdzeń gwintu 17,4 mm). Szczytówki szklane dopasowywane osobno. Raport gięcia, sztywności 10 przegubów gry.
+- `cad/rod_catalog.py`: specy `specs/catalog/*.json` (zapis tylko przy zmianie treści), indeks `catalog/rod_catalog.json`, wykresy gięcia, tabela w ROD_CATALOG.md.
+- Generator (`rod_spin.py`):
+  - profil blanku ze specu (`blank.profile`);
+  - N części: nasuwki z omotką albo teleskop (gniazda z pierścieniem);
+  - nazwy `Blank_Butt/Tip`, `Blank_One`, `Blank_P<i>`;
+  - malowany szczyt (`blank_tip`);
+  - opcjonalne odcinki rękojeści;
+  - przelotki odsunięte od stref łączeń (`guide_moves`).
+- `rod_build.py`:
+  - materiały ze specu (`materials`), nowe klasy `shrink` i `blank_tip`;
+  - `--no-master` (bez brył części);
+  - w `<id>.json` bloki `catalog`, `bend`, `game_rod_data`.
+- `rod_catalog_build.py` (budowa wsadowa: 1500 s na wędkę i druga próba, bo OCC bywa niedeterministyczny), `rod_catalog_build.sh` (grupy przez kolejkę), `rod_catalog_stats.py`, `rod_lineup.py` + `rod_lineup_label.py` + `rod_lineup_all.sh` (zestawienia GLB w skali 1:1).
+- Poprawki z budowy 198 wędek:
+  - przelotka szczytowa: zaokrąglenie tulejki zaczyna się 0,04 mm pod oprawą pierścienia, bo przy rozmiarze 10 ścianki w jednej płaszczyźnie wieszały albo psuły fuse; ponowienie z przesunięciem oprawy;
+  - zaczep: omotka próbuje kolejnych miejsc (do +15 mm), gdy loft OCC zawiedzie;
+  - strefa łączenia dla przelotek to tylko wylot nasuwki z omotką, a nie cała zakładka. Przelotka benchmarku stoi tam, gdzie w V0.3.
+- Wszystkie 198 wędek zbudowane. Regresja benchmarku: punkty montażowe identyczne z V0.3.
+
+## Wędki 0.3.0 (2026-12-09), otwarte punkty V0.2
+- Normalne z powierzchni B-rep: `rod_build.tessellate` liczy normalną wierzchołka z płata OCC w jego węźle UV (`BRepGProp_Face.Normal`), zamiast uśredniać ją z długich, cienkich trójkątów. Normalne trafiają do części, GLB gry i LOD-ów (`rod_glb`), a `rod_clay` renderuje części z normalnymi z pliku.
+- Omotka:
+  - wysokość i szerokość wzdłuż blanku jako gładka obwiednia (maksimum ±0,3 mm, potem Gauss 0,25 mm), przekroje rozłożone równo;
+  - przekrój to jedna analityczna funkcja 1/(1 + (φ/q)^8) w 144 punktach, a nie plateau z barkami cos²;
+  - nić owija pas ramy w miejscu, gdzie unosi się on przed końcem omotki (`strip().last_cover`);
+  - żywica to osobny loft od końca nici.
+- Przycinanie omotki: najpierw blankiem, potem podział płaszczyznami na nić, pasek i żywicę. Każdy kawałek jest cięty ramą osobno i przyjmowany tylko wtedy, gdy stracił nie więcej niż zakładkę ramy. Każda przelotka ma klin żywicy (wcześniej Guide3 go gubił).
+- Rama zbierająca: koniec środnika zwęża się i cienieje. Nogi zaczynają się wewnątrz środnika, a kończą w połowie oprawy, więc nie ma szwu ani uskoku.
+- Zaczep: pięta stopki zaokrąglona w rzucie (przecięcie z walcem), cieńsza na końcu.
+- LOD2–3: rękojeści i zaślepka budowane z profilu toczenia (`lathe_mesh`: Douglas-Peucker, podział na narożach > 35°, 12/10 segmentów), bez teselacji B-rep. Nadpisania tolerancji usunięte.
+- `add()` pomija bryły puste po operacjach logicznych.
+- Teselowane bryły LOD1–3 mają normalne uśrednione (`smooth_normals`). Normalne z powierzchni na grubej siatce dawały smugi.
+
+## Wędki 0.2.0 (2026-12-09), lista V0.2
+- Przelotki: stopka i noga z jednego tłoczonego pasa (`band_section`: przekrój wygięty po blanku, prostujący się z wysokością, z przetłoczeniem). Ścieżka pasa to jedna krzywa Béziera próbkowana równo po długości (loft przez nierówno rozłożone przekroje zapętlał się). Rama zbierająca: środnik rozchodzący się na dwie nogi.
+- Omotka z klinem żywicy na nogę (część `_Resin`, materiał `epoxy`), przycinana płaszczyznami. Gdy OCC gubi objętość, cięcie powtarzane jest inną metodą.
+- Uchwyt: kanał pod stopkę, okno na blank, gwint tylko do nakrętki (+1,5 mm). ReelMount obniżony o kanał.
+- Zaczep: zwężająca się pięta.
+- `rod_build.py`: LOD1–3 (`<id>_lod1..3.glb`) ze specu `lods`. Na każdy poziom: tolerancje, nadpisania per część, lista pominiętych części (fnmatch) i uproszczone bryły (`proxies`: korpus uchwytu bez rowków, nakrętka bez frezów). Liczby trójkątów zapisywane do JSON.
+- `rod_clay.py --lod N`, arkusz LOD w `rod_render_set.sh`.
+
+## Wędki 0.1.0 (2026-12-09), generator wędki spinningowej B-rep
+- `cad/rod_spin.py`: wędka spinningowa ze specu (`specs/rod_spin_270_bench.json`, BOREALIS GLIMT 270 S).
+  - Blank z prawem zwężania według akcji, nasuwka z omotką.
+  - Rękojeść dzielona (korek), zaślepka z logo.
+  - Uchwyt rurowy z gwintem helisą, nakrętką i kapturami.
+  - 8 przelotek (rama z pasa blachy, wkład, omotka-powłoka), szczytowa, zaczep.
+  - Blank pocięty na 10 sekcji gięcia ramy RodRig.
+- `cad/rod_build.py` i `cad/rod_glb.py`: części, GLB gry z hierarchią `Handle`/`Seg0..9` i punktami montażowymi, JSON z kontrolą przebiegu żyłki i stopki kołowrotka. Teselacja z czyszczeniem triangulacji OCC (`BRepTools.Clean_s`).
+- `cad/rod_clay.py`, `rod_render.sh`, `rod_render_set.sh`: rendery clay i test gięcia GLB w Blenderze headless.
+## Przynęty spinningowe 0.7.1 (2026-12-09): budżety LOD, kontrola z odległości gry
+
+- Budżety LOD: wszystkie 92 geometrie w budżecie na każdym poziomie (było 52 poziomy ponad). Druty LOD2–3 z płaskimi końcami, bez zadziorów na hakach jigowych i offsetowych; kółko łącznikowe 1 zwój płaskownika; pierścienie gum niezależne od długości; LOD3 gum 12 boków; spódniczki z podzbiorem pasków mastera, podmieniane na każdym LOD-zie; kopczyki oczu żaby lżejsze na LOD2–3.
+- Budżety: zestawy offsetowe LOD2 +250 / LOD3 +100, żaba 3000 / 1900, spinnerbait 4800 / 2700, tail-spinner LOD3 1500.
+- Kontrola z odległości gry dla nowych rodzin (VISUAL_QA v0.7.1). Hipotezy dla blach (większa tekstura LOD2–3, gęstsza czasza) sprawdzone i odrzucone pomiarem.
+- `rounded_rect2d(..., 0)`: prosty prostokąt.
+
+## Przynęty spinningowe 0.7.0 (2026-12-09): serie, rozmiary, kolorystyki, nowe rodziny
+- Serie (`cad/lure_series.py`, `specs/series/`):
+  - model = spec bazowy + 3–4 rozmiary + do 10 kolorystyk;
+  - rozmiary skalują wymiary tabelą wykładników, osprzęt (kotwice, kółka, haki, ołów) biorą z tabel rozmiarów;
+  - rozwinięte specy trafiają do `BUILD/specs/`.
+- 20 serii, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej):
+  - 14 istniejących modeli w 3–4 rozmiarach;
+  - główka offsetowa ×4, tail-spinner ×4, cykada ×4, spinnerbait ×4, rak ×4, żaba ×3.
+- Kolorystyki:
+  - `specs/series/palettes.json`: grupy `hard`, `plate`, `blade`, `soft`, `lead`, `spinnerbait`, kolory sRGB;
+  - 8–10 kolorystyk na model, każdy przedmiot gry z tych modeli ma swoją;
+  - `lure_game.py` wypala kolorystyki na wspólny atlas (`<id>_textures/<klucz>/`, manifest `<id>_colourways.json` z kolorami części bez tekstur);
+  - `lure_blender.py --colourways 1` renderuje wszystkie, `--dist` ustawia stałą odległość kamery;
+  - `cad/lure_catalog.py` składa arkusz serii.
+- Materiały:
+  - wzory blach `metal`, `halves`, `stripes`, `edge`, `dots` (także na paletkach: `finish.blade_paint`);
+  - `face_rough`;
+  - `factor_colours` (kolor części bez tekstury na kolorystykę);
+  - `skirt`, `lead_body`, `lead_plate`, `soft_hollow`;
+  - ołów: `head_rough`, `head_coat`.
+- Nowe rodziny: `offset_head`, `tailspinner`, `bladebait`, `spinnerbait`, `frog`, rak w `softbait_jig`; część `skirt`, `blade_part`; `offset_hook(neck)`; `JIG_HOOKS` #6, #4.
+- Żaba przerobiona na uwagę użytkownika: korpus-kropla z płaskim brzuchem, oczy na kopczykach na czubku głowy, dwie nogi z tylnych narożników, ciemny grzbiet w plamy i jasny brzuch (`soft_belly`, `soft_spots`, `skin_mm` w `soft_plastic`).
+- Gumy na główce offsetowej (`softbait_offset`, na prośbę użytkownika): rak, ripper, twister, robak i stick nawleczone bezzaczepowo na główkę offsetową. 18 wariantów `<id>_offset` z pola serii `rigs`. Hak dobierany automatycznie do długości i grubości gumy, grot pod skórą grzbietu albo na grzbiecie (Texposed). `OFFSET_HOOKS` #4, #2. Wspólny kod gumy (`_soft_body`) i główki (`_offset_head_parts`); istniejące gumy i główki budują się identycznie (sprawdzone: trójkąty, wymiary, masa).
+- Poprawione:
+  - kropki blach: promień w mm porównywany z odległością voronoi liczoną w komórkach dawał kropkę na całą blachę;
+  - kropki na malowanej paletce leżały na gołym metalu zamiast na farbie;
+  - profil korpusu obrotówki i koraliki nie skalowały się z rozmiarem (nr 1 ważył 4,4 g zamiast 3).
+
+## Przynęty spinningowe 0.6.0 (2026-12-09), lista v0.6 i nowe rodziny
+- Kontrola z odległości gry (`cad/lure_lodcheck.py`):
+  - `lure_blender.py --sizes 320,160,80,40` renderuje widok w szerokościach, w jakich gra pokazuje przynętę (bez odszumiania, przezroczyste tło);
+  - `--frame PLIK`: render hero zapisuje środek i odległość kamery, poziomy LOD je czytają; osobny kadr każdego poziomu przesuwał obraz o piksel i wyglądał jak błąd obrysu;
+  - błąd koloru (średnia |RGB| na pikselach obiektu) i obrysu (XOR / suma masek z kanału alfa) każdego poziomu względem hero tej samej szerokości; tolerancja 4 % / 8 %; najtańszy poziom, który przechodzi razem ze wszystkimi bogatszymi; arkusz z pikselami powiększonymi bez wygładzania.
+- `lure_blender.py --bend DEG`: gnie każdą kość miękkiej części (poza korzeniem, który trzyma ją na haku) o DEG w bok. Kontrola wag skóry na każdym LOD.
+- Poprawione błędy znalezione tymi kontrolami:
+  - `weigh_chain` zakładała kości ułożone malejąco: przód gumy dostawał ostatnią kość, reszta pierwszą, a wagi skakały na stykach. Teraz każdy wierzchołek ma pozycję wzdłuż łańcucha (rzut na łamaną kości) i płynne przejście między sąsiednimi kośćmi. Ripper i swimbait zginały się dotąd z rozdarciem gumy, także na hero.
+  - `lure_bodies.blank()`: build123d wyciąga zarys w kierunku −Z, więc blacha wahadłówki, paletka i ster leżały o jedną grubość niżej niż ich otwory, kółka i kieszeń (z = [−t, 0] zamiast [0, t]). LOD2–3 przebudowane poprawnie wychodziły przez to inne niż hero (błąd 10–24 %).
+- Woblery, nowe rodziny (rodzina `wobbler`, nowe pola):
+  - crank: `line_tie.at = "lip"`, oczko wtopione w ster (`s` mm od podbródka); ster 22°, długi;
+  - jerk: bez steru, dwie kotwice pod brzuchem;
+  - vib: bez steru, oczko na grzbiecie (`line_tie.at = "back"`, `t`, `lean`);
+  - pencil: bez steru, oczko w nosie;
+  - shad: krótki wysoki korpus, ster 38°.
+- Gumy, nowe rodziny:
+  - `softbait_jig` z polem `tail.kind`: `paddle` (jak dotąd), `curl` (`lure_bodies.curl_tail`: sierp twistera, wstęga zakręcająca w dół i do przodu, przekrój soczewki; kości biegną po zakręcie), `none` (robak kończy się zaokrągleniem);
+  - `softbait_texas` (stick): guma na haku offsetowym (`lure_hardware.offset_hook`, tabela `OFFSET_HOOKS` #1–4/0) za przelotową oliwką (średnica z 5 g ołowiu, przegub `slide`); grot leży 1,5 mm pod skórą grzbietu.
+- Kolory gum w specach są liniowe (kolor bazowy Blendera); pierwsze rendery z kolorami sRGB wychodziły wyblakłe.
+- Twister na LOD2–3: ogon 28 × 8 punktów (LOD2), 20 × 6 (LOD3); budżet LOD3 twistera i sticka 1000 (sam hak ma ~490).
+
+## Przynęty spinningowe 0.5.0 (2026-12-09), lista v0.5
+- Miękkie części na LOD2–3 budowane od nowa zamiast decymacji (węzły z `lod_rebuild`, `lod_normal_from_master`):
+  - guma rippera i ogon swimbaita: `soft_lod_size` (ripper 36 × 14 na LOD2, 14 × 8 na LOD3; ogon w proporcji do długości), kopyto z min. 3 rzędami przez grubość;
+  - guma bez żeber w geometrii; żebra wracają w mapie normalnych wypiekanej z mastera (klatka 1 mm, zasięg 3 mm: gruba guma, inaczej niż blacha, mieści cięciwy grubych pierścieni);
+  - wagi skóry liczone od nowa po podmianie siatki (`lure_blender.weigh_soft` / `weigh_chain`): grupy wierzchołków są w siatce (Blender 3+), więc podmiana gubiła skórę.
+- Obrotówka na LOD2–3: korpus i koraliki toczone z profilu po długości łuku (`turned_lod`, bez rowków), strzemiączko reaguje na `LURE_TESS` (cieńsza ścieżka, prostsze przekroje, na LOD3 bez pierścieni na drucie).
+- Oczy na główce jigowej na LOD2–3: 16 punktów i 2 pierścienie, na LOD3 wachlarz z 10.
+- Normal mapy poziomów: piksele, w które promień nie trafił, zostają płaskie (wcześniej czarne).
+- Budżety LOD3: obrotówka 1400 (było 1200), wahadłówki 1000 (było 900): osprzęt i blacha zajmują już tyle.
+
+## Przynęty spinningowe 0.4.0 (2026-12-09), lista v0.4
+- Naklejka holo:
+  - wycięta po obrysie blachy z marginesem (`finish.sticker.outline`, `inset` = margines jako udział szerokości), z prostym cięciem przed otworami (`v0`, `v1`);
+  - tęcza mocniejsza przy skośnym widoku: nasycenie rośnie, a domieszka srebra maleje z kątem (`grazing`), odcień obraca się szybciej (`hue_turn`).
+  - `lure_bodies.OUTLINES` / `outline_halfwidth`: jedna tabela obrysów dla generatora i materiału.
+- LOD2–3 bez decymacji dla blach i główek (`LURE_TESS` ≤ 0,1, węzły z `lod_rebuild`):
+  - blacha wahadłówki i paletka obrotówki: `lb.blank_lod`, obrys próbkowany po długości łuku, pierścienie do środka, wąski pierścień fazki przy obrysie, prosty rant, bez otworów;
+  - główka jigowa: profil próbkowany po długości łuku (8–10 punktów), 12–16 boków;
+  - `lure_game.py` podmienia te części z buildu `LURE_TESS` i wypieka im własne tekstury poziomu (`<część>_<kanał>_lodN.png`) z materiałów proceduralnych na nowej siatce. Wypiek selected-to-active z mastera przebijał głęboko wygiętą blachę: cięciwy siatki LOD leżą pod licem mastera, promienie trafiały w drugą stronę i obrzeże wychodziło czarne.
+- Korpusy dzielą to, co zostaje po drutach, z min. 25 % budżetu (było 35 %).
+- Ripper: budżet LOD3 900 (było 500; sam hak jigowy ma 492).
+- `lure_blender.py --floor 0.2`: jaśniejsza dolna połowa świata studia w odbiciach (lustra krętlików i blach); `studio.py` bez zmian.
+
+## Przynęty spinningowe 0.3.0 (2026-12-09), lista v0.3
+- `HardBody.add_slot` / `apply_slots`: kieszenie wciśnięte w powierzchnię korpusu.
+  - Kieszeń steru w woblerach (`lip_pose`, `lip_slot`; `lip.pocket`, `lip.pocket_depth`).
+  - Kieszeń ogniwa w nosie segmentu swimbaita (`cut["slot"]` w czapce `segment_mesh`, `link_slot_clearance`).
+- Wahadłówka z naklejką holo: nowy spec `lure_spoon_classic_18_holo`, `finish.sticker` i `bar_opacity` w `lure_mat.plate_paint`.
+- Osprzęt:
+  - krętlik łożyskowy z kółkami zgrzewanymi (`bearing_swivel`, `BEARING_SWIVELS` #1–#4);
+  - przypon stalowy (`steel_leader`, `LEADER_WIRES`, tulejki zaciskowe), nowa rodzina `leader` i spec `lure_leader_steel_20_12kg`;
+  - drut agrafki wydzielony do `snap_wire` (agrafka z krętlikiem bez zmian);
+  - materiały `leader_coated` (powłoka nad splotem 7×7), `crimp_black`;
+  - arkusz osprzętu z krętlikami #3 i #1.
+- Eksport do gry:
+  - normal mapa wypalana na każdy poziom high→low (kopia mastera, Cycles selected-to-active, `<część>_normal_lodN.png`);
+  - decymacja poprawia współczynnik według zmierzonej liczby trójkątów (do 3 razy), min. 24 trójkąty na część;
+  - kółka łącznikowe na LOD3 z jednym zwojem.
+- `lure_blender.py --yaw DEG`: wygina segmenty swimbaita do renderu.
+- Naprawiona ścieżka `lures\tess\tNNN\` w LURE_GENERATOR_SPEC.md (znaki `\t` zamieniły się w tabulatory).
+
+## Przynęty spinningowe 0.2.0 (2026-12-09), poprawki według listy v0.2
+- Swimbait:
+  - segmenty budowane przez `HardBody.segment_mesh`;
+  - czoło tylnego segmentu to walec wokół osi zawiasu, gniazdo przedniego to walec większy o szczelinę, więc szczelina 1,2 mm jest stała przy każdym skręcie;
+  - zaokrąglona krawędź czoła;
+  - ogniwa na osi zawiasu;
+  - ciemniejszy grzbiet ogona, SSS 0,3.
+- Korpusy twarde:
+  - wypukła pokrywa skrzelowa (`body.gill`: łuk wypukły ku ogonowi, malowana linia na tej samej krawędzi);
+  - kołnierze oczek drutowych i uszka holu (`boss`);
+  - linia podziału formy (rowek 0,3 mm w bumpie);
+  - folia jako nieregularne łuski (Voronoi z jasnym przodem i cieniem pod krawędzią poprzedniej łuski) zamiast rombów.
+- Wahadłówka:
+  - farba kończy się przed fazką, więc brzeg jest goły;
+  - lakier szorstkość 0,24, warstwa 1,0 / 0,015.
+- Agrafka z krętlikiem od nowa:
+  - oczko górne;
+  - baryłka toczona z profilu;
+  - oczko dolne w drugiej płaszczyźnie;
+  - drut agrafki z pętlą, nogami, zgięciem i zatrzaskiem zakręconym wokół nogi.
+- Nowe `efactory/lure_game.py` i `cad/lure_game.sh`:
+  - wypalanie materiałów proceduralnych do tekstur (albedo, ORM, normal) na nowym układzie Smart UV;
+  - materiały czynnikowe z transmisją dla przezroczystego plastiku;
+  - decymacja do budżetów;
+  - LOD1–3 z drutami z buildów o mniejszej gęstości (`LURE_TESS` w `cad/lure_mesh.py`: ścieżka, boki, czapki, kółka łącznikowe, zadziory pominięte poniżej 0,3);
+  - skóra ogonów;
+  - raport `<id>_game.json` z odczytu GLB.
+- `lure_blender.py`:
+  - tryb `game` (render GLB z gry z jego materiałami) i `--glb`;
+  - usuwa kształty kości, które importer glTF Blendera 5.x dokłada jako „Icosphere” 1 m;
+  - `main()` pod `__main__`.
+- Specy:
+  - `textures.game` 1024 (swimbait 2048);
+  - budżety LOD2–3 podniesione: sam osprzęt (2 kotwice, 3 kółka) w najprostszej formie ma ok. 2 tys. trójkątów.
+
+## Przynęty spinningowe 0.1.0 (2026-12-09), generator przynęt: benchmark etapu 1
+- Nowy generator `tools/equipment_factory/cad/lure_*.py` (siatki numpy + blacha B-rep build123d), opis w [LURE_GENERATOR_SPEC.md](LURE_GENERATOR_SPEC.md).
+- Osprzęt z tabel rozmiarów (S):
+  - kotwice z trzech lutowanych drutów z grotem i zadziorem;
+  - kółka łącznikowe (2 zwoje płaskiego drutu ze ściętymi końcami);
+  - oczka drutowe i pętle owijane, trzonek obrotówki, strzemiączko;
+  - hak jigowy 90°, agrafka z krętlikiem (prototyp).
+- Rodziny:
+  - wobler (minnow, popper z miseczką);
+  - swimbait łamany (przeguby, ogniwa, miękki ogon z kośćmi);
+  - wahadłówka (wykrój B-rep, tłoczenie na czaszę);
+  - obrotówka (paletka na strzemiączku, oś obrotu, korpus toczony);
+  - guma na główce jigowej (średnica kuli z masy ołowiu).
+- Specy: 6 benchmarków i arkusz kontrolny osprzętu. GLB z drzewem pivotów, przegubami i punktami `pt_*`. Manifest JSON z trójkątami, punktami, kośćmi i kontrolą masy z objętości.
+- `efactory/lure_blender.py` i `lure_mat.py`: materiały proceduralne Cycles (lakier z folią holograficzną, blacha młotkowana, guma z brokatem i SSS, przezroczysty ster), rendery clay, materiałowe, makra i ujęcie w skali, eksport GLB ze skórą ogona.
+## Przynęty na haczyk 0.3.3 (2026-12-10): lista v0.4 domknięta (ruch w grze, dopasowanie do drutu, pory chleba, pęczek, włoski chrabąszcza)
+- **Ruch w grze** (`unity/Assets/Scripts/Game/BaitMotion.cs`, nowy): dane „Motion” (TEXCOORD_1: odległość od miejsca trzymania i swoboda 0..1) poruszają modelem w wodzie. Wolne części kołyszą się na boki falą biegnącą od miejsca trzymania (0,9 Hz, długość fali 25 mm, wychylenie 0,25 × odległość, najwyżej przy 30 mm od trzymania, czyli ok. 7 mm na końcu ogona rosówki). Wielkość i tempo idą za `BaitWear.Appeal` (Fishing ustawia `FloatRig.Liveliness`; goły haczyk = 0). Kukurydza i kulki (swoboda 0) stoją. Zamiast Shader Graph: na CPU, na kopii siatki (1–8 tys. wierzchołków), tablice tworzone raz, bez alokacji na klatkę i bez przeliczania obwiedni. Poza wodą siatka wraca do spoczynku.
+- **Przynęta na drucie haczyka z ekwipunku** (`BaitMotion.Fit`, `FloatRig.FitModel`): przekształcenie wzdłuż drutu oczko → kolano (`BendBottom`) → grot. Na każdym odcinku: obrót i skala, wzdłuż drutu pełna (przeszycia leżą na drucie nowego haczyka), w poprzek ograniczona do ±25 % (robak ma swoją grubość także na dużo większym haczyku); dwa odcinki zmieszane według odległości od drutu. Części trzymane (swoboda 0) idą za drutem, wolne przesuwają się sztywnie za punktem `BaitHeld` i zachowują prawdziwą wielkość. Normalne i styczne obracają się razem z nimi. Przynęty na włosie (węzeł `HairExit`: kulki) zostają przy starym dopasowaniu do kolana, bo wiszą pod łukiem, a nie na drucie. Smoke mierzy średnią odległość części trzymanej od powierzchni haczyka (jego wierzchołki) przed i po: 12 z 13 par bliżej albo tak samo (np. robak na 2/0 3,16 → 3,04 mm, chleb na aberdeenie #8 2,48 → 2,16 mm); czerwie na wbudowanym `hak5` 1,44 → 1,57 mm (bez progu, `hak5` nie jest haczykiem fabryki). Pierwsza wersja ze skalą obciętą na całym odcinku odsuwała robaka na 2/0 (3,16 → 4,35 mm), bo odcinek nie sięgał kolana nowego haczyka.
+- **Pory chleba jako mapa** (`bait_shapes.bread_flake`, `bait_more.crust_on_hook`, `bait_build.export`): przy eksporcie powstają dwie bryły: gładka (bez porów, ten sam zarys) idzie do decymacji i do gry, a szczegółowa z porami jest masterem bake'u. Promień bake'u sięga głębiej o `bake_depth_mm` (płatek 0,7 mm, skórka 0,45 mm), żeby złapać dno porów. Brzeg płatka w grze nie jest już kanciasty, a pory są w kolorze i normalnych. GLB płatka 0,77 MB (było 0,98), skórki 2,34 MB (było 1,71; drobniejsza mapa normalnych gorzej się kompresuje).
+- **Pęczek robaków w kontakcie** (`bait_shapes._relax_bunch`, `_worm_path`): linie środkowe trzech dendroben rozsuwane jak liny (punkty bliżej niż suma promieni pomniejszona o 12 % rozpychane, długość robaka zachowana, przeszycie 2,5 promienia wokół trzymania stoi), potem spłaszczenie ciał na płaszczyznach styku jak u czerwi (`_squash`). Linie środkowe: 3,79 mm w sobie → 1,22 mm (12 % promienia nacisku celowo); 2073 wierzchołki spłaszczone, 0,26 mm zachodzenia zostaje. Rosówka, dendrobena przez głowę i ochotka po refaktoryzacji mają tę samą geometrię (porównane GLB).
+- **Włoski chrabąszcza** (`bait_more.chafer_on_hook`, `hair_tube`, `emit_many`): 260 krótkich szarobiałych włosków na przedpleczu, położonych do tyłu, gęstszych z boków i z przodu, dłuższych na brzegach bocznych, oraz 120 długich bladożółtych pod tułowiem. W renderach fabryki to geometria. W grze to obraz: przy eksporcie włoski idą tylko do mastera bake'u (`bake_only`), są 3 × grubsze (włosek 0,036 mm to ułamek teksela, ok. 0,09 mm na przedpleczu) i proporcjonalnie ciemniejsze, żeby przedplecze nie zrobiło się kredowe. GLB 1,61 MB.
+- **QA**: nowa reguła `fresh` (eksport nowszy od specyfikacji). Kompilacja, która padła w Blenderze, zostawiała stary eksport, a reszta reguł przechodziła na nim (tak było przy pierwszej próbie włosków).
+- Smoke `hooks`: chleb na aberdeenie #8 pod wodą i na brzegu; żywe przynęty muszą mieć ruchomą siatkę; para z haczykiem fabryki musi być dopasowana do drutu i nie dalej od niego niż stare dopasowanie (+0,1 mm). Zrzuty: `renders/baits_v0.3.3.jpg`.
+
+## Przynęty na haczyk 0.3.2 (2026-12-10): ochotka z głową i posuwkami
+- `efactory/bait_more.py` `bloodworm_parts` (blok `bloodworm` w specyfikacji, wywoływany z `worm_on_hook`): części larwy *Chironomus plumosus* na ciele robaka:
+  - puszka głowowa 0,72 × 0,48 × 0,42 mm, żółtobrązowa (chityna), z ciemniejszym pyszczkiem i dwiema plamkami ocznymi z każdej strony, osadzona na pierwszym pierścieniu ciała;
+  - przednie posuwki: jeden zrośnięty trzonek pod pierwszym segmentem tułowia, rozdwojony na końcu, z bursztynowymi koronkami pazurków;
+  - tylna para posuwek z pazurkami, a między nimi 4 blade rureczki analne;
+  - 2 pary długich (2,2 mm) rurek brzusznych na 8. segmencie odwłoka;
+  - grzbietowe wyrostki (procerci) z pędzelkiem 6 ciemnych szczecinek każdy.
+- `specs/bait_ochotka.json`: budżet 2600 trójkątów (było 1500; części dodają ~7,6 tys. trójkątów mastera), nowe ujęcia makro `head` i `tail`. GLB 0,78 MB. QA: PASS.
+- Smoke `hooks`: ochotka na sode #16 pod wodą i na brzegu. Zrzuty: `renders/bait_ochotka_v0.3.2.jpg`.
+
+## Przynęty na haczyk 0.3.1 (2026-12-10): przezroczyste skrzydła jętki w grze
+- `efactory/bait_bake.py`: części ze specyfikacji `translucent` (u jętki materiał `Wing`) dostają w GLB drugi materiał: te same tekstury, a alfa w teksturze koloru (RGBA), glTF `alphaMode` BLEND, dwustronny. Alfa jest wypalana z jasności koloru tylko na wyspach UV tych ścian (zrasteryzowane trójkąty UV, poszerzone o 3 teksele): jasna błona = `alpha_clear` (0,4), ciemne żyłki i plamy do `alpha_dark` (0,92). Kolory referencyjne ze specyfikacji są linearyzowane, bo `Image.pixels` czyta kolor liniowo (pierwsza wersja dawała błonie 0,6–0,73).
+- `efactory/bait_mat.py`: żyłki skrzydła rysuje materiał z UV skrzydła (8 podłużnych, 22 poprzeczne z lekkim falowaniem). Wcześniej siatka kolorów 30×14 rozmywała je w bake'u prawie do zera.
+- `cad/bait_qa.py`: reguła `translucent` sprawdza materiał BLEND w GLB i odsetek tekseli z alfą < 1 (od 1 do 60 %). Jętka ma 9,8 % tekstury przezroczystej, a średnia alfa skrzydeł wynosi 0,47.
+- Gra: glTFast daje skrzydłom `glTF-pbrMetallicRoughness_transparent_2s` (wariant jest w `Resources/HDVariants`). Pod wodą przezroczyste skrzydło znikało całkiem: przejście podwodne (`Underwater.shader`) i refrakcja wody widzą tylko głębię i kolor obiektów nieprzezroczystych, więc mgła wody przykrywała skrzydło jak tło. `FloatRig` pod wodą (hak poniżej `Waves.HeightAt`) podstawia w miejsce przezroczystego materiału nieprzezroczysty materiał tej samej przynęty, z tymi samymi teksturami (zamiana tylko przy zmianie stanu). Mokre skrzydło i tak traci przejrzystość. Smoke `hooks` wymaga tego dla przynęty pod wodą.
+- Zrzuty: `renders/bait_jetka_alpha_v0.3.1.jpg` (render fabryki, gra w powietrzu, gra pod wodą).
+
+## Przynęty na haczyk 0.3.0 (2026-12-09): konik polny, automatyczne QA, jętka i chrabąszcz poprawione
+- Nowa zasada użytkownika: partia, która przejdzie automatyczne QA z progami, idzie do gry bez czekania na ocenę; rendery idą zbiorczo, a odrzucone rzeczy są poprawiane.
+- `cad/bait_qa.py`: progi dla każdej przynęty: pliki, budżet LOD0 i LOD1, GLB ≤ 3 MB, pozycje skończone, rozmiar 4–160 mm, LOD1 ≤ 5 % różnicy rozmiaru od LOD0 (część odrzucona przez decymację), kolor nie płaski i w zakresie jasności, mapa normalnych z reliefem. Przynęty z rybą gry (bez bake'u) pomijają LOD1 i bake. Kalibracja: 18 zaakceptowanych przynęt przechodzi; test negatywny (płaski kolor, wierzchołek LOD1 wyrzucony o 0,5 m) daje FAIL. Nie sprawdza dziur bake'u wewnątrz wysp UV (bez rasteryzacji UV nie odróżnia ich od czarnego tła) ani kształtu: to nadal oko na renderach.
+- `efactory/bait_more.py`: konik polny (`grasshopper`, gra `insect`): Chorthippus 20 mm, siodłowate przedplecze z jasnymi listewkami, głowa ze skośną twarzą, oczy, czułki nitkowate, głaszczki, pokrywy skórzaste wzdłuż grzbietu, przednie i środkowe nogi, tylne uda maczugowate z jodełką i ciemnym kolanem, złożona golenią z kolcami. Przebity przez tułów pod przedpleczem, haczyk chinu #10.
+- Jętka: przednie skrzydła trójkątne (`_wing(shape="tri")`, cięciwa 0,36 długości zamiast 0,44): rozszerzają się od wąskiej nasady do długiego brzegu zewnętrznego, już nie „ćmie”. Nadal nieprzezroczyste w grze.
+- Chrabąszcz: pokrywy i przedplecze matowe pod włoskami (materiał `hairy`: chropowatość 0,74, prawie bez lakieru, połysk włosków), bake niesie to do gry.
+- Instalacja: 19 modeli, 19,1 MB.
+
+## Haczyki gry 0.4.0 (2026-12-09): zużyty haczyk rozgina się na modelu (etap C)
+- `cad/hook_series.py` 0.4.0: każdy GLB ma cel morfingu (blend shape) „open”, czyli ten sam haczyk zużyty do końca (`HookQuality.WornOut`). Od początku łuku każde załamanie linii drutu traci 25 % kąta (`OPEN_KEEP` 0,75, wchodzi łagodnie przez pierwsze 15 % łuku), a drut układa się na nowo wzdłuż tej linii. Oczko i trzonek zostają na miejscu, a ostrze odchyla się od trzonka o 41–59° (mediana 43°; najwięcej circle, bo zawinięte ostrze rozkręca się najbardziej). JSON: `open` (kąt, położenie grotu).
+- `cad/bait_hook.py`: `lod0_mesh` zapisuje, do którego punktu linii drutu należy każdy wierzchołek (`lod0_src`), a zadziory punkt, na którym siedzą; kształt modeli bez zmian.
+- 176 modeli od nowa: 7,9 MB (było 5,3: przesunięcia i normalne celu morfingu), wszystkie bryły poprawne.
+- Gra: `FloatRig.Bent` (z `Profile.HookBent`, także w trakcie holu w `WearHook`) ustawia wagę „open” = zużycie × 100 %; sklep (`TacklePreview.HookBent`) pokazuje własny haczyk gracza w jego stanie.
+- Render: `renders/hooks_open_v0.4.png` (kontury 16 wzorów: nowy, w połowie, zużyty).
+
+## Haczyki gry 0.3.0 (2026-12-09): 176 modeli w 16 kształtach i 10 wykończeniach
+- `specs/bait_hooks.json`: 11 nowych wzorów obok sode, chinu, iseama, livebait i baitholder: okrągły, sproat (parabola), kryształ (kanciasty), limerick (łuk ostry za ostrzem), aberdeen (długi trzonek), kirbed (ostrze w bok 16°), octopus (krótki, oczko odgięte do tyłu), circle (ostrze zawinięte 66°), szeroki łuk, wygięty trzonek, offset (podwójne załamanie pod oczkiem, nowy parametr `crank`).
+- `cad/bait_hook.py` 0.3.0: oczko z danych przedmiotu (`eye` nadpisuje wzór), `crank`.
+- `cad/hook_series.py`: jeden GLB na przedmiot z `data/tackle/hooks` (jego wzór, oczko, drut `WireMm`, wykończenie), w układzie modeli przynęt (początek = LineAttach), z węzłami punktów i materiałem glTF z wykończenia (kamuflaż: plamy w COLOR_0). `--install` kopiuje do `assets/models/hooks/` (176 plików, 5,3 MB, 746–1406 tr.). Wszystkie bryły poprawne; masa modelu do `WeightG` gry 0,81–1,21 (mediana 0,96).
+- `cad/hook_sheet_blender.py` (Blender -b): kafelki QA i miniatury na przezroczystym tle; `cad/hook_thumbnails.py`: miniatura na serię w atlasie sklepu (`gear.png`, klucze `hooks/<seria>`, jasna poświata pod drutem).
+- Gra: `FloatRig` wiesza model haczyka z ekwipunku i chowa haczyk wbudowany w model przynęty (przynęta przesunięta na łuk nowego haczyka, `BendBottom`); sklep: miniatura serii i obracany podgląd 3D haczyka (`TacklePreview`).
+- Rendery: `renders/hooks_series_v0.3.jpg`, `renders/hooks_sizes_v0.3.jpg`.
+
+## Przynęty na haczyk 0.2.0 (2026-12-09): bake, 17 nowych przynęt, LOD1, podpięcie w Unity
+- `efactory/bait_bake.py`: bake koloru, normalnych i chropowatości (ORM) z materiału Cycles do GLB. Przynęta jako jedna siatka i jeden materiał, nowe UV, „Motion” jako TEXCOORD_1.
+- `efactory/bait_more.py`: konopie, groch, kasza, pellet, ciasto, skórka chleba, pędrak, jętka, chrabąszcz. W `bait_shapes.py`: dendrobena (head_twice, pęczek), ochotka (head_once), pinkie, kulka czosnkowa i pop-up, żywiec przez grzbiet, martwa płoć.
+- LOD1 (`<id>_lod1.glb`, 800 / 1 500 tr.) i LOD0 haczyka jako rura po linii drutu (454–758 tr., było 3,3–5,7 tys.).
+- Poprawki: kukurydza (klin, płaska korona), stoper kulki (hantel w poprzek), kolor kulki, kontakt czerwi per wierzchołek (0,18 mm po kontakcie).
+- `cad/bait_install.py` kopiuje modele do `assets/models/baits/<id przynęty>.glb` (18 modeli, 17,4 MB). `FloatRig.cs` wczytuje je przez ModelLibrary i chowa przynętę z MeshKit; bez modelu zostaje MeshKit.
+
+## Przynęty na haczyk 0.1.0 (2026-12-09), generator haczyków i 6 benchmarków przynęt
+- `cad/bait_hook.py`: haczyki jako bryły B-rep (jeden loft drutu zakończony szpicem, zadziory, oczko-pierścień z tego samego drutu albo łopatka). STEP, GLB master i LOD0, JSON z linią środkową drutu i punktami. Wzory sode, chinu, chinu_spade, iseama, baitholder, livebait; 8 rozmiarów od #16 do 1/0 według tabel gry.
+- `efactory/bait_*.py`: rosówka nawleczona, 3 czerwie, 2 ziarna kukurydzy, kulka 15 mm na włosie z węzłem bezwęzłowym, płatek chleba, ukleja na żywca przez wargę. Rendery clay, materiałowe, makra, w skali z linijką, siatka. Eksport GLB (początek = LineAttach, UV „Motion” na ruch, kolor „Col”) z JSON-em punktów montażowych.
+- Specyfikacja: BAIT_GENERATOR_SPEC.md.
 
 ## 0.2.0 (2026-12-09), przebudowa geometrii: B-rep zamiast siatek z primitive'ów
 - V0.1 zabezpieczone: tag `factory-reel-v0.1`, generator v0.1 bez zmian w `efactory/`.

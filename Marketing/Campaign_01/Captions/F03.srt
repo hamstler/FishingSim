@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+Same shot. Lowest vs highest settings.
+
+2
+00:00:02,150 --> 00:00:07,900
+Same camera path, two presets.
+
+3
+00:00:08,150 --> 00:00:14,900
+Shadows, SSGI, volumetric fog, reflections.
+
+4
+00:00:15,150 --> 00:00:21,900
+The low preset still runs the same game.
+
+5
+00:00:22,150 --> 00:00:26,900
+Photorealistic preset.
+
+6
+00:00:27,000 --> 00:00:30,000
+Would you play this?
+Mereholm: Fishing Simulator

@@ -1,0 +1,79 @@
+{
+ "id": "h_ostoja_limerick_4",
+ "generator": "hook_series",
+ "generator_version": "0.4.0",
+ "series": "ostoja_limerick",
+ "stars": 2,
+ "pattern": "limerick",
+ "eye": "ring",
+ "finish": "black_nickel",
+ "size": 4,
+ "label": "#4",
+ "wire_mm": 0.616,
+ "length_mm": 19.69,
+ "hook_length_mm": 22.69,
+ "gape_mm": 9.53,
+ "throat_mm": 15.38,
+ "valid": true,
+ "mass_g": 0.0884,
+ "triangles": 1126,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 43.7,
+  "point_tip": [
+   0.017448,
+   -0.011883,
+   -0.0
+  ],
+  "point_from_shank_mm": 16.68,
+  "status": "S (shape), P (wear: HookQuality)"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.00077,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.005844,
+   -0.020878,
+   -0.0
+  ],
+  "PointTip": [
+   0.010853,
+   -0.004877,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.005844,
+   -0.012959,
+   -0.0
+  ],
+  "BarbTip": [
+   0.010537,
+   -0.007032,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

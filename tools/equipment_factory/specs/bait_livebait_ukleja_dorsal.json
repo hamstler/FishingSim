@@ -1,0 +1,56 @@
+{
+ "id": "bait_livebait_ukleja_dorsal",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "livebait",
+ "game_bait_id": "livebait",
+ "hook": "hook_livebait_2_nickel",
+ "seed": 1,
+ "fish": {
+  "species": "ukleja (Alburnus alburnus)",
+  "species_id": "ukleja",
+  "length_mm": 90.0,
+  "hooked": "dorsal",
+  "lip_back_mm": 2.4,
+  "on_point": 0.5,
+  "yaw_deg": 0.0,
+  "pitch_deg": 0.0,
+  "status": "the game's own Meshy model of the species (assets/fish/meshy/ukleja.glb), scaled to a 9 cm livebait",
+  "dorsal_at": 0.42,
+  "depth_under_back_mm": 2.2,
+  "on_from": "bend_start",
+  "on_to": "bend_end",
+  "roll_deg": 0.0
+ },
+ "budget_tris": 30000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "back",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    2
+   ],
+   "radius_mm": 9.0,
+   "view": "q34"
+  },
+  {
+   "name": "back_side",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    2
+   ],
+   "radius_mm": 11.0,
+   "view": "side"
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+This fish has been out of the water 4 minutes.
+
+2
+00:00:02,150 --> 00:00:07,900
+Slime streaks, scale glints, translucent fins.
+
+3
+00:00:08,150 --> 00:00:14,900
+Backlit by the low sun, the fins glow.
+
+4
+00:00:15,150 --> 00:00:21,900
+Hold it too long and it dries: the shine goes.
+
+5
+00:00:22,150 --> 00:00:26,900
+Real handling rules: let it go quickly.
+
+6
+00:00:27,000 --> 00:00:30,000
+Real life or video game?
+Mereholm: Fishing Simulator

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Wierzba Chinu #16 · haczyk"
+Size = 2.0
+RealSize = 16
+Strength = 1.36
+WeightG = 0.0086
+Price = 3
+RequiredLevel = 1
+Stars = 1
+Series = "wierzba_chinu"
+Pattern = "chinu"
+Eye = "ring"
+Finish = "black_nickel"
+WireMm = 0.299
+Description = "Rozmiar #16, chinu, czarny nikiel, średni drut 0.30 mm, jakość 1/5. Wytrzymałość 1.4 kg, rozgina się od 0.9 kg, trwałość niska, 0.009 g. Uniwersalny i tani, na spławik i grunt."
