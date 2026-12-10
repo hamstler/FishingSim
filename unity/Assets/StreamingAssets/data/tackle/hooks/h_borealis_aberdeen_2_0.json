@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Borealis Aberdeen 2/0 · haczyk",
+ "Size": 9.7,
+ "RealSize": -2,
+ "Strength": 10.83,
+ "WeightG": 0.2222,
+ "Price": 21,
+ "RequiredLevel": 3,
+ "Stars": 3,
+ "Series": "borealis_aberdeen",
+ "Pattern": "aberdeen",
+ "Eye": "ring",
+ "Finish": "bronze",
+ "WireMm": 0.736,
+ "Description": "Rozmiar 2/0, aberdeen, brązowy, cienki drut 0.74 mm, jakość 3/5. Wytrzymałość 10.8 kg, rozgina się od 8.7 kg, trwałość dobra, 0.22 g. Długi trzonek z cienkiego drutu, żywiec przeżywa."
+}

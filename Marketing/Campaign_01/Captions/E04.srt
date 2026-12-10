@@ -1,0 +1,16 @@
+1
+00:00:00,050 --> 00:00:02,000
+Crickets, frogs, a float in the moonlight.
+
+2
+00:00:02,150 --> 00:00:11,900
+Crickets, frogs, the moon on the water.
+
+3
+00:00:12,150 --> 00:00:21,900
+Night hunters feed now.
+
+4
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator

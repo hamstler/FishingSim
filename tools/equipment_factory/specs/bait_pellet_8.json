@@ -1,0 +1,65 @@
+{
+ "id": "bait_pellet_8",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "seeds",
+ "game_bait_id": "pellet",
+ "hook": "hook_iseama_6_ptfe",
+ "seed": 7,
+ "budget_tris": 1500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "seed_bait": {
+  "what": "soft hook pellet 8 mm (fishmeal)",
+  "shape": "pellet",
+  "material": "pellet",
+  "diameter_mm": 8.0,
+  "length_mm": 7.5,
+  "edge": 0.3,
+  "status": "S: hook pellets 6/8/10/12 mm, as long as wide; colours P",
+  "colour": [
+   0.36,
+   0.22,
+   0.12
+  ],
+  "colour_dark": [
+   0.18,
+   0.1,
+   0.05
+  ],
+  "colour_light": [
+   0.6,
+   0.45,
+   0.28
+  ],
+  "around": 56,
+  "rings": 40
+ },
+ "places": [
+  {
+   "at": 0.5,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 0,
+   "pierce_from_centre_mm": 0.8
+  }
+ ],
+ "note": "no game id yet (the game's carp baits are boilies)",
+ "macros": [
+  {
+   "name": "pellet",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 6.5,
+   "view": "q34"
+  }
+ ]
+}

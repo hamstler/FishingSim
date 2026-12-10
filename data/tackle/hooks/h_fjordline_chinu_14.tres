@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Chinu Pro #14 · haczyk"
+Size = 3.0
+RealSize = 14
+Strength = 2.93
+WeightG = 0.0134
+Price = 15
+RequiredLevel = 5
+Stars = 5
+Series = "fjordline_chinu"
+Pattern = "chinu"
+Eye = "ring"
+Finish = "black_nickel"
+WireMm = 0.345
+Description = "Rozmiar #14, chinu, czarny nikiel, średni drut 0.35 mm, jakość 5/5. Wytrzymałość 2.9 kg, rozgina się od 2.6 kg, trwałość bardzo wysoka, 0.013 g. Kuty, chemicznie ostrzony, na każdą rybę spokojnego żeru."

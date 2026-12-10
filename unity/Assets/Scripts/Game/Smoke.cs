@@ -1,6 +1,7 @@
 using System.Linq;
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -110,6 +111,7 @@ namespace FishingSim.Game
                         case "boatsfar": yield return BoatsAndFar(); break;
                         case "water": yield return WaterShots(); break;
                         case "light": yield return LightShots(); break;
+                        case "night": yield return NightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
                         case "fisheries": yield return Fisheries(); break;
                         case "pictures": yield return Pictures(); break;
@@ -118,8 +120,10 @@ namespace FishingSim.Game
                         case "quality": yield return QualityShots(); break;
                         case "sound": yield return SoundCheck(); break;
                         case "rig": yield return RigShots(); break;
+                        case "hooks": yield return HookShots(); break;
+                        case "angler": yield return AnglerShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, terrain, sound, rig)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler)");
                             ok = false;
                             break;
                     }
@@ -2574,6 +2578,99 @@ namespace FishingSim.Game
         /// with the automatic exposure and with a fixed one (light_<hour>_auto / _fixed), to tell a missing light from
         /// a wrong exposure.
         /// </summary>
+        private float _readEv = float.NaN;
+
+        /// <summary>The exposure HDRP used last (EV100), read back from its 1x1 exposure texture (r = multiplier, g = EV).</summary>
+        private IEnumerator ReadExposure()
+        {
+            _readEv = float.NaN;
+            var tex = Shader.GetGlobalTexture("_ExposureTexture");
+            if (tex == null)
+                yield break;
+            var req = UnityEngine.Rendering.AsyncGPUReadback.Request(tex, 0, 0, 1, 0, 1, 0, 1);
+            while (!req.done)
+                yield return null;
+            if (req.hasError)
+                yield break;
+            var data = req.GetData<float>();
+            // the multiplier is 1 / (1.2 x 2^EV): the EV from it whatever the second channel holds
+            _readEv = data.Length > 0 && data[0] > 0f ? Mathf.Log(1f / (1.2f * data[0]), 2f) : float.NaN;
+        }
+
+        /// <summary>
+        /// The night's exposure (FISHSIM_SMOKE_ONLY=night): at dusk and night hours the view towards the moon, away from
+        /// it and down at the ground, each with the old band (-4..16) and the new night band (HdLook.NightEvMin/Max),
+        /// the EV HDRP chose and the frame's mean; then the means of 40 frames looking away, for flicker.
+        /// </summary>
+        private IEnumerator NightShots()
+        {
+            var at = Player.World.Lake.StartPoint;
+            at.y = Player.World.Lake.HeightAt(at.x, at.z);
+            Player.Place(at, 180f);
+            GameRoot.HideHud = true;
+            Light? moon = null;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.name == "Moon")
+                    moon = l;
+            foreach (float hour in new[] { 19.5f, 20.3f, 21f, 23f, 0.1f })
+            {
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = hour;
+                Day.Apply();
+                for (int i = 0; i < 10; i++)
+                    yield return null;
+                float moonYaw = 0f;
+                if (moon != null)
+                {
+                    var toMoon = -moon.transform.forward;
+                    moonYaw = Mathf.Atan2(toMoon.x, toMoon.z) * Mathf.Rad2Deg;
+                }
+                float newMin = HdLook.Exposure.limitMin.value, newMax = HdLook.Exposure.limitMax.value;
+                foreach (bool oldBand in new[] { true, false })
+                {
+                    HdLook.Exposure.limitMin.Override(oldBand ? -4f : newMin);
+                    HdLook.Exposure.limitMax.Override(oldBand ? 16f : newMax);
+                    foreach (var (name, yaw, pitch) in new[] { ("moon", moonYaw, -5f), ("away", moonYaw + 180f, 0f), ("ground", moonYaw + 180f, 45f) })
+                    {
+                        Player.Look(yaw, pitch);
+                        float until = Time.realtimeSinceStartup + 4f;
+                        while (Time.realtimeSinceStartup < until)
+                            yield return null;
+                        yield return ReadExposure();
+                        yield return new WaitForEndOfFrame();
+                        var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                        string tag = $"night_{hour:00.0}_{(oldBand ? "old" : "new")}_{name}";
+                        SaveFull(shot, tag);
+                        Debug.Log($"SMOKE night {tag}: EV {_readEv:0.00}, band {HdLook.Exposure.limitMin.value:0.0}..{HdLook.Exposure.limitMax.value:0.0}, mean {MeanOf(shot):0.0}");
+                        Destroy(shot);
+                    }
+                }
+                // flicker: the means of 40 frames looking away with the new band
+                Player.Look(moonYaw + 180f, 10f);
+                float lo = 999f, hi = -1f;
+                for (int i = 0; i < 40; i++)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    float m = MeanOf(shot);
+                    Destroy(shot);
+                    lo = Mathf.Min(lo, m);
+                    hi = Mathf.Max(hi, m);
+                }
+                Debug.Log($"SMOKE night {hour:00.0} flicker: means {lo:0.0}..{hi:0.0} over 40 frames");
+            }
+            GameRoot.HideHud = false;
+        }
+
+        private static float MeanOf(Texture2D shot)
+        {
+            var px = shot.GetPixels32();
+            long sum = 0;
+            foreach (var c in px)
+                sum += c.r + c.g + c.b;
+            return sum / (3f * px.Length);
+        }
+
         private IEnumerator LightShots()
         {
             Player.Place(new Vector3(-2f, Player.World.Lake.HeightAt(-2f, 9f), 9f), 0f);
@@ -3621,6 +3718,86 @@ namespace FishingSim.Game
         /// The hands on the rod and the reel's crank, looking a little down (FirstPersonBody's grips), close-ups of the
         /// grips, and with <paramref name="reeling"/> a cast and a few frames of the left hand turning the crank.
         /// </summary>
+        /// <summary>
+        /// Project Precision (FISHSIM_FACTORY_REEL): the factory reel from the angler's eye, the gaze turned down onto
+        /// the reel in the hand (a narrow view as when looking closely, and a wide one), at noon and at golden hour.
+        /// </summary>
+        private IEnumerator FactoryReelShots()
+        {
+            var root = Rod.ReelModelRoot.Find("FactoryReel");
+            if (root == null && FactoryReel.Is(Rod.ShownReelId) && Rod.ReelModelRoot.childCount > 0)
+                root = Rod.ReelModelRoot.GetChild(0);
+            if (root == null)
+                yield break;
+            if (root.GetComponent<LODGroup>() is { } lodGroup)
+            {
+                var lods = lodGroup.GetLODs();
+                var counts = new int[lods.Length];
+                for (int l = 0; l < lods.Length; l++)
+                    foreach (var r in lods[l].renderers)
+                        if (r != null && r.GetComponent<MeshFilter>()?.sharedMesh is { } mesh)
+                            counts[l] += (int)(mesh.GetIndexCount(0) / 3);
+                Debug.Log($"SMOKE FACTORY LODs: {string.Join(", ", counts)} triangles, scale {root.lossyScale.x:0.000}");
+            }
+            var b = new Bounds(root.position, Vector3.zero);
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+                if (r.enabled)
+                    b.Encapsulate(r.bounds);
+            var eye = Player.Camera.transform;
+            var cam = new GameObject("FactoryEye").AddComponent<Camera>();
+            cam.depth = Player.Camera.depth + 1f;
+            cam.cullingMask = Player.Camera.cullingMask;
+            cam.nearClipPlane = 0.01f;
+            cam.allowHDR = true;
+            cam.depthTextureMode |= DepthTextureMode.Depth;
+            cam.gameObject.AddComponent<PostFx>();
+            Debug.Log($"SMOKE FACTORY reel bounds {b.center} size {b.size}, eye {eye.position}, distance {Vector3.Distance(eye.position, b.center):0.000} m");
+            if ((root.Find("Knob") ?? ModelLibrary.Find(root, "Crank")) is { } knob && knob.GetComponentInChildren<Renderer>() is { } kr)
+            {
+                // the crank's side as the angler sees it (the camera's right, flattened to the horizontal)
+                var right = Vector3.ProjectOnPlane(Player.Camera.transform.right, Vector3.up).normalized;
+                float side = Vector3.Dot(kr.bounds.center - b.center, right);
+                Debug.Log($"SMOKE FACTORY crank knob {(side < 0f ? "LEFT" : "RIGHT")} of the reel ({side * 1000f:0} mm along the angler's right)");
+            }
+            // anything else across the line of sight (the angler's own torso proxy) is hidden for these shots and named
+            var hidden = new List<Renderer>();
+            var sight = new Ray(eye.position, (b.center - eye.position).normalized);
+            float reach = Vector3.Distance(eye.position, b.center) - 0.03f;
+            var arms = Player.Camera.GetComponentInChildren<AnglerArms>();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || r.transform.IsChildOf(Rod.ReelModelRoot) || (arms != null && r.transform.IsChildOf(arms.transform)))
+                    continue;
+                if (r.bounds.IntersectRay(sight, out float d) && d < reach && r.bounds.size.magnitude < 4f)
+                {
+                    r.enabled = false;
+                    hidden.Add(r);
+                    Debug.Log($"SMOKE FACTORY hid {r.name} ({r.GetType().Name}, parent {r.transform.parent?.name}) at {d:0.00} m");
+                }
+            }
+            foreach (var (hour, tag) in new[] { (12f, "noon"), (18.6f, "golden") })
+            {
+                Day.Hour = hour;
+                Day.Apply();
+                foreach (var (fov, name) in new[] { (34f, "eye"), (62f, "eye_wide") })
+                {
+                    cam.fieldOfView = fov;
+                    cam.transform.SetPositionAndRotation(eye.position, Quaternion.LookRotation(b.center - eye.position, eye.up));
+                    for (int i = 0; i < 12; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var c = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(c, $"factory_{name}_{tag}");
+                    Destroy(c);
+                }
+            }
+            Day.Hour = 12f;
+            Day.Apply();
+            foreach (var r in hidden)
+                r.enabled = true;
+            Destroy(cam.gameObject);
+        }
+
         private IEnumerator HandShots(bool reeling)
         {
             // the rod's, the reel's and the angler's models first (the hands-only run skips the village, so the map is
@@ -3630,17 +3807,39 @@ namespace FishingSim.Game
                     || GripArms.ShowAngler && (!ModelLibrary.Has("characters/player_angler") || GameObject.Find("AnglerArms") == null))
                    && Time.realtimeSinceStartup - since < 60f)
                 yield return null;
+            // Project Precision in the game (FISHSIM_SMOKE_FACTORY_ITEM=<reel item>): the shop's factory reel on the rod
+            if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FACTORY_ITEM") is { Length: > 0 } factoryItem
+                && Tackle.Reel(factoryItem) is { } factoryReel)
+            {
+                Rod.Profile.Reel = factoryItem;
+                ModelLibrary.Start(factoryReel.Model);
+                float wait = Time.realtimeSinceStartup + 60f;
+                while (!ModelLibrary.Has(factoryReel.Model) && Time.realtimeSinceStartup < wait)
+                    yield return null;
+                Rod.ApplyTackle();
+                while (Rod.ShownReelId != factoryReel.Model && Time.realtimeSinceStartup < wait)
+                {
+                    Rod.ApplyTackle();
+                    yield return null;
+                }
+                Debug.Log($"SMOKE FACTORY item {factoryItem}: shown {Rod.ShownReelId}");
+            }
             Rod.ApplyTackle();
             Player.Place(Player.World.Lake.StartPoint, 180f);
             Player.Look(180f, 22f);
             Day.Hour = 12f;
             Day.Apply();
+            // Project Precision: the factory reel in place of the Meshy one (FISHSIM_FACTORY_REEL=<parts folder>)
+            if (FactoryReelPreview.Folder != null)
+                yield return FactoryReelPreview.Show(Rod.ReelModelRoot, Rod.LineInUse, 0.75f, m => Debug.Log("SMOKE " + m));
             for (int i = 0; i < 20; i++)
                 yield return null;
             yield return new WaitForEndOfFrame();
             var shot = ScreenCapture.CaptureScreenshotAsTexture();
             SaveFull(shot, "hands");
             Destroy(shot);
+            if (FactoryReelPreview.Folder != null || FactoryReel.Is(Rod.ShownReelId))
+                yield return FactoryReelShots();
             if (GameObject.Find("AnglerArms")?.GetComponent<GripArms>() is { } gripArms)
                 Debug.Log($"SMOKE arms: {gripArms.Report()}");
             if (GameObject.Find("AnglerArms")?.GetComponent<AnglerArms>() is { } anglerArms)

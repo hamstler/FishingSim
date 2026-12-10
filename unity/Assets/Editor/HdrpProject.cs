@@ -123,6 +123,10 @@ namespace FishingSim.EditorTools
             ("Tackle", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_MATERIAL_FEATURE_CLEAR_COAT" }),
             ("TackleTex", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_MATERIAL_FEATURE_CLEAR_COAT" }),
             ("LitTex", new[] { "_MATERIAL_FEATURE_CLEAR_COAT" }),
+            // the factory angler (Game/AnglerMotion): skin scattering, anisotropic hair, the eyes' wet cornea
+            ("Skin", new[] { "_MATERIAL_FEATURE_SUBSURFACE_SCATTERING" }),
+            ("Hair", new[] { "_MATERIAL_FEATURE_ANISOTROPY", "_DOUBLESIDED_ON" }),
+            ("Eye", new[] { "_MATERIAL_FEATURE_CLEAR_COAT" }),
         };
 
         public static void VariantMaterials()

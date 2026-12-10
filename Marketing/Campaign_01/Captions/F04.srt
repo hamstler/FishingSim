@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+The fish got wet.
+
+2
+00:00:02,150 --> 00:00:07,900
+Out of the water, a fish dries in minutes.
+
+3
+00:00:08,150 --> 00:00:14,900
+Fish in the lake stopped swimming through the bottom.
+
+4
+00:00:15,150 --> 00:00:21,900
+Now: slime, scales, fins against the sun.
+
+5
+00:00:22,150 --> 00:00:26,900
+Now: in the lake.
+
+6
+00:00:27,000 --> 00:00:30,000
+Follow the development
+Mereholm: Fishing Simulator

@@ -1,0 +1,15 @@
+{
+  "id": "lure_leader_steel_20_12kg",
+  "generator": "lure_factory", "generator_version": "0.3.0", "type": "lure_hardware",
+  "family": "leader",
+  "display": {"brand": "Kraken", "model": "Wire 7x7", "size_label": "20 cm 12 kg", "colour": "czarny"},
+  "game_item": null,
+  "seed": 2001,
+  "units": "mm; +Y up, the leader hangs along -Y; origin = the swivel ring's inner top",
+  "dimension_status": "(S) 0.45 mm coated 7x7 wire for 12 kg, ball-bearing swivel #3 (7.2 x 3.4 mm, rings 5.4 mm), snap #2 (21 mm), crimp sleeves 5 mm; (P) loop sizes, crimp dents",
+  "leader": {"length": 200.0, "strength": "12kg", "swivel": "#3", "snap": "#2"},
+  "finish": {"leader_colour": [0.06, 0.055, 0.05]},
+  "budgets": {"master": "unlimited", "hero": 12000, "lod1": 3000, "lod2": 1000, "lod3": 400},
+  "textures": {"bake": 0, "game": 0},
+  "references": "type study only (coated wire spinning leader with a ball-bearing swivel and a safety snap); no product copied"
+}

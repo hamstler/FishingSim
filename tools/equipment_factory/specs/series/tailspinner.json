@@ -1,0 +1,109 @@
+{
+ "series": "tailspinner",
+ "base_spec": "lure_tailspinner_10_silver",
+ "id": "lure_tailspinner_{size}",
+ "length_key": "body/length",
+ "game": "l_spinner_tailspinner_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "7",
+   "length": 22.0,
+   "weight_g": 7,
+   "label": "7 g",
+   "set": {
+    "hook/treble": "#10",
+    "hook/ring": "#1",
+    "tail/ring": "#1",
+    "blade/length": 15.0,
+    "blade/width": 11.0,
+    "blade/cup_radius": 14.5
+   }
+  },
+  {
+   "key": "10",
+   "length": 25.0,
+   "weight_g": 10,
+   "label": "10 g",
+   "game_size": "10"
+  },
+  {
+   "key": "14",
+   "length": 28.2,
+   "weight_g": 14,
+   "label": "14 g",
+   "set": {
+    "hook/treble": "#6",
+    "blade/length": 21.0,
+    "blade/width": 15.0,
+    "blade/cup_radius": 20.0
+   }
+  },
+  {
+   "key": "20",
+   "length": 31.8,
+   "weight_g": 20,
+   "label": "20 g",
+   "game_size": "20",
+   "set": {
+    "hook/treble": "#4",
+    "hook/ring": "#3",
+    "tail/ring": "#3",
+    "blade/length": 24.0,
+    "blade/width": 17.5,
+    "blade/cup_radius": 23.0,
+    "blade/thickness": 0.45
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna",
+   "base": true
+  },
+  {
+   "key": "zlota",
+   "finish": {
+    "blade_metal": "#f0c45a"
+   }
+  },
+  {
+   "key": "niebieska_sledziowa"
+  },
+  {
+   "key": "okon",
+   "finish": {
+    "blade_metal": "#f0c45a"
+   }
+  },
+  {
+   "key": "ukleja"
+  },
+  {
+   "key": "tygrys_fluo",
+   "finish": {
+    "blade_metal": "#f0c45a"
+   }
+  },
+  {
+   "key": "czarno_zloty",
+   "finish": {
+    "blade_metal": "#f0c45a"
+   }
+  },
+  {
+   "key": "bialy_z_czerwona_glowa"
+  },
+  {
+   "key": "rak",
+   "finish": {
+    "blade_metal": "#d98a5a"
+   }
+  },
+  {
+   "key": "czerwony",
+   "finish": {
+    "blade_metal": "#f0c45a"
+   }
+  }
+ ]
+}

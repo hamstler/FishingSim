@@ -1,0 +1,53 @@
+{
+ "id": "bait_martwa_rybka",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "livebait",
+ "game_bait_id": "martwa_rybka",
+ "hook": "hook_chinu_1_0_bronze",
+ "seed": 1,
+ "fish": {
+  "species": "płoć (Rutilus rutilus), dead bait",
+  "species_id": "ploc",
+  "length_mm": 80.0,
+  "hooked": "lip",
+  "lip_back_mm": 2.6,
+  "on_point": 0.45,
+  "yaw_deg": -90.0,
+  "pitch_deg": 0.0,
+  "status": "the game's own Meshy model of the species (assets/fish/meshy/ploc.glb), scaled to an 8 cm dead bait"
+ },
+ "budget_tris": 30000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "lip",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -3.0
+   ],
+   "radius_mm": 9.0,
+   "view": "q34"
+  },
+  {
+   "name": "lip_side",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -4.0
+   ],
+   "radius_mm": 11.0,
+   "view": "side"
+  }
+ ],
+ "dead": true,
+ "note": "dead bait: the game should not swim it (Motion none); it is twitched or dragged"
+}

@@ -15,6 +15,13 @@ namespace FishingSim.Game
         public float Hour { get; set; } = 7f;
         public Weather Weather { get; private set; } = Weather.Clear;
         public float TimeScale { get; set; } = 1f;
+
+        /// <summary>The sun, sky and fog change in steps of 1/StepsPerHour hours (2 game minutes in play; the marketing
+        /// director's timelapse takes use finer steps so the shadows glide).</summary>
+        public static float StepsPerHour = 30f;
+
+        /// <summary>The weather stays as set (the marketing director's takes: no random change mid-shot).</summary>
+        public bool HoldWeather { get; set; }
         public Material? Water { get; set; }
 
         /// <summary>0 by day .. 1 at night (lamps, windows).</summary>
@@ -120,7 +127,7 @@ namespace FishingSim.Game
             Murk = FishingSim.Core.Methods.Turbidity.Step(Murk, LastStepHours, Weather);
             if (Hour < before)
                 _nextWeather -= 24f;
-            if (Hour >= _nextWeather)
+            if (!HoldWeather && Hour >= _nextWeather)
             {
                 float r = _rng.NextFloat();
                 SetWeather(r < 0.5f ? Weather.Clear : r < 0.82f ? Weather.Cloudy : Weather.Rain);
@@ -143,7 +150,7 @@ namespace FishingSim.Game
             Storm(dt);
             HdLook.Tick();
             // the sun, sky and fog change in steps (2 game minutes or a noticeable change of the weather)
-            var state = (Mathf.Floor(Hour * 30f) / 30f, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
+            var state = (Mathf.Floor(Hour * StepsPerHour) / StepsPerHour, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             if (!state.Equals(_applied))
                 Apply();
             _rainMat?.SetFloat("_Shown", _rain > 0.02f ? Mathf.Clamp(_rain, 0.05f, 1f) : 0f);
@@ -217,7 +224,7 @@ namespace FishingSim.Game
 
         public void Apply()
         {
-            float hour = Mathf.Floor(Hour * 30f) / 30f;
+            float hour = Mathf.Floor(Hour * StepsPerHour) / StepsPerHour;
             // a jump of the clock (sleep, the smoke's times of day): the eye adapts at once
             // (its own last hour: SetWeatherNow clears _applied, and the smoke sets the weather before every view)
             if (!float.IsNaN(_exposureHour) && Mathf.Abs(Mathf.DeltaAngle(_exposureHour * 15f, hour * 15f)) > 0.25f * 15f)
@@ -267,6 +274,12 @@ namespace FishingSim.Game
             HdLook.Sky.aerosolDensity.Override(Mathf.Lerp(0.15f, 0.3f, _cloud) + 0.2f * _rain);
             // the night a little lighter (the user: one should see something), like the Built-in _SceneExposure
             HdLook.Exposure.compensation.Override(Mathf.Lerp(2.3f, 1.7f, day));   // the Built-in game's brightness (smoke frames' means)
+            // the night's exposure held in a narrow band (HdLook.NightEvMin/Max), opening to the day's as the sun rises:
+            // the eye stays adapted to the moonlight whichever way the angler looks; fully open until the sun is 1 degree
+            // down (the sunset keeps its own exposure), the night's from 11.5 degrees down (nautical dusk)
+            float bandDay = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, -0.02f, el));
+            HdLook.Exposure.limitMin.Override(Mathf.Lerp(HdLook.NightEvMin, -4f, bandDay));
+            HdLook.Exposure.limitMax.Override(Mathf.Lerp(HdLook.NightEvMax, 16f, bandDay));
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
             float golden = Mathf.Clamp01(1f - Mathf.Abs(el - 0.12f) / 0.16f) * (1f - _cloud * 0.8f);

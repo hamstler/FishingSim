@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Wierzba Sode #12 · haczyk",
+ "Size": 4.0,
+ "RealSize": 12,
+ "Strength": 1.39,
+ "WeightG": 0.013,
+ "Price": 4,
+ "RequiredLevel": 1,
+ "Stars": 1,
+ "Series": "wierzba_sode",
+ "Pattern": "sode",
+ "Eye": "spade",
+ "Finish": "red",
+ "WireMm": 0.335,
+ "Description": "Rozmiar #12, sode, czerwony, cienki drut 0.34 mm, jakość 1/5. Wytrzymałość 1.4 kg, rozgina się od 0.9 kg, trwałość niska, 0.013 g. Łopatka na czerwiu i ochotkę, prosta stal."
+}

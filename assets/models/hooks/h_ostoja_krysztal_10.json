@@ -1,0 +1,79 @@
+{
+ "id": "h_ostoja_krysztal_10",
+ "generator": "hook_series",
+ "generator_version": "0.4.0",
+ "series": "ostoja_krysztal",
+ "stars": 2,
+ "pattern": "crystal",
+ "eye": "spade",
+ "finish": "tin",
+ "size": 10,
+ "label": "#10",
+ "wire_mm": 0.38,
+ "length_mm": 13.93,
+ "hook_length_mm": 14.22,
+ "gape_mm": 5.4,
+ "throat_mm": 5.97,
+ "valid": true,
+ "mass_g": 0.0197,
+ "triangles": 806,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 40.8,
+  "point_tip": [
+   0.008766,
+   -0.009796,
+   -0.0
+  ],
+  "point_from_shank_mm": 8.77,
+  "status": "S (shape), P (wear: HookQuality)"
+ },
+ "points": {
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "SpadeTop": [
+   0.0,
+   0.00114,
+   -0.0
+  ],
+  "ShankTop": [
+   0.0,
+   0.00114,
+   -0.0
+  ],
+  "BendBottom": [
+   0.002891,
+   -0.013076,
+   -0.0
+  ],
+  "PointTip": [
+   0.00573,
+   -0.006725,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.002891,
+   -0.010458,
+   -0.0
+  ],
+  "BarbTip": [
+   0.005539,
+   -0.008164,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

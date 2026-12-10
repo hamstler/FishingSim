@@ -1,0 +1,106 @@
+{
+ "series": "bladebait",
+ "base_spec": "lure_bladebait_14_silver",
+ "id": "lure_bladebait_{size}",
+ "game": null,
+ "sizes": [
+  {
+   "key": "7",
+   "weight_g": 7,
+   "label": "7 g · 40 mm",
+   "set": {
+    "plate/length": 40.0,
+    "plate/height": 14.5,
+    "plate/thickness": 0.6,
+    "plate/hole_d": 1.3,
+    "hook/treble": "#12",
+    "rings/Line": "#1",
+    "rings/Hook1": "#1",
+    "rings/Hook2": "#1",
+    "hardware_mass_g": 0.6,
+    "lead/half_width": 2.0,
+    "finish/plate_mm": [
+     14.5,
+     40.0
+    ]
+   }
+  },
+  {
+   "key": "10",
+   "weight_g": 10,
+   "label": "10 g · 48 mm",
+   "set": {
+    "plate/length": 48.0,
+    "plate/height": 17.5,
+    "plate/thickness": 0.7,
+    "plate/hole_d": 1.4,
+    "hook/treble": "#10",
+    "hardware_mass_g": 0.8,
+    "lead/half_width": 2.3,
+    "finish/plate_mm": [
+     17.5,
+     48.0
+    ]
+   }
+  },
+  {
+   "key": "14",
+   "weight_g": 14,
+   "label": "14 g · 55 mm"
+  },
+  {
+   "key": "21",
+   "weight_g": 21,
+   "label": "21 g · 63 mm",
+   "set": {
+    "plate/length": 63.0,
+    "plate/height": 23.0,
+    "plate/thickness": 0.9,
+    "plate/hole_d": 1.7,
+    "hook/treble": "#6",
+    "rings/Line": "#3",
+    "rings/Hook1": "#3",
+    "rings/Hook2": "#3",
+    "hardware_mass_g": 1.6,
+    "lead/half_width": 3.0,
+    "finish/plate_mm": [
+     23.0,
+     63.0
+    ]
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna",
+   "base": true
+  },
+  {
+   "key": "zlota"
+  },
+  {
+   "key": "miedziana"
+  },
+  {
+   "key": "okoniowa"
+  },
+  {
+   "key": "srebrno_czerwona"
+  },
+  {
+   "key": "niebieska_sledziowa"
+  },
+  {
+   "key": "czarna_w_zolte_kropki"
+  },
+  {
+   "key": "srebrna_w_czerwone_kropki"
+  },
+  {
+   "key": "tygrysia_fluo"
+  },
+  {
+   "key": "zloto_czerwona"
+  }
+ ]
+}

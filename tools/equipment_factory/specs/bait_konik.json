@@ -1,0 +1,42 @@
+{
+ "id": "bait_konik",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "grasshopper",
+ "game_bait_id": "insect",
+ "hook": "hook_chinu_10_blacknickel",
+ "seed": 7,
+ "budget_tris": 6000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "grasshopper": {
+  "what": "Chorthippus-type field grasshopper (female)",
+  "length_mm": 20.0,
+  "antenna_mm": 8.0,
+  "wing_mm": 12.0,
+  "status": "S: Chorthippus spp. 13-25 mm, antennae ~ half the body, tegmina to the abdomen's end; colours P from photographs (olive-green / straw brown morphs)",
+  "colour_body": [0.47, 0.5, 0.24],
+  "colour_belly": [0.74, 0.7, 0.42],
+  "colour_dark": [0.17, 0.13, 0.07],
+  "colour_keel": [0.82, 0.78, 0.6],
+  "colour_wing": [0.44, 0.42, 0.23],
+  "colour_vein": [0.26, 0.23, 0.12],
+  "colour_costal": [0.58, 0.56, 0.33],
+  "colour_femur": [0.5, 0.5, 0.26],
+  "colour_tibia": [0.55, 0.38, 0.17],
+  "colour_eye": [0.32, 0.24, 0.14],
+  "hook_x_mm": 2.6,
+  "hook_z_mm": -0.3
+ },
+ "place": {"at": 0.5, "from": "bend_start", "to": "bend_end", "up": [0, 0, 1], "swing_deg": 0},
+ "bake_px": 1024,
+ "lod1_tris": 1500,
+ "macros": [
+  {"name": "pronotum", "at": "BaitHeld", "offset": [0, 0, 0], "radius_mm": 8.0, "view": "q34"},
+  {"name": "femur", "at": "BaitHeld", "offset": [0, -9, 0], "radius_mm": 8.0, "view": "side"}
+ ]
+}

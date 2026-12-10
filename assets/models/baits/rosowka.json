@@ -1,0 +1,120 @@
+{
+ "id": "bait_rosowka_threaded",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "worm",
+ "game_bait_id": "rosowka",
+ "hook": "hook_baitholder_4_bronze",
+ "hook_label": "#4",
+ "hook_size": 4,
+ "hook_length_mm": 22.0,
+ "lod": "game LOD0",
+ "triangles_bait": 4000,
+ "triangles_bait_master": 43624,
+ "budget": 4000,
+ "triangles_hook": 738,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    -0.77,
+    0.0,
+    20.878
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    8.524,
+    0.351,
+    9.694
+   ],
+   "gltf_m": [
+    0.009294,
+    -0.011184,
+    -0.000351
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    8.329,
+    0.091,
+    7.375
+   ],
+   "gltf_m": [
+    0.009098,
+    -0.013503,
+    -9.1e-05
+   ]
+  },
+  "EyeCentre": {
+   "hook_frame_mm": [
+    -0.77,
+    0.0,
+    20.878
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    4.393,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.005163,
+    -0.020878,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    8.786,
+    0.0,
+    4.801
+   ],
+   "gltf_m": [
+    0.009556,
+    -0.016076,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_rosowka_threaded_Hook",
+   "tris": 738
+  },
+  {
+   "name": "bait_rosowka_threaded_Worm",
+   "tris": 800
+  }
+ ],
+ "notes": [
+  "threaded: 28.6 mm on the wire (shank and bend), 96.4 mm hanging"
+ ],
+ "size_mb": 0.643,
+ "baked": {
+  "bait_rosowka_threaded_Worm": {
+   "col": "textures/bait_rosowka_threaded_Worm_col.png",
+   "nrm": "textures/bait_rosowka_threaded_Worm_nrm.png",
+   "orm": "textures/bait_rosowka_threaded_Worm_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_rosowka_threaded_lod1.glb",
+  "triangles_bait": 800,
+  "size_mb": 0.531
+ },
+ "installed_as": "rosowka"
+}

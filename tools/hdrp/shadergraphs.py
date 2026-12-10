@@ -19,7 +19,8 @@ A spec (SPECS below):
     options   surface opaque|transparent, blend alpha|additive|premultiply, clip, sided (0 off, 1 on, 2 flip,
               3 mirror), material standard|translucent|subsurface|anisotropy (HDRP Lit material types: anisotropy takes the
               TangentWS + Anisotropy blocks, translucent Thickness + TransmissionMask with HDRP's foliage diffusion profile:
-              thin-object transmission), coat (clear coat: CoatMask), pass (render queue type), zwrite, normal_space
+              thin-object transmission; subsurface takes profile "skin" for HDRP's Skin diffusion profile, else Foliage),
+              coat (clear coat: CoatMask), pass (render queue type), zwrite, normal_space
               tangent|world, fog (transparent), depth_prepass
 """
 import hashlib
@@ -31,6 +32,8 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "unity", "Assets", "Resources", "Shaders", "HD")
 FOLIAGE_PROFILE = "2384dbf2c1c420f45a792fbc315fbfb1"  # HDRP's FoliageDiffusionProfile.asset
+SKIN_PROFILE = "404820c4cf36ad944862fa59c56064f0"  # HDRP's SkinDiffusionProfile.asset (in the default profile list, like Foliage)
+PROFILES = {"foliage": FOLIAGE_PROFILE, "skin": SKIN_PROFILE}
 
 _counter = [0]
 
@@ -302,7 +305,7 @@ def build(spec):
                  "m_ObjectId": oid("slot", "diffusion"), "m_Id": 0, "m_DisplayName": "Diffusion Profile", "m_SlotType": 0,
                  "m_Hidden": False, "m_ShaderOutputName": "DiffusionProfileHash", "m_StageCapability": 2, "m_Value": 0.0,
                  "m_DefaultValue": 0.0, "m_Labels": [], "m_DiffusionProfile": {"selectedEntry": 0, "popupEntries": []},
-                 "m_SerializedDiffusionProfile": json.dumps({"diffusionProfileAsset": {"fileID": 11400000, "guid": FOLIAGE_PROFILE, "type": 2}}),
+                 "m_SerializedDiffusionProfile": json.dumps({"diffusionProfileAsset": {"fileID": 11400000, "guid": PROFILES[spec.get("profile", "foliage")], "type": 2}}),
                  "m_Version": 1})
         n = node("BlockNode", "SurfaceDescription.DiffusionProfileHash", [s], m_SerializedDescriptor="SurfaceDescription.DiffusionProfileHash")
         add(n)
@@ -508,6 +511,41 @@ spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world", ma
      frag=("FSTackleTexFrag", ["posOS", "posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale",
                               "_MRMap", "_MetalF", "_RoughF", "_Detail", "_Unit"],
            ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask", "TangentWS", "Anisotropy"]))
+
+# ---- the factory angler (Project Precision V0.4: Game/AnglerMotion) -------------------------------------------------
+# skin: subsurface scattering with HDRP's Skin profile; hair, brows, lashes: anisotropic strands, cut out, both faces;
+# eyes: the iris refracted under a wet cornea (clear coat); the model's own cornea (v03h on): clear, transparent, only
+# the highlights; cloth: woven micro-relief over the garment's normal map
+spec(name="Skin", hlsl="FSCharacter.hlsl", normal_space="world", material="subsurface", profile="skin", thickness=0.35,
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_MRMap", "tex", "white"), ("_UseMR", "float", 0.0), ("_Smooth", "float", 0.42), ("_Pores", "float", 1.0),
+            ("_PoreScale", "float", 900.0), ("_Thickness", "float", 0.35), ("_Cull", "float", 2.0)],
+     frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_MRMap", "_UseMR",
+                         "_Smooth", "_Pores", "_PoreScale", "_Thickness"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Thickness", "SubsurfaceMask"]))
+spec(name="Hair", hlsl="FSCharacter.hlsl", normal_space="world", material="anisotropy", clip=True, sided=1,
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_Smooth", "float", 0.55), ("_Cutoff", "float", 0.45), ("_StrandAxis", "float", 1.0), ("_Aniso", "float", 0.8), ("_Cull", "float", 0.0)],
+     frag=("FSHairFrag", ["normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Cutoff",
+                         "_StrandAxis", "_Aniso"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Alpha", "AlphaClipThreshold", "TangentWS", "Anisotropy"]))
+spec(name="Eye", hlsl="FSCharacter.hlsl", normal_space="world", coat=True,
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_Iris", "vector", (0.293, 0.291, 0.707, 0.703)),
+            ("_IrisRadius", "float", 0.11), ("_IrisDepth", "float", 0.0025), ("_Limbal", "float", 0.45), ("_Smooth", "float", 0.9),
+            ("_Cull", "float", 2.0)],
+     frag=("FSEyeFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "_MainTex", "_Color", "_Iris", "_IrisRadius", "_IrisDepth",
+                        "_Limbal", "_Smooth"],
+           ["BaseColor", "NormalWS", "Smoothness", "CoatMask"]))
+spec(name="Cornea", hlsl="FSCharacter.hlsl", normal_space="world", surface="transparent", blend="alpha",
+     props=[("_Color", "color", (1, 1, 1, 1)), ("_Smooth", "float", 0.97), ("_Alpha", "float", 0.06), ("_Cull", "float", 2.0)],
+     frag=("FSCorneaFrag", ["normalWS", "_Color", "_Smooth", "_Alpha"], ["BaseColor", "NormalWS", "Smoothness", "Alpha"]))
+spec(name="Cloth", hlsl="FSCharacter.hlsl", normal_space="world",
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_Smooth", "float", 0.15), ("_Weave", "float", 0.0), ("_Threads", "float", 900.0), ("_Detail", "float", 1.0), ("_Sheen", "float", 0.08),
+            ("_Cull", "float", 2.0)],
+     frag=("FSClothFrag", ["normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Weave",
+                          "_Threads", "_Detail", "_Sheen"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion"]))
 
 # ---- the lake ---------------------------------------------------------------------------------------------------------
 # two-sided: from under the water (WaterLook's underwater view) the surface shows the Snell window and the reflected water

@@ -1,0 +1,152 @@
+{
+ "id": "bait_ochotka",
+ "generator": "bait_build",
+ "generator_version": "0.3.2",
+ "kind": "worm",
+ "game_bait_id": "ochotka",
+ "hook": "hook_sode_16_red",
+ "seed": 3,
+ "budget_tris": 2600,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "rig": "head_once",
+ "at": 0.55,
+ "head_mm": 0.9,
+ "yaw_deg": 10,
+ "worm": {
+  "species": "Chironomus plumosus larva (ochotka, bloodworm)",
+  "length_mm": 15,
+  "diameter_mm": 1.1,
+  "segments": 12,
+  "clitellum_segments": [
+   0,
+   1
+  ],
+  "clitellum_swell": 0.0,
+  "status": "S: bait bloodworm 10-20 mm x 1-1.5 mm, 12 body segments (3 thoracic + 9 abdominal); colour P",
+  "colour_dorsal": [
+   0.62,
+   0.06,
+   0.07
+  ],
+  "colour_posterior": [
+   0.66,
+   0.08,
+   0.08
+  ],
+  "colour_ventral": [
+   0.74,
+   0.14,
+   0.13
+  ],
+  "colour_clitellum": [
+   0.62,
+   0.06,
+   0.07
+  ],
+  "colour_furrow": [
+   0.42,
+   0.03,
+   0.04
+  ],
+  "head_len": 0.05,
+  "tail_len": 0.08,
+  "tail_flatten": 0.0,
+  "furrow_width": 0.1,
+  "furrow_depth": 0.09,
+  "segment_warp": 0.0,
+  "ring_step": 0.1,
+  "around": 14
+ },
+ "hang": {
+  "sag": 0.2,
+  "curl": 0.12,
+  "curl_len": 7.0,
+  "tail_coil": 0.25,
+  "plane": [
+   0.5,
+   1,
+   0
+  ]
+ },
+ "macros": [
+  {
+   "name": "stitch",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    -0.5
+   ],
+   "radius_mm": 2.5,
+   "view": "q34"
+  },
+  {
+   "name": "head",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 1.6,
+   "view": "side"
+  },
+  {
+   "name": "tail",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    -11
+   ],
+   "radius_mm": 3.0,
+   "view": "side"
+  }
+ ],
+ "bloodworm": {
+  "status": "S: C. plumosus 4th instar: head capsule ~0.6 x 0.5 mm, yellow-brown, two eyespots a side; fused anterior prolegs and a pair of posterior prolegs with claws; 4 anal tubules; 2 pairs of long ventral tubules on abdominal segment 8; procerci with ~6 anal setae; colours P",
+  "head_mm": [
+   0.72,
+   0.48,
+   0.42
+  ],
+  "colour_head": [
+   0.58,
+   0.4,
+   0.14
+  ],
+  "colour_mouth": [
+   0.3,
+   0.17,
+   0.07
+  ],
+  "colour_claws": [
+   0.55,
+   0.36,
+   0.12
+  ],
+  "colour_anal": [
+   0.82,
+   0.5,
+   0.46
+  ],
+  "colour_setae": [
+   0.12,
+   0.08,
+   0.05
+  ],
+  "ventral_mm": 2.2,
+  "ventral_at": [
+   0.84,
+   0.9
+  ],
+  "anal_mm": 0.55,
+  "setae": 6,
+  "setae_mm": 0.65
+ }
+}

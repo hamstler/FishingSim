@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Ironwood Circle #2 · haczyk",
+ "Size": 8.6,
+ "RealSize": 2,
+ "Strength": 15.07,
+ "WeightG": 0.2045,
+ "Price": 28,
+ "RequiredLevel": 4,
+ "Stars": 4,
+ "Series": "ironwood_circle",
+ "Pattern": "circle",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.811,
+ "Description": "Rozmiar #2, circle, czarny nikiel, gruby drut 0.81 mm, jakość 4/5. Wytrzymałość 15.1 kg, rozgina się od 13.0 kg, trwałość wysoka, 0.20 g. Ostrze zagięte do trzonka, zacina się samo w kąciku pyska; sum."
+}

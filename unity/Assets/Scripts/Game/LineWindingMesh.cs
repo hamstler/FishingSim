@@ -1,3 +1,4 @@
+using FishingSim.Data;
 using UnityEngine;
 
 namespace FishingSim.Game
@@ -11,6 +12,11 @@ namespace FishingSim.Game
     /// Topology is fixed at Init; a fill change only rewrites the vertex positions (no allocation per frame).
     /// Put it under the spool's pivot (it oscillates and turns with the spool). Axis = the spool axis in that pivot's
     /// local space: the generator's +Y (towards the rod tip) arrives in Unity through glTF and glTFast as local -Z.
+    /// V0.3: the mesh is built along its own local +Y and the component turns its transform onto Axis, because the
+    /// FS/Tackle wound-line pattern (mode 10) reads the turns round object +Y. SetLine(line, metres) takes the
+    /// equipped LineData: the fill is metres / capacity for that diameter, the material is the line's kind (mono,
+    /// braid, fluoro), colour and diameter (the turns' pitch). Hundreds of metres are never geometry: only the
+    /// wound body's outer radius moves, the turns are the shader's.
     /// </summary>
     public sealed class LineWindingMesh : MonoBehaviour
     {
@@ -58,6 +64,31 @@ namespace FishingSim.Game
             Rebuild();
         }
 
+        /// <summary>Metres of line on the spool (clamped to this spool's capacity for that line).</summary>
+        public float Metres { get; private set; }
+
+        /// <summary>Winds <paramref name="metresOnSpool"/> of <paramref name="line"/> (its diameter sets the capacity,
+        /// its kind and colour the material). Only the vertex positions change when the metres change.</summary>
+        public void SetLine(LineData? line, float metresOnSpool)
+        {
+            Init();
+            float d = Mathf.Max(line?.Diameter ?? 0.25f, 0.04f);
+            float cap = CapacityMetres(d);
+            Metres = Mathf.Clamp(metresOnSpool, 0f, cap);
+            if (!ReferenceEquals(line, _line) || _renderer.sharedMaterial == null)
+            {
+                _line = line;
+                _renderer.sharedMaterial = Fishing.SpoolMaterial(line);
+                _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            SetFill(cap > 0f ? Metres / cap : 0f);
+        }
+
+        /// <summary>Changes only the metres (line paid out or reeled in): no new mesh, no new material.</summary>
+        public void SetMetres(float metresOnSpool) => SetLine(_line, metresOnSpool);
+
+        private LineData? _line;
+
         private void Awake() => Init();
 
         private void Init()
@@ -102,13 +133,14 @@ namespace FishingSim.Game
             if (_mesh == null)
                 return;
             _builtFill = Fill;
+            // built in the mesh's own frame: +Y along the spool axis, the transform turned onto Axis (set here, so an
+            // Axis changed after Awake applies too)
+            transform.localRotation = Quaternion.FromToRotation(Vector3.up, Axis.sqrMagnitude > 0f ? Axis.normalized : Vector3.back);
             bool visible = Fill > 0.0005f;
             _renderer.enabled = visible;
             if (!visible)
                 return;
-            Vector3 ax = Axis.sqrMagnitude > 0f ? Axis.normalized : Vector3.back;
-            Vector3 u = Vector3.Cross(ax, Mathf.Abs(ax.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-            Vector3 v = Vector3.Cross(ax, u);
+            Vector3 ax = Vector3.up, u = Vector3.right, v = Vector3.forward;
             float rw = WoundRadius(Fill);
             float core0 = CoreRadius, core1 = CoreRadius - WindingTaper;
             float depth = rw - (core0 + core1) * 0.5f;

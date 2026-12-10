@@ -27,8 +27,11 @@ def main():
         solids = fn()
         for pname, (solid, pivot) in solids.items():
             path = os.path.join(out, pname + ".glb")
-            V, T = tessellate(solid, 0.012, 0.12)
-            ntri = write_glb(path, pname, V, T)
+            # the exact solid as well (cad/lod.py tessellates it again for the game's levels of detail)
+            from OCP.BRepTools import BRepTools
+            BRepTools.Write_s(solid.wrapped, os.path.join(out, pname + ".brep"))
+            V, T, N = tessellate(solid, 0.012, 0.12)
+            ntri = write_glb(path, pname, V, T, N)
             bb = solid.bounding_box()
             manifest[pname] = {"pivot": pivot, "component": name, "valid": bool(solid.is_valid), "triangles": ntri,
                                "volume_mm3": round(solid.volume, 1),
@@ -42,6 +45,7 @@ def main():
         old = json.load(open(mp))
     old.update(manifest)
     old["_points"] = reel.points
+    old.setdefault("_report", {}).update({k: v for k, v in reel.report.items()})
     if hasattr(reel, "winding"):
         from cad.winding import capacity_m
         d = spec["line"]["diameter"]
@@ -50,6 +54,16 @@ def main():
         old["_winding"] = reel.winding
         old["_line_diameter"] = d
     json.dump(old, open(mp, "w"), indent=1)
+    if hasattr(reel, "winding") and not want:
+        # a full build rewrites parts.json: the winding meshes (Line_025..100) are made again with it, so the
+        # manifest always lists them (they were dropped once and the fill renders showed a bare spool)
+        import sys as _sys
+        from cad import winding as W
+        argv, _sys.argv = _sys.argv, ["winding", out]
+        try:
+            W.main()
+        finally:
+            _sys.argv = argv
 
 
 if __name__ == "__main__":

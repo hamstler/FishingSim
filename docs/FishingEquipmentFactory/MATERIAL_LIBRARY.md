@@ -68,3 +68,28 @@ Ograniczenia (W):
 ## Gra
 
 Do gry materiały trafiają przez **bake** (kolor, ORM, normal 4096 → 2048 na UV LOD-u gry). Ten etap jest jeszcze niezrobiony. Do tego czasu eksport GLB odłącza proceduralne wejścia i zostawia stałe współczynniki: kolor, metaliczność, chropowatość bazowa. Rowki toczenia, pory EVA i splot plecionki są więc w GLB niewidoczne. Znany błąd: połysk włókien EVA eksportuje się jako biała warstwa sheen, przez co gałka w GLB jest za jasna. Naprawi to bake albo zerowanie sheen przed eksportem.
+
+## Przynęty na haczyk (`efactory/bait_mat.py`, tylko węzły, bez pobranych tekstur)
+
+Wykończenia haczyków (`FINISHES`): nikiel, black nickel, brąz, czerwony lakier, złoto, PTFE (matowy szary).
+
+| Materiał | Zrobione z |
+|---|---|
+| robak | kolor z atrybutu „Col” (pierścienie, siodełko, pręga) z drobną zmiennością; SSS 0,45; plamisty mokry płaszcz (coat 0,3–0,9 z szumu); cienka warstwa 320 nm (opalizacja kutykuli); bump bruzd |
+| czerwiak | kremowy z „Col” (cień jelita, czarne haczyki gębowe); SSS 1,0 o promieniu (1, 0,78, 0,5) |
+| kukurydza | „Col” (kiełek, trzonek); chropowatość 0,3, coat 0,8, SSS 0,9 |
+| kulka | baza stała ze specu; szum plam; cętki: woronoj zaburzony szumem, losowy rozmiar i odcień komórki; bump ziarna i porów; sheen |
+| chleb | „Col” (cień w porach); bez połysku |
+| plecionka | bump splotu z UV (ping-pong) |
+| stoper | przezroczysty plastik |
+| linijka | satynowa stal, czarny tusz |
+| ziarno (v0.2: groch, kasza) | „Col”; SSS, coat, bump skórki |
+| konopie | „Col” (łuska z siateczką, biały środek w szczelinie); twarda błyszcząca łuska |
+| pellet | „Col” (mączka, ciemne drobiny); matowy, bump porów |
+| ciasto | „Col”; matowe, miękki SSS, bump od palców |
+| chityna (chrabąszcz, puszki głowowe) | „Col” (pokrywy, nalot, białe trójkąty); chropowatość 0,45, coat 0,22, sheen 0,15, bump |
+| pędrak | „Col” (przezroczysty kremowy, ciemny worek tylny, przetchlinki); SSS, mokry |
+| miękkie ciało (jętka) | „Col”; SSS |
+| skrzydło | membrana: transmisja 0,55, cienka warstwa, plamy z „Col”, żyłki z UV skrzydła (`_wing_veins`), bez culling |
+
+Do GLB (v0.2) idzie wypalony materiał (`bait_bake.py`): kolor, normalne i ORM (chropowatość) z pełnego materiału Cycles na nowe UV siatki gry, 512 px (owady i skórka 1024 px). Nie przechodzą: SSS, coat, cienka warstwa. Transmisja skrzydeł przechodzi od 0.3.1 jako alfa (specyfikacja `translucent`: drugi materiał BLEND na tych samych teksturach, alfa z jasności koloru). Żywiec zachowuje materiał modelu ryby z gry.

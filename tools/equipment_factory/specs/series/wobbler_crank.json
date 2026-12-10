@@ -1,0 +1,72 @@
+{
+ "series": "wobbler_crank",
+ "base_spec": "lure_crank_70_firetiger",
+ "id": "lure_crank_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_crank_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "50",
+   "length": 50,
+   "weight_g": 8,
+   "label": "50 DR",
+   "game_size": "5",
+   "set": {
+    "hooks/*/treble": "#10",
+    "hooks/*/ring": "#2",
+    "line_tie/ring": "#1"
+   }
+  },
+  {
+   "key": "70",
+   "length": 70,
+   "weight_g": 14,
+   "label": "70 DR",
+   "game_size": "7"
+  },
+  {
+   "key": "90",
+   "length": 90,
+   "weight_g": 22,
+   "label": "90 DR",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "tygrys_fluo",
+   "base": true
+  },
+  {
+   "key": "okon"
+  },
+  {
+   "key": "ploc"
+  },
+  {
+   "key": "czerwony"
+  },
+  {
+   "key": "rak"
+  },
+  {
+   "key": "clown"
+  },
+  {
+   "key": "czarno_zloty"
+  },
+  {
+   "key": "ukleja"
+  },
+  {
+   "key": "pstrag"
+  },
+  {
+   "key": "czarny"
+  }
+ ]
+}

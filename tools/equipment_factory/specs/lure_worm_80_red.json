@@ -1,0 +1,175 @@
+{
+ "generator": "lure_factory",
+ "generator_version": "0.6.0",
+ "type": "lure",
+ "family": "softbait_jig",
+ "units": "mm; +Y up, +Z nose; root origin = the jig hook eye's inner top (where the line pulls)",
+ "pose": {},
+ "wear": "new",
+ "lod": "master",
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "id": "lure_worm_80_red",
+ "shape": "worm",
+ "category": "softbait_worm_on_round_jig",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Crawler",
+  "size_label": "8 cm / 5 g",
+  "colour": "czerwony"
+ },
+ "game_item": "l_softbait_worm_8_czerwony",
+ "weight_g": 5,
+ "seed": 2008,
+ "mass_note": "the game's WeightG is the jig head's; the soft body adds its own mass",
+ "dimension_status": "(P) ball diameter from 5 g of lead; (S) #1 jig hook, 8 cm ringed straight-tail worm class (6.5 mm thick, tapering to a 1.5 mm tail, a smooth saddle at a third); station table and rings the generator's design",
+ "jig_head": {
+  "weight_g": 5,
+  "hook_mass_g": 0.4,
+  "collar_r": 1.7,
+  "collar_len": 4.5,
+  "hook": "#1",
+  "mat": "lead_paint",
+  "eye_d": 3.0,
+  "eye_angle": 58,
+  "eye_elev": 16
+ },
+ "soft_body": {
+  "length": 76.0,
+  "nose_round": 0.02,
+  "tail_round": 0.025,
+  "stations": [
+   [
+    0.0,
+    0.038,
+    -0.038,
+    0.038,
+    2.0
+   ],
+   [
+    0.06,
+    0.043,
+    -0.043,
+    0.043,
+    2.0
+   ],
+   [
+    0.26,
+    0.043,
+    -0.043,
+    0.043,
+    2.0
+   ],
+   [
+    0.3,
+    0.048,
+    -0.048,
+    0.048,
+    2.0
+   ],
+   [
+    0.37,
+    0.048,
+    -0.048,
+    0.048,
+    2.0
+   ],
+   [
+    0.41,
+    0.042,
+    -0.042,
+    0.042,
+    2.0
+   ],
+   [
+    0.6,
+    0.038,
+    -0.038,
+    0.038,
+    2.0
+   ],
+   [
+    0.8,
+    0.028,
+    -0.028,
+    0.028,
+    2.0
+   ],
+   [
+    0.93,
+    0.017,
+    -0.017,
+    0.017,
+    2.0
+   ],
+   [
+    1.0,
+    0.011,
+    -0.011,
+    0.011,
+    2.0
+   ]
+  ],
+  "rings": {
+   "t0": 0.42,
+   "t1": 0.9,
+   "count": 22,
+   "depth": 0.1,
+   "width": 0.2
+  },
+  "tail": {
+   "kind": "none"
+  },
+  "bone_t": [
+   0.3,
+   0.45,
+   0.58,
+   0.7,
+   0.8,
+   0.9
+  ]
+ },
+ "finish": {
+  "kind": "soft",
+  "soft_colour": [
+   0.477,
+   0.01,
+   0.006
+  ],
+  "pearl": 0.04,
+  "pearl_colour": [
+   0.9,
+   0.5,
+   0.5
+  ],
+  "glitter": 0.03,
+  "flake_mm": 0.25,
+  "glitter_colour": [
+   0.1005,
+   0.0049,
+   0.0039
+  ],
+  "sss": 0.5,
+  "head_colour": [
+   0.01,
+   0.01,
+   0.01
+  ],
+  "head_eye": [
+   0.89,
+   0.6921,
+   0.0331
+  ],
+  "colour_space": "linear (Blender base colour); from the game's sRGB colour"
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2000,
+  "lod3": 900
+ },
+ "references": "type study only (ringed straight-tail worm on a round jig head); no product copied"
+}
