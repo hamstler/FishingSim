@@ -603,6 +603,27 @@ def solve_all(rig, rod, reel, spec, log=print):
     top = np.array([0.0, stem_y + s["thumb_ahead"], s.get("thumb_height", 0.0125)])
     th = hs.thumb_to(local, G, top, ob)
     relax(hs, local, G, ob_r, log=log, label='ob (rotor round a turn)')
+    # the palm's skin by the knuckles sinks into the handle as the fingers close round it (v06, the palm on top of
+    # rod_raiden_270's 18 mm seat: -1.83 mm against QA's 1.5 in every clip): lift the hand off along the handle's
+    # radius at the palm and let the fingers close the gap again
+    pin = s.get("palm_in_mm", 0.6)
+    for _ in range(4):
+        c = hs.contacts(local, G, ob_r)
+        if c["palm"][0] >= -pin:
+            break
+        p = (G @ np.r_[hs.hand.palm_local, 1.0])[:3]
+        rad = ac.unit(np.array([p[0], 0.0, p[2]]))
+        lift = (-c["palm"][0] - pin + 0.2) * 0.001
+        G = G.copy()
+        G[:3, 3] += rad * lift
+        # each finger closes only by what its joints have left (curl adds on top of the current rotations)
+        lims = {f: tuple(max(0.0, lim_ - a_) for lim_, a_ in zip(ac.LIMITS_DEG[f], curls[f]))
+                for f in ("index", "middle", "ring", "pinky")}
+        more = hs.curl(local, G, ob_r, tuple(f for f in lims if max(lims[f]) > 1.0), limits=lims)
+        for f in more:
+            curls[f] = [round(a + b, 2) for a, b in zip(curls[f], more[f])]
+        log(f"[grip] right seat: palm {c['palm'][0]} mm in the {c['palm'][1]}, the hand lifted {lift * 1000:.2f} mm, "
+            f"the fingers closed {more}")
     c = hs.contacts(local, G, ob_r)
     log(f"[grip] right seat: curls {curls}, thumb {th['err_mm']} mm, contacts {c}")
     out["right_seat"] = pack(hs, local, G, dict(contacts=c, curls=curls, anchor="rod", stem_y=stem_y))
@@ -747,7 +768,10 @@ def solve_all(rig, rod, reel, spec, log=print):
     fr = reel.part_frames(theta_pick, 0.0)
     bf = reel_in_rod @ fr["Bail"]
     obb = transformed(ob, bf)
-    V = reel.parts["Bail"][0]
+    # every part of the bail group: the family reels split it by finish (hokuto c2500s: "Bail" is only the arms by the
+    # roller, the wire is "Bail_polished_d1d1d6"), and the arms alone put the apex beside the roller on the right, so
+    # the left hand reached round under the reel (v06 round 1: wrist flex 150 deg in cast_prep and bail_close_hand)
+    V = np.concatenate([V_ for k_, (V_, F_, g_) in reel.parts.items() if k_.split("_")[0] == "Bail"])
     rr = np.linalg.norm(V[:, 1:] - 0.0, axis=1)
     # the wire's part the left hand meets first: on the outer half of the wire (not the arms), the leftmost and
     # frontmost in the reel's frame (x towards the crank, y forwards)
