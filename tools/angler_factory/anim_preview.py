@@ -51,7 +51,9 @@ def scene_for(rig, rod, reel, reel_in_rod, fr, frames, tex_dir, res, closeup, li
         for key, (V, F, grp) in reel.parts.items():
             k = key.split("_")[0]
             M = Mrod @ reel_in_rod @ (pf[k] if k in pf else pf[grp])
-            rigid["reel_" + key] = (V, F, sc.REEL_FINISH.get(key, "gunmetal"), M)
+            fins = getattr(reel, "finish", None)
+            mat = sc.family_finish(fins[key]) if fins else sc.REEL_FINISH.get(key, "gunmetal")
+            rigid["reel_" + key] = (V, F, mat, M)
         # the line: roller -> guides -> tip -> towards the water (bail open: from the spool's lip, loosely)
         ex = (Mrod @ reel_in_rod @ np.r_[reel.line_exit(th, ba), 1.0])[:3]
         gp = rod.guide_points(bend)

@@ -516,7 +516,17 @@ class Rod:
                 V = m["V"] @ m["world"][:3, :3].T + m["world"][:3, 3]
             self.parts[name] = (V, m["F"], seg)
         self.points = {k: v[:3, 3].copy() for k, v in named.items() if k.startswith(("LineGuidePoint", "RodTip",
-                                                                                     "RodRoot", "ReelMount", "GripPoint"))}
+                                                                                     "RodRoot", "ReelMount", "GripPoint",
+                                                                                     "RearGripPoint"))}
+        # the rod catalogue's json (mounts_m) is the source where it gives a point (the handles differ by style)
+        for k, v in self.info.get("mounts_m", {}).items():
+            if k in ("ReelMount", "GripPoint", "RearGripPoint", "RodRoot", "RodTip") and len(v) == 3:
+                self.points[k] = np.array(v, np.float64)
+        # the handle's diameters (m): at GripPoint (the right hand on the seat) and at RearGripPoint (the left hand
+        # on the rear grip); None where the json has none (the bench rod: the grips' spec gives them)
+        g = self.info.get("grip", {})
+        self.grip_radius = 0.0005 * g["diameter_mm_at_grip"] if "diameter_mm_at_grip" in g else None
+        self.rear_radius = 0.0005 * g["diameter_mm_rear"] if "diameter_mm_rear" in g else None
         self.guide_seg = {}
         for k in range(8):
             for s in range(10):
@@ -594,6 +604,9 @@ class Reel:
     def __init__(self, glb, level="L1"):
         self.path = glb
         self.info = json.load(open(glb[:-4] + ".json"))
+        if "points" in self.info and "pivots" not in self.info:
+            self._family(glb, level)
+            return
         meshes, named = load_glb_meshes(glb)
         self.piv = {k: np.array(v, np.float64) for k, v in self.info["pivots"].items()}
         self.parts = {}          # name -> (V in its pivot frame, F, group)
@@ -634,6 +647,68 @@ class Reel:
         self.drag_radius = float(np.percentile(rr, 98))
         # foot point (top of the foot) and placement on the rod: rod = reel + offset, no rotation
         self.foot = np.array(self.info["foot"], np.float64)
+        self.bail_axis = np.array([1.0, 0.0, 0.0])
+        self.line_exit_pt = np.array(self.info["line_exit"], np.float64)
+        self.wound_diameter = None
+
+    def _family(self, glb, level):
+        """A reel of the equipment factory's family (family/game/reel_*.json: groups with pivots, points, real):
+        the same frame as reel_spin_3000 (+Y spool axis forwards, +Z towards the foot, crank at -X). Its meshes are
+        named <group>_<finish>_<colour>_<level>; the drag knob is the Spool group's part in front of DragPivot, the
+        knob the Crank group's part round KnobPivot (the parts are found by place, not by name)."""
+        info = self.info
+        pts = {k: np.array(v, np.float64) if isinstance(v, list) else v for k, v in info["points"].items()}
+        self.points = pts
+        meshes, named = load_glb_meshes(glb)
+        self.piv = {g: np.array(v["pivot"], np.float64) for g, v in info["groups"].items()}
+        self.parts = {}
+        self.finish = {}         # part key -> its material name (<finish>_<rgb hex>), for the renders
+        lv = "_L" + level.lstrip("L")
+        for name, m in meshes.items():
+            if not name.endswith(lv):
+                continue
+            grp = name.split("_")[0]
+            fin = name[len(grp) + 1:-len(lv)]
+            V = m["V"] @ m["world"][:3, :3].T + m["world"][:3, 3] - self.piv[grp]
+            Vr = V + self.piv[grp]
+            part = grp
+            if grp == "Spool" and Vr[:, 1].min() >= pts["DragPivot"][1] - 0.002:
+                part = "DragKnob"
+            if grp == "Crank" and np.linalg.norm(Vr.mean(0) - pts["KnobGrip"]) < np.linalg.norm(
+                    Vr.mean(0) - pts["HandlePivot"]):
+                part = "Knob"
+            key = part if part not in self.parts else part + "_" + fin
+            self.parts[key] = (V, m["F"], grp)
+            self.finish[key] = fin
+        assert "Knob" in self.parts and "DragKnob" in self.parts, f"{glb}: no knob or drag knob found"
+        real = info.get("real", {})
+        self.ratio = float(real.get("gear_ratio", 5.2))
+        self.stroke = 0.001 * float(real.get("stroke_mm", 15.0))
+        self.open_deg = float(pts.get("BailOpenDeg", 130.0))
+        self.bail_sign = float(pts.get("BailOpenSign", -1.0))
+        ax = np.array(pts.get("BailAxis", [1.0, 0.0, 0.0]), np.float64)
+        self.bail_axis = ax / np.linalg.norm(ax)
+        self.knob = pts["KnobPivot"]
+        kv = self.parts["Knob"][0]
+        self.knob_centre = kv.mean(0)
+        u, s_, vt = np.linalg.svd(kv - kv.mean(0))
+        a_ = vt[0] if abs(vt[0][0]) > 0.7 else np.array([1.0, 0.0, 0.0])
+        self.knob_axis = a_ * np.sign(a_[0])
+        r = kv - self.knob_centre
+        rr = np.linalg.norm(r - np.outer(r @ self.knob_axis, self.knob_axis), axis=1)
+        self.knob_radius = float(np.percentile(rr, 95))
+        span = r @ self.knob_axis
+        self.knob_length = float(span.max() - span.min())
+        self.arm = float(np.linalg.norm((self.knob_centre)[1:]))
+        dk = self.parts["DragKnob"][0]
+        self.drag_centre = dk.mean(0)
+        self.drag_front = float(dk[:, 1].max())
+        rr = np.linalg.norm(dk[:, [0, 2]] - self.drag_centre[[0, 2]], axis=1)
+        self.drag_radius = float(np.percentile(rr, 98))
+        self.foot = pts["ReelFoot"]
+        self.line_exit_pt = pts["LineExitPoint"]
+        w = info.get("winding", {})
+        self.wound_diameter = 0.002 * float(w["MaxWindingRadius"]) if "MaxWindingRadius" in w else None
 
     def place_on(self, reel_mount):
         return M4(t=np.asarray(reel_mount) - self.foot)
@@ -644,7 +719,7 @@ class Reel:
         th = theta
         crank = M4(R=rot([1.0, 0.0, 0.0], -th), t=self.piv["Crank"])
         rotor = M4(R=rot([0.0, 1.0, 0.0], -self.ratio * th), t=self.piv["Rotor"])
-        bail_l = M4(R=rot([1.0, 0.0, 0.0], self.bail_sign * np.radians(self.open_deg) * bail),
+        bail_l = M4(R=rot(self.bail_axis, self.bail_sign * np.radians(self.open_deg) * bail),
                     t=self.piv["Bail"] - self.piv["Rotor"])
         s = 0.5 * (1.0 - np.cos(th))
         # slip: the spool turning backwards on its drag (rad, > 0 = giving line: anticlockwise seen from the front)
@@ -674,7 +749,7 @@ class Reel:
 
     def line_exit(self, theta, bail=0.0):
         """The line roller's top (where the line leaves the reel) in the reel frame for a crank angle."""
-        p = np.array(self.info["line_exit"], np.float64)
+        p = np.asarray(self.line_exit_pt, np.float64)
         fr = self.part_frames(theta, bail)
         # the json point is at the export pose (theta 0, rotor 0)
         return fr["Rotor"][:3, :3] @ (p - self.piv["Rotor"]) + fr["Rotor"][:3, 3]

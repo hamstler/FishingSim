@@ -16,6 +16,7 @@ gives: the hand bone's 4x4 in that frame, the finger and thumb local rotations, 
   left_bail      thumb and index on the bail wire near its apex (opening/closing the bail by hand)
   left_drag      thumb, index and middle fingertips on the front drag knob's rim
 """
+import os
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
@@ -538,6 +539,15 @@ def solve_all(rig, rod, reel, spec, log=print):
     out = {}
     reel_in_rod = reel.place_on(rod.points["ReelMount"])
     stem_y = float(reel_in_rod[1, 3] + reel.foot[1])
+    # from_rod: the handle's diameters and the rear grip's place come from the rod's json (grip, mounts_m), not the
+    # spec's numbers for the bench rod (the catalogue's handles differ by style)
+    from_rod = bool(spec.get("from_rod"))
+    r_seat = rod.grip_radius if (from_rod and rod.grip_radius) else 0.0115
+    r_rear = rod.rear_radius if (from_rod and rod.rear_radius) else 0.0128
+    butt_y = float(rod.points["RearGripPoint"][1]) if (from_rod and "RearGripPoint" in rod.points)         else float(spec["left_butt"]["y"])
+    if from_rod and "GripPoint" in rod.points:
+        log(f"[grip] rod {os.path.basename(rod.path)}: seat r {r_seat * 1000:.2f} mm, rear r {r_rear * 1000:.2f} mm "
+            f"at y {butt_y:.3f}; GripPoint y {rod.points['GripPoint'][1]:.3f}, the reel's stem y {stem_y:.3f}")
     theta_pick = spec.get("pick_theta_turns", 0.0) * 2 * np.pi
     ob = rod_obstacles(rod, reel, reel_in_rod, theta_pick)
     ob0 = rod_obstacles(rod, reel, reel_in_rod, 0.0)       # the crank at 0: the knob and drag grips' anchor angle
@@ -564,7 +574,7 @@ def solve_all(rig, rod, reel, spec, log=print):
     s = spec["right_seat"]
     for f, a in s["pre_flex"].items():
         hs.set_flex(local, f, a)
-    G = wrap(hs, ob, local, stem_y, s["palm_roll_deg"], s["cross_deg"], 0.0115, stem_y=stem_y, log=log,
+    G = wrap(hs, ob, local, stem_y, s["palm_roll_deg"], s["cross_deg"], r_seat, stem_y=stem_y, log=log,
              label="right seat", lateral=s.get("lateral", 0.0))
     for f in ("index", "middle", "ring", "pinky"):
         hs.set_flex(local, f, [0, 0, 0], splay=s["splay"].get(f, 0.0))
@@ -601,11 +611,11 @@ def solve_all(rig, rod, reel, spec, log=print):
     b = spec["left_butt"]
     for f, a in b["pre_flex"].items():
         hl.set_flex(local, f, a)
-    Gb = wrap(hl, ob, local, b["y"], b["palm_roll_deg"], b["cross_deg"], 0.0128, log=log, label="left butt")
+    Gb = wrap(hl, ob, local, butt_y, b["palm_roll_deg"], b["cross_deg"], r_rear, log=log, label="left butt")
     for f in ("index", "middle", "ring", "pinky"):
         hl.set_flex(local, f, [0, 0, 0])
     curls = hl.curl(local, Gb, ob, ("index", "middle", "ring", "pinky"))
-    th = hl.thumb_to(local, Gb, np.array([0.004, b["y"] + 0.03, 0.0135]), ob)
+    th = hl.thumb_to(local, Gb, np.array([0.004, butt_y + 0.03, r_rear + 0.0007]), ob)
     relax(hl, local, Gb, ob, log=log, label='ob')
     c = hl.contacts(local, Gb, ob)
     log(f"[grip] left butt: curls {curls}, thumb {th['err_mm']} mm")
