@@ -374,3 +374,34 @@ Dzięki temu render w Cycles pokazuje to, co pokaże gra.
 5. ~~Włosy, brwi, rzęsy~~ (karty pasm z własnego kodu zamiast krzywych Blendera; zrobione, wyżej).
 6. ~~Oczy: rogówka z refrakcją, cień powieki~~ (zrobione; linia łez jeszcze nie).
 7. Rendery z HDRI (dzień, złota godzina), zbliżenia, QA, raport do akceptacji.
+
+## Mniejsza dłoń (2026-12-10, build `v03m`)
+
+Decyzja użytkownika („1A”): dłoń wędkarza ma być mniejsza. Pomiar w grze (angler-game, build 25, v03l, wzrost 1691 mm) dał 196 mm od stawu nadgarstka do czubka środkowego palca, dłoń szeroką na 100 mm w kostkach i środkowy palec 21×27 mm. Cel: ~180 mm, ~85 mm, ~18×17 mm; paznokcie i stawy bez zmian.
+
+`body.resize_hands` (spec V0.3: `body_override.hands`, więc wcześniejsze wersje się nie zmieniają):
+
+1. Cała dłoń ×0,9 wokół stawu nadgarstka, mieszane wagą kości dłoni i palców. Nadgarstek, gdzie przejmuje przedramię, zostaje na miejscu, a paznokcie i stawy zmniejszają się w tej samej proporcji.
+2. Każdy palec pocieniony wokół swoich kości: w poprzek dłoni ×0,93, w głąb ×0,86; kciuk równo ×0,895.
+
+Stawy dłoni przesuwają się z tą samą skalą, więc kości są tylko krótsze. Liczba, nazwy i hierarchia kości są bez zmian.
+
+Pomiar (`hand_measure.py`, ta sama metoda dla obu buildów; liczby różnią się nieco od pomiaru w grze):
+
+| | v03l | **v03m** |
+|---|---|---|
+| nadgarstek → czubek środkowego palca | 200,0 mm | **179,9 mm** |
+| szerokość dłoni w kostkach | 94,8 mm | **84,7 mm** |
+| środkowy palec (szer. × gł.) | 21,5 × 22,0 mm | **18,4 × 17,3 mm** |
+| wskazujący | 21,0 × 20,5 | 17,9 × 16,4 |
+| serdeczny | 20,3 × 21,1 | 17,7 × 16,7 |
+| mały | 17,7 × 16,7 | 15,5 × 13,2 |
+| kciuk | 20,7 × 23,6 | 16,8 × 19,2 |
+
+QA v03m:
+
+- `cloth_qa` PASS, `see_qa` 0;
+- `rig_qa` jak v03l (sekcja rig identyczna; alignment i weights wypadają tak jak wcześniej, z różnicą ±0,01 % na spodniach);
+- wzrost bez zmian.
+
+`render.py --hands`: cztery kadry lewej dłoni, ustawione od końca rękawa, więc buildy z różnymi dłońmi mają te same kadry. Porównanie: `renders/angler_v0.3_hands_before_after.jpg`.

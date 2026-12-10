@@ -765,6 +765,7 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
 def build(spec_path, out_dir, size, folds=None):
     spec = json.load(open(spec_path, encoding="utf-8"))
     body_spec = json.load(open(os.path.join(os.path.dirname(spec_path), spec["body_spec"]), encoding="utf-8"))
+    body_spec.update(spec.get("body_override", {}))     # e.g. V0.3's smaller hands, without touching V0.1's spec
     assets = cl.DEFAULT_ASSETS
     ctx = bd.make_body(body_spec, bd.DEFAULT_SRC)
     V, nbody, Wb = ctx["V"], ctx["nbody"], ctx["W"]

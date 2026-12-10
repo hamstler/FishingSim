@@ -443,6 +443,27 @@ def blender_main(npz, compare, out, closeups=False):
                      ("denim_thigh", Vector((cx + 0.1, cy, top - 1.0)), (0.2, -1, 0.0), 0.45),
                      ("leather_boot", feet, (0.5, -1, 0.35), 0.55),
                      ("canvas_hat", head + Vector((0, 0, 0.1)), (0.3, -1, 0.4), 0.5)]
+        if closeups == "hands":
+            # the left hand from four sides, framed from the sleeve's end (not from the hand), so builds with
+            # different hands share the frames
+            dg = bpy.context.evaluated_depsgraph_get()
+            sh = [x for x in o if x.name.endswith("_Shirt")]
+            ev = sh[0].evaluated_get(dg)
+            me = ev.to_mesh()
+            co = np.empty(len(me.vertices) * 3)
+            me.vertices.foreach_get("co", co)
+            M = np.array(ev.matrix_world)
+            S_ = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+            ev.to_mesh_clear()
+            sl = S_[S_[:, 0] < lo[0] + 0.25 * (hi[0] - lo[0])]         # the left sleeve (the arms stand out wide)
+            z0 = sl[:, 2].min()
+            end = sl[sl[:, 2] < z0 + 0.02].mean(0)
+            up = sl[(sl[:, 2] > z0 + 0.10) & (sl[:, 2] < z0 + 0.14)].mean(0)
+            along = (end - up) / np.linalg.norm(end - up)                  # down the forearm
+            at = Vector(end + 0.09 * along)
+            shots = [("hand_out", at, (-1, -0.25, 0.05), 0.55), ("hand_front", at, (0, -1, 0.05), 0.55),
+                     ("hand_palm", at + Vector((0.01, 0, 0)), (0.45, -1, -0.3), 0.5),
+                     ("fingers", at + Vector((0, 0, -0.05)), (-0.7, -1, 0.15), 0.32)]
         if closeups == "face":
             # the skin and the eyes up close: the face, one eye, the cheek and stubble, the back of a hand
             def verts(nm):
@@ -576,18 +597,20 @@ def prepare(model_path, out, npz_name="poses.npz", textured=False):
     return [p[0] for p in poses]
 
 
-def closeup_sheet(out, title, cloth=False, face=False, fabric=False):
+def closeup_sheet(out, title, cloth=False, face=False, fabric=False, hands=False):
     from PIL import Image, ImageDraw
     names = ["head_front", "head_side", "head_back", "head_below", "collar_front", "collar_back", "cuff", "boots"]
     if cloth:
         names = ["chest", "back", "sleeve", "waist", "knees", "legs_side"]
     if face:
         names = ["face_front", "face_three", "eye", "cheek", "hand"]
+    if hands:
+        names = ["hand_out", "hand_front", "hand_palm", "fingers"]
     if fabric:
         names = ["linen_sleeve", "linen_collar", "canvas_vest", "denim_thigh", "leather_boot", "canvas_hat"]
     ims = [Image.open(os.path.join(out, f"close_{n}.png")).convert("RGB") for n in names]
     w, h = ims[0].size
-    cols = 3 if (cloth or face or fabric) else 4
+    cols = 2 if hands else 3 if (cloth or face or fabric) else 4
     sheet = Image.new("RGB", (w * cols, h * 2 + 50), (245, 245, 245))
     dr = ImageDraw.Draw(sheet)
     dr.text((12, 10), f"{title}: close-ups of the modelled pose (Cycles)", fill=(20, 20, 20), font=font(30))
@@ -595,7 +618,7 @@ def closeup_sheet(out, title, cloth=False, face=False, fabric=False):
         x, y = (i % cols) * w, 50 + (i // cols) * h
         sheet.paste(im, (x, y))
         dr.text((x + 10, y + 8), n, fill=(30, 30, 30), font=font(22))
-    sheet.save(os.path.join(out, "sheet_cloth.png" if cloth else "sheet_face.png" if face else
+    sheet.save(os.path.join(out, "sheet_cloth.png" if cloth else "sheet_face.png" if face else "sheet_hands.png" if hands else
                             "sheet_fabric.png" if fabric else "sheet_closeups.png"))
 
 
@@ -665,13 +688,14 @@ def main():
     ap.add_argument("--face", action="store_true", help="only close-ups of the skin and the eyes (face, eye, cheek, hand)")
     ap.add_argument("--fabric", action="store_true", help="only close-ups of the photographed cloth (sleeve, collar, vest, "
                     "thigh, boot, hat from 0.35-0.5 m)")
+    ap.add_argument("--hands", action="store_true", help="only close-ups of the left hand (framed from the sleeve's end)")
     a = ap.parse_args()
-    if a.closeups or a.cloth or a.face or a.fabric:
+    if a.closeups or a.cloth or a.face or a.fabric or a.hands:
         prepare(a.model, a.out, textured=a.textured)
-        mode = "cloth" if a.cloth else "face" if a.face else "fabric" if a.fabric else "closeups"
+        mode = "cloth" if a.cloth else "face" if a.face else "fabric" if a.fabric else "hands" if a.hands else "closeups"
         subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
                         os.path.join(a.out, "poses.npz"), "-", a.out, mode], check=True)
-        closeup_sheet(a.out, a.title, cloth=a.cloth, face=a.face, fabric=a.fabric)
+        closeup_sheet(a.out, a.title, cloth=a.cloth, face=a.face, fabric=a.fabric, hands=a.hands)
         print("[render] close-ups in", a.out)
         return
     labels = prepare(a.model, a.out, textured=a.textured)
