@@ -3,6 +3,7 @@
 
     python -I tools/unity/angler_import.py [--v03 DIR_OR_GLB] [--v05 DIR] [--out DIR] [--max 2048]
     python -I tools/unity/angler_import.py --gear-only [--rod rod_raiden_270] [--reel reel_r001_hokuto_szczyt_c2500s]
+    python -I tools/unity/angler_import.py --clips-only [--v05 DIR]
 
 Defaults: the newest builds in X:/Gra/angler-factory-builds (v03* with angler_v03.glb, v05 with angler_anim_v05.glb)
 into unity/Assets/StreamingAssets/Models/angler. Run it again when the model-catalog session releases the final V0.3 or
@@ -538,7 +539,13 @@ def main():
     ap.add_argument("--rod", default="rod_raiden_270", help="the angler's factory rod (rod_catalog/<id>)")
     ap.add_argument("--reel", default="reel_r001_hokuto_szczyt_c2500s", help="the angler's factory reel (family/game/<id>)")
     ap.add_argument("--gear-only", action="store_true", help="only the rod and the reel")
+    ap.add_argument("--clips-only", action="store_true", help="only the V0.5 clips (the body as it is)")
     a = ap.parse_args()
+    if a.clips_only:
+        v05 = a.v05 or os.path.join(BUILDS, "v05")
+        print("V0.5 from " + v05 + " into " + a.out)
+        clips(os.path.join(v05, "angler_anim_v05.glb"), os.path.join(v05, "clips.json"), a.out)
+        return
     gear(a.rod, a.reel, os.path.dirname(a.out))
     if a.gear_only:
         return

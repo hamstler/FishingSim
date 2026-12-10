@@ -81,6 +81,8 @@ namespace FishingSim.Game
             public AnimationState State = null!;
             public float Length = 1f, TurnsPerSecond, Release = -1f, Back = -1f, PumpTop = -1f;
             public bool Loop;
+            /// <summary>The clip's events (s): release, hook_set, grab, drag_turned, ...</summary>
+            public readonly System.Collections.Generic.Dictionary<string, float> Events = new();
         }
 
         private sealed class Arm
@@ -250,6 +252,10 @@ namespace FishingSim.Game
                     float turns = j.Value<float?>("crank_turns_total") ?? 0f;
                     c.TurnsPerSecond = c.Length > 0f ? turns / c.Length : 0f;
                     c.Release = (j["events"] as JObject)?.Value<float?>("release") ?? -1f;
+                    if (j["events"] is JObject events)
+                        foreach (var e in events.Properties())
+                            if (e.Value.Type is JTokenType.Float or JTokenType.Integer)
+                                c.Events[e.Name] = (float)e.Value;
                     c.Back = j.Value<float?>("back_s") ?? -1f;
                     if (j["rod_pitch_curve"] is JArray pitch && pitch.Count > 1)
                     {
@@ -2224,7 +2230,8 @@ namespace FishingSim.Game
 
         /// <summary>
         /// The smoke's turnaround: <paramref name="pose"/> (its hands and IK) held still on <paramref name="clip"/> at
-        /// <paramref name="u"/> of its length, or at its mark: "back" (the cast's top), "release", "pump" (the pump's top).
+        /// <paramref name="u"/> of its length, or at its mark: "back" (the cast's top), "pump" (the rod's highest pitch) or
+        /// one of the clip's events ("release", "hook_set", "grab", "drag_turned").
         /// Null lets the angler run again (Auto from <paramref name="auto"/>). Returns the time held (s), -1 without the clip.
         /// </summary>
         public float Still(Pose pose, string? clip, float u = 0.5f, string? mark = null, bool auto = true)
@@ -2240,6 +2247,7 @@ namespace FishingSim.Game
                 "back" when c.Back > 0f => c.Back,
                 "release" when c.Release > 0f => c.Release,
                 "pump" when c.PumpTop > 0f => c.PumpTop,
+                { } e when c.Events.TryGetValue(e, out float at) => at,
                 _ => u * c.Length,
             };
             Auto = false;

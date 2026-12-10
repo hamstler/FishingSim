@@ -338,20 +338,40 @@ namespace FishingSim.Game
                         ("02_przygotowanie_rzutu", AnglerMotion.Pose.CastPrep, "cast_prep", 0.8f, null),
                         ("03_zamach_w_tyl", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "back"),
                         ("04_wypuszczenie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "release"),
-                        ("05_po_rzucie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.97f, null),
+                        ("05_wymach", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0f, "reach"),
+                        ("05b_koniec_rzutu", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.97f, null),
                         ("06_zamkniecie_kablaka", AnglerMotion.Pose.BailCloseCrank, "bail_close_crank", 0.5f, null),
                         ("07_zwijanie", AnglerMotion.Pose.Reel, "reel_loop", 0.25f, null),
-                        ("08_zaciecie", AnglerMotion.Pose.Strike, "strike", 0.5f, null),
+                        ("08_zaciecie", AnglerMotion.Pose.Strike, "strike", 0.5f, "pump"),
                         ("09_hol_trzymanie", AnglerMotion.Pose.FightHold, "fight_hold", 0.5f, null),
                         ("10_hol_pompowanie", AnglerMotion.Pose.FightPump, "fight_pump", 0.5f, "pump"),
-                        ("11_ladowanie_ryby", AnglerMotion.Pose.Land, "land_hand", 0.6f, null),
-                        ("12_hamulec_dokrecanie", AnglerMotion.Pose.DragTighten, "drag_tighten", 0.5f, null),
-                        ("13_hamulec_luzowanie", AnglerMotion.Pose.DragLoosen, "drag_loosen", 0.5f, null),
+                        ("11_ladowanie_ryby", AnglerMotion.Pose.Land, "land_hand", 0.6f, "grab"),
+                        ("12_hamulec_dokrecanie", AnglerMotion.Pose.DragTighten, "drag_tighten", 0.5f, "drag_turned"),
+                        ("13_hamulec_luzowanie", AnglerMotion.Pose.DragLoosen, "drag_loosen", 0.5f, "drag_turned"),
                     };
                     side.fieldOfView = 42f;
                     foreach (var (poseName, pose, clip, u, mark) in poses)
                     {
-                        float heldAt = npc.Still(pose, clip, u, mark);
+                        float heldAt;
+                        if (mark == "reach")
+                        {
+                            // the follow-through: the moment after the release when the right hand is farthest forward
+                            float release = npc.Still(pose, clip, 0f, "release"), length = npc.Still(pose, clip, 1f);
+                            var handR = System.Array.Find(root.GetComponentsInChildren<Transform>(), t => t.name == "hand_r");
+                            float bestU = 0.97f, best = float.MinValue;
+                            for (float t = release; handR != null && length > 0f && t <= length; t += 0.05f)
+                            {
+                                npc.Still(pose, clip, t / length);
+                                yield return null;
+                                yield return new WaitForEndOfFrame();
+                                float ahead = Vector3.Dot(handR.position - root.position, root.forward);
+                                if (ahead > best) { best = ahead; bestU = t / length; }
+                            }
+                            heldAt = npc.Still(pose, clip, bestU);
+                            Debug.Log($"SMOKE angler turn {poseName}: the right hand {best:0.00} m ahead at its farthest");
+                        }
+                        else
+                            heldAt = npc.Still(pose, clip, u, mark);
                         Debug.Log($"SMOKE angler turn {poseName}: {clip} held at {heldAt:0.00} s");
                         for (int angle = 0; angle < 360; angle += 45)
                         {
