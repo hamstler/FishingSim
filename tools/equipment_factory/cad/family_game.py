@@ -126,6 +126,14 @@ def main():
     json.dump(info, open(os.path.splitext(a.out)[0] + ".json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     for u in used:
         print("[family_game] level %s" % u)
+    # the angler's grip points (KnobPivot, ThumbRest, RimGripPoint, ...) into the json and as empty GLB nodes;
+    # a failure leaves the GLB without them and the batch report fails the model on it
+    try:
+        from cad.reel_grip import apply as grip_apply
+        gr = grip_apply(a.parts, a.out)["grip"]
+        print("[family_game] grip %s" % json.dumps(gr))
+    except Exception as e:  # noqa: BLE001
+        print("[family_game] grip points FAILED: %r" % (e,))
     print("[family_game] %s %.1f MB" % (a.out, os.path.getsize(a.out) / 1e6))
 
 
