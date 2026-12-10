@@ -157,11 +157,21 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--spec", required=True)
     ap.add_argument("--game")
+    ap.add_argument("--part", help="K/N: only every N-th pose of every motion from the K-th (rest only in part 1); "
+                                   "writes OUT.partK and stops before the gates, so one job stays under the heavy "
+                                   "queue's 50 minutes")
+    ap.add_argument("--join", type=int, help="N: join OUT.part1..N into OUT and judge the gates")
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.parts, "parts.json"), encoding="utf-8"))
     spec = json.load(open(a.spec, encoding="utf-8"))
     pts = meta["_points"]
     t0 = time.time()
+    if a.join:
+        names = sorted(n for n in meta if not n.startswith("_") and os.path.exists(os.path.join(a.parts, n + ".brep")))
+        group = {n: MERGE.get(meta[n]["pivot"], meta[n]["pivot"]) for n in names}
+        rest, mres, checks, secs = join_parts(a.out, a.join)
+        judge(a, meta, spec, names, group, rest, mres, checks, secs)
+        return
     shapes = {os.path.basename(f)[:-5]: read_brep(f) for f in glob.glob(os.path.join(a.parts, "*.brep"))}
     names = sorted(n for n in shapes if n in meta)
     group = {n: MERGE.get(meta[n]["pivot"], meta[n]["pivot"]) for n in names}
@@ -173,8 +183,9 @@ def main():
         boxes[n] = bbox(shapes[n])
     print("[cqa] %d parts meshed in %.0f s" % (len(names), time.time() - t0), flush=True)
 
+    k, n_parts = (int(v) for v in a.part.split("/")) if a.part else (1, 1)
     rest = []
-    for i, x in enumerate(names):
+    for i, x in enumerate(names if k == 1 else []):
         for y in names[i + 1:]:
             if apart(boxes[x], boxes[y], 0.5):
                 continue
@@ -190,6 +201,7 @@ def main():
         motions = [(m["label"], [{g: tuple(t) for g, t in pose.items()} for pose in m["poses"]])
                    for m in meta["_report"].get("motions", [])]
     mres, checks = [], 0
+    motions = [(label, poses[k - 1::n_parts]) for label, poses in motions]
     for label, poses in motions:
         worst, clear, hits, near = 0.0, 1e9, [], None
         moving = sorted({g for pose in poses for g in pose})
@@ -227,6 +239,39 @@ def main():
         print("[cqa] %-30s poses %3d collisions %d worst %.2f mm3 min clearance %s %s" % (
             label, len(poses), len(hits), worst, round(clear, 3) if clear < 1e9 else "-", near or ""), flush=True)
 
+    if a.part:
+        json.dump({"rest": rest, "motion": mres, "checks": checks, "seconds": round(time.time() - t0, 1)},
+                  open("%s.part%d" % (a.out, k), "w", encoding="utf-8"), indent=1)
+        print("[cqa] part %s written (%d checks, %.0f s)" % (a.part, checks, time.time() - t0))
+        return
+    judge(a, meta, spec, names, group, rest, mres, checks, time.time() - t0)
+
+
+def join_parts(out, n):
+    rest, by, checks, secs = [], {}, 0, 0.0
+    for k in range(1, n + 1):
+        p = json.load(open("%s.part%d" % (out, k), encoding="utf-8"))
+        rest += p["rest"]
+        checks += p["checks"]
+        secs += p["seconds"]
+        for m in p["motion"]:
+            j = by.setdefault(m["motion"], {"motion": m["motion"], "groups": m["groups"], "poses": 0, "collisions": 0,
+                                            "worst_overlap_mm3": 0.0, "min_clearance_mm": None, "nearest": None,
+                                            "hits": []})
+            j["poses"] += m["poses"]
+            j["collisions"] += m["collisions"]
+            j["worst_overlap_mm3"] = max(j["worst_overlap_mm3"], m["worst_overlap_mm3"])
+            j["hits"] = (j["hits"] + m["hits"])[:10]
+            if m["min_clearance_mm"] is not None and (j["min_clearance_mm"] is None
+                                                      or m["min_clearance_mm"] < j["min_clearance_mm"]):
+                j["min_clearance_mm"], j["nearest"] = m["min_clearance_mm"], m["nearest"]
+    for j in by.values():
+        print("[cqa] %-30s poses %3d collisions %d worst %.2f mm3 min clearance %s %s" % (
+            j["motion"], j["poses"], j["collisions"], j["worst_overlap_mm3"], j["min_clearance_mm"], j["nearest"] or ""))
+    return rest, list(by.values()), checks, secs
+
+
+def judge(a, meta, spec, names, group, rest, mres, checks, secs):
     # gates
     gates = {}
     bad = [n for n in names if not meta[n].get("valid", True)]
@@ -272,7 +317,7 @@ def main():
     gates["G7_groups"] = {"pass": all(n in have for n in need), "need": need, "have": sorted(have)}
     ok = all(g["pass"] for g in gates.values())
     res = {"id": spec["id"], "pass": ok, "gates": gates, "rest": rest, "motion": mres, "checks": checks,
-           "seconds": round(time.time() - t0, 1)}
+           "seconds": round(secs, 1)}
     json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
     for k, g in gates.items():
         print("[cqa] %-14s %s %s" % (k, "PASS" if g["pass"] else "FAIL",

@@ -60,7 +60,13 @@ bash tools/equipment_factory/cad/closed_render.sh X:/Gra/equipment-factory-build
 
 ## QA z progami (`closed_qa.py`)
 
-Metoda jak `family_qa.py` pierwszej sesji: wspólna objętość dokładnych brył B-rep i odległości na teselacji 0,05 mm. Ruchy podaje sam generator (`_report.motions`): korbka pełny obrót, głowica pełny obrót, poślizg szpuli przy hamulcu, przycisk do końca skoku, spust, gwiazda, pokrętło, szpula inline i bębna z rączką. Dla mini-spinningów ruchy liczone tak jak w `family_qa.py` (skok szpuli, wirnik z kabłąkiem na obu końcach skoku, otwieranie kabłąka, korbka).
+Metoda (v2, od 2026-12-10):
+- **Wspólna objętość:** liczona dokładnie na bryłach B-rep.
+- **Próbki:** teselacja 0,05 mm z trójkątami dzielonymi, aż żadna krawędź nie jest dłuższa niż 0,8 mm, więc każdy punkt powierzchni leży najwyżej 0,46 mm od próbki.
+- **Pary bliżej niż 1,1 mm:** boolean i dokładny luz B-rep (BRepExtrema). Dla dalszych par luz wynosi co najmniej 0,18 mm.
+- **Fałszywe zero:** gdy BRepExtrema zgłasza punkt „w środku” bryły (`InnerSolution`), a wspólnej objętości nie ma, liczy się luz z próbek.
+- **Wcześniejsza wersja:** próbki z samej teselacji były rzadkie na płaskich ścianach. Wszystkie 20 modeli przeliczono od nowa; wyniki są w tabeli niżej.
+- **Podział na części:** QA spinningu trwa 45–57 min, więc `closed_run.sh` dzieli je na 3 zadania kolejki (`--part k/3`) i składa wynik (`--join 3`). Ruchy podaje sam generator (`_report.motions`): korbka pełny obrót, głowica pełny obrót, poślizg szpuli przy hamulcu, przycisk do końca skoku, spust, gwiazda, pokrętło, szpula inline i bębna z rączką. Dla mini-spinningów ruchy liczone tak jak w `family_qa.py` (skok szpuli, wirnik z kabłąkiem na obu końcach skoku, otwieranie kabłąka, korbka).
 
 | Bramka | Próg |
 |---|---|
@@ -78,30 +84,30 @@ Wyniki: niżej.
 
 Buildy: `X:/Gra/equipment-factory-builds/family_b/` (części, `qa.json`, logi), GLB z LOD w `family_b/game/`, rendery w `family_b/renders/` (6 widoków PBR i 3 clay na model). Wybrane arkusze i przegląd są w `renders/closed_ice/`.
 
-### 20 z 20 przechodzi wszystkie bramki
+### 20 z 20 przechodzi wszystkie bramki (QA v2, 2026-12-10)
 
 | Model | Generator | Size mm (X × Y × Z) | Parts | Triangles L0 / L1 / L2 | Capacity model / catalogue | Min clearance in motion | QA |
 |---|---|---|---|---|---|---|---|
 | reel_r050_ostoja_puszka_100 | reel_spincast | 92.0 × 74.2 × 74.0 | 9 | 141419 / 30651 / 11865 | 100 % | 0.4 | PASS |
-| reel_r050_ostoja_puszka_120 | reel_spincast | 94.9 × 77.3 × 76.9 | 9 | 93057 / 30939 / 12183 | 100 % | 0.395 | PASS |
-| reel_r050_ostoja_puszka_80 | reel_spincast | 76.3 × 69.2 × 58.3 | 9 | 118627 / 26553 / 9611 | 100 % | 0.399 | PASS |
-| reel_r077_ostoja_baczek_202 | reel_spincast | 86.5 × 74.3 × 69.8 | 9 | 129563 / 28269 / 10899 | 100 % | 0.4 | PASS |
-| reel_r077_ostoja_baczek_404 | reel_spincast | 93.8 × 77.0 × 76.9 | 9 | 89369 / 32517 / 12867 | 100 % | 0.4 | PASS |
+| reel_r050_ostoja_puszka_120 | reel_spincast | 94.9 × 77.3 × 76.9 | 9 | 93057 / 30939 / 12183 | 100 % | 0.4 | PASS |
+| reel_r050_ostoja_puszka_80 | reel_spincast | 76.3 × 69.2 × 58.3 | 9 | 118627 / 26553 / 9611 | 100 % | 0.4 | PASS |
+| reel_r077_ostoja_baczek_202 | reel_spincast | 86.5 × 74.3 × 69.8 | 9 | 129563 / 28269 / 10899 | 100 % | 0.398 | PASS |
+| reel_r077_ostoja_baczek_404 | reel_spincast | 93.8 × 77.0 × 76.9 | 9 | 89369 / 32517 / 12867 | 100 % | 0.399 | PASS |
 | reel_r077_ostoja_baczek_606 | reel_spincast | 95.8 × 81.7 × 79.4 | 9 | 94595 / 32135 / 12711 | 100 % | 0.4 | PASS |
-| reel_r077_ostoja_baczek_808 | reel_spincast | 103.7 × 86.5 × 89.3 | 9 | 100659 / 39453 / 13965 | 100 % | 0.4 | PASS |
+| reel_r077_ostoja_baczek_808 | reel_spincast | 103.7 × 86.5 × 89.3 | 9 | 100659 / 39453 / 13965 | 100 % | 0.397 | PASS |
 | reel_r078_borealis_baczek_33 | reel_spincast | 89.9 × 75.6 × 72.0 | 9 | 141361 / 32023 / 11653 | 100 % | 0.397 | PASS |
 | reel_r078_borealis_baczek_33_max | reel_spincast | 96.2 × 80.7 × 78.6 | 9 | 99967 / 35161 / 12651 | 100 % | 0.4 | PASS |
 | reel_r079_kaminari_pocisk_30 | reel_spincast | 93.0 × 80.3 × 75.0 | 9 | 128337 / 30033 / 11227 | 100 % | 0.4 | PASS |
-| reel_r080_ostoja_spust_10 | reel_spincast | 71.5 × 75.0 × 62.4 | 9 | 111921 / 24213 / 9563 | 100 % | 0.351 | PASS |
-| reel_r085_kaminari_przerebel_carbon | reel_ice_inline | 55.0 × 85.0 × 75.6 | 6 | 95815 / 25971 / 8929 | 100 % | 0.352 | PASS |
-| reel_r085_kaminari_przerebel_ghost | reel_ice_inline | 55.0 × 85.0 × 75.6 | 6 | 95815 / 25971 / 8929 | 100 % | 0.352 | PASS |
-| reel_r086_ironwood_przerebel_27 | reel_ice_inline | 55.0 × 62.6 × 79.2 | 5 | 104857 / 27777 / 9529 | 100 % | 0.399 | PASS |
-| reel_r091_ostoja_bebenek_r10b | reel_ice_jigger | 45.7 × 74.0 × 84.2 | 4 | 69997 / 17001 / 7625 | - | 0.555 | PASS |
-| reel_r097_borealis_szron_s15 | reel_spin_family | 99.6 × 93.9 × 98.4 | 15 | 109396 / 46752 / 15838 | 100 % | 0.137 | PASS |
+| reel_r080_ostoja_spust_10 | reel_spincast | 71.5 × 75.0 × 62.4 | 9 | 111921 / 24213 / 9563 | 100 % | 0.35 | PASS |
+| reel_r085_kaminari_przerebel_carbon | reel_ice_inline | 55.0 × 85.0 × 75.6 | 6 | 95815 / 25971 / 8929 | 100 % | 0.35 | PASS |
+| reel_r085_kaminari_przerebel_ghost | reel_ice_inline | 55.0 × 85.0 × 75.6 | 6 | 95815 / 25971 / 8929 | 100 % | 0.35 | PASS |
+| reel_r086_ironwood_przerebel_27 | reel_ice_inline | 55.0 × 62.6 × 79.2 | 5 | 104857 / 27777 / 9529 | 100 % | 0.398 | PASS |
+| reel_r091_ostoja_bebenek_r10b | reel_ice_jigger | 45.7 × 74.0 × 84.2 | 4 | 69997 / 17001 / 7625 | - | 0.595 | PASS |
+| reel_r097_borealis_szron_s15 | reel_spin_family | 99.6 × 93.9 × 98.4 | 15 | 109396 / 46752 / 15838 | 100 % | 0.134 | PASS |
 | reel_r097_borealis_szron_s5 | reel_spin_family | 79.3 × 74.7 × 78.2 | 15 | 148161 / 59632 / 16946 | 100 % | 0.107 | PASS |
-| reel_r097_borealis_szron_s8 | reel_spin_family | 90.6 × 85.3 × 89.4 | 15 | 149393 / 41810 / 17040 | 100 % | 0.125 | PASS |
-| reel_r098_ostoja_kapsel_10 | reel_spincast | 92.7 × 74.5 × 75.8 | 9 | 140395 / 31139 / 12025 | 100 % | 0.4 | PASS |
-| reel_r098_ostoja_kapsel_6 | reel_spincast | 87.5 × 71.8 × 70.7 | 9 | 133363 / 30687 / 11579 | 100 % | 0.4 | PASS |
+| reel_r097_borealis_szron_s8 | reel_spin_family | 90.6 × 85.3 × 89.4 | 15 | 149393 / 41810 / 17040 | 100 % | 0.122 | PASS |
+| reel_r098_ostoja_kapsel_10 | reel_spincast | 92.7 × 74.5 × 75.8 | 9 | 140395 / 31139 / 12025 | 100 % | 0.399 | PASS |
+| reel_r098_ostoja_kapsel_6 | reel_spincast | 87.5 × 71.8 × 70.7 | 9 | 133363 / 30687 / 11579 | 100 % | 0.398 | PASS |
 
 20 of 20 pass every gate.
 

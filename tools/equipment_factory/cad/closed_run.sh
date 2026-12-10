@@ -20,7 +20,18 @@ one() {
   id=$1
   retry Q "build $id" "$P" -I "$HERE/closed_build.py" "$S/$id.json" "$OUT/$id" > "$OUT/$id.log" 2>&1     || { echo "$id BUILD FAILED"; return; }
   retry Q "game $id" "$P" -I "$HERE/closed_game.py" "$OUT/$id" "$OUT/game/$id.glb" --spec "$S/$id.json"     > "$OUT/$id.game.log" 2>&1 || { echo "$id GAME FAILED"; return; }
-  retry Q "qa $id" "$P" -I "$HERE/closed_qa.py" "$OUT/$id" "$OUT/$id/qa.json" --spec "$S/$id.json"     --game "$OUT/game/$id.json" > "$OUT/$id.qa.log" 2>&1 || { echo "$id QA CRASHED"; return; }
+  # QA of a spinning reel (15 parts, ~45-57 min with dense samples) runs in 3 parts, each its own job; the join only
+  # reads the parts' json and judges the gates
+  n=1; grep -q '"generator": "reel_spin_family"' "$S/$id.json" && n=${QA_PARTS:-3}
+  QA=("$P" -I "$HERE/closed_qa.py" "$OUT/$id" "$OUT/$id/qa.json" --spec "$S/$id.json" --game "$OUT/game/$id.json")
+  if [ "$n" -eq 1 ]; then
+    retry Q "qa $id" "${QA[@]}" > "$OUT/$id.qa.log" 2>&1 || { echo "$id QA CRASHED"; return; }
+  else
+    for k in $(seq 1 "$n"); do
+      retry Q "qa $id $k/$n" "${QA[@]}" --part "$k/$n" > "$OUT/$id.qa$k.log" 2>&1 || { echo "$id QA $k/$n CRASHED"; return; }
+    done
+    "${QA[@]}" --join "$n" > "$OUT/$id.qa.log" 2>&1 || { echo "$id QA JOIN FAILED"; return; }
+  fi
   grep "^\[cqa\] $id " "$OUT/$id.qa.log"
 }
 N=${JOBS:-3}
