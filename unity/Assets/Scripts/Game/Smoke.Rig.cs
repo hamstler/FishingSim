@@ -283,7 +283,7 @@ namespace FishingSim.Game
             // the last three: one hook new, half worn and worn out (stage C: its bend opens by the morph target "open")
             foreach (var (hook, bait, bent) in new[] { ("hak5", "worm", 0f), ("h_hokuto_curve_6", "boilie", 0f), ("h_ironwood_worm_2_0", "worm", 0f),
                          ("h_ostoja_krysztal_14", "maggot", 0f), ("h_fjordline_chinu_10", "corn", 0f), ("h_kaminari_feeder_12", "boilie", 0f), ("hak5", "rosowka", 0f), ("h_borealis_aberdeen_8", "rosowka", 0f),
-                         ("hak5", "maggot", 0f), ("h_fjordline_chinu_10", "insect", 0f), ("h_kaminari_match_12", "jetka", 0f), ("h_hokuto_iseama_6", "chrabaszcz", 0f),
+                         ("hak5", "maggot", 0f), ("h_fjordline_chinu_10", "insect", 0f), ("h_kaminari_match_12", "jetka", 0f), ("h_hokuto_iseama_6", "chrabaszcz", 0f), ("h_fjordline_sode_16", "ochotka", 0f),
                          ("h_targ_okragly_10", "boilie", 0f), ("h_targ_okragly_10", "boilie", 0.5f), ("h_targ_okragly_10", "boilie", 1f) })
             {
                 Rod.Profile.Owned.Add(hook);
@@ -339,7 +339,7 @@ namespace FishingSim.Game
             // the bait models in the air on the bank (the same camera, beside the angler): a fault in the model or its
             // material shows here too, the underwater light does not; and the materials as glTFast made them
             var shelf = Player.Camera.transform.position + ahead * 0.6f + Vector3.down * 0.25f;
-            foreach (string id in new[] { "worm", "rosowka", "maggot", "corn", "boilie", "insect", "jetka", "chrabaszcz" })
+            foreach (string id in new[] { "worm", "rosowka", "maggot", "corn", "boilie", "insect", "jetka", "chrabaszcz", "ochotka" })
             {
                 string mid = "baits/" + id;
                 ModelLibrary.Start(mid);

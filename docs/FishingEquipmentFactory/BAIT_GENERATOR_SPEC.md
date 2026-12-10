@@ -116,7 +116,7 @@ Nowe przynęty (17 specyfikacji). Sposób budowy: `bait_more.py`, każda częś�
 |---|---|---|---|---|
 | bait_dendrobena_head_twice | baitholder #4 | worm | Dendrobena przebita dwa razy przez głowę, reszta wolna. Purpurowoczerwona z jasnymi pierścieniami między segmentami, siodełko 25–32. | 82 × 4,2 mm **(S)** |
 | bait_dendrobena_bunch | chinu 1/0 | (worm) | Pęczek 3 dendroben, każda przebita raz (42/50/58 % długości), różne odchylenia. Kontaktu ciał nie sprawdzam. | 72 × 4,2 mm **(S)** |
-| bait_ochotka | sode #16 | ochotka | Larwa ochotki (Chironomus), jedno przebicie przez koniec głowowy (nowy sposób `head_once`), 12 segmentów, krwistoczerwona. Bez puszki głowowej i posuwek. | 15 × 1,1 mm **(S)** |
+| bait_ochotka | sode #16 | ochotka | Larwa ochotki (Chironomus), jedno przebicie przez koniec głowowy (nowy sposób `head_once`), 12 segmentów, krwistoczerwona. Od 0.3.2: puszka głowowa z plamkami ocznymi, posuwki z pazurkami, rureczki analne i brzuszne, wyrostki z pędzelkami szczecinek (`bloodworm`). | 15 × 1,1 mm **(S)** |
 | bait_pinkie_2 | sode #16 | (maggot) | 2 pinkie (Lucilia), różowawe, jak czerwie. | 11 × 2,3 mm **(S)** |
 | bait_konopie | sode #16 | konopie | Gotowane ziarno konopi: soczewka z kilem, pęknięta od góry, biały środek w szczelinie, siateczka żyłek na łusce. Łuk w szczelinie, ostrze na wierzchu. | 4,6 × 3,9 × 3,3 mm **(S)** |
 | bait_groch | chinu #10 | groch | Namoczony i ugotowany groch: nieregularna kula z wgłębieniem, znaczek (hilum) z jasną obwódką, pęknięcie skórki. | Ø 7,6 mm **(S)** |
@@ -197,7 +197,7 @@ Trójkąty: haczyk LOD0, przynęta master, przynęta LOD0 (budżet), przynęta L
 | bait_livebait_ukleja | livebait | #2 | 758 | 30000 | 30000 | – | 2.69 |
 | bait_dendrobena_head_twice | worm | #4 | 738 | 26728 | 4000 | 800 | 1.00 |
 | bait_dendrobena_bunch | worm | 1/0 | 742 | 70564 | 8000 | 800 | 1.24 |
-| bait_ochotka | ochotka | #16 | 454 | 4228 | 1500 | 800 | 0.31 |
+| bait_ochotka | ochotka | #16 | 454 | 11816 | 2600 | 800 | 0.78 |
 | bait_pinkie_2 | maggot | #16 | 454 | 8928 | 2200 | 800 | 0.47 |
 | bait_konopie | konopie | #16 | 454 | 2400 | 1500 | 800 | 0.37 |
 | bait_groch | groch | #10 | 694 | 3456 | 1500 | 800 | 0.27 |
@@ -286,7 +286,7 @@ Model w grze to rura po linii środkowej drutu: 10 boków, pierścień co 7° ł
 3. Przynęta dopasowana do linii drutu haczyka z ekwipunku. Od v0.3 gra chowa haczyk modelu przynęty i przesuwa przynętę na łuk właściwego haczyka (`BendBottom`), ale kształt przynęty zostaje z haczyka, na którym ją zrobiono.
 4. ~~Jętka: węższe, bardziej trójkątne skrzydła (0.3.0); przezroczystość w grze~~: zrobione w 0.3.1 (specyfikacja `translucent`, alfa wypalana z koloru, materiał BLEND).
 5. Chrabąszcz: ~~matowe pokrywy z włoskami~~ (materiał `hairy`, 0.3.0); geometrycznych włosków na przedpleczu nie ma.
-6. Ochotka: puszka głowowa i posuwki.
+6. ~~Ochotka: puszka głowowa i posuwki~~: zrobione w 0.3.2 (`bait_more.bloodworm_parts`).
 7. Miąższ skórki chleba i płatka: pory jako tekstura wysokości, a nie przemieszczenie siatki (przy niższej gęstości siatki brzeg robi się kanciasty).
 8. Pęczek robaków: kontakt między ciałami jak u czerwi.
 9. ~~Widoczne wygięcie zużytego haczyka (etap C)~~: zrobione w hook_series 0.4.0 (blend shape „open”, waga z `Profile.HookBent`). Przynęta na łuku nie idzie za rozgięciem: zostaje przy `BendBottom` nowego haczyka.

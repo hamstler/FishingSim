@@ -32,7 +32,7 @@ Etap 1 (v0.1) zaakceptowany przez użytkownika; v0.2 czeka na ocenę. Specyfikac
 | bait_livebait_ukleja | #2 | 30000 | – | 758 | 2.69 | `assets/models/baits/livebait.glb` |
 | bait_dendrobena_head_twice | #4 | 4000 | 800 | 738 | 1.00 | `assets/models/baits/worm.glb` |
 | bait_dendrobena_bunch | 1/0 | 8000 | 800 | 742 | 1.24 | nie (wariant) |
-| bait_ochotka | #16 | 1500 | 800 | 454 | 0.31 | `assets/models/baits/ochotka.glb` |
+| bait_ochotka | #16 | 2600 | 800 | 454 | 0.78 | `assets/models/baits/ochotka.glb` |
 | bait_pinkie_2 | #16 | 2200 | 800 | 454 | 0.47 | nie (wariant) |
 | bait_konopie | #16 | 1500 | 800 | 454 | 0.37 | `assets/models/baits/konopie.glb` |
 | bait_groch | #10 | 1500 | 800 | 694 | 0.27 | `assets/models/baits/groch.glb` |

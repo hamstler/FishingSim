@@ -543,6 +543,109 @@ def grub_on_hook(spec, hook, coll, mats):
                       "of its length" % (L, 2 * R, g.get("curl_deg", 250), 100 * g.get("hook_at", 0.3))]}
 
 
+# ---------------------------------------------------------------- bloodworm details (ochotka)
+
+def bloodworm_parts(spec, surf, held, mats):
+    """Chironomus plumosus larva's hard and small parts on a worm body (bait_shapes.worm_body, head at ring 0):
+    the head capsule (sclerotised, yellow-brown, two eyespots a side, dark mouthparts), the fused anterior prolegs under
+    the first thoracic segment with a crown of claws, the posterior prolegs at the end with claws, four anal tubules
+    between them, two pairs of long ventral tubules on abdominal segment 8 (the plumosus group's "blood gills") and the
+    dorsal procerci with tufts of dark setae. Sizes in mm for a ~15 mm, 1.1 mm thick 4th-instar larva (S)."""
+    g = spec["bloodworm"]
+    L = surf.length
+    R = spec["worm"]["diameter_mm"] / 2
+    S = surf.S
+
+    def frame(s):
+        i = int(np.clip(np.searchsorted(S, s), 0, len(S) - 1))
+        return surf.V[i].mean(axis=0), surf.T[i], surf.N[i], surf.B[i]
+    body = lin(g.get("colour_tubule", spec["worm"]["colour_ventral"]))
+    pale = lin(g.get("colour_anal", (0.82, 0.5, 0.46)))
+    amber = lin(g.get("colour_claws", (0.55, 0.36, 0.12)))
+    dark = lin(g.get("colour_setae", (0.12, 0.08, 0.05)))
+    parts = []
+
+    # head capsule: local X forward (-T), Y lateral (B), Z dorsal (N)
+    c0, T0, N0, B0 = frame(0.0)
+    hl, hw, hh = g.get("head_mm", (0.62, 0.5, 0.44))
+    hc = lin(g.get("colour_head", (0.58, 0.4, 0.14)))
+    mouth = lin(g.get("colour_mouth", (0.16, 0.09, 0.04)))
+
+    def fhead(d, p):
+        c = hc * (0.8 + 0.2 * d[2])                                   # darker underneath
+        if d[0] > 0.93:                                               # mandibles and labium at the very front
+            c = mouth
+        elif d[0] > 0.78:
+            c = hc * 0.55 + mouth * 0.45
+        for ex in (0.05, 0.3):                                        # two eyespots behind each other, each side
+            if abs(abs(d[1]) - 0.8) < 0.2 and abs(d[0] - ex) < 0.14 and d[2] > -0.1:
+                c = dark * 0.5
+        return c
+    head = ellipsoid((0, 0, 0), hl / 2, hw / 2, hh / 2, hc, 36, 26, fn_col=fhead)
+    X = -T0
+    origin = c0 + X * (hl * 0.5 + 0.05)          # the neck at the body's first ring: the whole capsule shows
+    M = np.stack([X, B0, N0], axis=1)
+    head.V = head.V @ M.T + origin
+    head.pole_a = head.pole_a @ M.T + origin
+    head.pole_b = head.pole_b @ M.T + origin
+    parts.append(("Head", head, mats["chitin"]))
+
+    # anterior prolegs: one fused stalk down and forward under the first thoracic segment, split at the tip
+    c, T, N, B = frame(g.get("proleg_front_mm", 0.55))
+    a = c - N * R * 0.55
+    stalk = [a, a - N * 0.28 - T * 0.1, a - N * 0.48 - T * 0.24]
+    parts.append(("ProlegFront", limb(stalk, 0.21, 0.17, body * 1.08, 8, 4), mats["worm"]))
+    for sg in (-1, 1):
+        tip = stalk[-1] - N * 0.12 - T * 0.06 + B * sg * 0.1
+        parts.append(("ProlegFront" + "LR"[sg > 0], limb([stalk[-1], tip], 0.12, 0.1, body * 1.1, 7, 3), mats["worm"]))
+        parts.append(("ClawsFront" + "LR"[sg > 0], ellipsoid(tip - N * 0.04, 0.1, 0.1, 0.06, amber, 10, 6),
+                      mats["chitin"]))
+
+    # posterior prolegs: a pair off the last segment, backwards and down, claws on the tips
+    ce, Te, Ne, Be = frame(L)
+    for sg in (-1, 1):
+        a = ce - Ne * R * 0.35 + Be * sg * R * 0.35 - Te * 0.15
+        pts = [a, a + Te * 0.45 - Ne * 0.12 + Be * sg * 0.1, a + Te * 0.72 - Ne * 0.22 + Be * sg * 0.17]
+        parts.append(("ProlegBack" + "LR"[sg > 0], limb(pts, 0.17, 0.14, body * 1.05, 8, 4), mats["worm"]))
+        parts.append(("ClawsBack" + "LR"[sg > 0], ellipsoid(pts[-1] + Te * 0.07, 0.08, 0.13, 0.13, amber, 10, 6),
+                      mats["chitin"]))
+    # anal tubules: two pairs of pale fingers between and above the posterior prolegs
+    for k, (off, up) in enumerate(((-0.18, 0.02), (-0.06, 0.1), (0.06, 0.1), (0.18, 0.02))):
+        a = ce + Ne * R * 0.15 + Be * off - Te * 0.1
+        ln = g.get("anal_mm", 0.55)
+        pts = [a, a + Te * ln * 0.5 + Be * off * 0.6 + Ne * up, a + Te * ln + Be * off * 1.3 + Ne * up * 1.6]
+        parts.append(("Anal%d" % k, limb(pts, 0.075, 0.055, pale, 6, 4), mats["worm"]))
+
+    # ventral tubules: two pairs on abdominal segment 8 (the 11th of 12), long, curving back along the belly
+    vt = g.get("ventral_mm", 2.2)
+    for k, sn in enumerate(g.get("ventral_at", (0.84, 0.9))):
+        c, T, N, B = frame(sn * L)
+        for sg in (-1, 1):
+            a = c - N * R * 0.6 + B * sg * R * 0.4
+            pts = [a, a - N * vt * 0.25 + T * vt * 0.12 + B * sg * 0.12,
+                   a - N * vt * 0.45 + T * vt * 0.45 + B * sg * 0.22,
+                   a - N * vt * 0.5 + T * vt * 0.85 + B * sg * 0.3]
+            parts.append(("Ventral%d%s" % (k, "LR"[sg > 0]), limb(pts, 0.1, 0.07, body, 7, 4), mats["worm"]))
+
+    # procerci: two dorsal stubs before the end, each with a fan of dark setae pointing back
+    c, T, N, B = frame(L * 0.965)
+    rnd = random.Random(spec.get("seed", 1) + 31)
+    for sg in (-1, 1):
+        a = c + N * R * 0.7 + B * sg * R * 0.3
+        top = a + N * 0.14 + T * 0.08
+        parts.append(("Procercus" + "LR"[sg > 0], limb([a, top], 0.07, 0.06, dark * 2.2, 6, 2), mats["chitin"]))
+        for j in range(g.get("setae", 6)):
+            f = (j - 2.5) / 2.5
+            d = T * 1.0 + N * (0.35 + 0.15 * f) + B * sg * (0.12 + 0.22 * f)
+            d /= np.linalg.norm(d)
+            ln = g.get("setae_mm", 0.65) * rnd.uniform(0.8, 1.1)
+            pts = [top, top + d * ln * 0.5 + N * 0.03, top + d * ln]
+            parts.append(("Seta%d%s" % (j, "LR"[sg > 0]), limb(pts, 0.014, 0.008, dark, 4, 3), mats["chitin"]))
+    for _, surf_p, _ in parts:
+        motion(surf_p, held, 1.0)
+    return parts
+
+
 # ---------------------------------------------------------------- mayfly (jętka)
 
 def _wing(base, costa, back, length, chord, ns, nc, cols, spots, seed, shape="paddle"):

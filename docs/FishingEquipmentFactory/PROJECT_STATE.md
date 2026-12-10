@@ -91,7 +91,7 @@ Etap 1 (v0.1) zaakceptowany. Specyfikacja: [BAIT_GENERATOR_SPEC.md](BAIT_GENERAT
 
 ### Uczciwa ocena
 
-Z bliska w Cycles najlepiej wyglądają robaki, pędrak, chrabąszcz, kulki, ciasto, groch i ryby. Słabiej: skórka chleba (rendery pokazują głównie miąższ, brzeg kanciasty po decymacji) i ochotka (bez puszki głowowej). W grze będzie mniej niż w renderach: SSS, mokry coat i przezroczystość nie przechodzą przez bake. Przynęta w wodzie ma ±25 % skali względem haczyka gracza.
+Z bliska w Cycles najlepiej wyglądają robaki, pędrak, chrabąszcz, kulki, ciasto, groch i ryby. Słabiej: skórka chleba (rendery pokazują głównie miąższ, brzeg kanciasty po decymacji). W grze będzie mniej niż w renderach: SSS, mokry coat i przezroczystość nie przechodzą przez bake. Przynęta w wodzie ma ±25 % skali względem haczyka gracza.
 
 ### Otwarte
 

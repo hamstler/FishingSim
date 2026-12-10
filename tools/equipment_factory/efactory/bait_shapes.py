@@ -273,7 +273,13 @@ def worm_on_hook(spec, hook, coll, mats):
         notes.append("hooked once at %.0f %% of its length" % (100 * spec.get("body_at", 0.5)))
     bm = surf.to_bmesh()
     ob = bc.to_object(spec["id"] + "_Worm" + spec.get("name_suffix", ""), bm, coll, (mats["worm"],))
-    return {"objects": [ob], "points": {"BaitHeld": held}, "notes": notes, "length_mm": surf.length}
+    objs = [ob]
+    if spec.get("bloodworm"):
+        from . import bait_more                       # (bait_more does not import this module)
+        for name, part, mat in bait_more.bloodworm_parts(spec, surf, held, mats):
+            objs.append(bait_more.emit(spec, name, part, coll, mat))
+        notes.append("bloodworm: head capsule, prolegs with claws, anal and ventral tubules, procerci with setae")
+    return {"objects": objs, "points": {"BaitHeld": held}, "notes": notes, "length_mm": surf.length}
 
 
 def smooth_join(P, i0, n):

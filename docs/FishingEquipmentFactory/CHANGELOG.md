@@ -1,5 +1,15 @@
 # Changelog fabryki
 
+## Przynęty na haczyk 0.3.2 (2026-12-10): ochotka z głową i posuwkami
+- `efactory/bait_more.py` `bloodworm_parts` (blok `bloodworm` w specyfikacji, wywoływany z `worm_on_hook`): części larwy *Chironomus plumosus* na ciele robaka:
+  - puszka głowowa 0,72 × 0,48 × 0,42 mm, żółtobrązowa (chityna), z ciemniejszym pyszczkiem i dwiema plamkami ocznymi z każdej strony, osadzona na pierwszym pierścieniu ciała;
+  - przednie posuwki: jeden zrośnięty trzonek pod pierwszym segmentem tułowia, rozdwojony na końcu, z bursztynowymi koronkami pazurków;
+  - tylna para posuwek z pazurkami, a między nimi 4 blade rureczki analne;
+  - 2 pary długich (2,2 mm) rurek brzusznych na 8. segmencie odwłoka;
+  - grzbietowe wyrostki (procerci) z pędzelkiem 6 ciemnych szczecinek każdy.
+- `specs/bait_ochotka.json`: budżet 2600 trójkątów (było 1500; części dodają ~7,6 tys. trójkątów mastera), nowe ujęcia makro `head` i `tail`. GLB 0,78 MB. QA: PASS.
+- Smoke `hooks`: ochotka na sode #16 pod wodą i na brzegu. Zrzuty: `renders/bait_ochotka_v0.3.2.jpg`.
+
 ## Przynęty na haczyk 0.3.1 (2026-12-10): przezroczyste skrzydła jętki w grze
 - `efactory/bait_bake.py`: części ze specyfikacji `translucent` (u jętki materiał `Wing`) dostają w GLB drugi materiał: te same tekstury, a alfa w teksturze koloru (RGBA), glTF `alphaMode` BLEND, dwustronny. Alfa jest wypalana z jasności koloru tylko na wyspach UV tych ścian (zrasteryzowane trójkąty UV, poszerzone o 3 teksele): jasna błona = `alpha_clear` (0,4), ciemne żyłki i plamy do `alpha_dark` (0,92). Kolory referencyjne ze specyfikacji są linearyzowane, bo `Image.pixels` czyta kolor liniowo (pierwsza wersja dawała błonie 0,6–0,73).
 - `efactory/bait_mat.py`: żyłki skrzydła rysuje materiał z UV skrzydła (8 podłużnych, 22 poprzeczne z lekkim falowaniem). Wcześniej siatka kolorów 30×14 rozmywała je w bake'u prawie do zera.
