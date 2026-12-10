@@ -478,6 +478,19 @@ namespace FishingSim.Game
 
         /// <summary>The rod's and the reel's model ids now shown ("" while the built ones show).</summary>
         public string ShownRodId => _shownRod;
+
+        /// <summary>The player's rod and reel models and their scale (the smoke's proportion check).</summary>
+        public string GearReport()
+        {
+            static string S(Transform? t) => t != null ? $"{t.lossyScale.x:0.000}/{t.lossyScale.y:0.000}/{t.lossyScale.z:0.000}" : "none";
+            var reel = AnglerMotion.SizeIn(_reelModel, _reelModel);
+            Transform? seg = null;
+            foreach (Transform c in _segments[0])
+                if (c.name.StartsWith("Model"))
+                    seg = c;
+            return $"player rod {_shownRod} scale {S(_rodModel)} (section 0 {S(seg)}, {_section * 1000f:0} mm a section), " +
+                $"reel {_shownReel} scale {S(_reelModel)}, {reel.x:0} x {reel.y:0} x {reel.z:0} mm (across x along x down)";
+        }
         public string ShownReelId => _shownReel;
 
         /// <summary>
@@ -622,7 +635,12 @@ namespace FishingSim.Game
         {
             string rodId = rod != null && rod.Model.Length > 0 ? rod.Model : "rods/float_ostoja";
             string reelId = reel != null && reel.Model.Length > 0 ? reel.Model : "reels/small_hokuto";
-            float section = SectionLength(rod);
+            // the angler's factory gear in the player's hands (FISHSIM_ANGLER_GEAR=factory)
+            if (AnglerMotion.FirstPersonGear)
+                (rodId, reelId) = (AnglerMotion.FactoryRodId, AnglerMotion.FactoryReelId);
+            bool factoryRod = FactoryRod.Is(rodId);
+            // a factory rod's sections are real length (its json); the Meshy rods' are stretched to the item's length
+            float section = factoryRod && FactoryRod.Section(rodId) is { } realSection ? realSection : SectionLength(rod);
             float k = section / SegmentLength;
             for (int i = 0; i < _segments.Count; i++)
                 if (i > 0)
@@ -659,8 +677,9 @@ namespace FishingSim.Game
                 if (model != null)
                 {
                     _rodHandle = ModelLibrary.Find(model.transform, "Handle");
-                    // the rod's own finish and real guides (TackleLook); the series' tint only if the model can't be read
-                    var rings = TackleLook.DressRod(model, rodId, rod);
+                    // the rod's own finish and real guides (TackleLook); the series' tint only if the model can't be read;
+                    // a factory rod keeps its materials and names its guides' line points
+                    var rings = factoryRod ? FactoryRod.Guides(model.transform) : TackleLook.DressRod(model, rodId, rod);
                     if (rings == null && rod != null)
                         Finish(model, new Color(rod.ModelTint.R, rod.ModelTint.G, rod.ModelTint.B));
                     for (int i = 0; i < _segments.Count; i++)
@@ -690,7 +709,10 @@ namespace FishingSim.Game
                 foreach (Transform c in _segments[i])
                     if (c.name.StartsWith("Model"))
                     {
-                        TackleLook.FitLength(c, section, i == _segments.Count - 1);
+                        if (FactoryRod.Is(_shownRod))
+                            c.localScale = Vector3.one;
+                        else
+                            TackleLook.FitLength(c, section, i == _segments.Count - 1);
                     }
             if (reelId != _shownReel || (reel?.ItemId ?? "") != _shownReelItem)
             {
@@ -713,7 +735,8 @@ namespace FishingSim.Game
                     _shownReel = "";   // tried again once loaded
                 }
                 // The reel scales about the point where its foot meets the seat.
-                float reelScale = reel != null && reel.ModelScale > 0.1f ? reel.ModelScale : 1f;
+                // the item's scale belongs to its own model: the factory gear put in its place is at its real size
+                float reelScale = !AnglerMotion.FirstPersonGear && reel != null && reel.ModelScale > 0.1f ? reel.ModelScale : 1f;
                 _reelMount.Attach(_reelModel, reelScale);
                 _mountFoot = ReelMount.BuiltFoot;
                 _mountScale = 1f;
@@ -809,7 +832,8 @@ namespace FishingSim.Game
                 SetCrank(_crankAngle);
                 SetBail(_bailOpen);
             }
-            _reelMount.Fit(_rodHandle != null ? _rodHandle : _procHandle, _shownRod, _mountFoot, _mountScale);
+            _reelMount.Fit(_rodHandle != null ? _rodHandle : _procHandle, _shownRod, _mountFoot, _mountScale,
+                FactoryRod.ReelMount(_shownRod));
         }
 
         /// <summary>A model's finish: each of its materials (copied for this model) multiplied by the tint.</summary>

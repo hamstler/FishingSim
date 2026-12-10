@@ -43,7 +43,9 @@ internal sealed class ReelMount
         return result;
     }
 
-    public void Fit(Transform handle, string rodId, (float Rear, float Front) foot, float scale)
+    /// <param name="mount">A factory rod's ReelMount from its json (the seat's centre along the rod): the handles
+    /// differ by style, so it is read, not listed.</param>
+    public void Fit(Transform handle, string rodId, (float Rear, float Front) foot, float scale, Vector3? mount = null)
     {
         var fitted = (Rear: foot.Rear * scale, Front: foot.Front * scale);
         if (_handle == handle && _fitted == fitted)
@@ -51,7 +53,7 @@ internal sealed class ReelMount
         _handle = handle;
         _fitted = fitted;
         // Centres of the existing hardware, measured along the imported handles in rod metres.
-        float seatY = rodId switch
+        float seatY = mount is { } m ? m.y : rodId switch
         {
             "rods/carp_borealis" => 0.127f,
             "rods/feeder_borealis" => 0.067f,

@@ -187,6 +187,7 @@ namespace FishingSim.Game
                 side.enabled = true;
                 yield return null;
                 Debug.Log("SMOKE " + npc.Audit());
+                Debug.Log("SMOKE angler gear: " + npc.GearReport() + "; " + Rod.GearReport());
                 // the cast on cue, then the cycle: a picture every half second (a short sequence)
                 npc.Begin(AnglerMotion.Pose.CastPrep);
                 for (int k = 0; k < 28; k++)

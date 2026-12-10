@@ -32,10 +32,32 @@ namespace FishingSim.Game
     public sealed class AnglerMotion : MonoBehaviour
     {
         public const string BodyId = "angler/angler_v03", ClipsId = "angler/angler_anim_v05";
-        public const string ReelId = "factory/reel_spin_3000", NpcRodId = "rods/spin_kaminari";
+        public const string FactoryRodId = "factory/rod_raiden_270", FactoryReelId = "factory/reel_r001_hokuto_szczyt_c2500s";
+        public const string MeshyRodId = "rods/spin_kaminari", BenchReelId = "factory/reel_spin_3000";
+
+        /// <summary>
+        /// The NPC anglers' gear: Project Precision's Kaminari Raiden 2.70 m with the Hokuto Szczyt C2500S (real size,
+        /// real handle) when both files are there; FISHSIM_ANGLER_GEAR=meshy (or the files missing) keeps the Meshy rod
+        /// (its handle ~1.5x too thick for the hand) with the bench reel.
+        /// </summary>
+        public static bool FactoryGear => _factoryGear ??=
+            System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_GEAR") != "meshy"
+            && File.Exists(ModelLibrary.FileOf(FactoryRodId)) && File.Exists(ModelLibrary.FileOf(FactoryReelId));
+        private static bool? _factoryGear;
+
+        /// <summary>
+        /// FISHSIM_ANGLER_GEAR=factory puts the same pair in the player's hands whatever rod and reel are equipped. Not by
+        /// default: the shop's items keep their own models in the hand until each has its factory model (and the tackle
+        /// smokes check the items' models).
+        /// </summary>
+        public static bool FirstPersonGear =>
+            FactoryGear && System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_GEAR") == "factory";
+
+        public static string ReelId => FactoryGear ? FactoryReelId : BenchReelId;
+        public static string NpcRodId => FactoryGear ? FactoryRodId : MeshyRodId;
 
         /// <summary>What the factory anglers load (GameRoot.ModelsFor through Anglers.ModelIds, MakeArms).</summary>
-        public static readonly string[] ModelIds = { BodyId, ClipsId, ReelId, NpcRodId };
+        public static string[] ModelIds => new[] { BodyId, ClipsId, ReelId, NpcRodId };
 
         /// <summary>FISHSIM_ANGLER=old keeps the Meshy / MakeHuman figures (the fallback when the files are missing).</summary>
         public static bool Wanted => System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER") != "old";
@@ -88,6 +110,7 @@ namespace FishingSim.Game
         private Vector3 _knobLocal = new(0.0306f, 0f, 0.052f);   // the factory knob in the crank's space (Unity axes)
         private Vector3 _knobGrip = new(0.0306f, 0f, 0.052f);    // the knob's middle, where the NPC's fingers hold it (FitKnob)
         private float _knobHalf = KnobHalf;
+        private bool _knobFromJson;
         private float _clipKnobAngle0, _clipKnobSign = -1f, _leftPinch = 0.09f;
 
         // the left index's and thumb's last joints from the knob (mm): in the reel clip (its own knob) and in the game
@@ -238,8 +261,22 @@ namespace FishingSim.Game
             if (ModelLibrary.Json(ReelId) is { } reelJson)
             {
                 var r = JObject.Parse(reelJson);
+                static Vector3 Rel(JArray at, JArray from) =>
+                    new(-((float)at[0] - (float)from[0]), (float)at[1] - (float)from[1], (float)at[2] - (float)from[2]);
                 if (r["knob"] is JArray k && r["pivots"]?["Crank"] is JArray p)
-                    motion._knobLocal = new Vector3(-((float)k[0] - (float)p[0]), (float)k[1] - (float)p[1], (float)k[2] - (float)p[2]);
+                    motion._knobLocal = Rel(k, p);
+                // the family generator's json: the knob's base and its middle (KnobGrip), and its length
+                else if (r["points"] is JObject pts && pts["KnobPivot"] is JArray kp && pts["HandlePivot"] is JArray hp)
+                {
+                    motion._knobLocal = Rel(kp, hp);
+                    if (pts["KnobGrip"] is JArray kg)
+                    {
+                        motion._knobGrip = Rel(kg, hp);
+                        motion._knobFromJson = true;
+                    }
+                    if (r["grip"]?["knob_length_mm"] is JToken length)
+                        motion._knobHalf = Mathf.Clamp((float)length * 0.0005f, 0.008f, 0.025f);
+                }
             }
 
             ReadBodyFacts(body);
@@ -594,6 +631,12 @@ namespace FishingSim.Game
         /// </summary>
         private void FitKnob()
         {
+            if (_knobFromJson)
+            {
+                Debug.Log($"ANGLER the knob from {ReelId}'s json: held at {Mm(_knobGrip)} mm in the crank's space, " +
+                    $"{_knobHalf * 2000f:0} mm long");
+                return;
+            }
             _knobGrip = _knobLocal;
             float sign = _knobLocal.x >= 0f ? 1f : -1f, end = 0f;
             int count = 0;
@@ -624,13 +667,17 @@ namespace FishingSim.Game
         private void DressTackle()
         {
             _clipReel = ModelLibrary.Find(_clipRod, "Reel");
+            bool factoryRod = FactoryRod.Is(NpcRodId);
             if (ModelLibrary.Spawn(NpcRodId, _clipRod) is { } rod)
             {
                 _npcRod = rod.transform;
                 rod.transform.localPosition = Vector3.zero;
                 rod.transform.localRotation = Quaternion.identity;
-                var rings = TackleLook.DressRod(rod, NpcRodId, null);
-                // the clips' rod: 2.70 m, ten sections of 0.212 m from 0.25 m over the butt (Fishing's frame)
+                // a factory rod keeps its own materials and guides
+                if (!factoryRod)
+                    TackleLook.DressRod(rod, NpcRodId, null);
+                // the clips' rod: 2.70 m, ten sections of 0.212 m from 0.25 m over the butt (Fishing's frame); the
+                // factory Raiden 2.70 m has these very sections, a Meshy rod's are stretched to them
                 for (int i = 0; i < 10; i++)
                     if (ModelLibrary.Find(rod.transform, $"Seg{i}") is { } seg && ModelLibrary.Find(_clipRod, $"Rod_Seg{i}") is { } joint)
                     {
@@ -638,18 +685,39 @@ namespace FishingSim.Game
                         seg.localPosition = Vector3.zero;
                         seg.localRotation = Quaternion.identity;
                         seg.name = "Model" + i;
-                        TackleLook.FitLength(seg, 0.212f, i == 9);
+                        if (!factoryRod)
+                            TackleLook.FitLength(seg, 0.212f, i == 9);
                     }
-                _ = rings;
             }
             if (ModelLibrary.Spawn(ReelId) is { } reel)
             {
+                // the clips' reel nodes stand at the bench reel's pivots: another reel's parts go to their own pivots
+                // (within a few mm) and its foot onto the rod's seat (the rod's json ReelMount, else the bench reel's)
+                var frame = FactoryReel.FrameOf(ReelId);
+                var bench = ReelId == BenchReelId ? frame : FactoryReel.FrameOf(BenchReelId);
+                static Vector3 M(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : Vector3.zero;
+                if (frame != null && bench != null && ReelId != BenchReelId && _clipReel != null)
+                {
+                    var seat = FactoryRod.ReelMount(NpcRodId) ?? _clipReel.localPosition + M(bench.foot);
+                    var was = _clipReel.localPosition;
+                    _clipReel.localPosition = seat - M(frame.foot);
+                    Debug.Log($"ANGLER reel {ReelId}: its foot on the seat at {Mm(seat)} mm, the reel moved " +
+                        $"{Mm(_clipReel.localPosition - was)} mm from the clips' bench reel");
+                }
                 foreach (var part in new[] { "Body", "Spool", "Rotor", "Bail", "Crank" })
                     if (ModelLibrary.Find(reel.transform, part) is { } p && ModelLibrary.Find(_clipRod, "Reel_" + part) is { } node)
                     {
+                        var off = frame != null && bench != null && ReelId != BenchReelId
+                            ? M(Pivot(frame, part)) - M(Pivot(bench, part)) : Vector3.zero;
                         p.SetParent(node, false);
-                        p.localPosition = Vector3.zero;
+                        p.localPosition = off;
                         p.localRotation = Quaternion.identity;
+                        if (part == "Crank")
+                        {
+                            _knobLocal += off;
+                            if (_knobFromJson)
+                                _knobGrip += off;
+                        }
                     }
                 if (ModelLibrary.Find(reel.transform, "DragKnob") is { } knob && ModelLibrary.Find(_clipRod, "Reel_DragKnob") is { } dragNode)
                 {
@@ -664,9 +732,21 @@ namespace FishingSim.Game
             }
         }
 
-        /// <summary>The factory reel has no materials: one per finish in the part's name (Body_gunmetal_L0 ...).</summary>
+        /// <summary>A point in mm for the logs.</summary>
+        private static string Mm(Vector3 v) => $"{v.x * 1000f:0.0}/{v.y * 1000f:0.0}/{v.z * 1000f:0.0}";
+
+        private static float[]? Pivot(FactoryReel.Frame f, string part) => part switch
+        {
+            "Body" => f.pivots?.Body, "Spool" => f.pivots?.Spool, "Rotor" => f.pivots?.Rotor,
+            "Bail" => f.pivots?.Bail, "Crank" => f.pivots?.Crank, _ => null,
+        };
+
+        /// <summary>The factory reel has no materials: one per finish in the part's name (Body_gunmetal_L0 ...); the
+        /// family reels' names carry their colour too (Body_anodized_080c16_L0: FactoryReel.FinishOf).</summary>
         private static Material? ReelMaterial(string node)
         {
+            if (node.Split('_') is { Length: >= 4 } parts && parts[^2].Length == 6 && FactoryReel.FinishOf(node) is { } family)
+                return family;
             string n = node.ToLowerInvariant();
             if (n.Contains("gunmetal")) return TackleLook.Proc(4, new Color(0.16f, 0.17f, 0.18f), 0.55f, 0.85f, 0.3f);
             if (n.Contains("rubber")) return TackleLook.Proc(7, new Color(0.04f, 0.04f, 0.04f), 0.25f, 0f, 0f);
@@ -725,6 +805,8 @@ namespace FishingSim.Game
                 foreach (var v in verts)
                     lowest = Mathf.Min(lowest, transform.InverseTransformPoint(r.transform.TransformPoint(v)).y);
             }
+            if (lowest < float.MaxValue)
+                Proportions(baked, lowest);
             Destroy(baked);
             if (lowest < float.MaxValue)
             {
@@ -732,6 +814,122 @@ namespace FishingSim.Game
                 Debug.Log($"ANGLER feet: the soles {lowest * 1000f:0} mm from the ground in the standing pose, moved onto it");
             }
         }
+
+        /// <summary>
+        /// The figure's measures in world mm (the rod's handle is judged against the hand): the height in the standing
+        /// pose from the soles to the top of the head (the body's skin, no hat); in the bind pose (the fingers straight)
+        /// the right hand's length from the wrist joint to the tip of the middle finger, the palm's width at the knuckles
+        /// (no thumb) and the middle finger's thickness at its middle phalanx.
+        /// </summary>
+        private void Proportions(Mesh baked, float soles)
+        {
+            SkinnedMeshRenderer? body = null;
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.gameObject.name == "Body")
+                    body = r;
+            var hand = ModelLibrary.Find(_model, "hand_r");
+            var middle1 = ModelLibrary.Find(_model, "middle_01_r");
+            var middle2 = ModelLibrary.Find(_model, "middle_02_r");
+            var index1 = ModelLibrary.Find(_model, "index_01_r");
+            var pinky1 = ModelLibrary.Find(_model, "pinky_01_r");
+            if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable || hand == null || middle1 == null
+                || middle2 == null || index1 == null || pinky1 == null)
+                return;
+            body.BakeMesh(baked, true);
+            float top = float.MinValue;
+            foreach (var v in baked.vertices)
+                top = Mathf.Max(top, transform.InverseTransformPoint(body.transform.TransformPoint(v)).y);
+            var verts = body.sharedMesh.vertices;
+            var weights = body.sharedMesh.boneWeights;
+            var binds = body.sharedMesh.bindposes;
+            var bones = body.bones;
+            int Bone(Transform t) => System.Array.IndexOf(bones, t);
+            int iHand = Bone(hand), iMid2 = Bone(middle2);
+            if (iHand < 0 || iMid2 < 0 || Bone(middle1) < 0 || Bone(index1) < 0 || Bone(pinky1) < 0)
+                return;
+            // a bone's joint in the bind pose, where the mesh's vertices are
+            Vector3 Rest(Transform t) => body.transform.TransformPoint(binds[Bone(t)].inverse.GetColumn(3));
+            var fingers = new HashSet<int>();
+            for (int b = 0; b < bones.Length; b++)
+                if (bones[b] != null && bones[b].name.EndsWith("_r") && !bones[b].name.StartsWith("thumb")
+                    && (bones[b].name.StartsWith("index") || bones[b].name.StartsWith("middle")
+                        || bones[b].name.StartsWith("ring") || bones[b].name.StartsWith("pinky")))
+                    fingers.Add(b);
+            var wrist = Rest(hand);
+            var a = (Rest(middle1) - wrist).normalized;
+            var across = Vector3.ProjectOnPlane(Rest(index1) - Rest(pinky1), a).normalized;
+            var depth = Vector3.Cross(a, across);
+            float knuckles = Vector3.Dot(Rest(middle1) - wrist, a);
+            float length = 0f, wMin = float.MaxValue, wMax = float.MinValue;
+            float fMin = float.MaxValue, fMax = float.MinValue, dMin = float.MaxValue, dMax = float.MinValue;
+            var m2 = Rest(middle2);
+            for (int v = 0; v < verts.Length; v++)
+            {
+                var p = body.transform.TransformPoint(verts[v]);
+                var w = weights[v];
+                int main = w.weight0 >= 0.5f ? w.boneIndex0 : -1;
+                if (main < 0 || (main != iHand && !fingers.Contains(main)))
+                    continue;
+                float along = Vector3.Dot(p - wrist, a);
+                length = Mathf.Max(length, along);
+                if (Mathf.Abs(along - knuckles) < 0.01f)
+                {
+                    float side = Vector3.Dot(p - wrist, across);
+                    wMin = Mathf.Min(wMin, side);
+                    wMax = Mathf.Max(wMax, side);
+                }
+                if (main == iMid2)
+                {
+                    fMin = Mathf.Min(fMin, Vector3.Dot(p - m2, across));
+                    fMax = Mathf.Max(fMax, Vector3.Dot(p - m2, across));
+                    dMin = Mathf.Min(dMin, Vector3.Dot(p - m2, depth));
+                    dMax = Mathf.Max(dMax, Vector3.Dot(p - m2, depth));
+                }
+            }
+            HandLength = length;
+            PalmWidth = wMax > wMin ? wMax - wMin : 0f;
+            Debug.Log($"ANGLER proportions: height {(top - soles) * 1000f:0} mm (soles to the top of the head, no hat), right hand " +
+                $"{length * 1000f:0} mm (wrist joint to the middle finger's tip), palm {PalmWidth * 1000f:0} mm wide at the knuckles, " +
+                $"middle finger {(fMax - fMin) * 1000f:0} x {(dMax - dMin) * 1000f:0} mm (width x depth at its middle phalanx), " +
+                $"scale {transform.lossyScale.x:0.000}/{_model.lossyScale.x:0.000}");
+        }
+
+        /// <summary>A model's size (mm) in a frame's axes: the bounds of its meshes (the first level of detail only).</summary>
+        internal static Vector3 SizeIn(Transform root, Transform frame)
+        {
+            var b = new Bounds();
+            bool any = false;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                string n = mf.gameObject.name;
+                if (mf.sharedMesh == null || n.EndsWith("_L1") || n.EndsWith("_L2") || !mf.gameObject.activeInHierarchy)
+                    continue;
+                var m = frame.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                var mb = mf.sharedMesh.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    var p = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) != 0 ? 1 : -1, (c & 2) != 0 ? 1 : -1, (c & 4) != 0 ? 1 : -1)));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                    else b.Encapsulate(p);
+                }
+            }
+            return Vector3.Scale(b.size, frame.lossyScale) * 1000f;
+        }
+
+        /// <summary>The NPC's gear and its scale against the hand (the smoke's proportion check).</summary>
+        public string GearReport()
+        {
+            static string S(Transform? t) => t != null ? $"{t.lossyScale.x:0.000}/{t.lossyScale.y:0.000}/{t.lossyScale.z:0.000}" : "none";
+            var seg = _clipRod != null ? ModelLibrary.Find(_clipRod, "Model0") : null;
+            var reel = _clipReel != null ? SizeIn(_clipReel, _clipReel) : Vector3.zero;
+            return $"npc rod {NpcRodId} scale {S(_npcRod)} (section 0 {S(seg)}), reel {ReelId} scale {S(_clipReel)}, " +
+                $"reel {reel.x:0} x {reel.y:0} x {reel.z:0} mm (across x along x down), host {S(_host)}; " +
+                $"hand {HandLength * 1000f:0} mm, palm {PalmWidth * 1000f:0} mm";
+        }
+
+        /// <summary>The right hand's length and the palm's width at the knuckles (m, Proportions).</summary>
+        public float HandLength { get; private set; }
+        public float PalmWidth { get; private set; }
 
         // ------------------------------------------------------------------ the state machine
 
