@@ -255,6 +255,55 @@ namespace FishingSim.Game
                             Destroy(t);
                             Debug.Log($"SMOKE angler {shot}: " + npc.GripReport());
                         }
+                    // as the user's drawing: the right hand from his right, square to the handle; the left from in front of the
+                    // reel looking back, from behind his left shoulder and square to the knob's axis from the rod's tip side, level
+                    // (the drawing's side view of the left hand: the thumb on the knob, the index under it)
+                    for (int view = 0; view < 4; view++)
+                    {
+                        float still = 0f;
+                        while (still < 0.6f)
+                        {
+                            var hv = npc.HandleView;
+                            var outer = Vector3.Cross(hv.Axis, hv.Up).normalized;
+                            if (Vector3.Dot(outer, root.right) < 0f)
+                                outer = -outer;
+                            Vector3 aim, cam;
+                            if (view == 0)
+                            {
+                                aim = hv.At + hv.Up * 0.025f;
+                                cam = aim + outer * 0.42f;
+                            }
+                            else if (view == 1)
+                            {
+                                aim = hv.Knob;
+                                cam = aim + hv.Axis * 0.36f - outer * 0.07f - hv.Up * 0.05f;
+                            }
+                            else if (view == 2)
+                            {
+                                aim = hv.Knob;
+                                cam = aim - hv.Axis * 0.2f - outer * 0.22f + hv.Up * 0.2f;
+                            }
+                            else
+                            {
+                                aim = hv.Knob;
+                                var across = Vector3.Cross(hv.KnobAxis, Vector3.up).normalized;
+                                if (Vector3.Dot(across, hv.Axis) < 0f)
+                                    across = -across;
+                                cam = aim + across * 0.3f - Vector3.up * 0.02f;
+                            }
+                            side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, view == 3 ? Vector3.up : hv.Up));
+                            side.fieldOfView = 34f;
+                            still += Time.deltaTime;
+                            yield return null;
+                        }
+                        yield return new WaitForEndOfFrame();
+                        t = ScreenCapture.CaptureScreenshotAsTexture();
+                        var shot = view == 0 ? "angler_npc_rysunek_prawa" : view == 1 ? "angler_npc_rysunek_lewa_przod"
+                            : view == 2 ? "angler_npc_rysunek_lewa_gora" : "angler_npc_rysunek_lewa_bok";
+                        SaveFull(t, shot);
+                        Destroy(t);
+                        Debug.Log($"SMOKE angler {shot}: " + npc.GripReport());
+                    }
                     // the face: eyes (iris, cornea), brows, hair cards, skin
                     if (ModelLibrary.Find(npc.transform, "Head") is { } head)
                     {
