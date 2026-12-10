@@ -148,14 +148,14 @@ def split_off(ctx, faces):
     return len(extra)
 
 
-def skyline_pack(sizes, margin):
-    """Boxes (w, h) into the unit square, largest first, each upright or turned 90 degrees, at the lowest place on
-    the skyline. Returns [(x, y, turned)] or None when they do not fit."""
+def skyline_pack(sizes, margin, turn=True):
+    """Boxes (w, h) into the unit square, largest first, each upright or (turn) turned 90 degrees, at the lowest place
+    on the skyline. Returns [(x, y, turned)] or None when they do not fit."""
     sky = [(0.0, 0.0, 1.0)]
     out = [None] * len(sizes)
     for i in sorted(range(len(sizes)), key=lambda i: -max(sizes[i])):
         best = None
-        for rot in (False, True):
+        for rot in ((False, True) if turn else (False,)):
             w, h = (sizes[i][1], sizes[i][0]) if rot else sizes[i]
             w, h = w + margin, h + margin
             for s in range(len(sky)):

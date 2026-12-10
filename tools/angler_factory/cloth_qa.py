@@ -199,6 +199,57 @@ def outside_nearest(Pq, Po, I, edge, sides, reach=0.02):
     return np.where((d < reach) & ~on_rim, sd, 0.0)
 
 
+def pair_setup(meshes, bind, segs, skinP, skinN, inner, outer):
+    """The inner layer's vertices covered by the outer one in the modelled pose, each with its partner point on the
+    outer layer's surface (triangle, barycentric weights: the same material point in any pose), and what is already
+    through in the modelled pose. Shared with weight_fit.py."""
+    Pi = bind[inner][0]
+    Po, No = bind[outer]
+    edge = boundary(meshes[outer]["I"], Po)
+    # one partner per place (a UV seam splits a vertex into copies at one point)
+    _, first = np.unique(np.round(Po / 1e-5).astype(np.int64), axis=0, return_index=True)
+    d, j = cKDTree(Po[first]).query(Pi, k=3)
+    j = first[j]
+    depth = np.einsum("vkc,vkc->vk", Pi[:, None, :] - Po[j], No[j]).mean(1)
+    covered = (d[:, 0] < REACH.get(outer, REACH["*"])) & (depth < INSIDE) & ~edge[j].any(1)
+    used_i = np.zeros(len(Pi), bool)
+    used_i[meshes[inner]["I"].ravel()] = True
+    covered &= used_i                   # a vertex no triangle uses is not part of the surface
+    idx = np.where(covered)[0]
+    I = meshes[outer]["I"]
+    sides = outer_sides(Po, I, skinP, skinN) if skinP is not None else None
+    # loose strands poking out would turn the hat's outside inwards: hair is judged against the scalp (or the head's
+    # bone where the scalp under the hat was removed)
+    side = outward_from(Po, I, bind["Body"][0] if inner == "Hair" and "Body" in bind else Pi, segs)
+    cand = candidates(I, Po, Pi[idx]) if len(idx) else np.zeros((0, 1), np.int64)
+    bd_, _ = signed_depth(Pi[idx], Po, I, cand, side) if len(idx) else (np.zeros(0), None)
+    # already through in the modelled pose: the line from where the point grows (the nearest scalp point for
+    # hair, the nearest bone for skin and cloth) to the point crosses the outer layer more than 1 mm before it
+    # ends (hair hanging below a hat's brim is not through it)
+    near_out = np.where((d[:, 0] < REACH.get(outer, REACH["*"])) & ~edge[j].any(1))[0]   # not at its hems
+    root = (bind["Body"][0][cKDTree(bind["Body"][0]).query(Pi[near_out])[1]] if inner == "Hair" and "Body" in bind
+            else nearest_on_segments(Pi[near_out], segs))
+    beyond = crossing_beyond(root, Pi[near_out], Po, I) if (inner, outer) not in REVERSED else np.zeros(len(near_out))
+    # within 1.5 cm of the outer layer's open edge the order may turn round on purpose (a trouser hem over a
+    # boot's shaft): the check covers what lies well inside the outer garment
+    if len(near_out) and edge.any():
+        de, _ = cKDTree(Po[edge]).query(Pi[near_out])
+        beyond = np.where(de > RIM, beyond, 0.0)
+    flag = np.where(beyond > THROUGH)[0]
+    if len(flag) and "Body" in bind:
+        # and really outside the outer layer there (the line from a bone can cross a garment's inward fold)
+        sd = outside_nearest(Pi[near_out[flag]], Po, I, edge, sides)
+        beyond[flag] = np.where(sd > THROUGH, beyond[flag], 0.0)
+    through_bind = int((beyond > THROUGH).sum())
+    through_bind_at = [[round(float(x), 3) for x in Pi[v]] for v in near_out[beyond > THROUGH][:10]]
+    through_bind_mm = round(float(beyond.max() * 1000), 2) if len(beyond) else 0.0
+    ok = bd_ < INSIDE           # behind the surface by both measures (a lining's face can be nearer than the shell)
+    tri, bary = partner(Pi[idx[ok]], Po, I, cand[ok]) if ok.any() else (np.zeros(0, int), np.zeros((0, 3)))
+    return dict(inner=inner, outer=outer, idx=idx[ok], cand=cand[ok], side=side, bind_depth=bd_[ok], edge=edge,
+                tri=tri, bary=bary, sides=sides, through_bind=through_bind, through_bind_at=through_bind_at,
+                through_bind_mm=through_bind_mm, dropped=int((~ok).sum()))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
@@ -226,52 +277,8 @@ def main():
     segs = np.array([[Wbind[model.parent[ni]][:3, 3], Wbind[ni][:3, 3]] for ni in model.joints
                      if model.parent.get(ni) in model.joints])
     skinP, skinN = whole_skin(a.model, meshes, bind) if "Body" in bind else (None, None)
-    pairs = []
-    for inner, outer in PAIRS:
-        if inner not in meshes or outer not in meshes:
-            continue
-        Pi = bind[inner][0]
-        Po, No = bind[outer]
-        edge = boundary(meshes[outer]["I"], Po)
-        # one partner per place (a UV seam splits a vertex into copies at one point)
-        _, first = np.unique(np.round(Po / 1e-5).astype(np.int64), axis=0, return_index=True)
-        d, j = cKDTree(Po[first]).query(Pi, k=3)
-        j = first[j]
-        depth = np.einsum("vkc,vkc->vk", Pi[:, None, :] - Po[j], No[j]).mean(1)
-        covered = (d[:, 0] < REACH.get(outer, REACH["*"])) & (depth < INSIDE) & ~edge[j].any(1)
-        idx = np.where(covered)[0]
-        I = meshes[outer]["I"]
-        sides = outer_sides(Po, I, skinP, skinN) if skinP is not None else None
-        # loose strands poking out would turn the hat's outside inwards: hair is judged against the scalp (or the head's
-        # bone where the scalp under the hat was removed)
-        side = outward_from(Po, I, bind["Body"][0] if inner == "Hair" and "Body" in bind else Pi, segs)
-        cand = candidates(I, Po, Pi[idx]) if len(idx) else np.zeros((0, 1), np.int64)
-        bd_, _ = signed_depth(Pi[idx], Po, I, cand, side) if len(idx) else (np.zeros(0), None)
-        # already through in the modelled pose: the line from where the point grows (the nearest scalp point for
-        # hair, the nearest bone for skin and cloth) to the point crosses the outer layer more than 1 mm before it
-        # ends (hair hanging below a hat's brim is not through it)
-        near_out = np.where((d[:, 0] < REACH.get(outer, REACH["*"])) & ~edge[j].any(1))[0]   # not at its hems
-        root = (bind["Body"][0][cKDTree(bind["Body"][0]).query(Pi[near_out])[1]] if inner == "Hair" and "Body" in bind
-                else nearest_on_segments(Pi[near_out], segs))
-        beyond = crossing_beyond(root, Pi[near_out], Po, I) if (inner, outer) not in REVERSED else np.zeros(len(near_out))
-        # within 1.5 cm of the outer layer's open edge the order may turn round on purpose (a trouser hem over a
-        # boot's shaft): the check covers what lies well inside the outer garment
-        if len(near_out) and edge.any():
-            de, _ = cKDTree(Po[edge]).query(Pi[near_out])
-            beyond = np.where(de > RIM, beyond, 0.0)
-        flag = np.where(beyond > THROUGH)[0]
-        if len(flag) and "Body" in bind:
-            # and really outside the outer layer there (the line from a bone can cross a garment's inward fold)
-            sd = outside_nearest(Pi[near_out[flag]], Po, I, edge, sides)
-            beyond[flag] = np.where(sd > THROUGH, beyond[flag], 0.0)
-        through_bind = int((beyond > THROUGH).sum())
-        through_bind_at = [[round(float(x), 3) for x in Pi[v]] for v in near_out[beyond > THROUGH][:10]]
-        through_bind_mm = round(float(beyond.max() * 1000), 2) if len(beyond) else 0.0
-        ok = bd_ < INSIDE           # behind the surface by both measures (a lining's face can be nearer than the shell)
-        tri, bary = partner(Pi[idx[ok]], Po, I, cand[ok]) if ok.any() else (np.zeros(0, int), np.zeros((0, 3)))
-        pairs.append(dict(inner=inner, outer=outer, idx=idx[ok], cand=cand[ok], side=side, bind_depth=bd_[ok], edge=edge,
-                          tri=tri, bary=bary, sides=sides, through_bind=through_bind, through_bind_at=through_bind_at, through_bind_mm=through_bind_mm,
-                          dropped=int((~ok).sum())))
+    pairs = [pair_setup(meshes, bind, segs, skinP, skinN, inner, outer) for inner, outer in PAIRS
+             if inner in meshes and outer in meshes]
     rows = {f"{p['inner']}>{p['outer']}": {"covered": int(len(p["idx"])), "not_behind_face": p["dropped"],
                                             "through_in_modelled_pose": p["through_bind"],
                                             "through_in_modelled_pose_at": p["through_bind_at"], "frames": 0, "frames_through": 0,
