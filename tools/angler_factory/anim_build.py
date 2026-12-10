@@ -148,6 +148,8 @@ class Builder:
         self._phi = {}
         self._pole = {}
         self._torso = None
+        self._lat = None
+        self._swivel_over = {}          # the clip's own swivel settings (its spec entry's "swivel"), over the global ones
         self._body_cache = {}
         self._step_scale = 1.0          # the pose solver lets the elbow swing as far as the frames between its keys do
         self.terms = {}
@@ -383,7 +385,10 @@ class Builder:
         poles = tr("poles", t)      # right elbow (x, y, z offset from the shoulder), left elbow likewise
         arms = {}
         chest = W[rig.index["spine_03"]][:3, 3]
-        moving = float(np.max(left_w)) < 0.99
+        self._lat = ac.unit(W[rig.index["clavicle_r"]][:3, 3] - W[rig.index["clavicle_l"]][:3, 3])
+        # in a transit from the first frame the weights mix (0.991-0.995 there already moves the hand a few mm towards
+        # the next grip: land_hand's index went 2 mm into the knob on its way to the fish, unchecked as "held")
+        moving = float(np.max(left_w)) < 0.999
         # the swivel the pose solver left at its keys (between them interpolated): the frame-by-frame search
         # follows it, so the baked frames meet the very poses the solver judged
         self._guide = {s_: tr(f"swivel_{s_}", t, None) for s_ in "rl"}
@@ -550,6 +555,8 @@ class Builder:
         wl = self.spec["swivel"]
         prev = self._phi.get(side)
         tw_ref = self._phi.get(f"tw_{side}")
+        if self._swivel_over:
+            wl = {**wl, **self._swivel_over}
 
         def cost(phi):
             pv = np.cos(phi) * e1 + np.sin(phi) * e2
@@ -576,6 +583,14 @@ class Builder:
             c += wl.get("excess_weight", 0.0) * (max(0.0, abs(r1) - ex) ** 2 + max(0.0, abs(r2) - ex) ** 2)
             r = np.hypot(E[0] - chest[0], E[2] - chest[2])
             c += max(0.0, (wl["chest_r"] - r) / 0.03) ** 2
+            # the elbow out from the body (swivel.elbow_out_<side>: [metres outside the shoulder joint, tolerance m]):
+            # the user wants the right arm away from the body, the elbow out and the forearm coming in to the handle,
+            # where the least wrist bend alone kept it under the shoulder (the angler faces +Z, his left is +X)
+            eo = wl.get(f"elbow_out_{side}")
+            if eo and self._lat is not None:
+                # measured across the chest (the clavicles' line), so a turned torso or an overhead cast keeps its sense
+                out = float(np.dot(E - S, self._lat)) * (1.0 if side == "r" else -1.0)
+                c += max(0.0, (eo[0] - out) / eo[1]) ** 2
             if self._torso is not None and wl.get("forearm_radius"):
                 tree, Pt, Nt = self._torso
                 ts = np.array([0.0, 0.33, 0.66, 0.9])
@@ -645,6 +660,7 @@ class Builder:
         rig = self.rig
         sh = W[rig.index["upperarm_l"]][:3, 3]
         chest = W[rig.index["spine_03"]][:3, 3]
+        self._lat = ac.unit(W[rig.index["clavicle_r"]][:3, 3] - W[rig.index["clavicle_l"]][:3, 3])
         G = self.grips["left_butt"]["G"]
         rl = self.spec["butt_roll"]
         prev = self._roll
@@ -793,6 +809,8 @@ class Builder:
                 kin.append(self.spec.get("bail_hand"))      # the bail grip's own settings (clips that use it)
             if ps_own:
                 kin.append(ps_own)
+            if self._swivel_over:
+                kin.append(self._swivel_over)
             key = hashlib.sha1(json.dumps(kin, sort_keys=True).encode()).hexdigest()[:16]
             hit = self._solved.get(key)
             if hit is not None:
@@ -900,8 +918,12 @@ class Builder:
     # ---------------- clips
     def clip(self, name):
         c = self.spec["clips"][name]
+        # a clip may override swivel settings (e.g. no elbow pushed out in the casts, where the elbow goes up)
+        self._swivel_over = c.get("swivel") or {}
         fn = getattr(self, "clip_" + c.get("kind", name))
         tr, meta = fn(c)
+        if c.get("pre_move"):
+            self.pre_move(tr, c["pre_move"])
         if c.get("away") and "left_away" not in tr.keys:
             # the direction (rod frame) the left hand bows out to between two grips
             tr.key(0.0, left_away=c["away"])
@@ -911,6 +933,23 @@ class Builder:
         meta.setdefault("kind", c.get("kind", name))
         meta["status"] = c.get("status", "")
         return tr, meta
+
+    @staticmethod
+    def pre_move(tr, table):
+        """The seat's way an earlier round's solver kept asking for, folded into the clip's own path: rows [t, dx, dy,
+        dz, droll] (m, deg; between rows pchip, outside them the nearest row). Where the moves are large and change
+        fast (a cast's turn from the back stroke to the release), the solver's steadiness from key to key held it
+        ~1 cm a key behind and the wrist bent past its range; on this path it only fine-tunes."""
+        P = np.asarray(table, float)
+        f = PchipInterpolator(P[:, 0], P[:, 1:], axis=0) if len(P) > 1 else None
+
+        def off(t):
+            return P[0, 1:] if f is None else f(min(max(t, P[0, 0]), P[-1, 0]))
+        ts = sorted({k[0] for k in tr.keys.get("rod_at", [])} | {k[0] for k in tr.keys.get("rod_ypr", [])} |
+                    {float(t) for t in P[:, 0]})
+        at = [(t, np.asarray(tr("rod_at", t), float) + off(t)[:3]) for t in ts]
+        ypr = [(t, np.asarray(tr("rod_ypr", t), float) + np.array([0.0, 0.0, off(t)[3]])) for t in ts]
+        tr.keys["rod_at"], tr.keys["rod_ypr"] = at, ypr
 
     def pose(self, tr, t, name, **over):
         """Key every body channel at t from a named pose of the spec (overrides by keyword)."""
@@ -1227,7 +1266,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 7          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 8          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
         "free": [0, 0, 0, 0, 1]}
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}

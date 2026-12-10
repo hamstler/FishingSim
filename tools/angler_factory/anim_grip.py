@@ -479,10 +479,11 @@ def relax(hs, local, G, obst, allow=0.0008, log=None, label="", floor=0.4, finge
 
 
 def ease_pad(hs, local, G, obst, finger, names, band=(-0.0012, 0.0012), want=-0.0004, allow=0.0012, log=None,
-             label=""):
-    """Sets a finger's closure (its three joints slerped from the rest pose by a share s in 0.5..1 of the current
-    curl) so the distal pad touches the `names` surfaces within `band` (m, closest to `want`) while no part of the
-    finger sinks more than `allow` into any obstacle. Keeps the current curl when no share does better."""
+             label="", share_max=1.0):
+    """Sets a finger's closure (its three joints slerped from the rest pose by a share s in 0.5..share_max of the
+    current curl: above 1 it closes further than the curl) so the distal pad touches the `names` surfaces within
+    `band` (m, closest to `want`) while no part of the finger sinks more than `allow` into any obstacle. Keeps the
+    current curl when no share does better."""
     rig = hs.rig
     bs = [rig.index[f"{finger}_0{k}_{hs.side}"] for k in (1, 2, 3)]
     cur = [local[b][:3, :3].copy() for b in bs]
@@ -499,7 +500,7 @@ def ease_pad(hs, local, G, obst, finger, names, band=(-0.0012, 0.0012), want=-0.
         ok = band[0] <= dk <= band[1] and da >= -allow
         return (0.0 if ok else 1.0) + abs(dk - want) + max(0.0, -allow - da) * 3.0, dk, da
     best = None
-    for sh in np.r_[np.linspace(0.5, 1.0, 26), 1.0]:
+    for sh in np.r_[np.linspace(0.5, share_max, int(round((share_max - 0.5) / 0.02)) + 1), 1.0]:
         sc, dk, da = at(sh)
         if best is None or sc < best[0] - 1e-9:
             best = (sc, sh, dk, da)
@@ -689,9 +690,12 @@ def solve_all(rig, rod, reel, spec, log=print):
         relax(hl, local, Gk, obk_all, log=None, fingers=('middle', 'ring', 'pinky'))
         # the pinch solver lands the pads 2-3 mm from its targets: each pad's closure set so it touches the knob
         # within +-1.2 mm and the finger stays out of the crank at every angle
-        pads = [ease_pad(hl, local, Gk, obk_all, f_, ["reel_Knob"], allow=0.0009) for f_ in ("index", "thumb")]
+        # a pad may close past the pinch's curl (share_max): the thumb stopped 1 mm short of the knob at share 1 and
+        # the QA saw it 1-2 mm off over the crank's turn (limit 1.5)
+        pads = [ease_pad(hl, local, Gk, obk_all, f_, ["reel_Knob"], allow=0.0009, share_max=k.get("pad_share_max", 1.0))
+                for f_ in ("index", "thumb")]
         c = hl.contacts(local, Gk, obk_all)
-        score = sum(max(0.0, abs(p_[2]) * 1000 - 1.2) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - k.get("deepest_allow_mm", 0.9)) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
+        score = sum(max(0.0, abs(p_[2]) * 1000 - k.get("pad_ok_mm", 1.2)) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - k.get("deepest_allow_mm", 0.9)) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
         log(f"[grip] left knob at thumb ({tx}, {tz}) index ({ix}, {iz}): pads "
             f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, deepest {c['deepest']}, score {score:.2f}")
         if best is None or score < best[0]:

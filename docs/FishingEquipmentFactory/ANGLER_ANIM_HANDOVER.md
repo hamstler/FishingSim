@@ -236,3 +236,64 @@ $PY -I tools/angler_factory/anim_qa.py $SPEC $OUT --every 1 --clips $C          
 ```
 
 Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m chwyty (`--regrip`) i solver trzeba policzyć od nowa, do `X:/Gra/angler-factory-builds/v06`.
+
+## 10. V0.6 w grze (angler-game, rundy 2–5, 2026-12-10)
+
+- **Równolegle:** `anim_build.py --jobs N` wypieka klipy w osobnych procesach (`bake_parts/`), `anim_qa.py --jobs N` sprawdza je równolegle (`qa_parts/`) i składa jeden raport. Solver dalej jeden proces na klip (klucze cache łańcuchują się w obrębie klipu). Na 32 rdzeniach: `xargs -P 15` + `--jobs 15`, ustawić `OMP_NUM_THREADS=2`.
+- **Kabłąk Hokuto:** siatka kabłąka jest podzielona na kilka części `Bail_*`. Wierzchołek kabłąka liczony z samych ramion dawał zły cel dla lewego palca. `anim_grip.py` bierze teraz wszystkie części `Bail*`.
+- **Ręce NPC w grze = ręce z klipów:** jeśli klipy powstały z tym samym sprzętem co NPC (`clips.json`: rod/reel, porównanie nazw plików bez `_lod*`), `AnglerMotion.GripNpc` nie liczy chwytu od nowa (`_clipGear`; `FISHSIM_NPC_REGRIP=1` przywraca stare zachowanie). Sprawdzone w buildzie 36: nadgarstek, knykcie i kąty palców w układzie węzła `Rod` zgadzają się z fabryką co do 0,1 mm i 1°. Wygląd chwytu NPC w grze to więc dokładnie chwyt z fabryki.
+- **Prawa ręka od ciała (użytkownik):** `swivel.elbow_out_r` [0,12, 0,03] (łokieć mierzony wzdłuż linii obojczyków) i `right_seat` `palm_roll_deg` 20, `cross_deg` 60, czyli dłoń z boku rękojeści, a wędka między dłonią a tułowiem. Przegląd hold_idle (v06_elbowG1–G4):
+
+  | Wariant | Łokieć | Nadgarstek |
+  |---|---|---|
+  | palm_roll 20 (wybrany) | 14 cm na zewnątrz | wyprost 16°, odchylenie 12° |
+  | palm_roll 80 (dłoń na górze) | 4–6 cm | wyprost 38°, odchylenie 17° |
+
+  Runda 5: hold 11 cm na zewnątrz, 16,5 cm pod barkiem.
+- **Widok z oczu (użytkownik: „ręka zasłania wędkę, ma iść z prawej”):**
+  - Przyczyna: gra trzymała kołowrotek 51 cm przed oczami, na wysokości barku, więc ramię było wyprostowane. Do tego `GripRight` szukał skosu rękojeści w dłoni tylko 15–45°, a w tym zakresie przedramię może przyjść tylko z lewej, spod brody nad wędkę. Kopia wyszukiwania w Pythonie dała łokieć 12–21 cm do środka przy każdej głębokości i wadze.
+  - Prawdziwy chwyt spinningowy (dłoń z prawej strony, kciuk na górze, kostki wzdłuż rękojeści) leży przy skosie 60–85°.
+  - Ustawienia FPP (`AnglerMotion`):
+
+    | Parametr | Wartość |
+    |---|---|
+    | `FirstPersonSeat` | z = 0,42 (ten sam punkt ekranu) |
+    | `FirstPersonElbow` | 0,8 |
+    | `FirstPersonElbowOut` | 0,15–0,35 |
+    | `FirstPersonSlantMax` | 72° |
+    | `FirstPersonRoll` | −150..−40° |
+    | `MaxStep` | 0,22 m |
+    | `FirstPersonReach` | 0,86 |
+
+    Lokalne kroki obrotu są przycięte do zakresu.
+  - **Tryb na żywo** (`FISHSIM_SMOKE_ONLY=angler FISHSIM_ANGLER_FP_ONLY=1 FISHSIM_FP_LIVE=<tune.json>`): gra czyta plik przy każdej zmianie (`seat_z`, `eye_back`, `reach`, `step`, `elbow_w`, `out_min`, `out_max`, `slant_max`, `rho_min`, `rho_max`, `yaw`, `pitch`, `quit`), liczy chwyt od nowa i zapisuje `live_NNN.png` + `.txt` z raportem. Zmienne `FISHSIM_FP_*` ustawiają to samo na starcie. Smoke robi też ujęcie w dół: `angler_fp_hold_down`.
+- **Runda 6:**
+  - **Własne ustawienia łokcia w klipie:** wpis klipu może mieć `"swivel": {...}` nadpisujące globalne `swivel` (w kluczu cache klipu). Rzuty mają `elbow_out_r: null`. Po rundzie 5 (łokieć odsunięty jak w trzymaniu) prawy nadgarstek w rzucie szedł 35–40° łokciowo, a dolnik wchodził w przedramię na 10,2–10,5 mm. W rundzie 3 rzuty przechodziły.
+  - **Pierwsza klatka przejścia:** gdy lewa dłoń odchodzi z gałki, wagi chwytów mieszają się od pierwszej klatki (0,991–0,995), a dłoń już jedzie do następnego chwytu.
+    - W land_hand palec wskazujący wszedł przez to w gałkę na 2 mm. Builder uznawał tę klatkę za „trzymanie” (próg 0,99) i nie odsuwał palców.
+    - Teraz próg wynosi 0,999 w builderze (`moving`) i w QA (zaciśnięcie gałki). `SOLVER_VERSION` 8.
+    - Klatki trzymania mają wagę dokładnie 1,0, więc limit ±1,5 mm dalej obejmuje każde trzymanie. Klatkę przejścia ocenia test „dłoń w sprzęcie” (≤ 1,5 mm).
+    - `QA_PINCH_FRAMES=1` wypisuje zaciśnięcie klatka po klatce.
+  - **Kołowrotek NPC w grze:** węzły `Reel_*` klipów stoją w osiach kołowrotka, z którym klipy powstały (`clips.json` `reel`). `DressTackle` liczył przesunięcie części zawsze względem starego kołowrotka ławki (`reel_spin_3000`). Przy Hokuto, z którym powstały klipy v06, korbka stała 1,5 mm, a kabłąk 2,5 mm obok swoich osi, a korbka obracała się wokół złego punktu. Teraz `ClipReelOf` bierze kołowrotek z `clips.json`.
+- **Runda 7, `pre_move`:** wpis klipu `pre_move` ma wiersze [t, dx, dy, dz, droll] (m, °), interpolowane pchip i dodawane do własnej drogi klipu (`rod_at`, `rod_ypr`) przed solverem.
+  - Wiersze pochodzą z ruchów solvera z poprzedniej rundy (klucze z kosztem < 5).
+  - Gdzie gniazdo ma się przesunąć o kilka cm w ułamku sekundy (rzut między zamachem a wypuszczeniem, szczyt zacięcia), stałość solvera między kluczami (`steady_m`) trzymała go ~1 cm na klucz z tyłu.
+  - Nadgarstek wychodził wtedy poza zakres między kluczami: zacięcie 23° promieniowo, rzut 36–42° łokciowo.
+  - `QA_WRIST_FRAMES=1` wypisuje nadgarstki klatka po klatce. Szczyt między kluczami solvera to znak, że solver nie nadąża.
+- **Przegląd NPC na żywo w grze:** `FISHSIM_SMOKE_ONLY=angler FISHSIM_NPC_LIVE=<npc.json>` (skrypt `npc_live.sh`).
+  - Wędkarz nad wodą zatrzymany w dowolnej chwili dowolnego klipu, kamera z dowolnej strony.
+  - Pola pliku (zostają do następnej zmiany):
+
+    | Pole | Znaczenie |
+    |---|---|
+    | `clip` | nazwa klipu |
+    | `t` | chwila w sekundach |
+    | `u` | chwila jako 0..1 długości klipu |
+    | `mark` | `back`, `release`, `pump` albo zdarzenie klipu |
+    | `yaw` | kąt kamery, 0 = przód, 90 = jego prawa |
+    | `dist`, `up` | odległość i wysokość kamery |
+    | `aim` | `body`, `head`, `hand_r`, `hand_l` |
+    | `fov` | kąt widzenia |
+    | `quit` | koniec sesji |
+
+  - Po każdej zmianie gra zapisuje `npc_NNN.png` i `.txt` (chwila, kamera, `GripReport`).

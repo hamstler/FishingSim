@@ -19,7 +19,7 @@ set in the spec's "qa" block before the clips were measured:
               the vest's armhole, layers that do not show; it is information, not a check.
   hands       the deepest hand vertex inside the rod or the reel (signed distance to the real meshes, posed per frame:
               crank, rotor, bail, spool, drag knob), mm, per part
-  holds       while a grip holds (its weight >= 0.99): the right palm's gap to the seat; the left knob pinch (thumb
+  holds       while a grip holds (its weight >= 0.99; the knob >= 0.999): the right palm's gap to the seat; the left knob pinch (thumb
               and index on the knob) at every crank angle; fingers vs the turning rotor, bail and crank arm
   reach       |shoulder->wrist| / arm length; the legs likewise
   wrist       flexion / extension / radial / ulnar deviation of each hand against its forearm, deg
@@ -297,12 +297,15 @@ def main():
                 palm = hands["r"].palm_ids
                 dd, _ = ob.signed(PB[palm], 0.03)
                 r["right_palm_gap_mm"].append(float(np.percentile(dd[np.isfinite(dd)], 5) * 1000) if np.isfinite(dd).any() else 99.0)
-            if lw[0] >= 0.99:
+            if lw[0] >= 0.999:     # on the knob (a transit's first frame, 0.99x, already moves off: hand-into judges it)
                 pin = []
                 for b in ("thumb_03_l", "index_03_l"):
                     dd, who = ob.signed(PB[seg_own[b]], 0.03, names=["reel_Knob"])
                     pin.append(float(dd.min() * 1000))
                 r["knob_pinch_mm"].append(pin)
+                if os.environ.get("QA_PINCH_FRAMES"):
+                    print(f"[pinch] {name} f {f} t {float(fr['t'][f]):.3f} left_w {np.round(lw, 3).tolist()} "
+                          f"thumb {pin[0]:.2f} index {pin[1]:.2f} mm", flush=True)
                 mv = ["reel_Rotor", "reel_Bail", "reel_Crank", "reel_Spool", "reel_DragKnob", "reel_Body"]
                 dd, who = ob.signed(PB[hand_ids["l"]], 0.03, names=mv)
                 r["knob_fingers_vs_moving_mm"] = max(r["knob_fingers_vs_moving_mm"], float(-dd.min() * 1000))
@@ -311,6 +314,8 @@ def main():
             r["legs"] = max(r["legs"], float(max(fr["leg_l"][f], fr["leg_r"][f])))
             for s in "lr":
                 fl, dv = wrist_angles(rig, local, s)
+                if os.environ.get("QA_WRIST_FRAMES"):
+                    print(f"[wrist] {name} f {f} t {float(fr['t'][f]):.3f} {s} flex {fl:.1f} dev {dv:.1f}", flush=True)
                 w = r["wrist"][s]
                 w[0] = max(w[0], fl)
                 w[1] = max(w[1], -fl)
