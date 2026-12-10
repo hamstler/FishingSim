@@ -36,7 +36,7 @@ from build123d import Axis, Location, Vector  # noqa: E402
 
 from cad.closed_game import MERGE  # noqa: E402
 from cad.game_reel import mesh_at, read_brep  # noqa: E402
-from cad.reel_common import common_volume, min_distance  # noqa: E402
+from cad.reel_common import common_volume  # noqa: E402
 from cad.winding import PACKING  # noqa: E402
 
 TOL_V = 0.05
@@ -87,6 +87,19 @@ def tf_box(b, tf):
 
 
 
+
+
+def exact_gap(a, b):
+    """The B-rep distance between two solids that do not overlap, or None. BRepExtrema also tests whether a point of
+    one lies inside the other and then answers 0 (InnerSolution); with no common volume that is a misclassification
+    (seen on 2026-12-10: R050 80's drag dial turned 120 deg, 0.4 mm from the body by a 0.01 mm mesh), so the dense
+    samples' distance stands instead."""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    x = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)
+    x.Perform()
+    if not x.IsDone() or x.InnerSolution():
+        return None
+    return x.Value()
 
 def invert(tf):
     if tf is None:
@@ -197,8 +210,8 @@ def main():
                         sx, sy = apply_shape(shapes[x], tx), apply_shape(shapes[y], ty)
                         v = common_volume(sx, sy)
                         if v <= TOL_V:
-                            de = min_distance(sx, sy)      # the exact gap: the samples only bound it from above
-                            if de >= 0:
+                            de = exact_gap(sx, sy)         # the exact gap where OCC gives one
+                            if de is not None:
                                 d = de
                         if v > TOL_V:
                             worst = max(worst, v)
