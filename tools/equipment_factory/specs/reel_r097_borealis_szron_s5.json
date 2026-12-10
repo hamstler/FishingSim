@@ -1,0 +1,218 @@
+{
+ "id": "reel_r097_borealis_szron_s5",
+ "catalogue": {
+  "id": "R097",
+  "row": "S5",
+  "source": "https://www.fishusa.com/Eagle-Claw-CRYO-Series-Spinning-Reel/",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_spin_family",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "ice_spinning",
+ "display": {
+  "brand": "BOREALIS",
+  "model": "SZRON",
+  "size_label": "S5",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 5300,
+ "base_spec": "specs/reel_spin_3000_v041.json",
+ "real": {
+  "spool_diameter_mm": 35.0,
+  "gear_ratio": 5.1,
+  "bearings": "6/1",
+  "line": "4 lb-64 m"
+ },
+ "overrides": {
+  "gear": {
+   "ratio": 5.1
+  },
+  "spool": {
+   "core_radius": 20.66
+  }
+ },
+ "line_check_mm": [
+  0.18
+ ],
+ "finish": {
+  "Body": {
+   "kind": "graphite",
+   "colour": [
+    0.05,
+    0.06,
+    0.08
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "SidePlate": {
+   "kind": "graphite",
+   "colour": [
+    0.05,
+    0.06,
+    0.08
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "RearProtector": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "Screws": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.15,
+   "axis": "Y",
+   "turned": true
+  },
+  "Rotor": {
+   "kind": "graphite",
+   "colour": [
+    0.05,
+    0.06,
+    0.08
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "anodized",
+   "colour": [
+    0.42,
+    0.62,
+    0.78
+   ],
+   "rough": 0.25,
+   "axis": "Y",
+   "turned": true
+  },
+  "DragKnob": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "BailArm": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.12,
+   "axis": "Y",
+   "turned": true
+  },
+  "BailHolder": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.12,
+   "axis": "Y",
+   "turned": true
+  },
+  "BailWire": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.1,
+   "axis": "Y",
+   "turned": true
+  },
+  "BailScrews": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.15,
+   "axis": "Y",
+   "turned": true
+  },
+  "Roller": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.1,
+   "axis": "Y",
+   "turned": true
+  },
+  "Crank": {
+   "kind": "anodized",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": true
+  },
+  "Knob": {
+   "kind": "eva",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.5,
+   "axis": "Y",
+   "turned": true
+  },
+  "LineClip": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.15,
+   "axis": "Y",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 150000,
+  "lod1": 60000,
+  "lod2": 18000
+ },
+ "animation": {
+  "crank": "forward (top of the knob towards the rod tip)",
+  "rotor_per_crank": 5.1,
+  "oscillation": "crank synchronous"
+ },
+ "dimension_status": "P: gear ratio 5.1, bearings 6/1, capacity 4 lb-64 m; S: spool diameter 35.0 mm for the 500 size class (an ice mini spinning reel; the catalogue: 'an ordinary SPIN_FD at size 500'), every other size = the V0.4.1 benchmark scaled by 35.0/48; D: core from the capacity (packing 0.85; 4 lb = 0.18 mm mono, S)",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; proportions only, original design"
+}
