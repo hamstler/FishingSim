@@ -71,3 +71,9 @@ Plan podpięcia (po akceptacji wyglądu):
 3. `ReelMount` jako miejsce stopki kołowrotka (dziś `SeatCentre`). Złożenie z kołowrotkiem fabrycznym V0.2 sprawdzić zrzutem w grze.
 4. `GripPoint` (0, 0,03, 0) to oś pod dłonią. `GripRight` gry leży na (0, 0,03, 0,03), czyli dłoń na górze. Do uzgodnienia z IK zrzutem z pierwszej osoby.
 5. glTFast odbija x: wędka jest symetryczna w x, więc bez wpływu.
+
+## Wędki V0.5: tekstury (niepodpięte, nic w Unity nie zmienione)
+
+- GLB odwołują się do tekstur przez względne URI (`../textures/<rodzaj>_base|orm|nrm.png`), więc katalog `textures/` musi trafić do Unity razem z modelami w tym samym układzie folderów (glTFast wczytuje zewnętrzne obrazy względem pliku). Tekstury nie są osadzane: 198 wędek × 4 poziomy dzieli 45 plików.
+- Materiał glTF: baseColorTexture × baseColorFactor (kolor serii), metallicRoughnessTexture i occlusionTexture z jednego ORM, normalTexture (OpenGL, +Y w górę obrazka), sampler REPEAT z mipmapami. GLB mają własne TANGENT (konwencja glTF), więc glTFast nie musi ich liczyć.
+- Do sprawdzenia przy podpięciu (P): czy glTFast w HDRP bierze nasze tangenty i czy normal mapa nie jest odwrócona (render kontrolny w grze z bocznym światłem na pierścieniach korka); import ORM jako tekstury liniowej (nie sRGB); kompresja BC7 (kolor) i BC5 (normal), wtedy wszystkie 15 rodzajów to ok. 66 MB pamięci GPU, a jedna wędka używa 5–8 z nich.

@@ -198,9 +198,10 @@ def line_path(exit_yz, rings):
     return out
 
 
-def write_game(path, spec, rod, game_mesh):
+def write_game(path, spec, rod, game_mesh, textures=None):
     """Rod > Handle (meshes by material), Seg0..Seg9 at their joints (meshes in the section's frame, the guide
-    points), the mount empties."""
+    points), the mount empties. textures: the shared texture folder (rod_textures.py) -> UVs, tangents and textured
+    materials (rod_uv.texture_tree), pictures referenced relative to the GLB."""
     def merged(lst):
         offs = np.cumsum([0] + [len(P) for P, _, _ in lst[:-1]])
         return (np.vstack([P for P, _, _ in lst]), np.vstack([T + o for (_, T, _), o in zip(lst, offs)]),
@@ -223,7 +224,12 @@ def write_game(path, spec, rod, game_mesh):
     tree = {"name": spec["id"], "children": kids,
             "extras": {"generator": spec["generator"], "generator_version": spec["generator_version"],
                        "section_length_m": rod.section / 1000}}
-    return write_assembly(path, tree, materials_for(spec))
+    materials = materials_for(spec)
+    if textures:
+        from cad.rod_uv import texture_tree
+        prefix = os.path.relpath(textures, os.path.dirname(os.path.abspath(path))).replace("\\", "/") + "/"
+        tree, materials = texture_tree(tree, materials, spec, prefix)
+    return write_assembly(path, tree, materials)
 
 
 BUDGET_KEYS = ("hero", "lod1", "lod2", "lod3")
@@ -311,7 +317,9 @@ def fit_budgets(spec, rod, parts, levels, cache):
         drop = []
         if total(m) > budget:
             for suffix in DROP_ORDER:
-                for n, p, b, w in sorted(scal, key=lambda s: -s[1].y):
+                # farthest guide first, the tip-top last: LOD2 keeps only frames, and the highest one was always
+                # TipTop_Frame (23 rods of V0.4.1 lost the tip-top; a missing intermediate guide reads less)
+                for n, p, b, w in sorted(scal, key=lambda s: (s[0].startswith("TipTop_"), -s[1].y)):
                     if n.endswith(suffix):
                         drop.append(n)
                         if total(m, drop) <= budget:
@@ -331,6 +339,7 @@ def main():
     spec_path, out = sys.argv[1], sys.argv[2]
     game = "--no-game" not in sys.argv
     master = "--no-master" not in sys.argv        # catalogue builds: game GLB + LODs only, no per-part masters
+    textures = sys.argv[sys.argv.index("--textures") + 1] if "--textures" in sys.argv else None
     spec = json.load(open(spec_path, encoding="utf-8"))
     pdir = os.path.join(out, "parts")
     os.makedirs(pdir, exist_ok=True)
@@ -413,7 +422,7 @@ def main():
     if game:
         info["triangles_game_lods"] = {}
         for lv, gm in zip(levels, meshes):
-            n = write_game(os.path.join(out, spec["id"] + lv["suffix"] + ".glb"), spec, rod, gm)
+            n = write_game(os.path.join(out, spec["id"] + lv["suffix"] + ".glb"), spec, rod, gm, textures)
             if lv["suffix"]:
                 info["triangles_game_lods"][lv["suffix"].strip("_")] = n
             else:

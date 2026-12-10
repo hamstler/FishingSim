@@ -1,5 +1,15 @@
 # Project Precision: stan projektu
 
+## Wędki: materiały V0.5 (2026-12-10), **czeka na ocenę użytkownika**
+
+Prośba użytkownika: „tekstury chropowatości, wygląd prawdziwego korka i pianki EVA” + poprawka LOD2.
+- **Tekstury** (`cad/rod_textures.py`, MATERIAL_LIBRARY.md): 15 rodzajów, wspólne dla całego katalogu, `X:\Gra\equipment-factory-builds\rod_catalog\textures\` (43 MB PNG). Odtwarzalne z kodu, bez pobranych zdjęć.
+- **UV i tangenty** (`cad/rod_uv.py`): wszystkie 198 wędek × 4 poziomy (792 GLB). QA materiałów (`rod_material_qa.py`): 0 błędów.
+- **LOD2**: szczytówka zachowana we wszystkich wędkach (23 przebudowane), budżety dalej spełnione (0 ponad budżetem).
+- **Rendery**: `renders/rod_materials_v0.5_*.jpg` (VISUAL_QA.md, V0.5).
+
+Czego nie ma: zużycia (`wear`), napisów/logo serii, przezroczystości szkła, anizotropii metalu (glTF bez rozszerzeń) i sprawdzenia w Unity (glTFast, HDRP). Tekstury leżą obok GLB jako osobne pliki, więc w Unity trzeba je skopiować razem z modelami (UNITY_INTEGRATION.md).
+
 ## Wędki: katalog V0.4 (2026-12-09), 70 serii / 198 wędek, **czeka na ocenę użytkownika**
 
 Prośba użytkownika: „~70 różnych wędek, każda w kilku długościach, ze swoją specyfiką gięcia, po analizie sklepów”. Co jest zrobione:
@@ -15,7 +25,7 @@ Prośba użytkownika: „~70 różnych wędek, każda w kilku długościach, ze 
 - **Budżety (V0.4.1):** wszystkie 198 wędek mieszczą się w budżetach hero, LOD1, LOD2 i LOD3. Zgrubiane są tylko dalekie przelotki. QA przeszło (PERFORMANCE_REPORT.md, VISUAL_QA.md, V0.4.1).
 
 Czego nie ma:
-- **Materiały.** Kolory serii są tylko współczynnikami PBR (bez tekstur, etap materiałów jeszcze nie ruszył).
+- **Materiały.** Od V0.5 tekstury kafelkowe i UV (sekcja wyżej).
 - **Podpięcie w grze.** Unity i RodData bez zmian. Blok `game` czeka na decyzję, czy gra ma czytać `JointStiffness`.
 - **Kategorie bez generatora:** casting, mucha, podlodówka.
 - **Wspólny uchwyt.** Wszystkie wędki mają uchwyt benchmarku. Karpiówki i surfy na rynku mają inne uchwyty (np. skręcane nakrętki 20+ mm) i grubsze dolniki. Tutaj blank musi zmieścić się w rdzeniu gwintu 17,4 mm.

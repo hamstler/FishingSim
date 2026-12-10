@@ -144,6 +144,23 @@ Co z listy V0.2 jest zrobione:
 
 Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, napisów i złożenia z kołowrotkiem.
 
+## Wędki: materiały V0.5 (2026-12-10), zbliżenia GLB gry z teksturami
+
+Rendery Cycles z GLB gry (import glTF w Blenderze, tekstury z `rod_catalog/textures`), studio `efactory.studio`, 14 wędek: po jednej na każde połączenie wykończenia blanku i rękojeści w katalogu. Ujęcia `cad/rod_material_sheet.py`: rękojeść, korek/EVA z bliska, makro, stopka, uchwyt, przelotka, omotka, blank, szczyt.
+- `renders/rod_materials_v0.5_grips.jpg`, `_blanks.jpg`: arkusze 14 wędek.
+- `_cork_macro`, `_cork_grip`, `_eva_macro`, `_shrink_macro`, `_blank_3k`, `_blank_ash`, `_blank_metallic`, `_seat`, `_whip`: pojedyncze ujęcia.
+- `_lod2_tip.jpg`: LOD2 trzech przebudowanych wędek (tuleja szczytówki jest; w `budget_fit` żadna wędka nie pomija już `TipTop_*`).
+
+Ocena:
+- **Korek**: widać klejone pierścienie ze spoinami, przetchlinki i drobne plamki, chropowatą powierzchnię w świetle bocznym, a pierścienie różnią się odcieniem. (W) Kafel 6 pierścieni powtarza się na długiej rękojeści co 76 mm. Korek jest jednego gatunku: brak wariantów (premium/flor, burl, gumokorek).
+- **EVA**: drobne pory i matowa pianka. Na czarnej EVA widać je tylko z bliska, z daleka to gładki mat, jak w rzeczywistości.
+- **Koszulka X** (karpiówki, surf): wyraźny wzór rombów, żebra w normal mapie.
+- **Blank**: lakier na połysk gładki, metalik z płatkami (z bliska przypomina brokat, rozjaśnia się przy pochyleniu), jesion ze słojami, szkło z włóknami wzdłuż, karbon nieszlifowany ze spiralą taśmy, splot 3K z wiązkami. (W) Splot 3K na czarnym blanku jest dość ciemny; widoczny głównie w odbiciu.
+- **Omotka**: zwoje nici widać przez żywicę (jesion, nić kremowa).
+- **Metal**: toczone aluminium nakrętki i pierścieni ze śladami toczenia; na denkach koncentrycznie (po poprawce: w pierwszej próbie biegły w prostych pasach).
+- **Pierwsza próba, poprawione przed arkuszami**: na cienkich sekcjach blanku tekstura była ściśnięta 6 razy (reguła „co najmniej jeden kafel dookoła”), szew na denkach aluminium i boki omotek nad stopką dawały rozmazane trójkąty. Wszystko wykrył `rod_material_qa.py`, a po poprawkach QA przechodzi na 792 GLB.
+- Nie oceniane: wygląd w Unity/HDRP (wędki nie są podpięte), zużycie, napisy.
+
 ## Wędki: katalog V0.4.1 (2026-12-09), budżety, zbliżenia przelotek przed i po
 
 QA automatyczne:

@@ -76,10 +76,12 @@ def _finish(path, gltf, buf):
         f.write(struct.pack("<II", len(blob), 0x004E4942) + blob)
 
 
-def _mesh(buf, name, P_m, T, material=None, crease=40.0, N=None):
+def _mesh(buf, name, P_m, T, material=None, crease=40.0, N=None, UV=None, TAN=None):
     """N: the surface's own normals per vertex (rod_build.tessellate); without them they are averaged from the
-    triangles (smooth_normals)."""
-    if N is not None:
+    triangles (smooth_normals). UV, TAN (rod_uv): texture coordinates and glTF tangents per vertex (with N)."""
+    if UV is not None:
+        P2, N2, T2 = P_m.astype(np.float64), N.astype(np.float64), T.astype(np.int64)
+    elif N is not None:
         P2, N2, T2 = P_m.astype(np.float64), N.astype(np.float64), T.astype(np.int64)
     else:
         P2, N2, T2 = smooth_normals(P_m.astype(np.float64), T.astype(np.int64), crease)
@@ -87,6 +89,9 @@ def _mesh(buf, name, P_m, T, material=None, crease=40.0, N=None):
     b = buf.add(N2.astype(np.float32), 34962, 5126, "VEC3")
     c = buf.add(T2.astype(np.uint32).ravel(), 34963, 5125, "SCALAR")
     prim = {"attributes": {"POSITION": a, "NORMAL": b}, "indices": c}
+    if UV is not None:
+        prim["attributes"]["TEXCOORD_0"] = buf.add(np.asarray(UV, np.float32), 34962, 5126, "VEC2")
+        prim["attributes"]["TANGENT"] = buf.add(np.asarray(TAN, np.float32), 34962, 5126, "VEC4")
     if material is not None:
         prim["material"] = material
     return {"name": name, "primitives": [prim]}, len(T2)
@@ -102,12 +107,33 @@ def write_part(path, name, V_mm, T, N=None):
 
 
 def write_assembly(path, tree, materials):
-    """tree: {"name", "translation" (m)?, "mesh": (P_m, T, material_name)?, "children": [...], "extras"?}.
-    materials: {name: {"baseColorFactor", "metallicFactor", "roughnessFactor"}}. Returns triangles written."""
+    """tree: {"name", "translation" (m)?, "mesh": (P_m, T, material_name) | (P_m, T, N, material_name) |
+    {"P", "T", "N", "UV", "TAN", "material"}?, "children": [...], "extras"?}.
+    materials: {name: {"baseColorFactor", "metallicFactor", "roughnessFactor", "_textures"?}}; _textures (rod_uv)
+    = {"base", "orm", "normal"}: picture URIs relative to the GLB (shared, not embedded). Returns triangles written."""
     buf = _Buf()
     nodes, meshes = [], []
     mat_names = list(materials)
-    mats = [dict({"name": k}, pbrMetallicRoughness={kk: vv for kk, vv in v.items()}) for k, v in materials.items()]
+    images, textures = [], []
+
+    def tex(uri):
+        if uri not in images:
+            images.append(uri)
+            textures.append({"sampler": 0, "source": len(images) - 1})
+        return images.index(uri)
+
+    mats = []
+    for k, v in materials.items():
+        pbr = {kk: vv for kk, vv in v.items() if not kk.startswith("_")}
+        m = {"name": k, "pbrMetallicRoughness": pbr}
+        t = v.get("_textures")
+        if t:
+            pbr["baseColorTexture"] = {"index": tex(t["base"])}
+            pbr["metallicRoughnessTexture"] = {"index": tex(t["orm"])}
+            m["occlusionTexture"] = {"index": tex(t["orm"])}
+            m["normalTexture"] = {"index": tex(t["normal"]), "scale": float(t.get("normal_scale", 1.0))}
+            m["extras"] = {"texture_kind": t.get("kind")}
+        mats.append(m)
     total = [0]
 
     def emit(nd):
@@ -118,7 +144,15 @@ def write_assembly(path, tree, materials):
             node["translation"] = [float(v) for v in nd["translation"]]
         if nd.get("extras"):
             node["extras"] = nd["extras"]
-        if nd.get("mesh") is not None:
+        if isinstance(nd.get("mesh"), dict):
+            d = nd["mesh"]
+            m = d["material"]
+            mesh, n = _mesh(buf, nd["name"], d["P"], d["T"], mat_names.index(m) if m in mat_names else None,
+                            N=d["N"], UV=d["UV"], TAN=d["TAN"])
+            meshes.append(mesh)
+            node["mesh"] = len(meshes) - 1
+            total[0] += n
+        elif nd.get("mesh") is not None:
             if len(nd["mesh"]) == 4:
                 P, T, N, m = nd["mesh"]
             else:
@@ -135,5 +169,9 @@ def write_assembly(path, tree, materials):
     root = emit(tree)
     gltf = {"asset": {"version": "2.0", "generator": "equipment_factory cad/rod_glb.py"}, "scene": 0,
             "scenes": [{"nodes": [root]}], "nodes": nodes, "meshes": meshes, "materials": mats}
+    if images:
+        gltf["images"] = [{"uri": u} for u in images]
+        gltf["textures"] = textures
+        gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
     _finish(path, gltf, buf)
     return total[0]

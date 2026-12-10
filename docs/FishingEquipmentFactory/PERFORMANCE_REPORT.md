@@ -22,6 +22,15 @@ Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez
 - LOD1–3 (70k / 20k / 4k) jeszcze nie powstają.
 - W grze nie było jeszcze pomiaru (model niepodpięty). Dla porównania: dzisiejsze kołowrotki Meshy mają 0,54–0,8 mln trójkątów, więc hero 180 tys. to 3–4× mniej.
 
+## Katalog wędek V0.5: materiały (2026-12-10)
+
+- **Trójkąty bez zmian** (UV nie dodaje trójkątów). Po przebudowie 23 wędek z poprawką LOD2: 0 ponad budżetem na każdym poziomie, maks. hero 79 951, LOD2 ≤ 6 000.
+- **Wierzchołki i rozmiar GLB.** UV (2 float) + tangent (4 float) na wierzchołek oraz wierzchołki dzielone na szwach i zmianach rzutu: GLB hero razem 423 → 705 MB (+67 %). W grze to dane wierzchołków GPU, ok. 1,4–3,6 MB na wędkę hero.
+- **Tekstury.** 15 rodzajów, 45 plików PNG, 43 MB na dysku, wspólne dla całego katalogu. W pamięci GPU po kompresji BC7/BC5 z mipmapami (S): korek 16,8 MB (2048²), pozostałe 1–4,2 MB, razem 66 MB; jedna wędka korzysta z 5–8 rodzajów (np. korek + blank + nić + uchwyt + aluminium + rama + guma ≈ 35 MB, wspólne z innymi wędkami).
+- **Czas.** Malowanie wszystkich tekstur ok. 75 s (numpy, 1 rdzeń). `rod_uv.py` i QA działają na gotowych GLB bez OCC (bez przebudowy brył).
+- **QA materiałów.** 792 GLB, 0 błędów. Rozciągnięcie tekseli p99 na GLB: mediana 1,77. Najgorszy przypadek: jedna omotka (`rod_method_360`, Seg6) z p99 15 na 0,12 % swojej powierzchni (drzazgi na końcu omotki), szczyty długich wędek do 3,6 (zwężenie w obrębie jednej sekcji).
+- **Fps.** Nie mierzone (wędki nie są podpięte w Unity).
+
 ## Katalog wędek V0.4.1: budżety (2026-12-09)
 
 Po V0.4 budżet przekraczały 122 wędki. `rod_build.fit_budgets` dopasowuje teraz każdy poziom, który go przekracza: zgrubia tylko tor przelotek, a rękojeść, uchwyt i blank zostają bez zmian (opis w ROD_GENERATOR_SPEC.md, V0.4.1). Przebudowane zostały te 122 wędki: 3 strumienie kolejki, po 5 budów w każdym, ok. 2 h zegarowo. Wszystkie budowy przeszły, żadna nie potrzebowała drugiej próby. Pozostałe 76 wędek było w budżecie, więc ich siatki są identyczne jak w V0.4.

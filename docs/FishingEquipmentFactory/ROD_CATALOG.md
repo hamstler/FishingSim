@@ -51,13 +51,17 @@ Zbudowane są wszystkie 198 wędek: `X:\Gra\equipment-factory-builds\rod_catalog
 - Od V0.4.1 wszystkie poziomy mieszczą się w budżetach. Hero ma 57,6–80 tys. trójkątów, LOD1 ≤ 20 tys., LOD2 ≤ 6 tys., LOD3 ≤ 1,5 tys., łącznie 423 MB GLB hero.
 - Dalekie przelotki długich wędek są grubiej siatkowane (`budget_fit` w `<id>.json`, PERFORMANCE_REPORT.md V0.4.1).
 - Arkusze zestawień: `renders/rod_catalog_v0.4_*.jpg` (VISUAL_QA.md, V0.4).
+- Od V0.5 wszystkie GLB mają UV, tangenty i tekstury z `OUT/textures` (MATERIAL_LIBRARY.md). GLB hero razem 705 MB. Zbliżenia materiałów: `renders/rod_materials_v0.5_*.jpg`.
 
 Odtworzenie:
 ```
 python -I cad/rod_catalog.py --charts DIR
+python -I cad/rod_textures.py OUT/textures   # wspólne tekstury (budowa bierze je sama)
 bash cad/rod_catalog_build.sh OUT 10 5 3      # 3 strumienie kolejki; IDS_FILE=lista FORCE=1 dla wybranych
 bash cad/rod_lineup_all.sh OUT OUT/lineups
 python -I cad/rod_catalog_stats.py OUT
+python -I cad/rod_uv.py OUT OUT/textures       # UV i tekstury na gotowych GLB, bez przebudowy
+python -I cad/rod_material_qa.py OUT OUT/material_qa.json
 ```
 
 ## Tabela

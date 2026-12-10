@@ -107,7 +107,7 @@ Blank jest pocięty płaszczyznami stawów, a przelotki, omotki i nasuwka należ
 
 **Różnica wobec modeli Meshy:** `TackleLook.FitLength` rozciąga dziś sekcje modelu (robione na 0,3 m) do długości wędki. Sekcje fabryczne mają prawdziwą długość, więc ścieżka fabryczna musi użyć k = 1, a nie `DressRod`/`FitLength`. Patrz [UNITY_INTEGRATION.md](UNITY_INTEGRATION.md).
 
-## Klasy materiałów (nazwy w GLB; wartości to tymczasowe współczynniki)
+## Klasy materiałów (nazwy w GLB; od V0.5 z teksturami, MATERIAL_LIBRARY.md)
 
 `blank`, `cork`, `eva`, `rubber`, `seat`, `metal_alu`, `metal_frame`, `ceramic`, `thread`, `thread_trim`, `epoxy` (klin żywicy, V0.2). Materiały PBR (splot karbonu, pory korka, anodowanie, ceramika, nić pod żywicą) powstaną w następnym etapie, po akceptacji geometrii.
 
@@ -170,9 +170,22 @@ Budżety ze specu (`budgets`: hero 80 tys., LOD1 20 tys., LOD2 6 tys., LOD3 1,5 
 - **Co się zgrubia.** Tylko części przelotek i szczytówki (`Guide*`, `TipTop_*`). Ich tolerancja liniowa rośnie o czynnik k = 1 + m·w, a kątowa o √k (najwyżej 1,3 rad). Waga w = (odległość od środka uchwytu − 600 mm) / 600 mm, a przelotki bliżej niż 600 mm od uchwytu się nie zmieniają. W pierwszej osobie oko jest przy kołowrotku, więc wielkość przelotki na ekranie spada z jej odległością (P).
 - **Pierścienie i ramy** (`*_Frame`, `*_Insert`, `TipTop_*`): zgrubiają z siłą 0,3·m i kątem do 0,9 rad, bo pełna siła robiła z nich ośmiokąty (VISUAL_QA.md, V0.4.1).
 - **Dobór m.** Najmniejsze m z (0, 0,25, 0,5, 0,75, 1, 1,5, 2, 3, 4, 6), przy którym poziom mieści się w budżecie. Czynnik k jest ograniczony do 16.
-- **Gdy m = 6 nie wystarcza**, części przelotek są pomijane w kolejności żywica, obszycie omotki, wkładka, omotka, rama, od najdalszej przelotki. W praktyce zdarzyło się to tylko na LOD2, przy ramach.
+- **Gdy m = 6 nie wystarcza**, części przelotek są pomijane w kolejności żywica, obszycie omotki, wkładka, omotka, rama, od najdalszej przelotki. **Szczytówka idzie na sam koniec** (V0.5: w V0.4.1 to ona odpadała pierwsza, bo leży najdalej; brak szczytówki czyta się gorzej niż brak jednej przelotki pośredniej). W praktyce zdarzyło się to tylko na LOD2, przy ramach.
 - **Liczenie trójkątów.** Siatki każdego kroku są w pamięci podręcznej (`level_mesh`), więc liczba trójkątów jest dokładna, a nie szacowana.
 - **Zapis.** `<id>.json` → `budget_fit`: {poziom: budżet, m, pominięte części, trójkąty}. `rod_catalog_stats.py` podaje, ile wędek przekracza budżet i ile zostało dopasowanych.
+
+## V0.5: UV, tangenty i tekstury (`cad/rod_uv.py`)
+
+- **Rzut.** Każdy trójkąt dostaje jeden z rzutów (wierzchołki są dzielone, gdzie rzut się zmienia):
+  - owinięcie wokół osi blanku (oś +Y ramy, x = z = 0; sekcje leżą na niej): u = kąt / 2π · n, v = −y_rig / kafel; y liczone w ramie wędki, więc tekstura idzie bez skoku przez stawy sekcji;
+  - płaski na (x, z), gdy |n_y| > 0,75 (denka, krawędzie kapturków); dla aluminium biegunowy (u = kąt, v = r), więc ślady toczenia są koncentryczne;
+  - (r, y) dla ścianek zwróconych wzdłuż obwodu (|n·t| > 0,75: boki omotki wchodzącej na stopkę), na których owinięcie dawało krawędziom zerową długość w UV;
+  - pudełkowy według głównej osi normalnej dla ram przelotek.
+- **Ile kafli dookoła.** n = zaokrąglona liczba kafli wokół mediany promienia spójnego kawałka (części), więc szwu nie ma. Kawałki cieńsze niż 3/4 kafla (górne sekcje blanku, 1–3 mm) biorą swój prawdziwy ułamek kafla i mają szew po stronie −z, od przelotek. Wcześniejsze „co najmniej 1 kafel” ściskało teksturę na szczycie 6 razy (wykryte przez QA).
+- **Przesunięcie.** Każdy kawałek zaczyna kafel w losowym miejscu (ziarno z id wędki i węzła), więc dwie rękojeści korkowe tej samej wędki nie pokazują tych samych pierścieni.
+- **Tangenty.** Metoda Lengyela z UV, ortogonalizacja do normalnej, w = ±1 z bitangentem w stronę −v (konwencja glTF, normal mapy OpenGL).
+- **Gdzie.** `rod_build.py --textures DIR` (katalog: `OUT/textures`) albo `rod_uv.py BUILDS TEX` na gotowych GLB (bez OCC). URI tekstur są względne wobec GLB.
+- **QA** (`rod_material_qa.py`): obecność plików, liczności i skończoność UV/tangentów, tangent jednostkowy i prostopadły do normalnej, rozciągnięcie tekseli na trójkąt (krawędź UV × kafel / krawędź w świecie); błąd, gdy > 1 % powierzchni siatki ma rozciągnięcie > 4×. Pomijane są otwory zwrócone do osi (wnętrze rękojeści na blanku) i drzazgi OCC (wysokość < 0,02 mm).
 
 ## Warianty z jednego specu (V0.4: zrobione dla katalogu, poza castingiem, muchą i podlodówką)
 

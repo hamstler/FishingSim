@@ -1,5 +1,13 @@
 # Changelog fabryki
 
+## Wędki 0.5.0 (2026-12-10), materiały: UV, tekstury kafelkowe, poprawka LOD2
+- `cad/rod_textures.py`: 15 rodzajów tekstur PBR (kolor sRGB, ORM, normal OpenGL) malowanych z szumu w numpy, kafelki bez szwu (szum filtrowany na torusie, odległości okresowe), wysokości w mm i prawdziwe nachylenie w normal mapie. Korek (6 klejonych pierścieni po 12,7 mm, każdy pod własnym kątem, przetchlinki, kit korkowy, spoiny), EVA (pory 0,05–0,18 mm, komórki pianki), koszulka X, guma, uchwyt grafitowy, aluminium toczone, ramy przelotek, nić omotki pod żywicą i 7 wykończeń blanku (połysk, mat, metalik, karbon nieszlifowany, jesion, szkło, splot 3K).
+- `cad/rod_uv.py`: UV owinięte wokół osi blanku w prawdziwych mm (całkowita liczba kafli dookoła części, losowe przesunięcie na część), rzut płaski na denkach, biegunowy (koncentryczne ślady toczenia) dla aluminium, rzut na (r, y) dla ścianek omotki nad stopką, rzut pudełkowy dla ram przelotek. Tangenty glTF. `retexture` przerabia gotowy GLB bez przebudowy OCC.
+- `rod_glb.write_assembly`: TEXCOORD_0, TANGENT, tekstury jako wspólne pliki obok (URI względne, nie osadzone). `rod_build.py --textures DIR`, `rod_catalog_build.py` bierze `OUT/textures` sam.
+- `cad/rod_material_qa.py`: kontrola wszystkich GLB (pliki tekstur, liczności i skończoność UV/tangentów, tangenty jednostkowe i prostopadłe do normalnej, rozciągnięcie tekseli z wykrywaniem złych szwów).
+- `cad/rod_material_sheet.py` + `rod_material_contact.py`: zbliżenia materiałów z GLB gry w studiu Cycles (rękojeść, korek/EVA, makro, stopka, uchwyt, przelotka, omotka, blank, szczyt) i arkusze.
+- LOD2: przy pomijaniu części szczytówka idzie na sam koniec kolejki (`fit_budgets`). W V0.4.1 23 wędki traciły na LOD2 ramę szczytówki; po przebudowie mają ją, a zamiast niej odpadły 34 ramy przelotek pośrednich.
+
 ## Wędki 0.4.1 (2026-12-09), budżety trójkątów
 - `rod_build.fit_budgets`: poziom ponad budżetem zgrubia tylko tor przelotek, tym mocniej, im dalej od uchwytu. Pierścienie i ramy zgrubiają z siłą 0,3. Gdy to nie wystarcza, pomija części od najdalszej przelotki. Siatki są wspólne z budową (`level_mesh`, pamięć podręczna). Zapis w `<id>.json` jako `budget_fit`.
 - Przebudowane 122 wędki ponad budżetem. Teraz 0 wędek ponad budżetem na którymkolwiek poziomie. Na LOD2 w 23 wędkach pominięte są ramy szczytówki lub najdalszych przelotek.

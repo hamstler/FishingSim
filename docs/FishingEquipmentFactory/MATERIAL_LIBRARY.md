@@ -20,6 +20,35 @@ Plik `tools/equipment_factory/efactory/mat.py`. Wszystko powstaje z węzłów Cy
 
 Spec ma pole `wear` (dziś tylko `factory_new`). Plan: poziomy `factory_new`, `used`, `worn`. Każdy podnosi roughness na krawędziach (krzywizna z bake'a AO/curvature), dodaje przetarcia anodu do metalu na polerowanej krawędzi i główkach śrub oraz brud w zagłębieniach. Kolory i chropowatość pozostają funkcją specu, nie ręcznym malowaniem.
 
+## Wędki: tekstury gry (V0.5, `cad/rod_textures.py` + `cad/rod_uv.py`)
+
+Zamiast planowanego bake'u na UV LOD-u (P) wędki dostały **kafelkowe tekstury w prawdziwej skali**: wędka to bryła obrotowa, więc UV owinięte wokół osi blanku z całkowitą liczbą kafli dookoła daje teksturę bez szwu, w stałej gęstości tekseli, wspólną dla 198 wędek i 4 poziomów LOD (jeden zestaw 43 MB PNG zamiast osobnego bake'u na model). Kolor serii pozostaje współczynnikiem `baseColorFactor`, który mnoży prawie białą teksturę (poza korkiem, który ma własny kolor). Roughness i metallic są w ORM wartościami bezwzględnymi (współczynniki 1).
+
+| Rodzaj | Materiał GLB | Kafel | px | Co jest w teksturze | Roughness |
+|---|---|---|---|---|---|
+| cork | cork | 76,2 mm (6 pierścieni) | 2048 | pierścienie 12,7 mm, każdy pod własnym kątem i odcieniem, ziarno, przetchlinki 0,3–3 mm i drobne plamki 0,05–0,25 mm, część wypełniona kitem korkowym, spoina z rowkiem między pierścieniami, AO wnęk | 0,72 (wnęki 0,86, kit 0,64) |
+| eva | eva | 24 mm | 1024 | pory 0,05–0,18 mm gęsto + nieliczne 0,2–0,4 mm, grzbiety komórek ~0,4 mm, plamy | 0,76 |
+| shrink | shrink | 12 mm | 1024 | koszulka „X”: dwa skrzyżowane żebra spiralne co 2 mm | 0,65 |
+| rubber | rubber | 10 mm | 512 | drobna faktura | 0,76 |
+| seat | seat | 20 mm | 1024 | ziarno formy, błyski wypełniacza | 0,42 |
+| alu | metal_alu | 6 mm | 512 | ślady toczenia co 0,04 mm wokół osi (na denkach koncentrycznie) | 0,30, metal 1 |
+| frame | metal_frame | 6 mm | 512 | szczotkowanie, mikrorysy (rzut pudełkowy) | 0,20, metal 1 |
+| thread | thread, thread_trim | 6 mm (40 zwojów) | 1024 | zwoje nici 0,15 mm pod cienką żywicą | 0,17 |
+| blank_f0 | blank (lakier na połysk), blank_tip | 40 mm | 1024 | skórka pomarańczy, ślad spirali szlifowania pod lakierem | 0,17 |
+| blank_f1 | blank (matowy karbon) | 20 mm | 1024 | satynowe ziarno | 0,55 |
+| blank_f2 | blank (metalik pod lakierem) | 10 mm | 1024 | płatki ~0,06 mm z własnym metallic i nachyleniem normalnej | 0,25 |
+| blank_f3 | blank (karbon nieszlifowany) | 24 mm | 1024 | grzbiety taśmy celofanowej po spirali co 4 mm | 0,39 |
+| blank_f4 | blank (jesion lakierowany) | 60 mm | 1024 | słoje wzdłuż blanku, drewno wczesne i późne, pory | 0,31 |
+| blank_f5 | blank (włókno szklane) | 30 mm | 1024 | włókna wzdłuż blanku | 0,32 |
+| blank_f6 | blank (karbon pleciony 3K) | 12 mm | 1024 | splot skośny 2/2, wiązki 1,5 mm, połysk zależny od kierunku wiązki | 0,20 |
+
+Ceramika wkładek i klin żywicy nie mają tekstur (gładkie). Szczegóły UV: ROD_GENERATOR_SPEC.md, V0.5.
+
+Ograniczenia (W):
+- glTF bez rozszerzeń nie ma anizotropii (toczone aluminium), clear coatu (lakier na blanku, żywica na omotce) ani przezroczystości szkła: lakier jest udawany niską roughness, żywica cienką normalną.
+- Kafel powtarza się: korek co 6 pierścieni (76 mm), więc na 330 mm rękojeści ok. 4,4 razy; każda część zaczyna kafel od losowego miejsca, ale uważne oko zobaczy powtórzenie na długiej rękojeści.
+- Gęstość tekseli na korku 0,037 mm, czyli więcej niż widać z pierwszej osoby; w grze tekstury pójdą przez mipmapy.
+
 ## Gra
 
 Do gry materiały trafiają przez **bake** (kolor, ORM, normal 4096 → 2048 na UV LOD-u gry). Ten etap jest jeszcze niezrobiony. Do tego czasu eksport GLB odłącza proceduralne wejścia i zostawia stałe współczynniki: kolor, metaliczność, chropowatość bazowa. Rowki toczenia, pory EVA i splot plecionki są więc w GLB niewidoczne. Znany błąd: połysk włókien EVA eksportuje się jako biała warstwa sheen, przez co gałka w GLB jest za jasna. Naprawi to bake albo zerowanie sheen przed eksportem.
