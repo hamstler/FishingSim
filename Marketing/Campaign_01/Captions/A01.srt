@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:02,000
+Watch the line come back onto the spool.
+
+2
+00:00:02,150 --> 00:00:07,900
+Every metre of line you cast leaves the spool.
+
+3
+00:00:08,150 --> 00:00:14,900
+Reel it in: the wound line grows back, turn by turn.
+
+4
+00:00:15,150 --> 00:00:21,900
+Rotor, bail and spool from the real reel model.
+
+5
+00:00:22,150 --> 00:00:26,900
+Spool level = line still out. No fake numbers.
+
+6
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator

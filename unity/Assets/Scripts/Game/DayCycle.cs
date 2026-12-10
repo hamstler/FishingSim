@@ -15,6 +15,13 @@ namespace FishingSim.Game
         public float Hour { get; set; } = 7f;
         public Weather Weather { get; private set; } = Weather.Clear;
         public float TimeScale { get; set; } = 1f;
+
+        /// <summary>The sun, sky and fog change in steps of 1/StepsPerHour hours (2 game minutes in play; the marketing
+        /// director's timelapse takes use finer steps so the shadows glide).</summary>
+        public static float StepsPerHour = 30f;
+
+        /// <summary>The weather stays as set (the marketing director's takes: no random change mid-shot).</summary>
+        public bool HoldWeather { get; set; }
         public Material? Water { get; set; }
 
         /// <summary>0 by day .. 1 at night (lamps, windows).</summary>
@@ -120,7 +127,7 @@ namespace FishingSim.Game
             Murk = FishingSim.Core.Methods.Turbidity.Step(Murk, LastStepHours, Weather);
             if (Hour < before)
                 _nextWeather -= 24f;
-            if (Hour >= _nextWeather)
+            if (!HoldWeather && Hour >= _nextWeather)
             {
                 float r = _rng.NextFloat();
                 SetWeather(r < 0.5f ? Weather.Clear : r < 0.82f ? Weather.Cloudy : Weather.Rain);
@@ -143,7 +150,7 @@ namespace FishingSim.Game
             Storm(dt);
             HdLook.Tick();
             // the sun, sky and fog change in steps (2 game minutes or a noticeable change of the weather)
-            var state = (Mathf.Floor(Hour * 30f) / 30f, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
+            var state = (Mathf.Floor(Hour * StepsPerHour) / StepsPerHour, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             if (!state.Equals(_applied))
                 Apply();
             _rainMat?.SetFloat("_Shown", _rain > 0.02f ? Mathf.Clamp(_rain, 0.05f, 1f) : 0f);
@@ -217,7 +224,7 @@ namespace FishingSim.Game
 
         public void Apply()
         {
-            float hour = Mathf.Floor(Hour * 30f) / 30f;
+            float hour = Mathf.Floor(Hour * StepsPerHour) / StepsPerHour;
             // a jump of the clock (sleep, the smoke's times of day): the eye adapts at once
             // (its own last hour: SetWeatherNow clears _applied, and the smoke sets the weather before every view)
             if (!float.IsNaN(_exposureHour) && Mathf.Abs(Mathf.DeltaAngle(_exposureHour * 15f, hour * 15f)) > 0.25f * 15f)

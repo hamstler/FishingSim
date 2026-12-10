@@ -1,0 +1,32 @@
+1
+00:00:00,050 --> 00:00:02,000
+Pike, perch, carp, trout, catfish, bream.
+
+2
+00:00:02,150 --> 00:00:05,900
+Perch
+
+3
+00:00:06,150 --> 00:00:09,900
+Carp
+
+4
+00:00:10,150 --> 00:00:13,900
+Brown trout
+
+5
+00:00:14,150 --> 00:00:17,900
+Bream
+
+6
+00:00:18,150 --> 00:00:21,900
+Wels catfish
+
+7
+00:00:22,150 --> 00:00:26,900
+And the pike, fighting back.
+
+8
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator
