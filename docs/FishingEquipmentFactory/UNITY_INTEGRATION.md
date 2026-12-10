@@ -85,3 +85,23 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
   - Obrót osi (`FromToRotation(up, Axis)`) liczony jest w `Rebuild`, bo `Awake` biegł przed ustawieniem osi.
 - Shader FS/Tackle, tryb 10 (nawinięta żyłka): `_Braid` 0 = mono, 1 = plecionka, 2 = fluorocarbon (twardszy połysk, mocniejszy lakier, inne pasmo anizotropii). `Fishing.SpoolMaterial` przekazuje rodzaj żyłki z `LineData.Kind`.
 - Smoke: `FISHSIM_SMOKE=1 FISHSIM_SMOKE_HANDS=1 FISHSIM_FACTORY_REEL=...`. Log potwierdza 15 części i żyłkę g_zylka_016 303 m z 404 m (wypełnienie 0,75). Ujęcia z oka wędkarza: `factory_eye_*`, `factory_eye_wide_*`, w południe i o złotej godzinie.
+## Wędki: rod_spin_270_bench V0.1 (niepodpięta)
+
+Co daje eksport (`cad/rod_build.py`): `OUT/<id>.glb` w ramie RodRig (metry; blank wzdłuż +Y, kołowrotek i przelotki po −Z; glTF = rama Godota, bez obrotu) oraz `OUT/<id>.json`.
+- Węzły: `Handle` (rękojeść, uchwyt, zaślepka w ramie wędki), `Seg0..Seg9` z translacją na stawie (y = 0,25 + i·L_sekcji). Siatki w układzie sekcji, nazwane `<węzeł>_<materiał>`. Puste węzły `RodRoot`, `ReelMount`, `GripPoint`, `RodBendReference` oraz `LineGuidePoint0..7` i `RodTip` pod swoimi sekcjami.
+- JSON: `mounts_m`, `joints_m`, `section_length_m_for_game` (0,212 dla 2,7 m), tabela przelotek, przebieg żyłki, dopasowanie stopki kołowrotka.
+
+Jak gra wczytuje dziś wędki Meshy (`Fishing.cs` RodRig, `TackleLook.cs`): części `Handle` i `Seg0..Seg9` robione na sekcję 0,3 m. `TackleLook.FitLength` rozciąga je do `SectionLength` = (L − 0,58)/10, a `DressRod` dobudowuje przelotki.
+
+Plan podpięcia (po akceptacji wyglądu):
+1. Rozpoznać model fabryczny po `generator` w JSON-ie. Wtedy **k = 1** (sekcje mają już prawdziwą długość, `FitLength` ich nie rozciąga) i **bez `DressRod`** (przelotki są w modelu).
+2. `LineGuidePoint0..7` i `RodTip` jako punkty linii zamiast markerów `LineGuide<i>` budowanej wędki.
+3. `ReelMount` jako miejsce stopki kołowrotka (dziś `SeatCentre`). Złożenie z kołowrotkiem fabrycznym V0.2 sprawdzić zrzutem w grze.
+4. `GripPoint` (0, 0,03, 0) to oś pod dłonią. `GripRight` gry leży na (0, 0,03, 0,03), czyli dłoń na górze. Do uzgodnienia z IK zrzutem z pierwszej osoby.
+5. glTFast odbija x: wędka jest symetryczna w x, więc bez wpływu.
+
+## Wędki V0.5: tekstury (niepodpięte, nic w Unity nie zmienione)
+
+- GLB odwołują się do tekstur przez względne URI (`../textures/<rodzaj>_base|orm|nrm.png`), więc katalog `textures/` musi trafić do Unity razem z modelami w tym samym układzie folderów (glTFast wczytuje zewnętrzne obrazy względem pliku). Tekstury nie są osadzane: 198 wędek × 4 poziomy dzieli 45 plików.
+- Materiał glTF: baseColorTexture × baseColorFactor (kolor serii), metallicRoughnessTexture i occlusionTexture z jednego ORM, normalTexture (OpenGL, +Y w górę obrazka), sampler REPEAT z mipmapami. GLB mają własne TANGENT (konwencja glTF), więc glTFast nie musi ich liczyć.
+- Do sprawdzenia przy podpięciu (P): czy glTFast w HDRP bierze nasze tangenty i czy normal mapa nie jest odwrócona (render kontrolny w grze z bocznym światłem na pierścieniach korka); import ORM jako tekstury liniowej (nie sRGB); kompresja BC7 (kolor) i BC5 (normal), wtedy wszystkie 15 rodzajów to ok. 66 MB pamięci GPU, a jedna wędka używa 5–8 z nich.
