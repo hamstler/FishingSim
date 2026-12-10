@@ -1037,8 +1037,13 @@ class Builder:
         sr = np.array(sc["seat_release"], float)
         tb = np.array(sc["torso_back"], float)
         trl = np.array(sc["torso_release"], float)
-        self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb)
-        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb)
+        # the weight: the pelvis back over the rear foot in the backswing, forwards over the front foot through the
+        # follow-through (pelvis_back/_release/_follow; absent = the stance's pelvis throughout)
+        pd = np.asarray(self.spec["pelvis_drop"], float)
+        pb = np.asarray(sc.get("pelvis_back", pd), float)
+        prl = np.asarray(sc.get("pelvis_release", pd), float)
+        self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
+        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
         # forward stroke: the swing's fraction f = u^2 (constant angular acceleration), keyed at 8 steps
         for i in range(1, 9):
             u = i / 8.0
@@ -1049,9 +1054,10 @@ class Builder:
             arc = np.asarray(sc.get("stroke_arc", [0.0, 0.0, 0.0]), float) * np.sin(np.pi * f)
             self.pose(tr, tt, "cast_ready", rod_at=sb + (sr - sb) * f + arc,
                       rod_ypr=pl["back"] + (pl["rel"] - pl["back"]) * f,
-                      torso=tb + (trl - tb) * f)
+                      torso=tb + (trl - tb) * f, pelvis=pb + (prl - pb) * f)
             tr.key(tt, load=-cs["load_release"] * c["power"] * u)
-        self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=sc["torso_follow"])
+        self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=sc["torso_follow"],
+                  pelvis=np.asarray(sc.get("pelvis_follow", pd), float))
         self.pose(tr, t_end, "wait")
         tr.key(0.0, load=0.0)
         tr.key(t_pause, load=0.0)
@@ -1062,7 +1068,15 @@ class Builder:
                right=RIGHT["hold"], left_lift=0.0)
         tr.key(t_rel, right=RIGHT["hold"])
         tr.key(t_rel + cs["index_open"], right=RIGHT["release"])
-        tr.key(t_follow, left=LEFT["butt"], left_lift=0.0)
+        if sc.get("left_follow"):
+            # the left hand lets the butt go after the release and drops by the hip (a free hand, world target),
+            # then takes the knob in the settle
+            tr.key(t_rel, left=LEFT["butt"], left_lift=0.0)
+            tr.key(t_follow, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
+            tr.key(t_rel, left_free=sc["left_follow"])
+            tr.key(0.5 * (t_rel + t_follow), left_lift=cs["lift"])
+        else:
+            tr.key(t_follow, left=LEFT["butt"], left_lift=0.0)
         tr.key(t_end, right=RIGHT["release"], left=LEFT["knob"], bail=1.0, left_lift=0.0)
         tr.key(0.5 * (t_follow + t_end), left_lift=cs["lift"])
         gc = pl["gc"]
@@ -1137,7 +1151,12 @@ class Builder:
         tr = Track()
         self.pose(tr, 0.0, "wait")
         self.pose(tr, T["cock"], "wait", rod_ypr=np.array(self.spec["poses"]["wait"]["rod_ypr"]) + [0, -4, 0])
-        self.pose(tr, T["top"], "fight", torso=c["torso_top"])
+        if c.get("top_pose"):
+            # the strike's peak its own pose: the rod well above the fight's, the grip drawn in to the ribs, the
+            # torso back and the weight on the rear foot
+            self.pose(tr, T["top"], c["top_pose"])
+        else:
+            self.pose(tr, T["top"], "fight", torso=c["torso_top"])
         self.pose(tr, T["end"], "fight")
         tr.key(0.0, left=LEFT["knob"], right=RIGHT["seat"], theta=0.0, bail=0.0, drag=0.0, load=0.0, left_lift=0.0)
         tr.key(T["cock"], load=0.0, theta=0.0)
