@@ -910,4 +910,7 @@ Uwagi:
 - Rama RodRig jest wspólna (zaślepka −330, siedzisko 22–144 mm), dlatego `GripPoint` (0, 100, 0) i `RearGripPoint` (0, −264, 0) wypadają tak samo wszędzie poza carp_abbrev (−274: tylny chwyt ma 76 mm, dłoń na jego środku).
 - Średnice różnią się między wędkami: tył 21,1–28,4 mm; w miejscu prawej dłoni wszędzie 20,5 mm (korpus uchwytu).
 - Blender (import glTF): węzły `GripPoint` i `RearGripPoint` w hero i LOD3 wczytują się w swoich miejscach.
-- Ścieżka budowania (`rod_spin.build` → `rod_build`) ma zapisywać to samo; pełny build kontrolny rod_stalker_270 jest w toku (wynik w następnym wpisie).
+- Ścieżka budowania (`rod_spin.build` → `rod_build`), pełny build kontrolny rod_stalker_270 (`X:/Gra/equipment-factory-builds/rod_grip_check`):
+  - te same punkty (0, 0,1, 0) i (0, −0,274, 0), styl carp_duplex, `extras.grip` w GLB hero i LOD1–3;
+  - OCC znów teseluje tylny chwyt bez wybrzuszenia (25,52 mm wobec 26,36 mm z projektu). Build zapisuje średnicę z projektu, dlatego **po każdej przebudowie wędek trzeba uruchomić `cad/rod_grip.py BUILDS`**: wpisuje średnice z siatki i sprawdza wynik.
+- Przy okazji: `rod_build --textures` wymaga, żeby folder wyjściowy i tekstury były na tym samym dysku (`os.path.relpath`). Wcześniej tego nie odnotowano.
