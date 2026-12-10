@@ -36,11 +36,13 @@ from build123d import Axis, Location, Vector  # noqa: E402
 
 from cad.closed_game import MERGE  # noqa: E402
 from cad.game_reel import mesh_at, read_brep  # noqa: E402
-from cad.reel_common import common_volume  # noqa: E402
+from cad.reel_common import common_volume, min_distance  # noqa: E402
 from cad.winding import PACKING  # noqa: E402
 
 TOL_V = 0.05
-NEAR = 0.6         # mm: mesh samples closer than this get the exact boolean
+H_EDGE = 0.8       # mm: triangles split until no edge is longer, so every surface point is within 0.46 mm of a sample
+NEAR = 1.1         # mm: samples closer than this get the exact boolean and the exact B-rep distance (farther:
+                   # the true gap is at least 1.1 - 2 x 0.46 = 0.18 mm, above the 0.10 gate)
 MIN_CLEAR = 0.10
 CAP_TOL = 0.10
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,6 +86,36 @@ def tf_box(b, tf):
     return Q.min(0), Q.max(0)
 
 
+
+
+def invert(tf):
+    if tf is None:
+        return None
+    if tf[0] == 'rot':
+        return ('rot', tf[1], tf[2], -tf[3])
+    return ('shift', tuple(-c for c in tf[1]))
+
+def dense_samples(V, T, h=H_EDGE):
+    """Vertices and centroids of the tessellation with every triangle bisected across its longest edge until no edge
+    is longer than h: large flat faces get samples as dense as curved ones (the tessellation alone left them sparse,
+    so a crossing in a pose could stay farther than NEAR from every sample and the clearance came out too large)."""
+    tri, out = V[T], []
+    while len(tri):
+        e = np.stack([np.linalg.norm(tri[:, 1] - tri[:, 0], axis=1), np.linalg.norm(tri[:, 2] - tri[:, 1], axis=1),
+                      np.linalg.norm(tri[:, 0] - tri[:, 2], axis=1)], 1)
+        long = e.max(1) > h
+        out.append(tri[~long])
+        tri, e = tri[long], e[long]
+        if not len(tri):
+            break
+        idx = (np.arange(3)[None, :] + e.argmax(1)[:, None]) % 3
+        tri = np.take_along_axis(tri, idx[:, :, None], 1)
+        m = (tri[:, 0] + tri[:, 1]) / 2
+        tri = np.concatenate([np.stack([tri[:, 0], m, tri[:, 2]], 1), np.stack([m, tri[:, 1], tri[:, 2]], 1)])
+    tri = np.concatenate(out)
+    P = np.concatenate([tri.reshape(-1, 3), tri.mean(1)])
+    return np.unique(np.round(P, 4), axis=0)
+
 def spinning_motions(meta, spec, pts):
     stroke = meta["_meta"]["real"].get("stroke_mm") or spec.get("derive", {}).get("stroke_mm")
     base = json.load(open(os.path.join(HERE, spec["base_spec"]), encoding="utf-8"))
@@ -123,9 +155,7 @@ def main():
     verts, trees, boxes = {}, {}, {}
     for n in names:
         V, T, N = mesh_at(shapes[n], 0.05, 0.3)
-        P3 = V[T]
-        verts[n] = np.concatenate([V, P3.mean(1), (P3[:, 0] + P3[:, 1]) / 2, (P3[:, 1] + P3[:, 2]) / 2,
-                                   (P3[:, 2] + P3[:, 0]) / 2])
+        verts[n] = dense_samples(V, T)
         trees[n] = cKDTree(verts[n])
         boxes[n] = bbox(shapes[n])
     print("[cqa] %d parts meshed in %.0f s" % (len(names), time.time() - t0), flush=True)
@@ -159,14 +189,17 @@ def main():
                     bx, by = tf_box(boxes[x], tx), tf_box(boxes[y], ty)
                     if apart(bx, by, 3.0):
                         continue
-                    Px = apply_pts(verts[x], tx)
-                    Py = apply_pts(verts[y], ty)
-                    d = float(np.min(cKDTree(Py).query(Px, k=1)[0]))
+                    Px = apply_pts(apply_pts(verts[x], tx), invert(ty))     # x's samples in y's own frame
+                    d = float(np.min(trees[y].query(Px, k=1)[0]))
                     if d < NEAR:
                         # surfaces this close may cross: the exact common volume decides
                         checks += 1
                         sx, sy = apply_shape(shapes[x], tx), apply_shape(shapes[y], ty)
                         v = common_volume(sx, sy)
+                        if v <= TOL_V:
+                            de = min_distance(sx, sy)      # the exact gap: the samples only bound it from above
+                            if de >= 0:
+                                d = de
                         if v > TOL_V:
                             worst = max(worst, v)
                             hits.append({"a": x, "b": y, "pose": {g: list(t[1:]) if t[0] == 'rot' else list(t[1])
