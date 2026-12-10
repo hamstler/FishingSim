@@ -839,10 +839,11 @@ namespace FishingSim.Game
             var hand = ModelLibrary.Find(_model, "hand_r");
             var middle1 = ModelLibrary.Find(_model, "middle_01_r");
             var middle2 = ModelLibrary.Find(_model, "middle_02_r");
+            var middle3 = ModelLibrary.Find(_model, "middle_03_r");
             var index1 = ModelLibrary.Find(_model, "index_01_r");
             var pinky1 = ModelLibrary.Find(_model, "pinky_01_r");
             if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable || hand == null || middle1 == null
-                || middle2 == null || index1 == null || pinky1 == null)
+                || middle2 == null || middle3 == null || index1 == null || pinky1 == null)
                 return;
             body.BakeMesh(baked, true);
             float top = float.MinValue;
@@ -867,11 +868,17 @@ namespace FishingSim.Game
             var wrist = Rest(hand);
             var a = (Rest(middle1) - wrist).normalized;
             var across = Vector3.ProjectOnPlane(Rest(index1) - Rest(pinky1), a).normalized;
-            var depth = Vector3.Cross(a, across);
             float knuckles = Vector3.Dot(Rest(middle1) - wrist, a);
             float length = 0f, wMin = float.MaxValue, wMax = float.MinValue;
             float fMin = float.MaxValue, fMax = float.MinValue, dMin = float.MaxValue, dMax = float.MinValue;
+            // the middle phalanx's cross-section square to its own bone (the phalanx is bent ~27 deg in the bind pose: a box
+            // in the hand's frame counted the bend as depth), a 6 mm slice at its middle
             var m2 = Rest(middle2);
+            var bone = Rest(middle3) - m2;
+            float phalanx = bone.magnitude;
+            bone /= Mathf.Max(phalanx, 1e-6f);
+            var acrossBone = Vector3.ProjectOnPlane(across, bone).normalized;
+            var depthBone = Vector3.Cross(bone, acrossBone);
             for (int v = 0; v < verts.Length; v++)
             {
                 var p = body.transform.TransformPoint(verts[v]);
@@ -887,19 +894,19 @@ namespace FishingSim.Game
                     wMin = Mathf.Min(wMin, side);
                     wMax = Mathf.Max(wMax, side);
                 }
-                if (main == iMid2)
+                if (main == iMid2 && Mathf.Abs(Vector3.Dot(p - m2, bone) - phalanx * 0.5f) < 0.003f)
                 {
-                    fMin = Mathf.Min(fMin, Vector3.Dot(p - m2, across));
-                    fMax = Mathf.Max(fMax, Vector3.Dot(p - m2, across));
-                    dMin = Mathf.Min(dMin, Vector3.Dot(p - m2, depth));
-                    dMax = Mathf.Max(dMax, Vector3.Dot(p - m2, depth));
+                    fMin = Mathf.Min(fMin, Vector3.Dot(p - m2, acrossBone));
+                    fMax = Mathf.Max(fMax, Vector3.Dot(p - m2, acrossBone));
+                    dMin = Mathf.Min(dMin, Vector3.Dot(p - m2, depthBone));
+                    dMax = Mathf.Max(dMax, Vector3.Dot(p - m2, depthBone));
                 }
             }
             HandLength = length;
             PalmWidth = wMax > wMin ? wMax - wMin : 0f;
             Debug.Log($"ANGLER proportions: height {(top - soles) * 1000f:0} mm (soles to the top of the head, no hat), right hand " +
                 $"{length * 1000f:0} mm (wrist joint to the middle finger's tip), palm {PalmWidth * 1000f:0} mm wide at the knuckles, " +
-                $"middle finger {(fMax - fMin) * 1000f:0} x {(dMax - dMin) * 1000f:0} mm (width x depth at its middle phalanx), " +
+                $"middle finger {(fMax - fMin) * 1000f:0} x {(dMax - dMin) * 1000f:0} mm (width x depth square to the middle phalanx, at its middle), " +
                 $"scale {transform.lossyScale.x:0.000}/{_model.lossyScale.x:0.000}");
         }
 
