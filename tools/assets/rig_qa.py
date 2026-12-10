@@ -68,8 +68,10 @@ def trs(n):
 class Model:
     def __init__(self, cid):
         self.id = cid
-        self.g = qt.Gltf(os.path.join(CHARS, f"{cid}.glb"))
-        self.info = json.load(open(os.path.join(CHARS, f"{cid}.json")))
+        # an id in assets/characters, or a path to any .glb with its .json beside it
+        path = cid if cid.endswith(".glb") else os.path.join(CHARS, f"{cid}.glb")
+        self.g = qt.Gltf(path)
+        self.info = json.load(open(path[:-4] + ".json"))
         j = self.g.j
         self.nodes = j["nodes"]
         self.parent = {}

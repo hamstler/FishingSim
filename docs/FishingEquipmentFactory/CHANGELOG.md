@@ -1,5 +1,89 @@
 # Changelog fabryki
 
+## 0.5.0 (2026-12-09), kołowrotek w grze: LOD, skala 1:1, ruch
+- `cad/build_cad.py` zapisuje obok każdego GLB bryłę `.brep` (OCC BRepTools).
+- `cad/game_reel.py PARTS OUT.glb --spec SPEC`: grupy ruchome Body / Spool / Rotor / Bail / Crank (węzły w punktach obrotu, siatki względem nich), wykończenia złączone w obrębie grupy (gunmetal, rubber, graphite, copper, satin, steel), trzy LOD teselowane z B-rep (0,05/0,3; 0,2/0,6; 0,5/1,0; L2 bez części < 4,5 mm). Ramka GLB = ramka generatora w metrach (x y z), więc po imporcie glTFast Unity ma (−x, y, z). Wynik `assets/models/factory/reel_spin_3000.glb` (9,3 MB) + `.json`.
+- Unity: `FactoryReel.cs` (Dress: materiały FS/Lit + LODGroup 0,35 / 0,05 / 0,003; Assemble: stopka na `ReelMount.FootDatum`, kabłąk pod rotorem, `SpoolMove` z nawojem, `LineExit`), gałąź w `Fishing.ApplyTackle` dla `factory/*`, `TacklePreview` ubiera model, pozycja sklepu `r_kaminari_raiden_3000.json`, smoke `FISHSIM_SMOKE_FACTORY_ITEM`.
+- Bake AO pominięty (powód w PROJECT_STATE V0.5).
+
+## 0.4.1 (2026-12-09), ogon i boki skrzyni
+- **Zaakceptowane przez użytkownika** (geometria benchmarku).
+- Spec `specs/reel_spin_3000_v041.json` (V0.4 dalej buduje się z `reel_spin_3000_v04.json`, tag `factory-reel-v0.4`).
+- **Ogon**: grzbiet od y −27 schodzi do ogona ćwiartką elipsy (`housing.rear_top`: `from_y` −27, `drop` 9, `p` 2), a tył od podkładki dochodzi do dolnej krawędzi czoła ogona (`tail_height` 7). Czoło ogona leży 9–16 mm pod linią grzbietu, więc znika „dziób” z V0.4 (czoło 9 mm na wysokości grzbietu).
+- **Boki**: wykładniki superelipsy niższe (`n_top` 3,2 → 2,7, `n_bot` 3,4 → 3,0: pełniejsze barki) i beczka w rzucie z góry (`side_bulge` 0,8 mm na środku, 0 na obu końcach). Łożysko po stronie korbki siedzi teraz na skórze (`boss_seat_x`), a piasta korbki idzie za nim: pierwszy przebieg kolizji złapał piastę 10 mm³ w łożysku przy każdym kącie korbki (łożysko wyszło 0,78 mm na zewnątrz, korbka została).
+- Kolizje, smoke (korbka po lewej) i rendery: VISUAL_QA (V0.4.1).
+
+## 0.4.0 (2026-12-09), skrzynia G2, korbka po lewej w grze
+- V0.1–V0.3 zostają bez zmian (tag `factory-reel-v0.3`; skrzynia V0.3 nadal buduje się z `reel_spin_3000_v03.json`).
+- Spec `specs/reel_spin_3000_v04.json`, generator `cad/reel_front.py` 0.4.0:
+  - **Skrzynia jako jedna gładka powierzchnia**: loft przez przekroje z dwóch połówek superelipsy, złącza splajnów styczne (`closed_splines_g1`), zaokrąglenia przodu i ogona wbudowane w loft. Zebra: pasy ciągłe na całej skrzyni (w V0.3 płaskie pola i skoki na fazach). Szczegóły w REEL_GENERATOR_SPEC (V0.4).
+  - Tył skrzyni skośny (ćwiartka superelipsy, wykładnik 1,3) z gładkim minimum wysokości ogona; pierwsza wersja z ćwiartką elipsy dawała pionową „ścianę”, a bez minimum loft składał się na ogonie i boolean osłony tylnej zwracał pusty kształt.
+  - Kieszeń i płyta boczna idą za krzywizną skóry; wkręty prostopadle do skóry; dolny wkręt przesunięty (gniazdo ocierało o pokrywkę łożyska, bryła była nieważna).
+  - Szyjka wygięta (S, `bow` −3) i grubsza, stopka krótsza i węższa (52 × 12 mm).
+  - `occ_fillet` łapie wyjątek OCC już przy dodawaniu krawędzi („only 2 faces”).
+- **Korbka po lewej w Unity**: `FactoryReelPreview` odbijał kołowrotek lustrzanie (skala (1, 1, −1) po obrocie), przez co korbka z lewej strony generatora (−X) lądowała w grze po prawej. Teraz skala (−1, 1, −1), czyli obrót o 180° wokół Y, bez lustra; punkt stopki idzie tą samą drogą. Smoke loguje stronę gałki względem kamery gracza.
+- Kolizje V0.4: 1810 sprawdzeń, 0 kolizji, 0 styków (rotor–korpus 0,39 mm, korbka–korpus 0,60 mm).
+- `cad/render_set_v04.sh`: clay V0.3 vs V0.4 z tych samych kamer, zebra obu wersji, glossy, PBR, makra korpusu z obu stron i stopki.
+
+## 0.3.0 (2026-12-09), precyzyjna powierzchnia, kontrola kolizji, dopasowanie do zdjęcia, podgląd w grze
+- V0.1 i V0.2 zostają bez zmian: tagi `factory-reel-v0.1` i `factory-reel-v0.2`, zamrożone części V0.2 w `X:\Gra\equipment-factory-builds\v02\parts_frozen`.
+- Spec `specs/reel_spin_3000_v03.json` (KAMINARI RAIDEN 3000). Generator jest ten sam, `cad/reel_front.py`, rozbudowany:
+  - **Korpus**: linie podziału, osobna płyta boczna (SidePlate) z 4 wkrętami w gniazdach, osłona tylna (RearProtector), kołnierz rotora toczony ze stopniem, szyjka z rozszerzeniem wbudowanym w loft.
+  - **Rotor**: miska toczona z rowkami i płytą tylną z luzem 0,4 mm od korpusu. Ramiona o zmiennym przekroju wychodzą promieniowo z krawędzi miski i biegną osiowo do piasty zawiasu. Wgłębienie strukturalne na zewnętrznej ścianie ma rant 1,7 mm. Zaokrąglenia 3D u nasady ramion nie ma, bo OCC go nie liczy; zastępuje je rozszerzenie w samym lofcie.
+  - **Szpula** z dokładnego przekroju 2D (lathe):
+    - fartuch z dwoma toczonymi rowkami i 12 otworami;
+    - wargi tylna i przednia (pełne zaokrąglenie);
+    - goły metalowy rdzeń ze stożkiem 0,35;
+    - komora hamulca, piasta i otwór;
+    - klips żyłki w kieszeni.
+    - Pojemność bez zmian: 404 m × 0,16 mm.
+  - **Pokrętło hamulca**: radełko z dokładnego zarysu 2D (20 rowków; promienie 0,22 i 0,45 mm), wycięcie indeksu, fazy. Wybiegi rowków są ostre, „jak po frezie”: zaokrąglenie 402 krawędzi w OCC się nie udało.
+  - **Kabłąk z osobnych części**: dźwignia, mostek z gniazdem łożyska, rolka z rowkiem V przechodzącym w płaski, drut z rury loftowanej po ścieżce (bryła ważna, w V0.2 była nieważna), uchwyt i wkręty.
+    - Drut pochyla się do przodu (lean 14 mm), więc przy otwieraniu omija pokrętło.
+    - Otwiera się o −130° wokół osi X. Kierunek obrotu zapisuje `_points.BailOpenSign`.
+  - **Korbka**: ramię profilowane z przegubem składania, gałka-łopatka (T) lofowana z superelips.
+- Poprawki po kontroli kolizji:
+  - płyta rotora odsunięta od korpusu;
+  - miska skrócona do 13 mm, żeby szpula w skrajnym tylnym położeniu nie wchodziła w miskę;
+  - fartuch skrócony do 8,5 mm;
+  - ścieżka ramienia dostała dodatkowe stacje, bo spline wyginał się do środka i ocierał o szpulę;
+  - rolka przesunięta 9,6 mm przed zawias (gniazdo wchodziło w piastę ramienia) i 5,0 mm na zewnątrz od wargi, gniazdo r 3,6 (przy kabłąku otwartym na 90–130° i szpuli z przodu mostek wchodził w szpulę);
+  - wynik końcowy: 1810 sprawdzeń, 0 kolizji (na starcie 101).
+- Nowe narzędzia w `cad/`:
+  - `interference.py`: kolizje na dokładnym B-rep w ruchu (oscylacja szpuli, obrót rotora, otwieranie kabłąka, obrót korbki);
+  - `section_drawing.py`: zwymiarowany przekrój szpuli z przestrzenią nawoju i pojemnością;
+  - `silhouette_fit.py`: dopasowanie kamery i pozy do zdjęcia, IoU, Chamfer, Hausdorff 95 %;
+  - `render_set_v03.sh`: pełny zestaw renderów przez kolejkę.
+- `shapes.py`: `path_frames` i `tube_loft` (rura bez obrotów ramki). `one_solid` ostrzega przy rozłącznym wyniku booleana. Dzięki temu wykryto zgubiony mostek rolki.
+- `build_cad.py` przy pełnym buildzie tworzy też nawój (Line_025..100), więc parts.json zawsze go zawiera. Wcześniej rendery wypełnienia pokazywały gołą szpulę.
+- Rendery (`clay.py`):
+  - tryby `--look glossy` (pasy świateł), `--look zebra` i `--look pbr`;
+  - `--frame`, czyli wspólne kadrowanie V0.2/V0.3;
+  - materiał nawiniętej żyłki `efactory/mat.wound_line` (mono, plecionka, fluoro; zwoje krzyżowe o skoku równym średnicy żyłki, anizotropia wzdłuż zwoju).
+  - Naprawiony błąd: trzeci argument MULTIPLY_ADD trafiał w `location` węzła i każdy render PBR z żyłką kończył się wyjątkiem.
+- Unity:
+  - `FactoryReelPreview.cs` (zmienna `FISHSIM_FACTORY_REEL`);
+  - `LineWindingMesh.SetLine/SetMetres` i poprawiona oś;
+  - tryb 10 shadera rozróżnia fluorocarbon;
+  - `Fishing.SpoolMaterial` przekazuje rodzaj żyłki;
+  - smoke robi ujęcia `factory_eye_*` z oka wędkarza.
+
+## 0.2.0 (2026-12-09), przebudowa geometrii: B-rep zamiast siatek z primitive'ów
+- V0.1 zabezpieczone: tag `factory-reel-v0.1`, generator v0.1 bez zmian w `efactory/`.
+- Nowy generator `tools/equipment_factory/cad/` (build123d / OpenCASCADE), spec `specs/reel_spin_3000_v02.json`:
+  - skrzynia z loftu przez przekroje boczne (krzywe B-spline, odsunięcia z transformaty odległości, zwężenie ku górze);
+  - szyjka z loftu przekrojów-profili wzdłuż krzywej Béziera, z rozszerzeniami przy skrzyni i stopce;
+  - stopka jako płaska soczewka przycięta siedziskiem (walec) i walcem odchudzającym końce;
+  - pokrywy boczne jako osobne bryły z prawdziwą szczeliną podziału;
+  - piasty korbki toczone ze stopniami;
+  - pusta szpula (metalowy rdzeń, wargi, fartuch z otworami) bez żyłki;
+  - rotor (miska toczona plus ramiona loftowane po krzywej), kabłąk (drut przeciągany), rolka z rowkiem;
+  - korbka (ramię loftowane), gałka toczona.
+- `cad/glb.py`: własny zapis GLB z teselacji w układzie globalnym. `export_gltf` z build123d obracał części z `Location` o 90°.
+- `cad/clay.py` i `clay_run.sh`: rendery „clay” w jednolitej szarości (widoki, makra, rozstrzał, siatka), przez kolejkę `heavy-queue`.
+- `cad/winding.py` (Python) i `unity/Assets/Scripts/Game/LineWindingMesh.cs` (Unity): dynamiczny nawój. Siatka obrotowa z parametrów szpuli i wypełnienia 0–1, wyłączona przy 0. Pojemność według prawa objętości `SpoolCapacity` z gry.
+- REFERENCE_STUDY.md: zdjęcia z Commons z licencjami i pomiar proporcji.
+
 ## 0.1.0 (2026-12-09)
 - Fabryka założona: `tools/equipment_factory/` (build.py, check_glb.py, efactory/geo.py, mat.py, studio.py, reel_spinning.py).
 - Generator kołowrotka z przednim hamulcem i spec benchmarku `reel_spin_3000_bench` (KAMINARI RAIDEN 3000, 5,2:1).
