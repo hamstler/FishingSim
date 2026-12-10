@@ -30,6 +30,7 @@ Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez
 - **Czas.** Malowanie wszystkich tekstur ok. 75 s (numpy, 1 rdzeń). `rod_uv.py` i QA działają na gotowych GLB bez OCC (bez przebudowy brył).
 - **QA materiałów.** 792 GLB, 0 błędów. Rozciągnięcie tekseli p99 na GLB: mediana 1,77. Najgorszy przypadek: jedna omotka (`rod_method_360`, Seg6) z p99 15 na 0,12 % swojej powierzchni (drzazgi na końcu omotki), szczyty długich wędek do 3,6 (zwężenie w obrębie jednej sekcji).
 - **Fps.** Nie mierzone (wędki nie są podpięte w Unity).
+- **V0.5.1, gatunki korka.** 4 nowe rodzaje: flor i burl po 2048 px (21 i 23 MB PNG, po ok. 16,8 MB w GPU), aglomerat i gumokorek po 1024 px (po ok. 5,5 MB PNG, 4,2 MB w GPU). Wszystkie tekstury razem 96 MB PNG, ok. 108 MB w GPU, gdyby wczytać wszystkie naraz. Jedna wędka używa najwyżej dwóch rodzajów korka. Trójkąty bez zmian (podział siatki korka nie dodaje trójkątów, tylko jeden prymityw na drugi gatunek).
 
 ## Katalog wędek V0.4.1: budżety (2026-12-09)
 

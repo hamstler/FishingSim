@@ -1,5 +1,11 @@
 # Changelog fabryki
 
+## Wędki 0.5.1 (2026-12-10), gatunki korka
+- `rod_textures.py`: cztery nowe rodzaje korka. `cork_flor` (premium: mało, drobne przetchlinki, jaśniejszy i równiejszy), `cork_agglo` (aglomerat: granulki ~1 mm ze spoinami), `cork_burl` (burl: ciemne i jasne kawałki ~1,1 mm z ciemnym rysunkiem, w pierścieniach 12,7 mm), `cork_rubber` (gumokorek: granulki korka w szarej gumie). Granulki to ważony diagram Woronoja oglądany przez okresowe zniekształcenie, więc mają zaokrąglone, nierówne obrysy. Stare rodzaje mają te same bajty (stała kolejność ziaren `SEED_ORDER`).
+- `rod_catalog.py`: `look.cork` z gatunkiem dla każdej rękojeści (tył / środek / przód) według klasy blanku (`CORK_GRADE`) oraz akcent z tyłu: gumokorek w karpiówkach z korkiem, burl w pstrągówkach (`CORK_REAR`). Specyfikacje różnią się tylko tym polem.
+- `rod_uv.py`: siatka korka (wszystkie rękojeści w jednym prymitywie) jest dzielona po trójkątach według najbliższego zakresu rękojeści i dostaje materiały `cork`, `cork_flor`, `cork_agglo`, `cork_burl`, `cork_rubber` (drugi gatunek jako węzeł potomny `Handle_cork_<gatunek>`).
+- 82 wędki z korkiem przeteksturowane, QA materiałów: 792 GLB, 0 błędów.
+
 ## Wędki 0.5.0 (2026-12-10), materiały: UV, tekstury kafelkowe, poprawka LOD2
 - `cad/rod_textures.py`: 15 rodzajów tekstur PBR (kolor sRGB, ORM, normal OpenGL) malowanych z szumu w numpy, kafelki bez szwu (szum filtrowany na torusie, odległości okresowe), wysokości w mm i prawdziwe nachylenie w normal mapie. Korek (6 klejonych pierścieni po 12,7 mm, każdy pod własnym kątem, przetchlinki, kit korkowy, spoiny), EVA (pory 0,05–0,18 mm, komórki pianki), koszulka X, guma, uchwyt grafitowy, aluminium toczone, ramy przelotek, nić omotki pod żywicą i 7 wykończeń blanku (połysk, mat, metalik, karbon nieszlifowany, jesion, szkło, splot 3K).
 - `cad/rod_uv.py`: UV owinięte wokół osi blanku w prawdziwych mm (całkowita liczba kafli dookoła części, losowe przesunięcie na część), rzut płaski na denkach, biegunowy (koncentryczne ślady toczenia) dla aluminium, rzut na (r, y) dla ścianek omotki nad stopką, rzut pudełkowy dla ram przelotek. Tangenty glTF. `retexture` przerabia gotowy GLB bez przebudowy OCC.

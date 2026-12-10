@@ -42,7 +42,23 @@ Zamiast planowanego bake'u na UV LOD-u (P) wędki dostały **kafelkowe tekstury 
 | blank_f5 | blank (włókno szklane) | 30 mm | 1024 | włókna wzdłuż blanku | 0,32 |
 | blank_f6 | blank (karbon pleciony 3K) | 12 mm | 1024 | splot skośny 2/2, wiązki 1,5 mm, połysk zależny od kierunku wiązki | 0,20 |
 
+| cork_flor | cork_flor | 76,2 mm | 2048 | korek premium „flor”: te same pierścienie, ale ok. 5 razy mniej przetchlinek, drobniejsze, prawie wszystkie wypełnione, jaśniejszy miodowy kolor, mniejsza różnica między pierścieniami | 0,72 |
+| cork_agglo | cork_agglo | 38,1 mm | 1024 | korek aglomerowany (tuleja): granulki ~1 mm w odcieniach miodu, ciemniejsze spoiny kleju, nieliczne puste szczeliny | 0,76 |
+| cork_burl | cork_burl | 76,2 mm | 2048 | korek burl: pierścienie z kawałków ~1,1 mm, 62 % ciemnobrązowych i 38 % jasnych, ciemny wirujący rysunek, drobne ciemne plamki, spoiny pierścieni | 0,61 |
+| cork_rubber | cork_rubber | 38,1 mm | 1024 | gumokorek: granulki korka ~0,9 mm w ciemnoszarej gumie (ok. 40 % gumy), guma wokół każdej granulki | 0,69 |
+
 Ceramika wkładek i klin żywicy nie mają tekstur (gładkie). Szczegóły UV: ROD_GENERATOR_SPEC.md, V0.5.
+
+**Gatunki korka (V0.5.1, `rod_catalog.py`: `CORK_GRADE`, `CORK_REAR`)** (P: przypisanie wymyślone, cena serii nie jest w danych, więc gatunek idzie za klasą blanku):
+
+| Blank | Gatunek | Serie (rękojeści korkowe) |
+|---|---|---|
+| carbon_hm, carbon_im8 | flor | 33 wędki |
+| carbon_im7, carbon, jesion | standard (A z kitem) | 35 |
+| composite, szkło | aglomerat | 14 |
+| akcent z tyłu: karpiówki z korkiem (`carp_cork`) | gumokorek | 9 |
+| akcent z tyłu: pstrągówki (`trout`) | burl | 12 |
+
 
 Ograniczenia (W):
 - glTF bez rozszerzeń nie ma anizotropii (toczone aluminium), clear coatu (lakier na blanku, żywica na omotce) ani przezroczystości szkła: lakier jest udawany niską roughness, żywica cienką normalną.

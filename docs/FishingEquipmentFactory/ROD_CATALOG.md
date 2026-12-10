@@ -51,7 +51,7 @@ Zbudowane są wszystkie 198 wędek: `X:\Gra\equipment-factory-builds\rod_catalog
 - Od V0.4.1 wszystkie poziomy mieszczą się w budżetach. Hero ma 57,6–80 tys. trójkątów, LOD1 ≤ 20 tys., LOD2 ≤ 6 tys., LOD3 ≤ 1,5 tys., łącznie 423 MB GLB hero.
 - Dalekie przelotki długich wędek są grubiej siatkowane (`budget_fit` w `<id>.json`, PERFORMANCE_REPORT.md V0.4.1).
 - Arkusze zestawień: `renders/rod_catalog_v0.4_*.jpg` (VISUAL_QA.md, V0.4).
-- Od V0.5 wszystkie GLB mają UV, tangenty i tekstury z `OUT/textures` (MATERIAL_LIBRARY.md). GLB hero razem 705 MB. Zbliżenia materiałów: `renders/rod_materials_v0.5_*.jpg`.
+- Od V0.5 wszystkie GLB mają UV, tangenty i tekstury z `OUT/textures` (MATERIAL_LIBRARY.md). Od V0.5.1 rękojeści korkowe mają gatunek korka według klasy blanku (flor, standard, aglomerat) i akcent z tyłu (gumokorek w karpiówkach, burl w pstrągówkach); `look.cork` w specu. GLB hero razem 705 MB. Zbliżenia materiałów: `renders/rod_materials_v0.5_*.jpg`.
 
 Odtworzenie:
 ```

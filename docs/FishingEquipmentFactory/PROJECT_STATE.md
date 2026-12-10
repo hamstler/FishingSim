@@ -7,6 +7,7 @@ Prośba użytkownika: „tekstury chropowatości, wygląd prawdziwego korka i pi
 - **UV i tangenty** (`cad/rod_uv.py`): wszystkie 198 wędek × 4 poziomy (792 GLB). QA materiałów (`rod_material_qa.py`): 0 błędów.
 - **LOD2**: szczytówka zachowana we wszystkich wędkach (23 przebudowane), budżety dalej spełnione (0 ponad budżetem).
 - **Rendery**: `renders/rod_materials_v0.5_*.jpg` (VISUAL_QA.md, V0.5).
+- **V0.5.1, gatunki korka** (prośba użytkownika: „warianty korka”): flor, standard, aglomerat, burl, gumokorek; 82 wędki z korkiem przeteksturowane, QA 0 błędów. Rendery `renders/rod_materials_v0.5.1_cork_*.jpg`.
 
 Czego nie ma: zużycia (`wear`), napisów/logo serii, przezroczystości szkła, anizotropii metalu (glTF bez rozszerzeń) i sprawdzenia w Unity (glTFast, HDRP). Tekstury leżą obok GLB jako osobne pliki, więc w Unity trzeba je skopiować razem z modelami (UNITY_INTEGRATION.md).
 

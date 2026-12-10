@@ -22,7 +22,11 @@ NORMAL_GAIN = 1.0
 # tile_mm: the square tile's side; px: its pixels; uv: how rod_uv maps it ("axial": u round the blank axis, v along
 # it; "box": planar by the triangle's main axis); tint: base colour is a near-white multiplied by the factor
 KINDS = {
-    "cork":     dict(tile_mm=76.2, px=2048, uv="axial", tint=False),   # six 12.7 mm rings
+    "cork":     dict(tile_mm=76.2, px=2048, uv="axial", tint=False),   # six 12.7 mm rings, grade A with filler
+    "cork_flor": dict(tile_mm=76.2, px=2048, uv="axial", tint=False),  # premium "flor": few, small lenticels
+    "cork_agglo": dict(tile_mm=38.1, px=1024, uv="axial", tint=False),  # agglomerated (composite) cork tube
+    "cork_burl": dict(tile_mm=76.2, px=2048, uv="axial", tint=False),  # burl cork rings
+    "cork_rubber": dict(tile_mm=38.1, px=1024, uv="axial", tint=False),  # rubberised cork (granules in rubber)
     "eva":      dict(tile_mm=24.0, px=1024, uv="axial", tint=True),
     "shrink":   dict(tile_mm=12.0, px=1024, uv="axial", tint=True),
     "rubber":   dict(tile_mm=10.0, px=512, uv="axial", tint=True),
@@ -140,10 +144,23 @@ def srgb2lin(c):
 
 
 # --------------------------------------------------------------------------------------------------------- kinds
-def cork(rng, n, tile):
+CORK_GRADES = {
+    # pit / small: quantile of the big / small lenticel fields (higher: fewer), specks: count factor of the
+    # 0.05-0.25 mm lenticels, fill: paste where the fill noise is above it (lower: more filled), shade: ring-to-ring
+    # spread, mott: mottling, honey: sRGB colour
+    "standard": dict(pit=0.962, small=0.988, specks=1.0, fill=0.55, shade=0.07, mott=0.13,
+                     honey=(0.74, 0.57, 0.38)),
+    "flor": dict(pit=0.993, small=0.997, specks=0.3, fill=-0.2, shade=0.035, mott=0.08,
+                 honey=(0.78, 0.62, 0.43)),
+}
+
+
+def cork(rng, n, tile, grade="standard"):
     """Six glued 12.7 mm rings of natural cork, each punched at its own angle to the bark (its grain and lenticels
     run its own way) and of its own shade; lenticels (pits, 0.3-3 mm, dark, some filled with lighter cork paste),
-    mottling, a fine cellular roughness and a glue line with a slight groove between rings."""
+    mottling, a fine cellular roughness and a glue line with a slight groove between rings. grade (CORK_GRADES):
+    "standard" = a grade-A grip with filler, "flor" = the premium select with few, small lenticels."""
+    g = CORK_GRADES[grade]
     rings = 6
     ring_px = n / rings
     rows = np.arange(n)[:, None] + 0.5
@@ -152,11 +169,11 @@ def cork(rng, n, tile):
     h = np.zeros((n, n))
     rough = np.zeros((n, n))
     pit_mask = np.zeros((n, n))
-    honey = srgb2lin(np.array([0.74, 0.57, 0.38]))
+    honey = srgb2lin(np.array(g["honey"]))
     for r in range(rings):
         band = (ring_id == r)[:, 0]
         ang = rng.uniform(0, np.pi)
-        shade = rng.normal(1.0, 0.07)
+        shade = rng.normal(1.0, g["shade"])
         hue = np.array([1.0, rng.normal(1.0, 0.03), rng.normal(1.0, 0.06)])
         grain = noise(rng, n, n / 260, stretch=3.5, angle=ang)                  # ~0.3 x 1 mm streaks
         mott = fbm(rng, n, n / 14, octaves=3)                                  # ~5 mm mottling
@@ -164,21 +181,21 @@ def cork(rng, n, tile):
         fine = noise(rng, n, n / 900)                                          # cells
         # lenticels: thresholded stretched blobs (periodic), sizes 0.3-3 mm
         blob = fbm(rng, n, n / 70, octaves=3, stretch=2.6, angle=ang)
-        thr = np.quantile(blob[band], 0.962)
+        thr = np.quantile(blob[band], g["pit"])
         pits = np.clip((blob - thr) / 0.35, 0, 1)
         small = noise(rng, n, n / 420, stretch=2.0, angle=ang)
-        sthr = np.quantile(small[band], 0.988)
+        sthr = np.quantile(small[band], g["small"])
         pits = np.maximum(pits, np.clip((small - sthr) / 0.5, 0, 1) * 0.8)
         # specks: the many small lenticels, 0.05-0.25 mm, stretched along the grain
-        cnt = int(70 * (tile / 10) ** 2 / rings)
+        cnt = int(70 * g["specks"] * (tile / 10) ** 2 / rings)
         P = points(rng, n, cnt)
         P[:, 1] = (r + P[:, 1] / n) * ring_px
         sp = splat(n, P, rng.uniform(0.03, 0.12, cnt) / (tile / n), 1.0, aspect=rng.uniform(1.2, 3.0, cnt),
                    angle=ang)
         pits = np.maximum(pits, np.clip(sp, 0, 1) * 0.85)
-        filled = (fbm(rng, n, n / 40, octaves=2) > 0.55).astype(float)        # cork paste in some
+        filled = (fbm(rng, n, n / 40, octaves=2) > g["fill"]).astype(float)   # cork paste in some
         c = honey * shade * hue
-        c = c[None, None, :] * (1.0 + 0.13 * mott[..., None] + 0.07 * mott2[..., None] + 0.06 * grain[..., None]
+        c = c[None, None, :] * (1.0 + g["mott"] * mott[..., None] + 0.07 * mott2[..., None] + 0.06 * grain[..., None]
                                 + 0.04 * fine[..., None])
         dark = srgb2lin(np.array([0.30, 0.18, 0.09]))
         paste = honey * 1.08
@@ -199,6 +216,98 @@ def cork(rng, n, tile):
     h -= 0.05 * groove
     rough += 0.05 * groove
     ao = ao_from(h, tile, 0.4, 1.6) * (1 - 0.25 * pit_mask)
+    return col, h, np.clip(rough, 0.3, 0.95), np.zeros((n, n)), ao
+
+
+def _granule_cells(rng, n, P, weight, warp_px, warp_size_px):
+    """Granules as a multiplicatively weighted Voronoi diagram (curved borders, sizes by weight) looked up through
+    a periodic domain warp (wobbling, rounded outlines). Returns the cell index per pixel and the distance (px)
+    to the nearest border."""
+    yy, xx = np.mgrid[0:n, 0:n] + 0.5
+    wx = noise(rng, n, warp_size_px) * warp_px
+    wy = noise(rng, n, warp_size_px) * warp_px
+    q = np.stack([np.mod(xx + wx, n).ravel(), np.mod(yy + wy, n).ravel()], 1)
+    tree = cKDTree(np.mod(P, n), boxsize=n)
+    d, i = tree.query(q, k=8, workers=-1)
+    dw = d / weight[i]
+    o = np.argsort(dw, 1)
+    r = np.arange(len(q))
+    c0, c1 = o[:, 0], o[:, 1]
+    cell = i[r, c0]
+    edge = (dw[r, c1] - dw[r, c0]) * weight[cell] * 0.5
+    return cell.reshape(n, n), edge.reshape(n, n)
+
+
+def granules(rng, n, tile, style):
+    """Cork bound from granules (periodic Voronoi cells, each a granule of its own shade and grain direction):
+    "agglo" = agglomerated cork, ~1 mm honey granules packed tight with dark glue seams, sanded flush;
+    "rubber" = rubberised cork, ~1.3 mm cork granules in a dark grey rubber binder;
+    "burl" = burl cork rings: ~2.6 mm pieces of burl, chocolate to tan with dark swirling figure, the 12.7 mm
+    rings' glue lines between them."""
+    px = tile / n
+    size = dict(agglo=1.0, rubber=0.9, burl=1.1)[style]                     # mean granule size, mm
+    cnt = int(tile * tile / (size * size) * 1.15)
+    P = points(rng, n, cnt)
+    warp = dict(agglo=0.1, rubber=0.1, burl=0.15)[style]                   # outline wobble, x granule size
+    cell, edge = _granule_cells(rng, n, P, rng.lognormal(0.0, 0.3, cnt), warp * size / px, 1.6 * size / px)
+    edge = edge * px                                                          # mm to the seam
+    shade = rng.normal(1.0, dict(agglo=0.09, rubber=0.12, burl=0.25)[style], cnt)
+    hue = rng.normal(1.0, 0.05, cnt)
+    ang = rng.uniform(0, np.pi, cnt)
+    # the granule's grain: two stretched noises at right angles mixed by the cell's angle (no per-cell field)
+    g0 = noise(rng, n, n / (tile / 0.35), stretch=3.0, angle=0.0)
+    g1 = noise(rng, n, n / (tile / 0.35), stretch=3.0, angle=np.pi / 2)
+    w = np.cos(ang[cell]) ** 2
+    grain = w * g0 + (1 - w) * g1
+    fine = noise(rng, n, n / (tile / 0.08))
+    mott = fbm(rng, n, n / (tile / 4.0), octaves=3)
+    if style == "rubber":
+        binder = rng.random(cnt) < 0.42                                       # cells that are rubber, not cork
+        gap = np.clip((0.06 - edge) / 0.03, 0, 1)                             # rubber round every granule
+        rub = np.maximum(binder[cell].astype(float), gap)
+        corkc = srgb2lin(np.array([0.66, 0.48, 0.31])) * (shade * hue)[cell][..., None] * \
+            (1 + 0.07 * grain + 0.05 * fine)[..., None]
+        rubc = srgb2lin(np.array([0.16, 0.155, 0.15])) * (1 + 0.06 * fine + 0.05 * mott)[..., None]
+        col = corkc * (1 - rub[..., None]) + rubc * rub[..., None]
+        pits = np.clip(noise(rng, n, n / (tile / 0.15)) - 2.3, 0, 1) * (1 - rub)
+        h = 0.01 * fine + 0.012 * grain * (1 - rub) - 0.03 * pits - 0.008 * rub
+        rough = 0.74 + 0.04 * fine - 0.08 * rub + 0.1 * pits
+        ao = ao_from(h, tile, 0.15, 1.2)
+        return col, h, np.clip(rough, 0.3, 0.95), np.zeros((n, n)), ao
+    if style == "agglo":
+        base = srgb2lin(np.array([0.72, 0.55, 0.36]))
+        seam = np.exp(-(edge / 0.035) ** 2)
+        col = base * (shade * hue)[cell][..., None] * (1 + 0.06 * grain + 0.05 * fine + 0.05 * mott)[..., None]
+        col *= (1 - 0.4 * seam)[..., None]
+        voids = np.clip((0.05 - edge) / 0.04, 0, 1) * (noise(rng, n, n / (tile / 0.5)) > 0.8)
+        col = col * (1 - 0.6 * voids[..., None])
+        h = 0.01 * fine + 0.008 * grain - 0.03 * seam - 0.06 * voids
+        rough = 0.74 + 0.04 * fine + 0.06 * seam + 0.1 * voids
+        ao = ao_from(h, tile, 0.2, 1.4)
+        return col, h, np.clip(rough, 0.3, 0.95), np.zeros((n, n)), ao
+    # burl: dark chocolate to tan pieces, swirling dark figure, a few dark eyes, the rings' glue lines
+    lightp = rng.random(cnt) < 0.38                                           # bimodal: dark burl, light cork
+    tone = np.clip(np.where(lightp, rng.normal(0.68, 0.14, cnt), rng.normal(0.14, 0.1, cnt)), 0, 1)
+    dark = srgb2lin(np.array([0.24, 0.13, 0.07]))
+    light = srgb2lin(np.array([0.66, 0.47, 0.29]))
+    t = tone[cell][..., None]
+    swirl = fbm(rng, n, n / (tile / 0.7), octaves=4)
+    figure = np.sin(7.0 * swirl + 2.0 * grain)                                # burl's figure
+    speck = np.clip(noise(rng, n, n / (tile / 0.12)) - 1.4, 0, 1)            # fine dark specks in every piece
+    col = (dark * (1 - t) + light * t) * (1 + 0.22 * figure + 0.06 * fine + 0.12 * mott)[..., None] *         hue[cell][..., None] * (1 - 0.5 * speck)[..., None]
+    eyes = np.clip(noise(rng, n, n / (tile / 0.4)) - 2.0, 0, 1)
+    col *= (1 - 0.6 * eyes)[..., None]
+    seam = np.exp(-(edge / 0.03) ** 2)
+    col *= (1 - 0.35 * seam)[..., None]
+    rings = 6
+    rows = np.arange(n)[:, None] + 0.5
+    ring_px = n / rings
+    dj = np.abs(((rows + ring_px / 2) % ring_px) - ring_px / 2)
+    joint = np.exp(-(dj / (n * 0.0016)) ** 2) * np.ones((1, n))
+    col *= (1 - 0.4 * joint)[..., None]
+    h = 0.012 * fine + 0.01 * figure - 0.05 * eyes - 0.02 * seam - 0.04 * joint
+    rough = 0.6 + 0.05 * fine + 0.1 * eyes + 0.05 * seam
+    ao = ao_from(h, tile, 0.3, 1.4)
     return col, h, np.clip(rough, 0.3, 0.95), np.zeros((n, n)), ao
 
 
@@ -360,14 +469,22 @@ def blank(finish):
     return paint
 
 
-PAINT = {"cork": cork, "eva": eva, "shrink": shrink, "rubber": rubber, "seat": seat, "alu": alu, "frame": frame,
+PAINT = {"cork": cork, "cork_flor": lambda rng, n, tile: cork(rng, n, tile, "flor"),
+         "cork_agglo": lambda rng, n, tile: granules(rng, n, tile, "agglo"),
+         "cork_rubber": lambda rng, n, tile: granules(rng, n, tile, "rubber"),
+         "cork_burl": lambda rng, n, tile: granules(rng, n, tile, "burl"), "eva": eva, "shrink": shrink, "rubber": rubber, "seat": seat, "alu": alu, "frame": frame,
          "thread": thread, **{"blank_f%d" % f: blank(f) for f in range(7)}}
+
+
+# seed index per kind: V0.5's kinds in their sorted order (their pictures stay the same bytes), later kinds after
+SEED_ORDER = sorted(k for k in KINDS if not k.startswith("cork_")) + ["cork_flor", "cork_agglo", "cork_burl",
+                                                                     "cork_rubber"]
 
 
 def make(kind, out, seed=7):
     spec = KINDS[kind]
     n, tile = spec["px"], spec["tile_mm"]
-    rng = np.random.default_rng(seed * 1000 + sorted(KINDS).index(kind))
+    rng = np.random.default_rng(seed * 1000 + SEED_ORDER.index(kind))
     res = PAINT[kind](rng, n, tile)
     col, h, rough, met, ao = res[:5]
     nrm = to_normal(h, tile)

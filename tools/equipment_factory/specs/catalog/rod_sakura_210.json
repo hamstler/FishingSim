@@ -749,7 +749,12 @@
    0.74
   ],
   "tip": null,
-  "grip": "cork"
+  "grip": "cork",
+  "cork": {
+   "rear": "standard",
+   "lower": "standard",
+   "fore": "standard"
+  }
  },
  "game": {
   "Kind": 1,

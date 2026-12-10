@@ -254,6 +254,19 @@ def joints(se, L, rb):
     return out, pc
 
 
+# cork grade by the blank's class (P: dearer blanks get the better cork): flor = premium select, standard = grade A
+# with filler, agglo = agglomerated cork; the rear grip of carp handles is rubberised cork (a hard-wearing butt on
+# the rest), of trout handles burl cork (the classic accent). rod_uv maps the grips' triangles to these.
+CORK_GRADE = {"carbon_hm": "flor", "carbon_im8": "flor", "carbon_im7": "standard", "carbon": "standard",
+              "ash": "standard", "composite": "agglo", "glass": "agglo"}
+CORK_REAR = {"carp_cork": "rubber", "trout": "burl"}
+
+
+def cork_look(se):
+    g = CORK_GRADE[se["fibre"]]
+    return dict(rear=CORK_REAR.get(se["handle"], g), lower=g, fore=g)
+
+
 def handle_for(name, rb, butt):
     hd = HANDLES[name]
     mat = hd["mat"]
@@ -346,6 +359,8 @@ def make_rod(se, L_m, bench):
     spec["materials"] = mats
     spec["look"] = dict(blank=list(se["blank"]), finish=se["finish"], whip=list(se["whip"]),
                         tip=list(se["tip_colour"]) if se.get("tip_colour") else None, grip=HANDLES[se["handle"]]["mat"])
+    if HANDLES[se["handle"]]["mat"] == "cork":
+        spec["look"]["cork"] = cork_look(se)
     # the game's RodData
     action01 = float(np.clip((0.80 - rep["top_third_share"]) / (0.80 - 0.42), 0.0, 1.0))
     soft = se["fibre"] in ("glass", "composite", "ash")

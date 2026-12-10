@@ -144,6 +144,17 @@ Co z listy V0.2 jest zrobione:
 
 Bez zmian: sztywne sekcje gięcia (załamania na stawach), brak materiałów, napisów i złożenia z kołowrotkiem.
 
+## Wędki: gatunki korka V0.5.1 (2026-12-10)
+
+Rendery Cycles z GLB gry, cztery wędki: `rod_fjern_450` (flor), `rod_klen_240` (aglomerat), `rod_aurora_330` (gumokorek z tyłu, flor z przodu), `rod_hikari_180` (burl z tyłu, flor dalej). `renders/rod_materials_v0.5.1_cork_sheet.jpg` + pojedyncze `_cork_flor`, `_cork_agglo`, `_cork_rubber`, `_cork_burl`.
+
+Ocena:
+- **Flor**: czysty, jasny korek z nielicznymi drobnymi przetchlinkami, spoiny pierścieni widoczne; wyraźnie „droższy” od standardu.
+- **Aglomerat**: czyta się jak tuleja z prasowanego granulatu (granulki ~1 mm ze spoinami).
+- **Gumokorek**: granulki korka w ciemnej gumie, jak tylne rękojeści karpiówek. (W) W makro granulki są dość duże i wyraźnie obrysowane gumą; prawdziwy bywa drobniejszy.
+- **Burl**: po drugim podejściu (pierwsze wyglądało jak wzór moro: za duże, jednolite plamy) drobna mozaika ciemnych i jasnych kawałków z rysunkiem. (W) Granice kawałków nie mają antyaliasingu (schodki 0,04 mm, widoczne tylko w powiększeniu tekstury). Na rękojeści o obwodzie poniżej kafla tekstura jest ściśnięta dookoła do 1,2 razy (zaokrąglenie do jednego kafla), więc kawałki są lekko wydłużone wzdłuż wędki.
+- Nie oceniane: wygląd w Unity/HDRP.
+
 ## Wędki: materiały V0.5 (2026-12-10), zbliżenia GLB gry z teksturami
 
 Rendery Cycles z GLB gry (import glTF w Blenderze, tekstury z `rod_catalog/textures`), studio `efactory.studio`, 14 wędek: po jednej na każde połączenie wykończenia blanku i rękojeści w katalogu. Ujęcia `cad/rod_material_sheet.py`: rękojeść, korek/EVA z bliska, makro, stopka, uchwyt, przelotka, omotka, blank, szczyt.

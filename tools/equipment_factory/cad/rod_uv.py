@@ -33,7 +33,42 @@ AXIAL_FLAT = 0.75        # |normal y| above this: flat projection (grip ends, ri
 # the GLB's material -> texture kind (None: plain factors; ceramic rings and epoxy are smooth)
 MATERIAL_KIND = {"cork": "cork", "eva": "eva", "shrink": "shrink", "rubber": "rubber", "seat": "seat",
                  "metal_alu": "alu", "metal_frame": "frame", "thread": "thread", "thread_trim": "thread",
-                 "blank_tip": "blank_f0", "ceramic": None, "epoxy": None}
+                 "blank_tip": "blank_f0", "ceramic": None, "epoxy": None,
+                 "cork_flor": "cork_flor", "cork_agglo": "cork_agglo", "cork_burl": "cork_burl",
+                 "cork_rubber": "cork_rubber"}
+GRIPS = ("rear_grip", "lower_grip", "fore_grip")
+
+
+def cork_material(grade):
+    """look.cork's grade -> the GLB material ("standard" keeps the plain "cork")."""
+    return "cork" if grade in (None, "standard") else "cork_" + grade
+
+
+def split_cork(P, T, y0, spec):
+    """The handle's cork mesh (every grip in one) split by grade: each triangle goes to the grip whose span (frame
+    mm, spec["handle"]) is nearest its centroid, the grip's grade from spec["look"]["cork"]. Returns
+    [(material, P, T, vertex index map)], or None when the spec gives no grades."""
+    look = (spec.get("look") or {}).get("cork")
+    h = spec.get("handle") or {}
+    spans = [(h[k]["y0"], h[k]["y1"], look.get(k.split("_")[0])) for k in GRIPS if h.get(k)] if look else []
+    if not spans:
+        return None
+    yc = (y0 + P[T, 1].mean(1)) * 1000.0
+    dist = np.stack([np.maximum(a - yc, 0) + np.maximum(yc - b, 0) for a, b, _ in spans], 1)
+    which = np.argmin(dist, 1)
+    out = {}
+    for i, (_, _, g) in enumerate(spans):
+        out.setdefault(cork_material(g), []).append(np.nonzero(which == i)[0])
+    parts = []
+    for mat, idx in out.items():
+        tris = T[np.concatenate(idx)]
+        if not len(tris):
+            continue
+        used = np.unique(tris)
+        remap = np.full(len(P), -1, np.int64)
+        remap[used] = np.arange(len(used))
+        parts.append((mat, used, remap[tris]))
+    return parts
 
 
 def kind_of(material, spec):
@@ -178,6 +213,14 @@ def textured_material(name, factors, kind, tex_prefix):
     return m
 
 
+def _mesh_materials(nd):
+    m = nd.get("mesh")
+    out = [m["material"]] if isinstance(m, dict) else []
+    for c in nd.get("children", []):
+        out += _mesh_materials(c)
+    return out
+
+
 def texture_tree(tree, materials, spec, tex_prefix):
     """tree as rod_glb.write_assembly takes it (meshes (P, T, N, material) in metres, translations in metres).
     Returns (tree, materials) with UV/TAN meshes (dicts) and textured materials."""
@@ -191,15 +234,31 @@ def texture_tree(tree, materials, spec, tex_prefix):
                 P, T, N, mat = mesh
             else:
                 (P, T, mat), N = mesh, None
-            kind = kind_of(mat, spec)
-            if kind is not None and N is not None:
-                P2, N2, T2, UV, TAN = uv_tangents(np.asarray(P, float), np.asarray(T), np.asarray(N, float), y,
-                                                  kind, _seed(rid, nd["name"]))
-                nd["mesh"] = {"P": P2, "T": T2, "N": N2, "UV": UV, "TAN": TAN, "material": mat}
+            P, T = np.asarray(P, float), np.asarray(T)
+            parts = split_cork(P, T, y, spec) if mat == "cork" and N is not None else None
+            if parts is None:
+                parts = [(mat, np.arange(len(P)), T)]
+            meshes = []
+            for pm, used, pt in parts:
+                kind = kind_of(pm, spec)
+                if kind is not None and N is not None:
+                    P2, N2, T2, UV, TAN = uv_tangents(P[used], pt, np.asarray(N, float)[used], y, kind,
+                                                      _seed(rid, nd["name"], *([pm] if pm != mat else [])))
+                    meshes.append({"P": P2, "T": T2, "N": N2, "UV": UV, "TAN": TAN, "material": pm})
+                else:
+                    meshes.append(nd["mesh"])
+            nd["mesh"] = meshes[0]
+            for (pm, _, _), m in zip(parts[1:], meshes[1:]):      # other grades: child nodes at the same place
+                nd.setdefault("children", []).append({"name": nd["name"] + "_" + pm.split("_", 1)[-1], "mesh": m})
+                used_mats.add(pm)
         for c in nd.get("children", []):
             walk(c, y)
 
+    used_mats = set()
     walk(tree, 0.0)
+    for nd_mat in list(used_mats) + [m for m in _mesh_materials(tree) if m.startswith("cork_")]:
+        if nd_mat not in materials:
+            materials[nd_mat] = dict(materials["cork"])
     mats = {k: textured_material(k, v, kind_of(k, spec), tex_prefix) for k, v in materials.items()}
     return tree, mats
 

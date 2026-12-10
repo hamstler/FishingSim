@@ -737,7 +737,12 @@
    0.66
   ],
   "tip": null,
-  "grip": "cork"
+  "grip": "cork",
+  "cork": {
+   "rear": "burl",
+   "lower": "agglo",
+   "fore": "agglo"
+  }
  },
  "game": {
   "Kind": 1,
