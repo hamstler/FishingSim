@@ -77,7 +77,7 @@ namespace FishingSim.Game
         /// <summary>A reel model's front drag knob, when it has one as its own part (the factory reels' DragKnob): turned by DragSetting.</summary>
         private Transform? _dragKnob;
 
-        private float _lineLength, _bailOpen, _drawTight, _bitePull, _crankAngle, _spoolFill = 1f, _section = SegmentLength;
+        private float _lineLength, _bailOpen, _drawTight, _bitePull, _crankAngle, _spoolFill = 1f, _section = SegmentLength, _buttY = ButtY;
         private readonly List<Transform> _guides = new();
         private readonly Vector3[] _ropePts = new Vector3[Core.Physics.LineRope.Points];
         private readonly Vector3[] _inRod = new Vector3[32];
@@ -647,6 +647,7 @@ namespace FishingSim.Game
                     _segments[i].localPosition = new Vector3(0f, section, 0f);
             _tip.localPosition = new Vector3(0f, section, 0f);
             _section = section;
+            _buttY = factoryRod && FactoryRod.ButtY(rodId) is { } butt ? butt : ButtY;
             for (int i = 0; i < _guides.Count; i++)
             {
                 var g = _guides[i].localPosition;
@@ -2267,7 +2268,10 @@ namespace FishingSim.Game
             && (_spoolRenderer ?? _builtSpoolRenderer).sharedMaterial.GetColor("_Color") == _line.Color
             && _line.Color == _inRodLine.Color;
 
-        internal float SmokeRodLength => TipRestLocal.y - ButtY;
+        internal float SmokeRodLength => TipRestLocal.y - _buttY;
+
+        /// <summary>The shown rod's butt end along the rod frame: a factory rod's own (its json), else the Godot frame's.</summary>
+        internal float ButtLocal => _buttY;
         internal Vector3 SmokeSpoolCentre => (_spoolRenderer ?? _builtSpoolRenderer).bounds.center;
         internal Transform SmokeReelSeat => _reelMount.Socket;
         internal Vector3 SmokeReelFoot =>

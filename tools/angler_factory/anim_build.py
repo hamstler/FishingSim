@@ -125,6 +125,13 @@ class Builder:
         self.rod = ac.Rod(resolve(spec["rod"]["glb"]), resolve(spec["rod"].get("json", "")))
         self.reel = ac.Reel(resolve(spec["reel"]["glb"]), spec["reel"].get("level", "L1"))
         self.reel_in_rod = self.reel.place_on(self.rod.points["ReelMount"])
+        # the gear's own content in the cache keys: the rod and reel factories rebuild a model under the same path
+        # (rod_raiden_270 V0.6.1: a slimmer handle, the butt moved), and grips or poses from the old one must not stay
+        h = hashlib.sha1()
+        for f in (spec["rod"]["glb"], spec["rod"].get("json", ""), spec["reel"]["glb"]):
+            if f and os.path.exists(resolve(f)):
+                h.update(open(resolve(f), "rb").read())
+        self.gear_sig = h.hexdigest()[:12]
         self.fps = spec.get("fps", 30)
         self.anims = rq.Animations("M")
         self.idle_len = float(max(self.anims.g.read(s["input"]).max()
@@ -187,7 +194,7 @@ class Builder:
     # ---------------- grips
     def load_grips(self, regrip):
         gs = self.spec["grips"]
-        key = hashlib.sha1(json.dumps([gs, self.spec["skeleton"], self.spec["rod"], self.spec["reel"]],
+        key = hashlib.sha1(json.dumps([gs, self.spec["skeleton"], self.spec["rod"], self.spec["reel"], self.gear_sig],
                                       sort_keys=True).encode()).hexdigest()[:12]
         path = os.path.join(self.out, "grips.npz")
         if os.path.exists(path) and not regrip:
@@ -878,7 +885,7 @@ class Builder:
                                                     self.spec.get("rod_clearance"), self.spec.get("wrist_carry"),
                                                     self.spec["qa"], self.spec["grips"], self.spec["skeleton"],
                                                     self.spec.get("torso_share"), self.spec.get("clavicle"),
-                                                    self.spec.get("stance"), SOLVER_VERSION],
+                                                    self.spec.get("stance"), SOLVER_VERSION, self.gear_sig],
                                                    sort_keys=True).encode()).hexdigest()[:12]
         self._solved = {}
         if clip:
