@@ -405,3 +405,5 @@ QA v03m:
 - wzrost bez zmian.
 
 `render.py --hands`: cztery kadry lewej dłoni, ustawione od końca rękawa, więc buildy z różnymi dłońmi mają te same kadry. Porównanie: `renders/angler_v0.3_hands_before_after.jpg`.
+
+**Jak mierzyć grubość palca.** Mierzy się ją prostopadle do kości palca (`hand_measure.py`: przekrój w połowie paliczka, w poprzek dłoni × w głąb), a nie pudełkiem otaczającym paliczek w układzie dłoni. W pozie bind palce są zgięte o ~27°, więc w takim pudełku do „głębokości” dochodzi długość paliczka × sin 27° (~13 mm). Środkowy paliczek v03m w pudełku ma 18,0×22,5 mm (tak mierzyła gra), a prostopadle do kości 16,1×14,1 mm; pierwszy paliczek 18,4×17,3 mm. v03m spełnia cel i jest finalnym ciałem dla V0.6; v03n (spłaszczenie ×0,75) nie powstał.
