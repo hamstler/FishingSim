@@ -1138,6 +1138,18 @@ namespace FishingSim.Game
         /// <summary>The clips, times and weights of the pose now.</summary>
         private void Evaluate(float dt)
         {
+            if (_still is { } still)
+            {
+                // the smoke's turnaround: one clip at one time, no fades
+                _t = still.T;
+                _curN = 1;
+                Set(0, Clip(still.Clip), still.T, 1f);
+                Set(1, null, 0f, 0f);
+                Set(2, null, 0f, 0f);
+                _fade = 0f;
+                Apply();
+                return;
+            }
             _t += dt;
             _curN = 1;
             Set(1, null, 0f, 0f);
@@ -2205,6 +2217,34 @@ namespace FishingSim.Game
 
 
         /// <summary>Starts a pose now (the smoke: an angler by the water casts on cue).</summary>
+        private (string Clip, float T)? _still;
+
+        /// <summary>
+        /// The smoke's turnaround: <paramref name="pose"/> (its hands and IK) held still on <paramref name="clip"/> at
+        /// <paramref name="u"/> of its length, or at its mark: "back" (the cast's top), "release", "pump" (the pump's top).
+        /// Null lets the angler run again (Auto from <paramref name="auto"/>). Returns the time held (s), -1 without the clip.
+        /// </summary>
+        public float Still(Pose pose, string? clip, float u = 0.5f, string? mark = null, bool auto = true)
+        {
+            if (clip == null || Clip(clip) is not { } c)
+            {
+                _still = null;
+                Auto = auto;
+                return -1f;
+            }
+            float t = mark switch
+            {
+                "back" when c.Back > 0f => c.Back,
+                "release" when c.Release > 0f => c.Release,
+                "pump" when c.PumpTop > 0f => c.PumpTop,
+                _ => u * c.Length,
+            };
+            Auto = false;
+            _pose = pose;
+            _still = (clip, Mathf.Clamp(t, 0f, c.Length));
+            return _still.Value.T;
+        }
+
         public void Begin(Pose pose)
         {
             if (pose == Pose.CastPrep)

@@ -327,6 +327,57 @@ namespace FishingSim.Game
                     }
                     side.fieldOfView = 45f;
                 }
+                // FISHSIM_ANGLER_TURN=1: every pose held still and seen from eight sides (0 = in front of him, 90 = his
+                // right, 180 = behind, 270 = his left), the whole figure, for the review of each pose
+                if (System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_TURN") == "1")
+                {
+                    Player.Place(root.position - root.forward * 30f + root.right * 10f, 0f);
+                    var poses = new (string Name, AnglerMotion.Pose Pose, string Clip, float U, string? Mark)[]
+                    {
+                        ("01_trzymanie", AnglerMotion.Pose.Hold, "hold_idle", 0.5f, null),
+                        ("02_przygotowanie_rzutu", AnglerMotion.Pose.CastPrep, "cast_prep", 0.8f, null),
+                        ("03_zamach_w_tyl", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "back"),
+                        ("04_wypuszczenie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "release"),
+                        ("05_po_rzucie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.97f, null),
+                        ("06_zamkniecie_kablaka", AnglerMotion.Pose.BailCloseCrank, "bail_close_crank", 0.5f, null),
+                        ("07_zwijanie", AnglerMotion.Pose.Reel, "reel_loop", 0.25f, null),
+                        ("08_zaciecie", AnglerMotion.Pose.Strike, "strike", 0.5f, null),
+                        ("09_hol_trzymanie", AnglerMotion.Pose.FightHold, "fight_hold", 0.5f, null),
+                        ("10_hol_pompowanie", AnglerMotion.Pose.FightPump, "fight_pump", 0.5f, "pump"),
+                        ("11_ladowanie_ryby", AnglerMotion.Pose.Land, "land_hand", 0.6f, null),
+                        ("12_hamulec_dokrecanie", AnglerMotion.Pose.DragTighten, "drag_tighten", 0.5f, null),
+                        ("13_hamulec_luzowanie", AnglerMotion.Pose.DragLoosen, "drag_loosen", 0.5f, null),
+                    };
+                    side.fieldOfView = 42f;
+                    foreach (var (poseName, pose, clip, u, mark) in poses)
+                    {
+                        float heldAt = npc.Still(pose, clip, u, mark);
+                        Debug.Log($"SMOKE angler turn {poseName}: {clip} held at {heldAt:0.00} s");
+                        for (int angle = 0; angle < 360; angle += 45)
+                        {
+                            float still = 0f;
+                            while (still < 0.6f)
+                            {
+                                var aim = root.position + Vector3.up * 1.0f + root.forward * 0.25f;
+                                float a = angle * Mathf.Deg2Rad;
+                                var cam = aim + (root.forward * Mathf.Cos(a) + root.right * Mathf.Sin(a)) * 3.8f + Vector3.up * 0.15f;
+                                // never under the ground (the bank rises behind him)
+                                if (Physics.Raycast(cam + Vector3.up * 30f, Vector3.down, out var hit, 60f) && cam.y < hit.point.y + 0.6f)
+                                    cam.y = hit.point.y + 0.6f;
+                                side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                                still += Time.deltaTime;
+                                yield return null;
+                            }
+                            yield return new WaitForEndOfFrame();
+                            var turnShot = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(turnShot, $"angler_turn_{poseName}_{angle:000}");
+                            Destroy(turnShot);
+                        }
+                        Debug.Log($"SMOKE angler turn {poseName}: " + npc.GripReport());
+                    }
+                    npc.Still(AnglerMotion.Pose.Hold, null);
+                    side.fieldOfView = 45f;
+                }
                 // the levels of detail
                 if (npc.GetComponent<LODGroup>() is { } group)
                 {
