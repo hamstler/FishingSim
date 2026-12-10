@@ -1,5 +1,32 @@
 # Changelog fabryki
 
+## Rodziny kołowrotków z katalogu, partia 3 (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **12 nowych rozmiarów**, wszystkie przechodzą automatyczne progi (12 z 12):
+  - spinning R009 C2000S, R081 1000 i 8000;
+  - feeder R058 2508QD, R072 55F;
+  - big pit R024 Spod, R053 45 SCW, R074 60;
+  - wolny bieg R094 ABF-500 i ABF-8000, R015 12000, R051 LT2500.
+- **Pierwsza partia z punktami chwytu.** `family_game.py` dopisał je do każdego GLB; wszystkie 12 przechodzą bramkę 0,5 mm (najwięcej 0,0001 mm). `family_batch_report.py` sprawdza je razem z resztą progów.
+- `cad/reel_grip.py`: komentarz przy `GRIP_NODES`, że `cad/closed_grip.py` sesji reel-build-2 dopisuje do tej listy swoje nazwy i woła `compute`. Zmianę nazw albo sygnatury trzeba im zgłosić.
+- Kod generatorów bez zmian; partia przeszła bez powtórek kroków.
+- Zestawienie: `family/renders/partia_3/report.md`, arkusze serii `series_*.jpg`. Liczby: PERFORMANCE_REPORT, luzy i słabe punkty: VISUAL_QA (partia 3).
+
+## Punkty chwytu kołowrotków dla wędkarza (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **Nowe narzędzie `cad/reel_grip.py`.** Mierzy na bryłach B-rep, gdzie wędkarz chwyta kołowrotek, i zapisuje to w json gry.
+  - Punkty: HandlePivot z HandleAxis, KnobPivot z KnobAxis, KnobGrip, przy drugiej gałce KnobPivot2, KnobAxis2 i KnobGrip2. W baitcasterze dochodzi ThumbRest na belce kciuka, w centerpinie RimGripPoint na obrzeżu szpuli i rączki szpuli jako gałki.
+  - Pole `grip` w json: kategoria, liczba gałek, średnica, grubość i długość gałki, ramię korbki.
+  - W GLB te same nazwy jako puste węzły pod grupami, z którymi się ruszają.
+- **QA z bramką 0,5 mm.**
+  - Punkty-osie leżą na osi obrotu niesionej przez B-rep.
+  - Punkty styku leżą na powierzchni części, po właściwej stronie.
+  - Węzły GLB zgadzają się z json.
+  - Sprawdzane też niezależnie: przekrój gałki jest wyśrodkowany na osi, a pivot leży w materiale.
+- **Wynik: 28 z 28 kołowrotków przechodzi**, najwięcej 0,142 mm. Zestawienie: `family/renders/grip/report.md`, podgląd rzutów: `grip_points.png`.
+- **Automatyzacja.** `family_game.py` dopisuje punkty po każdym GLB, więc dostaje je partia 3 i każda następna. `family_batch_report.py` odrzuca model bez punktów chwytu.
+- Opis punktów: REEL_FAMILIES_SPEC, „Punkty chwytu wędkarza”.
+
 ## Rodziny kołowrotków z katalogu, partia 2 i naprawa kontroli (2026-12-10, gałąź `claude/reel-references-834a13`)
 
 - **Błąd w `family_qa.py`, który unieważnił wyniki ruchu z etapu 1.** W pętli par ruchu zamiana `x, y = y, x` nadpisywała zmienną pętli. Po pierwszej zamianie reszta par danej części nie była już porównywana: na przykład rotor nigdy nie był sprawdzany z korpusem.
