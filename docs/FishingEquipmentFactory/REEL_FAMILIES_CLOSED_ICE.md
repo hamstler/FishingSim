@@ -128,6 +128,23 @@ Pojemność wychodzi 100 %, bo rdzeń szpuli liczę z katalogu. G5 sprawdza tu t
 - Awarie pod obciążeniem: przy trzech równoległych procesach dwa razy był segfault OCC w QA. Raz build S8 padł na pustej bryle w `reel_front.body_parts`, a powtórzony bez zmian przeszedł. Pierwsza sesja widziała to samo i dodatkowo bajty NUL w zapisanych .brep. To losowe, nie zależy od danych, więc przy awarii wystarczy powtórzyć zadanie. Wolę modele po jednym.
 - `closed_qa.py` otwiera kabłąk do ogranicznika generatora (`BailOpenDeg`), jak `family_qa.py`.
 
+### Punkty chwytu wędkarza (2026-12-10)
+
+Format, nazwy i QA są wspólne z kołowrotkami spinningowymi i baitcasterami (`cad/reel_grip.py` z sesji reel-references, opis w REEL_FAMILIES_SPEC, „Punkty chwytu wędkarza”). `cad/closed_grip.py` rozszerza go o rodziny tej sesji. Rozszerza `reel_grip` w miejscu, więc `closed_game.py` (czyli `family_game.py`, który woła `reel_grip` po każdym GLB) zapisuje punkty także przy kolejnych buildach. Ręcznie: `python -I cad/closed_grip.py --all X:/Gra/equipment-factory-builds/family_b`.
+
+- Punkty w json gry (metry, rama generatora) i puste węzły GLB o tych samych nazwach:
+  - **HandlePivot / HandleAxis** (oś korbki) i **KnobPivot / KnobAxis / KnobGrip** (nasada gałki i środek chwytu na jej osi): węzły pod Crank.
+  - **ThumbButtonPivot**: dodatek tej rodziny, 12 spincastów. Środek tylnej ściany przycisku kciuka, na jego osi. Węzeł pod Button.
+  - **TriggerGripPoint** (W): dodatek tej rodziny, R080 i obie wersje R085. Opuszka na końcu dźwigni spustu. Węzeł pod Trigger.
+  - R091 (bębenek z rączką na kołnierzu) liczony jak centerpin: KnobPivot/KnobGrip na rączce, HandlePivot na osi szpuli (węzły pod Spool), **RimGripPoint** na obrzeżu przedniego kołnierza od strony stopki (węzeł pod Body: palce stoją, szpula kręci się pod nimi).
+- Pole `"grip"`: category (spincast albo ice) i variant (underspin, inline, spinning, straight), knobs, knob_diameter_mm, knob_thickness_mm, knob_length_mm, crank_arm_mm, knob_offset_mm, qa.
+- QA (bramka 0,5 mm), 218 testów, w tym 76 zgodności węzeł GLB = punkt json:
+  - punkty na osi leżą na osi obrotu wziętej z B-rep części;
+  - przekrój gałki jest wyśrodkowany na tej osi;
+  - punkty styku leżą na powierzchni części i po właściwej stronie (ThumbButtonPivot: 0,3 mm za nim jest na zewnątrz przycisku, 0,3 mm przed nim w środku).
+- Wynik: **20 z 20**, największa odchyłka 0,018 mm. Tabela: [renders/closed_ice/grip_report.md](renders/closed_ice/grip_report.md). Gałki spincastów mają Ø 14 mm i ramię 26–49 mm. Podlodowe inline mają gałkę Ø 12,4 mm i ramię 29,5–30,7 mm. R097 ma gałki-łopatki 16–20 × 7–9 mm.
+- Buildy się nie zmieniły (te same części); punkty dopisano do istniejących GLB i json w `family_b/game`. Centerpiny R083 punkty mają już od reel-references (format ten sam).
+
 ### Czego nie ma, uczciwie
 
 - Podlodowe inline R085/R086 mają wymiary i całą konstrukcję z mojego projektu (W). Nie było wolnych zdjęć, więc nie dało się ich porównać z oryginałem.
