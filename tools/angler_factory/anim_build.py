@@ -1374,6 +1374,39 @@ def write_glb(b, baked, path, log=print):
     log(f"[build] {path}: {len(g.animations)} clips, {os.path.getsize(path) / 1e6:.1f} MB")
 
 
+def bake_parallel(a, names, parts):
+    """Each clip baked by its own process (this script with --part --clips NAME), at most a.jobs at once; the solver's
+    cache and the grips are read, never solved again here (a clip that misses its cache solves in its worker)."""
+    import subprocess
+    os.makedirs(parts, exist_ok=True)
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    running, todo, failed = [], list(names), []
+    while todo or running:
+        while todo and len(running) < a.jobs:
+            n = todo.pop(0)
+            for ext in (".npz", ".json"):
+                if os.path.exists(os.path.join(parts, n + ext)):
+                    os.remove(os.path.join(parts, n + ext))
+            log = open(os.path.join(parts, n + ".log"), "w", encoding="utf-8")
+            pr = subprocess.Popen([sys.executable, "-I", "-u", os.path.abspath(__file__), a.spec, a.out, "--clips", n,
+                                   "--part"], stdout=log, stderr=subprocess.STDOUT, env=env)
+            running.append((n, pr, log))
+        for item in list(running):
+            n, pr, log = item
+            if pr.poll() is not None:
+                running.remove(item)
+                log.close()
+                if pr.returncode:
+                    failed.append(n)
+                for line in open(os.path.join(parts, n + ".log"), encoding="utf-8"):
+                    if line.startswith(f"[build] {n}:"):
+                        print(line.rstrip())
+        if running:
+            time.sleep(0.5)
+    if failed:
+        raise SystemExit(f"[build] baking failed: {', '.join(failed)} (see {parts}/<clip>.log)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -1382,6 +1415,9 @@ def main():
     ap.add_argument("--regrip", action="store_true")
     ap.add_argument("--no-glb", action="store_true")
     ap.add_argument("--solve-only", action="store_true", help="solve the clips' poses into OUT/pose_solve and stop")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="bake the clips in parallel, one process each (OUT/bake_parts), then join them here")
+    ap.add_argument("--part", action="store_true", help=argparse.SUPPRESS)  # a --jobs worker: OUT/bake_parts/<clip>.*
     a = ap.parse_args()
     spec = json.load(open(resolve(a.spec)))
     os.makedirs(a.out, exist_ok=True)
@@ -1391,9 +1427,25 @@ def main():
         for n in names:
             b.clip(n)
         return
+    parts = os.path.join(a.out, "bake_parts")
+    if a.part:
+        # a worker of --jobs: its clips' frames and meta for the parent to join
+        os.makedirs(parts, exist_ok=True)
+        for n in names:
+            fr, meta, tr = bake(b, n)
+            np.savez(os.path.join(parts, n + ".npz"), **fr)
+            json.dump(meta, open(os.path.join(parts, n + ".json"), "w"), indent=1, default=float)
+        return
     baked, metas, arr = {}, {}, {}
+    if a.jobs > 1 and len(names) > 1:
+        bake_parallel(a, names, parts)
     for n in names:
-        fr, meta, tr = bake(b, n)
+        if a.jobs > 1 and len(names) > 1:
+            with np.load(os.path.join(parts, n + ".npz")) as z:
+                fr = {k: z[k] for k in z.files}
+            meta = json.load(open(os.path.join(parts, n + ".json")))
+        else:
+            fr, meta, tr = bake(b, n)
         baked[n] = (fr, meta)
         metas[n] = meta
         for k, v in fr.items():

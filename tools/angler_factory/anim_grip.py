@@ -691,7 +691,7 @@ def solve_all(rig, rod, reel, spec, log=print):
         # within +-1.2 mm and the finger stays out of the crank at every angle
         pads = [ease_pad(hl, local, Gk, obk_all, f_, ["reel_Knob"], allow=0.0009) for f_ in ("index", "thumb")]
         c = hl.contacts(local, Gk, obk_all)
-        score = sum(max(0.0, abs(p_[2]) * 1000 - 1.2) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - 0.9) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
+        score = sum(max(0.0, abs(p_[2]) * 1000 - 1.2) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - k.get("deepest_allow_mm", 0.9)) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
         log(f"[grip] left knob at thumb ({tx}, {tz}) index ({ix}, {iz}): pads "
             f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, deepest {c['deepest']}, score {score:.2f}")
         if best is None or score < best[0]:

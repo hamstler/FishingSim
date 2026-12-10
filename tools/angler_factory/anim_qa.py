@@ -52,6 +52,63 @@ def wrist_angles(rig, local, side):
     return ac.wrist_angles(rig, local, side)
 
 
+def parallel(a, out):
+    """Every clip in its own process (--clips NAME --out OUT/qa_parts/NAME), at most a.jobs at once, then the reports
+    joined in the clips' order into OUT/anim_qa.json and anim_qa.md (as one process writes them)."""
+    import subprocess
+    import time
+    info = json.load(open(os.path.join(a.build, "clips.json")))
+    names = a.clips.split(",") if a.clips else list(info["clips"])
+    base = [sys.executable, "-I", os.path.abspath(__file__), a.spec, a.build, "--every", str(a.every)]
+    if a.skeleton:
+        base += ["--skeleton", a.skeleton]
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    running, todo, logs = [], list(names), {}
+    while todo or running:
+        while todo and len(running) < a.jobs:
+            n = todo.pop(0)
+            d = os.path.join(out, "qa_parts", n)
+            os.makedirs(d, exist_ok=True)
+            logs[n] = open(os.path.join(d, "qa.log"), "w", encoding="utf-8")
+            running.append((n, subprocess.Popen(base + ["--clips", n, "--out", d], stdout=logs[n],
+                                                stderr=subprocess.STDOUT, env=env)))
+        for n, pr in list(running):
+            if pr.poll() is not None:
+                running.remove((n, pr))
+                logs[n].close()
+        if running:
+            time.sleep(0.5)
+    report, fails, first = {}, [], {}
+    for n in names:
+        d = os.path.join(out, "qa_parts", n)
+        try:
+            part = json.load(open(os.path.join(d, "anim_qa.json")))
+        except (OSError, ValueError):
+            print(f"[qa] {n}: FAIL no report (see {d}/qa.log)")
+            fails.append(f"{n}: no report")
+            continue
+        first = first or part
+        report.update(part["clips"])
+        fails += part["fails"]
+        for line in open(os.path.join(d, "qa.log"), encoding="utf-8"):
+            if line.startswith(f"[qa] {n}:"):
+                print(line.rstrip())
+    write_report(out, dict(skeleton=first.get("skeleton", ""), limits=first.get("limits", {}), clips=report, fails=fails))
+    return 1 if fails else 0
+
+
+def write_report(out, res):
+    json.dump(res, open(os.path.join(out, "anim_qa.json"), "w"), indent=1, default=float)
+    with open(os.path.join(out, "anim_qa.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"# Angler V0.5 animation QA\n\nSkeleton/mesh: `{res['skeleton']}`\n\n")
+        for name, r in res["clips"].items():
+            fh.write(f"## {name}: {'PASS' if r['pass'] else 'FAIL'} ({r['frames']} frames)\n\n")
+            for w, ok in r["checks"]:
+                fh.write(f"- {'ok' if ok else '**FAIL**'}: {w}\n")
+            fh.write("\n")
+    print(f"[qa] {len(res['fails'])} failures -> {out}/anim_qa.md")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -60,11 +117,14 @@ def main():
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--out", default="")
     ap.add_argument("--clips", default="")
+    ap.add_argument("--jobs", type=int, default=1, help="clips checked in parallel, one process each")
     a = ap.parse_args()
     spec = json.load(open(resolve(a.spec)))
     lim = spec["qa"]
     out = a.out or a.build
     os.makedirs(out, exist_ok=True)
+    if a.jobs > 1:
+        sys.exit(parallel(a, out))
     info = json.load(open(os.path.join(a.build, "clips.json")))
     d = np.load(os.path.join(a.build, "frames.npz"))
     skel = a.skeleton or resolve(spec["skeleton"])
@@ -330,15 +390,7 @@ def main():
         print(f"[qa] {name}: {'PASS' if r['pass'] else 'FAIL'} " +
               "; ".join(w for w, ok in chk if not ok))
     res = dict(skeleton=skel, limits=lim, clips=report, fails=fails)
-    json.dump(res, open(os.path.join(out, "anim_qa.json"), "w"), indent=1, default=float)
-    with open(os.path.join(out, "anim_qa.md"), "w", encoding="utf-8") as fh:
-        fh.write(f"# Angler V0.5 animation QA\n\nSkeleton/mesh: `{skel}`\n\n")
-        for name, r in report.items():
-            fh.write(f"## {name}: {'PASS' if r['pass'] else 'FAIL'} ({r['frames']} frames)\n\n")
-            for w, ok in r["checks"]:
-                fh.write(f"- {'ok' if ok else '**FAIL**'}: {w}\n")
-            fh.write("\n")
-    print(f"[qa] {len(fails)} failures -> {out}/anim_qa.md")
+    write_report(out, res)
     sys.exit(1 if fails else 0)
 
 
