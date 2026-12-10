@@ -121,8 +121,9 @@ namespace FishingSim.Game
                         case "sound": yield return SoundCheck(); break;
                         case "rig": yield return RigShots(); break;
                         case "hooks": yield return HookShots(); break;
+                        case "angler": yield return AnglerShots(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler)");
                             ok = false;
                             break;
                     }
