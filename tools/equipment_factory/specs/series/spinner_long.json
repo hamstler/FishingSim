@@ -1,0 +1,76 @@
+{
+ "series": "spinner_long",
+ "base_spec": "lure_spinner_long_9_silver",
+ "id": "lure_spinner_long_{size}",
+ "length_key": "blade/length",
+ "game": "l_spinner_long_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "1",
+   "length": 22,
+   "weight_g": 3,
+   "label": "nr 1",
+   "set": {
+    "hook/treble": "#10"
+   }
+  },
+  {
+   "key": "2",
+   "length": 28,
+   "weight_g": 6,
+   "label": "nr 2",
+   "game_size": "6",
+   "set": {
+    "hook/treble": "#8"
+   }
+  },
+  {
+   "key": "3",
+   "length": 34,
+   "weight_g": 9,
+   "label": "nr 3",
+   "game_size": "9"
+  },
+  {
+   "key": "4",
+   "length": 41,
+   "weight_g": 17,
+   "label": "nr 4",
+   "set": {
+    "hook/treble": "#4"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna"
+  },
+  {
+   "key": "zlota"
+  },
+  {
+   "key": "miedziana"
+  },
+  {
+   "key": "czarny_nikiel"
+  },
+  {
+   "key": "czarna_w_zolte_kropki"
+  },
+  {
+   "key": "srebrna_w_czerwone_kropki"
+  },
+  {
+   "key": "tygrysia_fluo"
+  },
+  {
+   "key": "zloto_czerwona"
+  },
+  {
+   "key": "seledynowa"
+  },
+  {
+   "key": "biala_czerwona"
+  }
+ ]
+}

@@ -1,7 +1,15 @@
 # Project Precision: stan projektu
 
-## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.1, **niezaakceptowane**
+## Przynęty spinningowe: stan na 2026-12-10, generator 0.8.0, **niezaakceptowane**
 
+- **0.8.0** (otwarte punkty LOD z 0.7.1 i nowe serie metalu):
+  - wahadłówka klasyczna schodzi do LOD3, obrotówka okrągła do LOD2–3 (normalne blachy z mastera);
+  - hak główki offsetowej jest ciemny na każdym LOD-zie (6 boków, szorstki materiał), paletka tail-spinnera przebudowywana na kółku;
+  - paski spódniczek leżą płasko na kołnierzu, także w masterze; na LOD2–3 są skrzyżowanymi wstążkami z własnym układem UV;
+  - nowe serie `spinner_long`, `spinner_tail`, `spinner_headed`, `spoon_narrow`, `spoon_wide`, `spoon_jig` (23 rozmiary, arkusze `renders/lure_v0.8_<seria>_catalog.jpg`).
+  - Kontrola 12 przedstawicieli: VISUAL_QA v0.8, [renders/lure_v0.8_lodcheck.jpg](renders/lure_v0.8_lodcheck.jpg).
+  - Otwarte: spinnerbait LOD2 na granicy tolerancji, wahadłówka wąska LOD2 (kolor 5 %), willow LOD3, pilker (tłoczenie młotkowe, nawet LOD1).
+  - Pełne przeliczenie pozostałych 103 geometrii trwa w kolejce ciężkich zadań; ASSET_REGISTRY jeszcze ze stanu 0.7.1.
 - **0.7.1** (budżety LOD i kontrola z odległości gry): wszystkie 92 geometrie mieszczą się w budżetach trójkątów na każdym poziomie (w 0.7.0 52 poziomy były ponad). Ripper i inne gumy przechodzą kontrolę na LOD3. Blachy nadal tylko na LOD1 (przyczyna nieustalona). Spódniczki, hak główki offsetowej i paletka tail-spinnera na LOD2–3 nie przechodzą kontroli. VISUAL_QA v0.7.1, [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg).
 
 - **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawione w 0.7.1.

@@ -1,0 +1,76 @@
+{
+ "series": "spoon_jig",
+ "base_spec": "lure_spoon_jig_40_silver",
+ "id": "lure_spoon_jig_{size}",
+ "length_key": "plate/length",
+ "game": "l_spoon_jig_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "12",
+   "length": 50,
+   "weight_g": 12,
+   "label": "12 g",
+   "set": {
+    "hook/treble": "#4",
+    "rings/Line": "#3",
+    "rings/Hook1": "#3"
+   }
+  },
+  {
+   "key": "20",
+   "length": 62,
+   "weight_g": 20,
+   "label": "20 g",
+   "game_size": "6",
+   "set": {
+    "hook/treble": "#2",
+    "rings/Line": "#4",
+    "rings/Hook1": "#4"
+   }
+  },
+  {
+   "key": "40",
+   "length": 80,
+   "weight_g": 40,
+   "label": "40 g",
+   "game_size": "8"
+  },
+  {
+   "key": "60",
+   "length": 94,
+   "weight_g": 60,
+   "label": "60 g",
+   "set": {
+    "hook/treble": "1/0",
+    "rings/Line": "#6",
+    "rings/Hook1": "#6"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna"
+  },
+  {
+   "key": "okoniowa"
+  },
+  {
+   "key": "niebieska_sledziowa"
+  },
+  {
+   "key": "zlota"
+  },
+  {
+   "key": "srebrno_czerwona"
+  },
+  {
+   "key": "tygrysia_fluo"
+  },
+  {
+   "key": "czarna_w_zolte_kropki"
+  },
+  {
+   "key": "srebrna_w_czerwone_kropki"
+  }
+ ]
+}

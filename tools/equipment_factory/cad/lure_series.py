@@ -73,6 +73,7 @@ SCALE = {
     "shaft/length": 1, "shaft/wire_d": 0.5, "shaft/front_eye_id": 0.5, "shaft/rear_eye_id": 0.5,
     "clevis/width": 0.5, "clevis/thick": 0.5, "clevis/reach": 0.6, "clevis/span": 0.6,
     "stack/*/d": 1, "stack/*/length": 1,
+    "front_stack/*/length": 1, "front_stack/*/eye/d": 0.8,
 }
 # a soft bait rigged on a weedless offset head (series "rigs": [{"key": "offset", "family": "softbait_offset",
 # "sizes": {size key: {"weight_g": g, "set": {...}}}}]): the head's parts by its weight (S, like the offset_head

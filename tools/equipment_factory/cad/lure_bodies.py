@@ -423,10 +423,62 @@ def outline_spoon(length, width, kind="classic", n=120):
     return P
 
 
-def blank(outline, thickness, holes=(), edge_r=None, tol=0.006, ang=0.1):
+def refine(mesh, max_edge, rounds=12):
+    """Splits every edge longer than max_edge at its middle (shared edges once, so the mesh stays watertight) and
+    re-triangulates each triangle by its split edges (1 -> 2, 3 or 4), until none is longer. For a flat face whose
+    tessellation spans it with long chords (OCC leaves a planar face with few inner points): press() moves only
+    vertices, so a chord 22 mm long stayed a straight line across the cup."""
+    V = [tuple(v) for v in mesh.V]
+    F = mesh.F.copy()
+    for _ in range(rounds):
+        Va = np.asarray(V)
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        ln = np.linalg.norm(Va[e[:, 0]] - Va[e[:, 1]], axis=1)
+        if not (ln > max_edge).any():
+            break
+        mid = {}
+        for (a, b), l in zip(e, ln):
+            if l > max_edge:
+                k = (a, b) if a < b else (b, a)
+                if k not in mid:
+                    mid[k] = len(V)
+                    V.append(tuple((Va[a] + Va[b]) / 2))
+        out = []
+        for a, b, c in F:
+            ab = mid.get((a, b) if a < b else (b, a))
+            bc = mid.get((b, c) if b < c else (c, b))
+            ca = mid.get((c, a) if c < a else (a, c))
+            n = (ab is not None) + (bc is not None) + (ca is not None)
+            if n == 0:
+                out.append((a, b, c))
+            elif n == 3:
+                out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+            elif n == 1:
+                if ab is not None:
+                    out += [(a, ab, c), (ab, b, c)]
+                elif bc is not None:
+                    out += [(a, b, bc), (a, bc, c)]
+                else:
+                    out += [(a, b, ca), (ca, b, c)]
+            else:
+                # two split edges: the corner between them cut off, the rest a quad split along a diagonal
+                if ca is None:
+                    out += [(ab, b, bc), (a, ab, bc), (a, bc, c)]
+                elif ab is None:
+                    out += [(bc, c, ca), (b, bc, ca), (b, ca, a)]
+                else:
+                    out += [(ca, a, ab), (c, ca, ab), (c, ab, b)]
+        F = np.array(out, np.int64)
+    m = mesh.copy()
+    m.V = np.asarray(V, float)
+    m.F = F
+    return m
+
+
+def blank(outline, thickness, holes=(), edge_r=None, tol=0.006, ang=0.1, max_edge=None):
     """A flat blank: the closed outline (XY, mm) extruded over z in [0, thickness], round holes (x, y, d) cut through,
-    edges rounded with edge_r (default 0.35 x thickness). Returns the Mesh with a 'face' flag per triangle
-    (1 = top face side, z > t/2) in mesh.top and planar UVs."""
+    edges rounded with edge_r (default 0.35 x thickness). max_edge (mm): long edges split (refine) so a later
+    press() forms the cup across the flat faces. Returns the Mesh and the solid."""
     from build123d import Plane, extrude, Cylinder, Location, Face, Wire, Edge, Vector
     from cad.shapes import closed_splines, try_fillet
     pts = [(float(x), float(y), 0.0) for x, y in outline]
@@ -453,6 +505,8 @@ def blank(outline, thickness, holes=(), edge_r=None, tol=0.006, ang=0.1):
     if abs(zmin + thickness) < 0.05 * thickness:
         m.V[:, 2] -= zmin
         solid = solid.moved(Location((0, 0, -zmin)))
+    if max_edge:
+        m = refine(m, max_edge)
     return m, solid
 
 
@@ -466,7 +520,12 @@ def blank_lod(outline, thickness, n_around, n_rings):
     P = np.asarray(outline, float)
     seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1)
     s = np.concatenate([[0], np.cumsum(seg)])
-    q = np.linspace(0, s[-1], n_around, endpoint=False)
+    # both tips kept (front = the first point, rear = the farthest back): an even resampling cut the rear tip,
+    # 1.2 mm off a 65 mm spoon
+    tip = int(np.argmin(P[:, 1]))
+    half = n_around // 2
+    q = np.concatenate([np.linspace(0, s[tip], half, endpoint=False),
+                        np.linspace(s[tip], s[-1], n_around - half, endpoint=False)])
     Pc = np.concatenate([P, P[:1]], 0)
     O = np.stack([np.interp(q, s, Pc[:, 0]), np.interp(q, s, Pc[:, 1])], 1)
     c = O.mean(axis=0)

@@ -1,0 +1,134 @@
+{
+ "id": "lure_spinner_tail_10_silver_red",
+ "generator": "lure_factory",
+ "generator_version": "0.8.0",
+ "type": "lure",
+ "family": "spinner",
+ "units": "mm; shaft on the Z axis, +Z the line eye; root origin = the line eye's inner far point",
+ "clevis": {
+  "width": 1.8,
+  "thick": 0.3,
+  "reach": 2.7,
+  "span": 2.4
+ },
+ "hook": {
+  "treble": "#6",
+  "mat": "hook_black_nickel",
+  "phase": 0
+ },
+ "finish": {
+  "kind": "metal",
+  "blade_metal": [
+   0.93,
+   0.93,
+   0.95
+  ],
+  "blade_hammered": true
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 45000,
+  "lod1": 9000,
+  "lod2": 3300,
+  "lod3": 2100
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "shape": "tail",
+ "category": "spinner_dressed_treble",
+ "display": {
+  "brand": "Loirette",
+  "model": "Plumet",
+  "size_label": "nr 3",
+  "colour": "srebrna z czerwonym chwostem"
+ },
+ "game_item": "l_spinner_tail_10_srebrna_z_czerwonym_chwostem",
+ "weight_g": 10,
+ "seed": 3203,
+ "dimension_status": "(S) round blade 26 x 19 mm, 0.8 mm shaft, body 16.5 mm, a treble dressed with hair 1.5 x its length: a size-3 dressed-treble spinner class; (P) the body's profile, the tuft's hair count and spread are the generator's own design",
+ "shaft": {
+  "length": 34.0,
+  "wire_d": 0.8,
+  "front_eye_id": 2.4,
+  "rear_eye_id": 2.6,
+  "wraps": 2.5
+ },
+ "blade": {
+  "length": 26.0,
+  "width": 19.0,
+  "thickness": 0.5,
+  "outline": "round_blade",
+  "hole_d": 1.5,
+  "hole_from_front": 1.9,
+  "cup_radius": 24.0,
+  "deepest": 0.5,
+  "rib": 0.0
+ },
+ "stack": [
+  {
+   "kind": "bead",
+   "d": 3.4,
+   "mat": "brass_polished"
+  },
+  {
+   "kind": "body",
+   "length": 18.0,
+   "mat": "brass_polished",
+   "profile": [
+    [
+     0.6,
+     0.0
+    ],
+    [
+     2.64,
+     0.1
+    ],
+    [
+     4.25,
+     0.32
+    ],
+    [
+     4.71,
+     0.55
+    ],
+    [
+     4.37,
+     0.78
+    ],
+    [
+     2.88,
+     0.94
+    ],
+    [
+     0.6,
+     1.0
+    ]
+   ],
+   "grooves": [
+    0.43,
+    0.62
+   ]
+  },
+  {
+   "kind": "bead",
+   "d": 3.0,
+   "mat": "bead_red"
+  }
+ ],
+ "tail": {
+  "length_rel": 1.5,
+  "strands": 72,
+  "width": 0.18,
+  "thick": 0.08,
+  "flare_deg": 7.0
+ },
+ "pose": {
+  "hook_trail_deg": 90,
+  "blade_flare_deg": 24
+ },
+ "references": "type study only (spinner with a hair-dressed treble); no product copied"
+}

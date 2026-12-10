@@ -1,5 +1,15 @@
 # Changelog fabryki
 
+## Przynęty spinningowe 0.8.0 (2026-12-10): otwarte punkty LOD z 0.7.1, nowe rodziny metalu
+
+- Blachy na LOD2–3: mapa normalnych wypalana z mastera (`LURE_PLATE_NFM`, domyślnie włączone); łańcuch przenosi flagi `lod_*` części, więc paletki na kółku (tail-spinner) też są przebudowywane. Wahadłówka i obrotówka okrągła schodzą z LOD1 na LOD2–3 (VISUAL_QA v0.8).
+- Haki: pojedyncze haki co najmniej 6 boków na każdym LOD-zie (`SINGLE_HOOK_MIN_SIDES`), na LOD1–3 szorstszy materiał `game_hook_*_far` (`LOD_HOOK_ROUGH` 0,5: czworokątny drut odbijał softbox płaską ścianką i czarny hak wychodził jasny). Sprężynka główki offsetowej: tyle punktów helisy, żeby nie robiła zygzaka.
+- Spódniczki i włos: paski leżą płasko na kołnierzu także w masterze (do 0.7.1 stały na sztorc, a wstążki LOD-ów leżały: obrys spinnerbaita LOD2 13 → 6 %); na LOD2–3 skrzyżowane wstążki (płaska + pasek grubości, szersza o 2/π grubości); 1,5 raza więcej rzędów wzdłuż paska; włos kotwicy jako wstążki od LOD1. Własny układ UV pasków (`strand_layout`: kolumna na pasek) zamiast `smart_project`, który nakładał wyspy i mieszał kolory pasków na LOD-ach.
+- Poprawka awarii Blendera przy wypalaniu (nieaktualna referencja `uv_layers` po zmianie trybu).
+- Decymacja mieści się w budżecie (wcześniej dopuszczała 2 % ponad); koraliki na LOD3 4 boki.
+- Budżety: obrotówka z ołowianą główką LOD2 / LOD3 2900 / 1550, obrotówka z chwostem 3300 / 2100.
+- Nowe serie metalu z katalogu gry: obrotówki `spinner_long`, `spinner_tail`, `spinner_headed`, wahadłówki `spoon_narrow`, `spoon_wide`, pilker `spoon_jig` (23 rozmiary, arkusze katalogu).
+
 ## Przynęty spinningowe 0.7.1 (2026-12-09): budżety LOD, kontrola z odległości gry
 
 - Budżety LOD: wszystkie 92 geometrie w budżecie na każdym poziomie (było 52 poziomy ponad). Druty LOD2–3 z płaskimi końcami, bez zadziorów na hakach jigowych i offsetowych; kółko łącznikowe 1 zwój płaskownika; pierścienie gum niezależne od długości; LOD3 gum 12 boków; spódniczki z podzbiorem pasków mastera, podmieniane na każdym LOD-zie; kopczyki oczu żaby lżejsze na LOD2–3.

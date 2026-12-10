@@ -1,0 +1,69 @@
+{
+ "series": "spinner_tail",
+ "base_spec": "lure_spinner_tail_10_silver_red",
+ "id": "lure_spinner_tail_{size}",
+ "length_key": "blade/length",
+ "game": "l_spinner_tail_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "2",
+   "length": 22,
+   "weight_g": 6,
+   "label": "nr 2",
+   "game_size": "6",
+   "set": {
+    "hook/treble": "#8"
+   }
+  },
+  {
+   "key": "3",
+   "length": 26,
+   "weight_g": 10,
+   "label": "nr 3",
+   "game_size": "10"
+  },
+  {
+   "key": "4",
+   "length": 31,
+   "weight_g": 16,
+   "label": "nr 4",
+   "set": {
+    "hook/treble": "#4"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna_z_czerwonym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "czarna_z_zoltym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "zlota_z_czerwonym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "srebrna_z_bialym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "miedziana_z_naturalnym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "zlota_z_czarnym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "srebrna_z_czerwono_bialym_chwostem",
+   "palette": "tail"
+  },
+  {
+   "key": "tygrysia_fluo_z_zoltym_chwostem",
+   "palette": "tail"
+  }
+ ]
+}

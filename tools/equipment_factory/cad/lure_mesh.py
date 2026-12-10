@@ -367,12 +367,13 @@ def sweep(path, section, caps=("round", "round"), up=None, twist=None, uv_scale=
     return m
 
 
-def tube(path, radius, n=16, caps=("round", "round"), up=None):
-    """A wire of radius (scalar or per-point array) along the path."""
+def tube(path, radius, n=16, caps=("round", "round"), up=None, n_min=None):
+    """A wire of radius (scalar or per-point array) along the path. n_min: the fewest sides on the game LODs (a black
+    polished single hook with 4 sides mirrored the studio's softbox off a whole face and read as a light wire)."""
     P = np.asarray(path, float)
     r = np.broadcast_to(np.asarray(radius, float), (len(P),))
     if TESS < 1.0:
-        n = max(4 if TESS < 0.15 else 5, int(round(n * TESS ** 0.5)))
+        n = max(4 if TESS < 0.15 else 5, n_min or 0, int(round(n * TESS ** 0.5)))
         m = max(min(len(P), 3), int(round(len(P) * TESS)))
         if m < len(P):
             idx = np.unique(np.round(np.linspace(0, len(P) - 1, m)).astype(int))
