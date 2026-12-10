@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Targowy Okrągły #2 · haczyk"
+Size = 8.6
+RealSize = 2
+Strength = 5.12
+WeightG = 0.1271
+Price = 5
+RequiredLevel = 2
+Stars = 0
+Series = "targ_okragly"
+Pattern = "round"
+Eye = "ring"
+Finish = "nickel"
+WireMm = 0.676
+Description = "Rozmiar #2, okrągły, niklowany, średni drut 0.68 mm, jakość 0/5. Wytrzymałość 5.1 kg, rozgina się od 3.1 kg, trwałość bardzo niska, 0.13 g. Tani hak z miękkiej stali, rozgina się przy większej rybie."

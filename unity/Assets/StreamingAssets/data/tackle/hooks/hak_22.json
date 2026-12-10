@@ -4,8 +4,14 @@
  "Size": 0.7,
  "RealSize": 22,
  "Strength": 0.99,
- "WeightG": 0.017,
+ "WeightG": 0.0018,
  "Price": 3,
  "RequiredLevel": 1,
- "Description": "Rozmiar #22, drut 0.18 mm, wytrzymałość 1.0 kg, 0.02 g. Cienki drut na ochotkę, białe robaki i drobnicę."
+ "Stars": 3,
+ "Series": "kaminari_sode",
+ "Pattern": "sode",
+ "Eye": "spade",
+ "Finish": "red",
+ "WireMm": 0.183,
+ "Description": "Rozmiar #22, sode, czerwony, średni drut 0.18 mm, jakość 3/5. Wytrzymałość 1.0 kg, rozgina się od 0.8 kg, trwałość dobra, 0.002 g. Cienki drut na ochotkę, białe robaki i drobnicę."
 }

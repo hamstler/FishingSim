@@ -1,0 +1,89 @@
+{
+ "id": "bait_pedrak",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "grub",
+ "game_bait_id": "pedrak",
+ "hook": "hook_baitholder_4_bronze",
+ "seed": 2,
+ "budget_tris": 5000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "grub": {
+  "what": "Melolontha melolontha larva, third instar",
+  "length_mm": 34.0,
+  "diameter_mm": 8.6,
+  "curl_deg": 255,
+  "start_deg": 125,
+  "status": "S: third-instar cockchafer grubs 30-45 mm, 8-10 mm thick; colours P from photographs",
+  "colour": [
+   0.93,
+   0.9,
+   0.8
+  ],
+  "colour_sac": [
+   0.42,
+   0.4,
+   0.36
+  ],
+  "colour_crease": [
+   0.78,
+   0.74,
+   0.64
+  ],
+  "colour_head": [
+   0.8,
+   0.5,
+   0.18
+  ],
+  "colour_leg": [
+   0.84,
+   0.62,
+   0.34
+  ],
+  "leg_mm": 6.0,
+  "hook_at": 0.32,
+  "around": 40
+ },
+ "place": {
+  "at": 0.5,
+  "from": "bend_start",
+  "to": "bend_end",
+  "up": [
+   0,
+   0,
+   1
+  ],
+  "swing_deg": 0
+ },
+ "bake_px": 1024,
+ "lod1_tris": 1500,
+ "macros": [
+  {
+   "name": "head",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    -2,
+    6
+   ],
+   "radius_mm": 10.0,
+   "view": "q34"
+  },
+  {
+   "name": "point",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 6.0,
+   "view": "side"
+  }
+ ]
+}

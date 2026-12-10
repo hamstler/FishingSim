@@ -4,8 +4,14 @@
  "Size": 10.0,
  "RealSize": -4,
  "Strength": 25.0,
- "WeightG": 2.04,
+ "WeightG": 0.502,
  "Price": 25,
  "RequiredLevel": 4,
- "Description": "Rozmiar 4/0, drut 1.00 mm, wytrzymałość 25.0 kg, 2.04 g. Kuty hak na żywca, szczupaka i suma."
+ "Stars": 3,
+ "Series": "ironwood_offset",
+ "Pattern": "livebait",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 1.0,
+ "Description": "Rozmiar 4/0, na żywca, czarny nikiel, średni drut 1.00 mm, jakość 3/5. Wytrzymałość 25.0 kg, rozgina się od 20.0 kg, trwałość dobra, 0.50 g. Kuty hak na żywca, szczupaka i suma."
 }

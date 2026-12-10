@@ -375,3 +375,28 @@ bash /x/Gra/heavy-queue/run.sh "kto: reel" "C:/Program Files/Blender Foundation/
 ```
 
 Sama budowa trwa ok. 9 s, wszystkie rendery (96 próbek, 1200×900, RTX 3080 OptiX) ok. 40 s, a eksport GLB ok. 12 s. Blender uruchamiamy tylko bez okna i tylko przez kolejkę ciężkich zadań.
+
+## Przynęty na haczyk: stan na 2026-12-10 (generator 0.3.3)
+
+Lista v0.4 z BAIT_GENERATOR_SPEC.md jest domknięta (0.3.0–0.3.3, zob. CHANGELOG): konik polny, przezroczyste skrzydła jętki, ochotka z głową, pory chleba w mapach, pęczek w kontakcie, włoski chrabąszcza, ruch przynęty w wodzie (`BaitMotion`) i przynęta na drucie haczyka z ekwipunku. Sprawdzone: QA fabryki 24/24, build Unity i smoke `hooks` OK (2026-12-10). Ruch w grze sprawdzony tylko tym, że siatka się porusza (smoke liczy ruchome siatki); zrzut nie pokazuje ruchu, ocena na żywo należy do użytkownika.
+
+## Przynęty na haczyk: stan na 2026-12-09 (generator v0.2.0)
+
+Etap 1 (v0.1) zaakceptowany. Specyfikacja: [BAIT_GENERATOR_SPEC.md](BAIT_GENERATOR_SPEC.md), iteracje: [VISUAL_QA.md](VISUAL_QA.md#przynęty-na-haczyk-v02-iteracje-2026-12-09).
+
+### Zrobione w v0.2
+
+- **Bake do GLB**: kolor, normalne i chropowatość z materiału Cycles; przynęta jako jedna siatka z jednym materiałem. Sprawdzone renderem GLB po imporcie.
+- **23 przynęty** (6 z v0.1 poprawionych i 17 nowych): dendrobena (dwa razy przez głowę, pęczek 3), ochotka, pinkie, konopie, groch, kasza, pellet, ciasto, skórka chleba, pędrak, jętka, chrabąszcz, kulka czosnkowa, pop-up, ukleja przez grzbiet, martwa płoć.
+- **LOD1** dla wszystkich poza rybami; **LOD0 haczyka** 454–758 tr.
+- **Unity**: 18 modeli w `assets/models/baits/` (17,4 MB), `FloatRig.cs` wczytuje je przez ModelLibrary. Kod skompilowany Roslynem z bibliotekami Unity; **nie** zbudowany w Unity i nie uruchomiony w grze.
+
+### Uczciwa ocena
+
+Z bliska w Cycles najlepiej wyglądają robaki, pędrak, chrabąszcz, kulki, ciasto, groch i ryby. Słabiej: skórka chleba (rendery pokazują głównie miąższ, brzeg kanciasty po decymacji). W grze będzie mniej niż w renderach: SSS, mokry coat i przezroczystość nie przechodzą przez bake. Przynęta w wodzie ma ±25 % skali względem haczyka gracza.
+
+### Otwarte
+
+- `HookData.WeightG` w grze jest ok. 3× większe niż masa drutu z B-rep. Decyzja użytkownika: zostawić czy przeliczyć.
+- Lista v0.3 w BAIT_GENERATOR_SPEC.md: konik polny, shader ruchu, przynęta niezależna od rozmiaru haczyka, poprawki jętki i chrabąszcza.
+

@@ -1,0 +1,79 @@
+{
+ "id": "h_ostoja_sproat_16",
+ "generator": "hook_series",
+ "generator_version": "0.4.0",
+ "series": "ostoja_sproat",
+ "stars": 2,
+ "pattern": "sproat",
+ "eye": "ring",
+ "finish": "bronze",
+ "size": 16,
+ "label": "#16",
+ "wire_mm": 0.299,
+ "length_mm": 8.56,
+ "hook_length_mm": 8.9,
+ "gape_mm": 3.38,
+ "throat_mm": 4.45,
+ "valid": true,
+ "mass_g": 0.0081,
+ "triangles": 1146,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 42.8,
+  "point_tip": [
+   0.006389,
+   -0.005525,
+   -0.0
+  ],
+  "point_from_shank_mm": 6.02,
+  "status": "S (shape), P (wear: HookQuality)"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.000374,
+   0.0,
+   -0.0
+  ],
+  "BendBottom": [
+   0.002215,
+   -0.008023,
+   -0.0
+  ],
+  "PointTip": [
+   0.004057,
+   -0.003271,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.002215,
+   -0.004743,
+   -0.0
+  ],
+  "BarbTip": [
+   0.003865,
+   -0.004419,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

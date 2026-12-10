@@ -4,8 +4,14 @@
  "Size": 4.0,
  "RealSize": 12,
  "Strength": 2.91,
- "WeightG": 0.082,
+ "WeightG": 0.0204,
  "Price": 8,
  "RequiredLevel": 1,
- "Description": "Rozmiar #12, drut 0.39 mm, wytrzymałość 2.9 kg, 0.08 g. Uniwersalny na płoć, leszcza, karasia i lina."
+ "Stars": 3,
+ "Series": "kaminari_chinu",
+ "Pattern": "chinu",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.395,
+ "Description": "Rozmiar #12, chinu, czarny nikiel, średni drut 0.39 mm, jakość 3/5. Wytrzymałość 2.9 kg, rozgina się od 2.3 kg, trwałość dobra, 0.020 g. Uniwersalny na płoć, leszcza, karasia i lina."
 }

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Feeder #10 · haczyk"
+Size = 5.0
+RealSize = 10
+Strength = 3.61
+WeightG = 0.0315
+Price = 9
+RequiredLevel = 1
+Stars = 3
+Series = "kaminari_feeder"
+Pattern = "wide_gape"
+Eye = "ring"
+Finish = "green"
+WireMm = 0.447
+Description = "Rozmiar #10, szeroki łuk, zielony, średni drut 0.45 mm, jakość 3/5. Wytrzymałość 3.6 kg, rozgina się od 2.9 kg, trwałość dobra, 0.031 g. Szeroki łuk na koszyk i method feeder."

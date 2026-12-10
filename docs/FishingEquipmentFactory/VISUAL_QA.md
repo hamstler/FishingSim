@@ -811,3 +811,78 @@ Mapa różnic pokazuje błąd na krawędziach pasków farby i na rancie, nie w o
 1. Blachy: znaleźć przyczynę różnicy pasków (porównać wypieki w przestrzeni UV mastera, nie w atlasie poziomu).
 2. Druty LOD2–3: przekrój 5–6 boków albo obrócony kwadrat (ciemny hak), w budżetach.
 3. Spódniczki: na LOD1 wszystkie paski z mniejszą liczbą rzędów; kontrola obrysu dla pasków z tolerancją na pojedyncze paski.
+## Przynęty na haczyk v0.1: iteracje (2026-12-09)
+
+Rendery: Cycles GPU, AgX, studio z `efactory/studio.py`. Ujęcia z `bait_build.py`:
+- clay q34/side/front/top/q34_back;
+- materiał w tych samych widokach;
+- makra z `spec["macros"]`;
+- skala z linijką (milimetry, cyfry co 1 cm);
+- siatka q34/side.
+
+Wszystko obejrzane. Iteracje pośrednie leżą w `X:\Gra\equipment-factory-builds\bait\check*.jpg`, `mat*.jpg` i `f_*.jpg`.
+
+| Co było widać | Przyczyna | Poprawka |
+|---|---|---|
+| bryła drutu haczyka z build123d `sweep` miała objętość 0 | multisection sweep build123d zwracał Sketch | loft OCP `ThruSections` z przekrojów kończony wierzchołkiem (prawdziwy szpic) |
+| haczyk z oczkiem doklejonym jako torus: bryła nieważna | fuzja dwóch rur | oczko gięte z tego samego drutu (łuki), szczelina 1,15 d |
+| LOD0 haczyka identyczny z masterem | OCC trzyma triangulację w cache | `BRepTools.Clean_s` przed każdą teselacją |
+| czerwie z odwróconymi normalnymi | macierz z odbiciem (`* -1`) | prawoskrętna rama Z2 = −A |
+| rosówka zasłaniała ostrze | nawleczona przez cały łuk | wychodzi na końcu łuku, w bok i w dół; ostrze i zadzior odsłonięte |
+| zwis rosówki jak sprężyna | regularne skręty | zmienna amplituda i faza, podwinięty ogon |
+| kukurydza jak krople, potem jak kubeczki | zły kształt bazowy | klin: zaokrąglony trzonek, kopuła korony z dołkiem, kiełek, wybrzuszenie; przekłucie przy trzonku, korona na zewnątrz |
+| chleb jak kalafior, orzech, ser | garby i kratery zamiast porów | otwarta piana (woronoj F2−F1 w dwóch skalach), postrzępiony brzeg |
+| kulka: grudy i cętki jak nadruk cukierka | za duża amplituda, regularny woronoj | mniejsza amplituda; woronoj zaburzony szumem, rozmiar i odcień cętki losowany na komórkę, ciemniejsza baza |
+| czerwie porcelanowe, ogony wchodziły w siebie na 1,5 mm, ciała sterczały poziomo, widać było 2 z 3 | za mało SSS, stałe pozycje | kremowy kolor, więcej SSS; zaczep na dole łuku; wyszukiwanie ułożenia z ziarnem (400 prób, ograniczony odchył); miękki kontakt: ciała spłaszczone do wspólnej płaszczyzny (1939 wierzchołków), zostaje 0,67 mm |
+| linijka w ujęciu skali ciemna, podziałka nieczytelna; przy wiszących przynętach linijka daleko pod nimi | szczotkowany metal odbijał ciemne studio | satynowa linijka; przy przynęcie wyższej niż szersza pionowa linijka obok, z zerem przy oczku |
+| GLB bez koloru wierzchołków (brak COLOR_0) | eksporter glTF brał „aktywny” atrybut koloru, a warstwa „Col” z bmesh nim nie była | eksport po nazwie: `export_vertex_color='NAME'`, `'Col'` |
+| haczyk 1/0: zagięcie „S” pod oczkiem | interpolacja loftu przy skoku z gęstych przekrojów oczka do rzadkich (1,6 d) na trzonku | przekroje co 0,9 d (kąt 7°) |
+| sode i chinu spade: falujący trzonek | elipsa łopatki leżąca w poprzek ma szew obrócony o 90° względem okręgów, loft się skręcał; spline interpolowany zamiast niej zostawiał dziury w siatce | ta sama elipsa jako wymierny B-spline z początkiem przesuniętym na +n; test: każdy punkt linii środkowej ma powierzchnię w zasięgu 0,8 d |
+
+### Stan po iteracjach
+
+Arkusze:
+- [renders/bait_mat_v0.1.jpg](renders/bait_mat_v0.1.jpg)
+- [renders/bait_clay_v0.1.jpg](renders/bait_clay_v0.1.jpg)
+- [renders/bait_macro_v0.1.jpg](renders/bait_macro_v0.1.jpg)
+- [renders/bait_scale_v0.1.jpg](renders/bait_scale_v0.1.jpg)
+- [renders/bait_hooks_v0.1.jpg](renders/bait_hooks_v0.1.jpg)
+
+Ocena jest moja, nie użytkownika.
+
+Dobrze:
+- **Haczyki**: czysty drut z prawdziwym szpicem, zadziorem, kutym łukiem, oczkiem giętym z drutu (z widoczną szczeliną) albo łopatką. Sześć wzorów jest wyraźnie różnych. Wykończenia czytelne: czerwony, black nickel, nikiel, brąz, PTFE.
+- **Rosówka**: mokra, z bruzdami segmentów, siodełkiem, ciemniejszym grzbietem i jaśniejszym końcem. Ostrze wychodzi z ciała przy łuku. W skali ok. 10,5 cm zwisu.
+- **Węzeł bezwęzłowy i włos**: zwoje plecionki na trzonku, przypon przez oczko, kulka 15 mm wisi pod łukiem. W skali wszystko się zgadza.
+- **Chleb**: czyta się jako miąższ (pory, postrzępiony brzeg).
+- **Żywiec**: ukleja z gry (model Meshy użytkownika), 90 mm, ostrze przez górną wargę przed okiem. Wygląda wiarygodnie.
+
+Słabe, do następnej wersji:
+- **Kukurydza** nadal trochę „cukierkowa” i walcowata: brak przezroczystej okrywy i mączystego wnętrza w miejscu przekłucia.
+- **Czerwie**: między ciałami zostaje 0,67 mm zachodzenia. Brakuje śladu przekłucia skóry.
+- **Kulka**: kolor bliżej pastelowego łososia niż ciemnej kulki rybnej. Stoper czyta się jak bursztynowa kropla zamiast płaskiej „kostki”.
+- **Chleb**: z przodu za gruby (4,6 mm, ściśnięty płatek bywa cieńszy). Brak skórki.
+- **GLB do gry niesie tylko kolor wierzchołków i stałe współczynniki.** Cętki kulki, pory chleba i połysk robaka są tylko w renderach. Bake tekstur to pierwszy punkt v0.2. Kulka i stoper nie mają w GLB koloru wierzchołków, więc dostają stały kolor bazowy.
+- **Czerwie: budżet 3000 przekroczony** (3316 tr.). Decymacja liczy każde ciało osobno, a tarczki przetchlinek dochodzą do tego.
+- **Haczyki**: łopatka wychodzi na 2,2–2,3 d szerokości zamiast 2,6 d ze specu (zaokrąglona korona i rozstaw przekrojów). Rzeczywistego haczyka do porównania nie mierzyłem.
+
+## Przynęty na haczyk v0.2: iteracje (2026-12-09)
+
+Arkusze: `renders/bait_new_mat_v0.2.jpg` (nowe przynęty), `bait_new_scale_v0.2.jpg` (z linijką), `bait_macro_v0.2.jpg`, `bait_fixed_v0.2.jpg` (poprawione benchmarki), `bait_glb_v0.2.jpg` (GLB LOD0/LOD1 po imporcie).
+
+| Przynęta | Co było źle w pierwszym renderze | Poprawka |
+|---|---|---|
+| konopie | biała szczelina niewidoczna; dwa ziarna się przenikały | szersza szczelina z wybrzuszeniem brzegów; jedno ziarno |
+| pellet | gwiazda trójkątów na biegunie walca | oś walca w poprzek drutu |
+| kasza | płaskie ziarna zbite w grudę | grubsze ziarna, rozstawione: dwa na łuku, jedno przy ostrzu |
+| skórka chleba | kolce w miąższu, różowa skórka, ostrze w środku kawałka | płytsze pory, gęstsza siatka, złotobrązowa skórka; przebita przez róg, zwisa pod łukiem |
+| pędrak | przetchlinki jak duże plamy | mniejsze i ciemniejsze |
+| jętka, chrabąszcz | owad leżał na boku (kierunek „w górę” równoległy do ostrza) | przebicie w dnie łuku, „w górę” = trzonek |
+| chrabąszcz | pokrywy gładkie i błyszczące jak plastik | wyższe żeberka, punktowanie, nalot włosków, mniej coat |
+| dendrobena | za jasna, cielista | ciemniejszy purpurowy grzbiet, węższe jasne pierścienie |
+| pinkie | wyglądały jak białe czerwie | różowawy odcień |
+| kukurydza, kulka, czerwie | uwagi użytkownika do v0.1 | zob. BAIT_GENERATOR_SPEC.md, „Przynęty v0.2” |
+
+Kontrola GLB (`check_glb.py`, import do pustej sceny): konopie, skórka, pędrak, jętka, chrabąszcz i dendrobena w LOD0 i LOD1 mają tekstury, punkty montażowe i właściwe wymiary w mm. LOD1 różni się od LOD0 tylko obrysem z bliska.
+
+Zostaje (v0.3): ~~jętka ma za szerokie skrzydła, a w grze są nieprzezroczyste~~ (poprawione w 0.3.0 i 0.3.1). Pokrywy chrabąszcza wciąż trochę błyszczą. Brzeg skórki chleba jest kanciasty.
