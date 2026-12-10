@@ -393,6 +393,28 @@ namespace FishingSim.Game
                             SaveFull(turnShot, $"angler_turn_{poseName}_{angle:000}");
                             Destroy(turnShot);
                         }
+                        // both hands close up: the right from his right front, the left from his left front, a little above
+                        foreach (var (handName, sign) in new[] { ("hand_r", 1f), ("hand_l", -1f) })
+                        {
+                            var hand = System.Array.Find(root.GetComponentsInChildren<Transform>(), t => t.name == handName);
+                            if (hand == null)
+                                continue;
+                            side.fieldOfView = 30f;
+                            float still = 0f;
+                            while (still < 0.6f)
+                            {
+                                var aim = hand.position + hand.up * 0.04f;
+                                var cam = aim + (root.forward * 0.75f + root.right * (0.55f * sign) + Vector3.up * 0.35f).normalized * 0.5f;
+                                side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                                still += Time.deltaTime;
+                                yield return null;
+                            }
+                            yield return new WaitForEndOfFrame();
+                            var handShot = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(handShot, $"angler_turn_{poseName}_{(handName == "hand_r" ? "dlon_prawa" : "dlon_lewa")}");
+                            Destroy(handShot);
+                            side.fieldOfView = 42f;
+                        }
                         Debug.Log($"SMOKE angler turn {poseName}: " + npc.GripReport());
                     }
                     npc.Still(AnglerMotion.Pose.Hold, null);
