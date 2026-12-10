@@ -40,9 +40,11 @@ def main():
         root = os.path.join(a.renders, clip)
         if not os.path.isdir(root):
             continue
-        views = [v for v in ("front", "side", "hands_left", "hands_below") if os.path.isdir(os.path.join(root, v))]
+        views = [v for v in ("front", "side", "three_q", "hands_left", "hands_below", "reel_front", "reel_side", "player")
+                 if os.path.isdir(os.path.join(root, v))]
         # sheet: whole-figure views
-        body_views = [v for v in views if v in ("front", "side")]
+        body_views = [v for v in views if v in ("front", "side", "three_q")]
+        fno = p["frames"]          # the build's frame numbers (30 fps)
         T = a.thumb
         cols = len(p["sheet"])
         if body_views:
@@ -55,12 +57,12 @@ def main():
                     if os.path.exists(fp):
                         sheet.paste(Image.open(fp).convert("RGB").resize((T, T), Image.LANCZOS), (c * T, 40 + r * T))
             for c, i in enumerate(p["sheet"]):
-                d.text((c * T + 6, 40 + len(body_views) * T + 3), f"t = {p['times'][i]:.2f} s", fill=(40, 40, 40),
-                       font=f_small)
+                d.text((c * T + 6, 40 + len(body_views) * T + 3), f"t = {p['times'][i]:.2f} s  f {fno[i]}",
+                       fill=(40, 40, 40), font=f_small)
             sheet.save(os.path.join(a.out, f"{clip}_sheet.png"))
-        close = [v for v in views if v.startswith("hands")]
+        close = [v for v in views if v.startswith("hands") or v in ("reel_front", "reel_side", "player")]
         if close:
-            sheet = Image.new("RGB", (cols * T, len(close) * T + 40), (245, 245, 242))
+            sheet = Image.new("RGB", (cols * T, len(close) * T + 40 + 24), (245, 245, 242))
             d = ImageDraw.Draw(sheet)
             d.text((8, 8), f"{clip}: hands", fill=(20, 20, 20), font=f_big)
             for r, v in enumerate(close):
@@ -68,13 +70,19 @@ def main():
                     fp = os.path.join(root, v, f"{i:04d}.png")
                     if os.path.exists(fp):
                         sheet.paste(Image.open(fp).convert("RGB").resize((T, T), Image.LANCZOS), (c * T, 40 + r * T))
+            for c, i in enumerate(p["sheet"]):
+                d.text((c * T + 6, 40 + len(close) * T + 3), f"t = {p['times'][i]:.2f} s  f {fno[i]}",
+                       fill=(40, 40, 40), font=f_small)
             sheet.save(os.path.join(a.out, f"closeups_{clip}.png"))
-        # preview: front | side, labelled
-        if body_views:
+        # previews: the whole-figure views side by side, and the close views side by side, each frame labelled
+        # with the clip time and the build's frame number
+        for group, suffix in ((body_views, ""), (close if p.get("review") else [], "_close")):
+            if not group:
+                continue
             tmp = tempfile.mkdtemp()
             try:
                 for n, i in enumerate(p["preview"]):
-                    ims = [Image.open(os.path.join(root, v, f"{i:04d}.png")).convert("RGB") for v in body_views
+                    ims = [Image.open(os.path.join(root, v, f"{i:04d}.png")).convert("RGB") for v in group
                            if os.path.exists(os.path.join(root, v, f"{i:04d}.png"))]
                     if not ims:
                         continue
@@ -82,12 +90,13 @@ def main():
                     fr = Image.new("RGB", (w * len(ims), h), (0, 0, 0))
                     for k, im in enumerate(ims):
                         fr.paste(im, (k * w, 0))
-                    ImageDraw.Draw(fr).text((10, 8), f"{clip}  t = {p['times'][i]:.2f} s", fill=(20, 20, 20),
-                                            font=f_big)
+                    ImageDraw.Draw(fr).text((10, 8), f"{clip}  t = {p['times'][i]:.2f} s  f {fno[i]}",
+                                            fill=(20, 20, 20), font=f_big)
                     fr.save(os.path.join(tmp, f"{n:04d}.png"))
                 subprocess.run([a.ffmpeg, "-y", "-loglevel", "error", "-framerate", str(p["fps"]), "-i",
                                 os.path.join(tmp, "%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
-                                os.path.join(a.out, f"{clip}.mp4")], check=True)
+                                "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", os.path.join(a.out, f"{clip}{suffix}.mp4")],
+                               check=True)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
         print(f"[sheets] {clip}: views {views}")

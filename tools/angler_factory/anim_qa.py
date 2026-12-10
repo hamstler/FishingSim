@@ -49,14 +49,7 @@ STRETCH_MESHES = ("Body", "Shirt", "Trousers", "Vest", "Boots")
 
 def wrist_angles(rig, local, side):
     """Hand against forearm (deg): flexion (+) / extension (-), radial (+) / ulnar (-) deviation."""
-    i = rig.index[f"hand_{side}"]
-    R = rig.rest[i][:3, :3].T @ local[i][:3, :3]
-    y = R @ np.array([0.0, 1.0, 0.0])
-    pn = np.array([-1.0, 0.0, 0.0]) if side == "r" else np.array([1.0, 0.0, 0.0])
-    thumb = np.array([0.0, 0.0, 1.0])
-    flex = np.degrees(np.arctan2(y @ pn, y[1]))
-    dev = np.degrees(np.arctan2(y @ thumb, y[1]))
-    return float(flex), float(dev)
+    return ac.wrist_angles(rig, local, side)
 
 
 def main():
@@ -142,6 +135,7 @@ def main():
         ob = ac.Obstacles()
         for n, s in rod_surf.items():
             ob.add(n, s, Mrod)
+        ob.add("Handle_env", rod.envelope, Mrod)
         pf = reel.part_frames(th, ba, dr, sl)
         for k, s in reel_surf.items():
             kk = k.split("_")[0]
@@ -199,24 +193,44 @@ def main():
             Q = np.concatenate([(V @ (Mr @ (segs[sg] if sg >= 0 else np.eye(4)))[:3, :3].T +
                                  (Mr @ (segs[sg] if sg >= 0 else np.eye(4)))[:3, 3]) for V, sg in rod_pts])
             tree = cKDTree(P[fig_ids])
-            dq, jq = tree.query(Q)
-            q = fig_ids[jq]
-            depth = -np.einsum("ij,ij->i", Q - P[q], N[q])
-            ins = (depth > 0) & (dq < 0.03)
+            # inside only where the point lies under the surface of most of its 8 nearest vertices (the depth is
+            # their median): one nearest vertex misjudged points past a sleeve's cuff (its rim's normal) and by
+            # folds whose normals turn inwards as inside, 30 mm away from the cloth (see ANGLER_V05.md)
+            dq8, jq8 = tree.query(Q, k=8)
+            q8 = fig_ids[jq8]
+            dep8 = -np.einsum("ikj,ikj->ik", Q[:, None, :] - P[q8], N[q8])
+            dq, q = dq8[:, 0], q8[:, 0]
+            depth = np.median(dep8, axis=1)
+            ins = (depth > 0) & ((dep8 > 0).sum(1) >= 6) & (dq < 0.03)
+            if os.environ.get("QA_ROD_NEAREST"):
+                depth = dep8[:, 0]
+                ins = (depth > 0) & (dq < 0.03)
             if ins.any():
                 k_ = int(np.argmax(np.where(ins, depth, -1.0)))
                 if depth[k_] * 1000 > r["rod_body_mm"]:
                     r["rod_body_mm"] = float(depth[k_] * 1000)
                     bw = mesh["J"][q[k_]][mesh["W"][q[k_]] > 0.2]
-                    r["rod_body_at"] = dict(frame=f, mesh=str(mname[q[k_]]), bones=[rig.jnames[x] for x in bw])
+                    # where on the rod: the point's place along it, from the reel seat (m, + towards the tip)
+                    along = float((np.linalg.inv(Mr) @ np.r_[Q[k_], 1.0])[1] - rod.points["ReelMount"][1])
+                    r["rod_body_at"] = dict(frame=f, mesh=str(mname[q[k_]]), bones=[rig.jnames[x] for x in bw],
+                                            rod_from_seat_m=round(along, 3))
             th, ba, dr, sl = (float(fr[k][f]) for k in ("theta", "bail", "drag", "slip"))
             ob = obstacles(fr["Mrod"][f], th, ba, dr, sl)
             PB, _ = rig.skin(W, body)
             for s in "lr":
                 dd, who = ob.signed(PB[hand_ids[s]], 0.03)
                 j = int(np.argmin(dd))
+                if -dd[j] * 1000 > lim["hand_into_mm"]:
+                    # every frame over the limit, for finding where a path goes through the gear
+                    vi_ = hand_ids[s][j]
+                    r.setdefault("hand_into_frames", []).append(
+                        (s, int(f), round(float(fr["t"][f]), 3), round(float(-dd[j] * 1000), 1), str(who[j]),
+                         rig.jnames[int(body["J"][vi_][int(np.argmax(body["W"][vi_]))])]))
                 if -dd[j] * 1000 > r["hand_into"][s][0]:
                     r["hand_into"][s] = (round(float(-dd[j] * 1000), 2), str(who[j]))
+                    vi = hand_ids[s][j]
+                    r.setdefault("hand_into_at", {})[s] = dict(
+                        frame=int(f), bone=rig.jnames[int(body["J"][vi][int(np.argmax(body["W"][vi]))])])
             rw = fr["right_w"][f]
             lw = fr["left_w"][f]
             if rw[0] >= 0.99 or rw[2] >= 0.99:
@@ -298,6 +312,16 @@ def main():
         th = fr["theta"]
         if meta.get("crank_turns"):
             need(np.all(np.diff(th) >= -1e-9), "the crank turns forwards only")
+        # (info) the elbows' largest move from one frame to the next, over every frame: a swivel that flips to
+        # another branch shows as a jump of tens of centimetres
+        el = {s: [] for s in "lr"}
+        for f in range(n):
+            Wf = rig.world(remap(fr["local"][f].astype(np.float64)))
+            for s in "lr":
+                el[s].append(Wf[rig.index[f"lowerarm_{s}"]][:3, 3])
+        r["elbow_step_mm"] = {s: round(float(np.linalg.norm(np.diff(np.array(el[s]), axis=0), axis=1).max() * 1000), 1)
+                              if n > 1 else 0.0 for s in "lr"}
+        chk.append((f"(info) the elbows' largest step a frame: r {r['elbow_step_mm']['r']} mm, l {r['elbow_step_mm']['l']} mm", True))
         r["cloth_idle_mm"] = round(cloth_idle, 1)
         chk.append((f"(info) cloth layers arm in torso {r['cloth_arm_torso_mm']} mm (the game's Idle_Loop: {cloth_idle:.1f} mm)", True))
         r["checks"] = chk

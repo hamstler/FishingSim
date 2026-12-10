@@ -216,6 +216,8 @@ def main():
         tgt = Vector(to_b(np.array([v["target"]]))[0])
         cam.location = eye
         cam.rotation_euler = (tgt - eye).to_track_quat("-Z", "Y").to_euler()
+        # clip_start: a camera at the angler's eyes cuts away his own head (the player's view)
+        cam.data.clip_start = v.get("clip_start", 0.1)
         if "ortho" in v:
             cam.data.type = "ORTHO"
             cam.data.ortho_scale = v["ortho"]
