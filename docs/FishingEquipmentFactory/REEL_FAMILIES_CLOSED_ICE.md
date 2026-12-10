@@ -78,7 +78,7 @@ Wyniki: niżej.
 
 Buildy: `X:/Gra/equipment-factory-builds/family_b/` (części, `qa.json`, logi), GLB z LOD w `family_b/game/`, rendery w `family_b/renders/` (6 widoków PBR i 3 clay na model). Wybrane arkusze i przegląd są w `renders/closed_ice/`.
 
-### Generatory tej sesji: 17 z 17 przechodzi wszystkie bramki
+### 20 z 20 przechodzi wszystkie bramki
 
 | Model | Generator | Size mm (X × Y × Z) | Parts | Triangles L0 / L1 / L2 | Capacity model / catalogue | Min clearance in motion | QA |
 |---|---|---|---|---|---|---|---|
@@ -97,23 +97,23 @@ Buildy: `X:/Gra/equipment-factory-builds/family_b/` (części, `qa.json`, logi),
 | reel_r085_kaminari_przerebel_ghost | reel_ice_inline | 55.0 × 85.0 × 75.6 | 6 | 95815 / 25971 / 8929 | 100 % | 0.352 | PASS |
 | reel_r086_ironwood_przerebel_27 | reel_ice_inline | 55.0 × 62.6 × 79.2 | 5 | 104857 / 27777 / 9529 | 100 % | 0.399 | PASS |
 | reel_r091_ostoja_bebenek_r10b | reel_ice_jigger | 45.7 × 74.0 × 84.2 | 4 | 69997 / 17001 / 7625 | - | 0.555 | PASS |
+| reel_r097_borealis_szron_s15 | reel_spin_family | 99.6 × 93.9 × 98.4 | 15 | 110188 / 46458 / 15768 | 100 % | 0.136 | PASS |
+| reel_r097_borealis_szron_s5 | reel_spin_family | 79.3 × 74.7 × 78.2 | 15 | 148429 / 39256 / 17004 | 100 % | 0.107 | PASS |
+| reel_r097_borealis_szron_s8 | reel_spin_family | 90.6 × 85.3 × 89.4 | 15 | 147949 / 41276 / 16970 | 100 % | 0.125 | PASS |
 | reel_r098_ostoja_kapsel_10 | reel_spincast | 92.7 × 74.5 × 75.8 | 9 | 140395 / 31139 / 12025 | 100 % | 0.4 | PASS |
 | reel_r098_ostoja_kapsel_6 | reel_spincast | 87.5 × 71.8 × 70.7 | 9 | 133363 / 30687 / 11579 | 100 % | 0.4 | PASS |
 
-17 of 17 pass every gate.
+20 of 20 pass every gate.
 
-Pojemność wychodzi 100 %, bo rdzeń szpuli jest liczony z katalogu. G5 sprawdza tu tylko, czy modelowany nawój (rdzeń, szerokość, kołnierze) daje ten sam metraż, a nie zgodność z prawdziwym kołowrotkiem.
+Pojemność wychodzi 100 %, bo rdzeń szpuli liczę z katalogu. G5 sprawdza tu tylko spójność modelowanego nawoju (rdzeń, szerokość, kołnierze) z tym metrażem, a nie zgodność z prawdziwym kołowrotkiem.
 
-### R097 Borealis Szron S5 / S8 / S15 (mini-spinning, generator pierwszej sesji): FAIL G3 na zacommitowanym generatorze
+### R097 Borealis Szron S5 / S8 / S15 (mini-spinning, generator pierwszej sesji)
 
-- Na `reel_spin_family.py` z commitu ae69efc ramię korbki przechodzi przez wirnik przy obrocie korbki (Crank–Rotor 160 / 239 / 318 mm³). Ten generator ustawia szpulę z katalogu, a resztę skaluje, więc wirnik jest szerszy względem korpusu niż w 3000.
-- Pierwsza sesja ma w kopii roboczej (jeszcze bez commitu) poprawkę „crank stepped out”: ramię jest odsunięte poza zasięg wirnika. Pełne QA próbne tych samych specyfikacji na jej kopii roboczej (`family_b_check/`, ~50 min na model) daje:
-  - obrót korbki czysty: 0 kolizji, luz 0,44–0,55 mm;
-  - w spoczynku drut kabłąka nachodzi na wirnik: BailWire–Rotor 0,15 / 0,22 / 0,29 mm³ (G2); w pełnowymiarowym r001_4000 pierwszej sesji tej pary nie ma;
-  - przy obrocie wirnika luz Body–Rotor wynosi 0,005–0,01 mm (G4, próg 0,10).
-- Oba problemy siedzą w geometrii `reel_spin_family.py`. Wysłałem je pierwszej sesji, plików nie zmieniam. Po jej poprawce wystarczy przebudować R097: `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`.
-- Poprawka w moim `closed_qa.py`: otwarcie kabłąka sprawdzam teraz do ogranicznika generatora (`BailOpenDeg`, 116°), jak `family_qa.py`, a nie do 130° ze specu bazowego. Przy 130° wychodziła dodatkowo kolizja BailWire–Rotor, której przy 116° być nie powinno; po przebudowie trzeba to potwierdzić.
-- Rendery R097 pokazują pozycję spoczynkową z zacommitowanego generatora.
+- R097 jest zbudowany na `reel_spin_family.py` z commitu 57295dc pierwszej sesji (gałąź `claude/reel-references-834a13`), a nie z ae69efc, który ma ta gałąź. Na ae69efc R097 nie przechodził: korbka przechodziła przez wirnik, drut kabłąka nachodził na wirnik, a luz korpus–wirnik wynosił 0,005 mm. W 57295dc te trzy wady są poprawione (ramię korbki odsunięte, nowe wejście drutu w uchwyt, `rotor.back_y` +0,4).
+- Do przebudowy użyłem kopii `tools/equipment_factory` z 57295dc i swoich plików `closed_*` (bez merge'a gałęzi). Po merge'u obu gałęzi wystarczy `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`.
+- Najmniejsze luzy w ruchu: kabłąk–wirnik przy otwarciu do ogranicznika 116° (`BailOpenDeg`) 0,107 / 0,125 / 0,136 mm, korpus–wirnik 0,28–0,36 mm, korbka–korpus 0,44–0,55 mm.
+- Pierwsze QA S8 i S15 przerwał segfault OCC przy trzech równoległych procesach, a nie bramka. Powtórzone pojedynczo przeszło.
+- `closed_qa.py` otwiera kabłąk do ogranicznika generatora (`BailOpenDeg`), jak `family_qa.py`.
 
 ### Czego nie ma, uczciwie
 
