@@ -83,11 +83,32 @@ def rod_objects(rod, M, bend=None):
     return out
 
 
+def family_finish(fin):
+    """A render finish for a family reel's material name (<finish>_<rgb hex>): the nearest of anim_render's."""
+    kind, _, hx = fin.rpartition("_")
+    try:
+        lum = sum(int(hx[i:i + 2], 16) for i in (0, 2, 4)) / (3 * 255.0)
+        warm = int(hx[0:2], 16) > int(hx[4:6], 16) + 30
+    except ValueError:
+        kind, lum, warm = fin, 0.2, False
+    if kind in ("eva", "rubber"):
+        return "rubber"
+    if kind == "graphite" or kind.startswith("satin_plastic"):
+        return "graphite"
+    if kind == "polished":
+        return "steel"
+    if kind == "brushed":
+        return "satin"
+    return "copper" if warm and lum > 0.3 else ("steel" if lum > 0.6 else "gunmetal")
+
+
 def reel_objects(reel, M, theta=0.0, bail=0.0, drag=0.0):
     out = {}
+    fins = getattr(reel, "finish", None)
     for key, V in reel.posed(theta, bail, drag).items():
         Vw = V @ M[:3, :3].T + M[:3, 3]
-        out["reel_" + key] = (Vw, reel.parts[key][1], REEL_FINISH.get(key, "gunmetal"), None)
+        mat = family_finish(fins[key]) if fins else REEL_FINISH.get(key, "gunmetal")
+        out["reel_" + key] = (Vw, reel.parts[key][1], mat, None)
     return out
 
 

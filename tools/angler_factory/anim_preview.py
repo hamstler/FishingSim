@@ -8,6 +8,9 @@ the skinned angler (every mesh, textured), the rod (bent per frame: one rigid ob
 (one rigid object per part, posed by crank, bail, drag and slip), the line from the roller through the guides to the
 tip and on towards the water. Views: front and side (whole figure); --closeup adds the hands (left and below).
 --step picks every n-th frame for the previews; --sheet n adds n evenly spaced frames (marked in frames_sheet).
+--review: the review's views instead (side and three-quarter with the feet and the whole rod in frame, the reel
+close from the front, from the side and from the angler's eyes); --span clip:a:b puts a clip's sheet frames
+between a and b seconds (e.g. one crank turn of reel_loop in eight phases).
 """
 import argparse
 import json
@@ -25,7 +28,7 @@ from anim_build import resolve  # noqa: E402
 MESHES = ("Body", "Eyes", "Brows", "Lashes", "Hair", "Shirt", "Trousers", "Vest", "Boots", "Hat")
 
 
-def scene_for(rig, rod, reel, reel_in_rod, fr, frames, tex_dir, res, closeup, line_to):
+def scene_for(rig, rod, reel, reel_in_rod, fr, frames, tex_dir, res, closeup, line_to, review=False):
     S = sc.Scene(tex_dir=tex_dir, resolution=res)
     meshes = [m for m in rig.meshes if m["name"] in MESHES]
     for f in frames:
@@ -48,7 +51,9 @@ def scene_for(rig, rod, reel, reel_in_rod, fr, frames, tex_dir, res, closeup, li
         for key, (V, F, grp) in reel.parts.items():
             k = key.split("_")[0]
             M = Mrod @ reel_in_rod @ (pf[k] if k in pf else pf[grp])
-            rigid["reel_" + key] = (V, F, sc.REEL_FINISH.get(key, "gunmetal"), M)
+            fins = getattr(reel, "finish", None)
+            mat = sc.family_finish(fins[key]) if fins else sc.REEL_FINISH.get(key, "gunmetal")
+            rigid["reel_" + key] = (V, F, mat, M)
         # the line: roller -> guides -> tip -> towards the water (bail open: from the spool's lip, loosely)
         ex = (Mrod @ reel_in_rod @ np.r_[reel.line_exit(th, ba), 1.0])[:3]
         gp = rod.guide_points(bend)
@@ -61,6 +66,41 @@ def scene_for(rig, rod, reel, reel_in_rod, fr, frames, tex_dir, res, closeup, li
     # views: aimed at the figure's middle / at the hands (the seat's mean position)
     seat = np.array([fr["Mrod"][f][:3, 3] + fr["Mrod"][f][:3, :3] @ rod.points["ReelMount"] for f in frames]).mean(0)
     mid = np.array([0.0, 1.05, 0.15])
+    if review:
+        # whole figure with its feet and the whole rod (to the tip, in every frame) in frame: the camera aimed at
+        # the box round the feet, the head and the tip over the clip, as far back as a 30 mm lens needs
+        pts, eyes = [], []
+        for f in frames:
+            Wf = rig.world(list(fr["local"][f].astype(np.float64)))
+            for b in ("foot_l", "foot_r", "ball_l", "ball_r", "Head"):
+                if b in rig.index:
+                    pts.append(Wf[rig.index[b]][:3, 3])
+            gp = rod.guide_points(fr["bend"][f])
+            pts.append(fr["Mrod"][f][:3, :3] @ gp[-1] + fr["Mrod"][f][:3, 3])
+            Hh = Wf[rig.index["Head"]]
+            eyes.append(Hh[:3, 3] + Hh[:3, :3] @ np.array([0.0, 0.09, 0.08]))
+        pts = np.array(pts)
+        lo_, hi_ = pts.min(0), pts.max(0)
+        lo_[1] = min(lo_[1], 0.0)
+        c_ = 0.5 * (lo_ + hi_)
+        r_ = 0.5 * np.linalg.norm(hi_ - lo_) + 0.15
+        dist = r_ / np.tan(0.5 * 2.0 * np.arctan(18.0 / 30.0)) * 1.05
+        # the angler's view: at the eyes' mean place, looking at the reel; the head itself is cut away by the
+        # camera's near clip (the head moves round the fixed camera over the clip)
+        eye_ = np.mean(eyes, 0)
+        S.views += [{"name": "side", "eye": list(c_ + dist * ac.unit(np.array([1.0, 0.08, 0.0]))), "target": list(c_),
+                     "lens": 30},
+                    {"name": "three_q", "eye": list(c_ + dist * ac.unit(np.array([0.7, 0.15, 0.75]))),
+                     "target": list(c_), "lens": 30},
+                    {"name": "reel_front", "eye": list(seat + np.array([0.06, 0.08, 0.48])), "target": list(seat),
+                     "lens": 45},
+                    # from the angler's right and a little below: from his left the left forearm stands between the
+                    # camera and the reel whenever the hand works the knob, the bail or the drag
+                    {"name": "reel_side", "eye": list(seat + np.array([-0.42, -0.14, 0.12])), "target": list(seat),
+                     "lens": 45},
+                    {"name": "player", "eye": list(eye_), "target": list(seat), "lens": 35,
+                     "clip_start": 0.2}]
+        return S
     S.views += [{"name": "front", "eye": list(mid + np.array([0.9, 0.35, 3.6])), "target": list(mid), "lens": 40},
                 {"name": "side", "eye": list(mid + np.array([3.7, 0.3, 0.3])), "target": list(mid), "lens": 40}]
     if closeup:
@@ -81,6 +121,8 @@ def main():
     ap.add_argument("--sheet", type=int, default=8)
     ap.add_argument("--closeup", action="store_true")
     ap.add_argument("--res", default="540x540")
+    ap.add_argument("--review", action="store_true")
+    ap.add_argument("--span", action="append", default=[], help="clip:a:b (seconds) for the sheet frames")
     a = ap.parse_args()
     spec = json.load(open(resolve(a.spec)))
     info = json.load(open(os.path.join(a.build, "clips.json")))
@@ -97,13 +139,18 @@ def main():
         fr = {k.split("|", 1)[1]: d[k] for k in d.files if k.startswith(name + "|")}
         n = len(fr["t"])
         pv = list(range(0, n, a.step))
-        sh = sorted(set(int(round(x)) for x in np.linspace(0, n - 1, a.sheet)))
+        span = [x.split(":") for x in a.span if x.split(":")[0] == name]
+        if span:
+            i0, i1 = (int(np.argmin(np.abs(fr["t"] - float(v)))) for v in span[0][1:3])
+            sh = sorted(set(int(round(x)) for x in np.linspace(i0, i1, a.sheet)))
+        else:
+            sh = sorted(set(int(round(x)) for x in np.linspace(0, n - 1, a.sheet)))
         frames = sorted(set(pv) | set(sh))
         S = scene_for(rig, rod, reel, reel_in_rod, fr, frames, tex_dir, a.res, a.closeup,
-                      spec["poses"]["hold"]["look"])
+                      spec["poses"]["hold"]["look"], a.review)
         path = os.path.join(a.out, name + ".npz")
         S.save(path)
-        plan[name] = dict(frames=frames, sheet=[frames.index(i) for i in sh], preview=[frames.index(i) for i in pv],
+        plan[name] = dict(frames=frames, review=a.review, sheet=[frames.index(i) for i in sh], preview=[frames.index(i) for i in pv],
                           times=[float(fr["t"][i]) for i in frames], fps=info["fps"] / a.step)
         print(f"[preview] {name}: {len(frames)} frames -> {path} ({os.path.getsize(path) / 1e6:.0f} MB)")
     json.dump(plan, open(os.path.join(a.out, "plan.json"), "w"), indent=1)

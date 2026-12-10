@@ -167,7 +167,7 @@ class Rig:
 
 
 # ------------------------------------------------------------------ IK
-def two_bone(rig, local, W, upper, lower, end, target, pole, R_end=None, twist_share=0.5, reach=0.999):
+def two_bone(rig, local, W, upper, lower, end, target, pole, R_end=None, twist_share=0.5, reach=0.999, twist_ref=None):
     """Place `end`'s joint at `target` (world) bending `lower` about its local X towards the side of `pole`;
     then (R_end given) the end bone's world rotation, `twist_share` of its twist about the forearm taken by `lower`.
     Returns dict(reach=|target-root|/(L1+L2), elbow=world point, clamped=bool)."""
@@ -203,13 +203,17 @@ def two_bone(rig, local, W, upper, lower, end, target, pole, R_end=None, twist_s
     rig.set_world_rot(local, W, lower, Rl)
     if R_end is not None:
         tw = twist_about(Rl.T @ R_end, np.array([0.0, 1.0, 0.0]))
+        if twist_ref is not None:
+            # the turn nearest the last frame's (past +-180 deg the share would flip the forearm by half a turn)
+            tw = tw + 2.0 * np.pi * np.round((twist_ref - tw) / (2.0 * np.pi))
         Rl2 = Rl @ rot([0.0, 1.0, 0.0], twist_share * tw)
         rig.set_world_rot(local, W, lower, Rl2)
         W[ie] = W[il] @ local[ie]
         rig.set_world_rot(local, W, end, R_end)
     else:
+        tw = None
         W[ie] = W[il] @ local[ie]
-    return dict(reach=float(D / (L1 + L2)), elbow=E, clamped=bool(clamped))
+    return dict(reach=float(D / (L1 + L2)), elbow=E, clamped=bool(clamped), twist=tw)
 
 
 # ------------------------------------------------------------------ surfaces
@@ -370,6 +374,73 @@ class Surface:
         return out
 
 
+class Envelope:
+    """The rod handle's solid envelope: per slice along the blank (+Y, 2 mm) and per 15 deg round it, the largest
+    radius of any handle part (gaps between rings filled along the blank and round it). The handle's meshes are open
+    shells with bores and the reel seat's hood has a hollow under it (where the reel's foot goes): the plain signed
+    distance reads a point in such a hollow as outside, so a thumb could sink 10 mm into the handle unseen. Signed
+    distance = r - r_env (radial, < 0 inside the envelope), +inf beyond the handle's ends or 3 mm past its radius
+    plus `reach` (then the parts' own meshes answer)."""
+
+    def __init__(self, parts, dy=0.002, bins=24, name="Handle_env"):
+        # the surfaces sampled densely (long cylinders have vertices only at their rings)
+        V = np.concatenate([split_long(Vp, Fp, 0.0012)[0] for Vp, Fp in parts])
+        self.name = name
+        self.dy = dy
+        self.bins = bins
+        self.y0, self.y1 = float(V[:, 1].min()), float(V[:, 1].max())
+        ny = int(np.ceil((self.y1 - self.y0) / dy)) + 1
+        r = np.hypot(V[:, 0], V[:, 2])
+        a = np.mod(np.arctan2(V[:, 2], V[:, 0]), 2 * np.pi)
+        iy = np.clip(((V[:, 1] - self.y0) / dy).astype(int), 0, ny - 1)
+        ia = np.clip((a / (2 * np.pi) * bins).astype(int), 0, bins - 1)
+        env = np.full((ny, bins), -1.0)
+        np.maximum.at(env, (iy, ia), r)
+        # fill: round the blank first (empty angle bins take the slice's neighbours), then along it
+        for i in range(ny):
+            row = env[i]
+            if (row > 0).any() and (row <= 0).any():
+                ok = np.where(row > 0)[0]
+                xs = np.arange(bins)
+                env[i] = np.interp(xs, np.r_[ok - bins, ok, ok + bins], np.r_[row[ok], row[ok], row[ok]])
+        filled = np.where((env > 0).all(1))[0]
+        for j in range(bins):
+            env[:, j] = np.interp(np.arange(ny), filled, env[filled, j])
+        self.env = env
+        self.rmax = float(env.max())
+        self.lo = np.array([-self.rmax, self.y0, -self.rmax])
+        self.hi = np.array([self.rmax, self.y1, self.rmax])
+
+    def radius(self, y, a):
+        fy = np.clip((y - self.y0) / self.dy, 0, len(self.env) - 1.000001)
+        iy = fy.astype(int)
+        ty = fy - iy
+        fa = np.mod(a, 2 * np.pi) / (2 * np.pi) * self.bins
+        ia = fa.astype(int) % self.bins
+        ta = fa - np.floor(fa)
+        ib = (ia + 1) % self.bins
+        e = self.env
+        r0 = e[iy, ia] * (1 - ta) + e[iy, ib] * ta
+        r1 = e[iy + 1, ia] * (1 - ta) + e[iy + 1, ib] * ta
+        return r0 * (1 - ty) + r1 * ty
+
+    def signed(self, P, reach=0.05, k=None):
+        P = np.asarray(P, np.float64)
+        d = np.full(len(P), np.inf)
+        Q = np.zeros_like(P)
+        r = np.hypot(P[:, 0], P[:, 2])
+        ins = (P[:, 1] > self.y0) & (P[:, 1] < self.y1) & (r < self.rmax + 0.003 + reach)
+        if ins.any():
+            a = np.arctan2(P[ins, 2], P[ins, 0])
+            re = self.radius(P[ins, 1], a)
+            dd = r[ins] - re
+            # outside the envelope the meshes measure better: only report insides (and a thin skin just outside)
+            dd[dd > 0.003] = np.inf
+            d[ins] = dd
+            Q[ins] = np.column_stack([re * np.cos(a), P[ins, 1], re * np.sin(a)])
+        return d, Q
+
+
 class Obstacles:
     """Several Surfaces, each with a 4x4 placement into the world; signed distance = the minimum."""
 
@@ -445,7 +516,17 @@ class Rod:
                 V = m["V"] @ m["world"][:3, :3].T + m["world"][:3, 3]
             self.parts[name] = (V, m["F"], seg)
         self.points = {k: v[:3, 3].copy() for k, v in named.items() if k.startswith(("LineGuidePoint", "RodTip",
-                                                                                     "RodRoot", "ReelMount", "GripPoint"))}
+                                                                                     "RodRoot", "ReelMount", "GripPoint",
+                                                                                     "RearGripPoint"))}
+        # the rod catalogue's json (mounts_m) is the source where it gives a point (the handles differ by style)
+        for k, v in self.info.get("mounts_m", {}).items():
+            if k in ("ReelMount", "GripPoint", "RearGripPoint", "RodRoot", "RodTip") and len(v) == 3:
+                self.points[k] = np.array(v, np.float64)
+        # the handle's diameters (m): at GripPoint (the right hand on the seat) and at RearGripPoint (the left hand
+        # on the rear grip); None where the json has none (the bench rod: the grips' spec gives them)
+        g = self.info.get("grip", {})
+        self.grip_radius = 0.0005 * g["diameter_mm_at_grip"] if "diameter_mm_at_grip" in g else None
+        self.rear_radius = 0.0005 * g["diameter_mm_rear"] if "diameter_mm_rear" in g else None
         self.guide_seg = {}
         for k in range(8):
             for s in range(10):
@@ -466,6 +547,7 @@ class Rod:
                     s = int(pn[3:])
                     self.point_seg[nm] = (s, named[nm][:3, 3] - self.seg_origin[s])
         self.handle_surface = None
+        self.envelope = Envelope([(V, F) for n, (V, F, s) in self.parts.items() if s < 0])
 
     def seg_frames(self, bend):
         """Each segment's 4x4 in the rod frame for joint angles bend[0..9] (rad, about X, cumulative)."""
@@ -522,6 +604,9 @@ class Reel:
     def __init__(self, glb, level="L1"):
         self.path = glb
         self.info = json.load(open(glb[:-4] + ".json"))
+        if "points" in self.info and "pivots" not in self.info:
+            self._family(glb, level)
+            return
         meshes, named = load_glb_meshes(glb)
         self.piv = {k: np.array(v, np.float64) for k, v in self.info["pivots"].items()}
         self.parts = {}          # name -> (V in its pivot frame, F, group)
@@ -562,6 +647,68 @@ class Reel:
         self.drag_radius = float(np.percentile(rr, 98))
         # foot point (top of the foot) and placement on the rod: rod = reel + offset, no rotation
         self.foot = np.array(self.info["foot"], np.float64)
+        self.bail_axis = np.array([1.0, 0.0, 0.0])
+        self.line_exit_pt = np.array(self.info["line_exit"], np.float64)
+        self.wound_diameter = None
+
+    def _family(self, glb, level):
+        """A reel of the equipment factory's family (family/game/reel_*.json: groups with pivots, points, real):
+        the same frame as reel_spin_3000 (+Y spool axis forwards, +Z towards the foot, crank at -X). Its meshes are
+        named <group>_<finish>_<colour>_<level>; the drag knob is the Spool group's part in front of DragPivot, the
+        knob the Crank group's part round KnobPivot (the parts are found by place, not by name)."""
+        info = self.info
+        pts = {k: np.array(v, np.float64) if isinstance(v, list) else v for k, v in info["points"].items()}
+        self.points = pts
+        meshes, named = load_glb_meshes(glb)
+        self.piv = {g: np.array(v["pivot"], np.float64) for g, v in info["groups"].items()}
+        self.parts = {}
+        self.finish = {}         # part key -> its material name (<finish>_<rgb hex>), for the renders
+        lv = "_L" + level.lstrip("L")
+        for name, m in meshes.items():
+            if not name.endswith(lv):
+                continue
+            grp = name.split("_")[0]
+            fin = name[len(grp) + 1:-len(lv)]
+            V = m["V"] @ m["world"][:3, :3].T + m["world"][:3, 3] - self.piv[grp]
+            Vr = V + self.piv[grp]
+            part = grp
+            if grp == "Spool" and Vr[:, 1].min() >= pts["DragPivot"][1] - 0.002:
+                part = "DragKnob"
+            if grp == "Crank" and np.linalg.norm(Vr.mean(0) - pts["KnobGrip"]) < np.linalg.norm(
+                    Vr.mean(0) - pts["HandlePivot"]):
+                part = "Knob"
+            key = part if part not in self.parts else part + "_" + fin
+            self.parts[key] = (V, m["F"], grp)
+            self.finish[key] = fin
+        assert "Knob" in self.parts and "DragKnob" in self.parts, f"{glb}: no knob or drag knob found"
+        real = info.get("real", {})
+        self.ratio = float(real.get("gear_ratio", 5.2))
+        self.stroke = 0.001 * float(real.get("stroke_mm", 15.0))
+        self.open_deg = float(pts.get("BailOpenDeg", 130.0))
+        self.bail_sign = float(pts.get("BailOpenSign", -1.0))
+        ax = np.array(pts.get("BailAxis", [1.0, 0.0, 0.0]), np.float64)
+        self.bail_axis = ax / np.linalg.norm(ax)
+        self.knob = pts["KnobPivot"]
+        kv = self.parts["Knob"][0]
+        self.knob_centre = kv.mean(0)
+        u, s_, vt = np.linalg.svd(kv - kv.mean(0))
+        a_ = vt[0] if abs(vt[0][0]) > 0.7 else np.array([1.0, 0.0, 0.0])
+        self.knob_axis = a_ * np.sign(a_[0])
+        r = kv - self.knob_centre
+        rr = np.linalg.norm(r - np.outer(r @ self.knob_axis, self.knob_axis), axis=1)
+        self.knob_radius = float(np.percentile(rr, 95))
+        span = r @ self.knob_axis
+        self.knob_length = float(span.max() - span.min())
+        self.arm = float(np.linalg.norm((self.knob_centre)[1:]))
+        dk = self.parts["DragKnob"][0]
+        self.drag_centre = dk.mean(0)
+        self.drag_front = float(dk[:, 1].max())
+        rr = np.linalg.norm(dk[:, [0, 2]] - self.drag_centre[[0, 2]], axis=1)
+        self.drag_radius = float(np.percentile(rr, 98))
+        self.foot = pts["ReelFoot"]
+        self.line_exit_pt = pts["LineExitPoint"]
+        w = info.get("winding", {})
+        self.wound_diameter = 0.002 * float(w["MaxWindingRadius"]) if "MaxWindingRadius" in w else None
 
     def place_on(self, reel_mount):
         return M4(t=np.asarray(reel_mount) - self.foot)
@@ -572,7 +719,7 @@ class Reel:
         th = theta
         crank = M4(R=rot([1.0, 0.0, 0.0], -th), t=self.piv["Crank"])
         rotor = M4(R=rot([0.0, 1.0, 0.0], -self.ratio * th), t=self.piv["Rotor"])
-        bail_l = M4(R=rot([1.0, 0.0, 0.0], self.bail_sign * np.radians(self.open_deg) * bail),
+        bail_l = M4(R=rot(self.bail_axis, self.bail_sign * np.radians(self.open_deg) * bail),
                     t=self.piv["Bail"] - self.piv["Rotor"])
         s = 0.5 * (1.0 - np.cos(th))
         # slip: the spool turning backwards on its drag (rad, > 0 = giving line: anticlockwise seen from the front)
@@ -602,10 +749,47 @@ class Reel:
 
     def line_exit(self, theta, bail=0.0):
         """The line roller's top (where the line leaves the reel) in the reel frame for a crank angle."""
-        p = np.array(self.info["line_exit"], np.float64)
+        p = np.asarray(self.line_exit_pt, np.float64)
         fr = self.part_frames(theta, bail)
         # the json point is at the export pose (theta 0, rotor 0)
         return fr["Rotor"][:3, :3] @ (p - self.piv["Rotor"]) + fr["Rotor"][:3, 3]
+
+
+def wrist_angles(rig, local, side):
+    """Hand against forearm (deg): flexion (+) / extension (-), radial (+) / ulnar (-) deviation (the hand's +Y in
+    its rest frame under the forearm; the palm normal -X on the right hand, +X on the left; the thumb side +Z)."""
+    i = rig.index[f"hand_{side}"]
+    R = rig.rest[i][:3, :3].T @ local[i][:3, :3]
+    y = R @ np.array([0.0, 1.0, 0.0])
+    pn = np.array([-1.0, 0.0, 0.0]) if side == "r" else np.array([1.0, 0.0, 0.0])
+    flex = np.degrees(np.arctan2(y @ pn, y[1]))
+    dev = np.degrees(np.arctan2(y[2], y[1]))
+    return float(flex), float(dev)
+
+
+def wrist_clamped(rig, local, side, lim, share=1.0):
+    """The hand's local rotation with its wrist bend brought into `lim` = [flex, ext, radial, ulnar] deg (the least
+    rotation of the hand's axis, `share` 0..1 of the way): for a hand in motion between grips."""
+    i = rig.index[f"hand_{side}"]
+    Rr = rig.rest[i][:3, :3]
+    A = Rr.T @ local[i][:3, :3]
+    y = A @ np.array([0.0, 1.0, 0.0])
+    sgn = -1.0 if side == "r" else 1.0
+    fl = np.arctan2(sgn * y[0], y[1])
+    dv = np.arctan2(y[2], y[1])
+    fl2 = np.clip(fl, -np.radians(lim[1]), np.radians(lim[0]))
+    dv2 = np.clip(dv, -np.radians(lim[3]), np.radians(lim[2]))
+    if abs(fl2 - fl) < 1e-9 and abs(dv2 - dv) < 1e-9:
+        return local[i][:3, :3].copy()
+    fl3, dv3 = fl + share * (fl2 - fl), dv + share * (dv2 - dv)
+    y2 = unit(np.array([sgn * np.tan(fl3), 1.0, np.tan(dv3)]))
+    yn = unit(y)
+    ax = np.cross(yn, y2)
+    s_ = np.linalg.norm(ax)
+    if s_ < 1e-9:
+        return local[i][:3, :3].copy()
+    Q = rot(ax / s_, np.arctan2(s_, float(yn @ y2)))
+    return Rr @ Q @ A
 
 
 # ------------------------------------------------------------------ fingers
