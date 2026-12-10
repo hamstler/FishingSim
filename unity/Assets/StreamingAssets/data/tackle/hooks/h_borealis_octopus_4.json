@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Borealis Octopus #4 · haczyk",
+ "Size": 8.0,
+ "RealSize": 4,
+ "Strength": 6.88,
+ "WeightG": 0.0849,
+ "Price": 13,
+ "RequiredLevel": 2,
+ "Stars": 3,
+ "Series": "borealis_octopus",
+ "Pattern": "octopus",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.616,
+ "Description": "Rozmiar #4, octopus, czarny nikiel, średni drut 0.62 mm, jakość 3/5. Wytrzymałość 6.9 kg, rozgina się od 5.5 kg, trwałość dobra, 0.085 g. Krótki trzonek, odgięte oczko, na żywca i drapieżnika."
+}

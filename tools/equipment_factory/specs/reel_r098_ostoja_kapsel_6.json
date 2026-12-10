@@ -1,0 +1,179 @@
+{
+ "id": "reel_r098_ostoja_kapsel_6",
+ "catalogue": {
+  "id": "R098",
+  "row": "6",
+  "source": "https://www.fishusa.com/Pflueger-Trion-Spincasting-Reel/",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_spincast",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "spincast",
+ "display": {
+  "brand": "OSTOJA",
+  "model": "KAPSEL",
+  "size_label": "6",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 5011,
+ "real": {
+  "spool_diameter_mm": 46.0,
+  "winding_diameter_mm": 44.0,
+  "gear_ratio": 3.4,
+  "retrieve_cm": null,
+  "mass_g": 210,
+  "line": "4 lb-133 m, 6 lb-82 m, 8 lb-64 m",
+  "capacity_rows_mm_m": [
+   [
+    0.18,
+    133
+   ],
+   [
+    0.23,
+    82
+   ],
+   [
+    0.25,
+    64
+   ]
+  ]
+ },
+ "geometry": {
+  "spool_width": 9.4,
+  "core_radius": 13.192,
+  "flange_thickness": 1.4,
+  "mount": "over",
+  "drag": "star",
+  "crank_arm": 36.8,
+  "knob_length": 20.6,
+  "star_radius": 0.5,
+  "button_radius": 0.42,
+  "nose_hole": 3.52,
+  "cover_grooves": [
+   0.4
+  ],
+  "nose_out": 0.3,
+  "dome_n": 2.5
+ },
+ "line_check_mm": [
+  0.18,
+  0.23,
+  0.25
+ ],
+ "finish": {
+  "Body": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.22,
+    0.23,
+    0.25
+   ],
+   "rough": 0.42,
+   "axis": "Y",
+   "turned": true
+  },
+  "Cover": {
+   "kind": "anodized",
+   "colour": [
+    0.72,
+    0.62,
+    0.45
+   ],
+   "rough": 0.24,
+   "axis": "Y",
+   "turned": true
+  },
+  "LineRing": {
+   "kind": "polished",
+   "colour": [
+    0.86,
+    0.86,
+    0.88
+   ],
+   "rough": 0.06,
+   "axis": "Y",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.06,
+    0.062,
+    0.066
+   ],
+   "rough": 0.5,
+   "axis": "Y",
+   "turned": true
+  },
+  "Rotor": {
+   "kind": "brushed",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.25,
+   "axis": "Y",
+   "turned": true
+  },
+  "Crank": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.12,
+   "axis": "X",
+   "turned": true
+  },
+  "Knob": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "Button": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.35,
+   "axis": "Y",
+   "turned": true
+  },
+  "StarDrag": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "X",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 150000,
+  "lod1": 60000,
+  "lod2": 18000
+ },
+ "animation": {
+  "crank": "forward (the knob over the top towards the rod tip)",
+  "rotor_per_crank": 3.4,
+  "spool": "fixed while reeling; turns about Y only when the drag slips",
+  "release": "thumb button pressed forwards (ButtonTravel) and held through the cast"
+ },
+ "dimension_status": "P: gear ratio 3.4, mass 210 g, capacity 4 lb-133 m, 6 lb-82 m, 8 lb-64 m; S: winding diameter 44.0 mm from the mass beside the catalogue's siblings; D: spool flange = winding diameter 44.0 / 2 + 1 mm, core 13.19 and width 9.4 from the capacity (packing 0.85, the width chosen for a core of 0.6 R, the core solved for it; US line classes as mono 2 lb = 0.13 mm, 4 lb = 0.18 mm, 6 lb = 0.23 mm, 8 lb = 0.25 mm, 10 lb = 0.28 mm, 12 lb = 0.3 mm, 15 lb = 0.33 mm, 20 lb = 0.38 mm (S)); S: head, cover, body, stem, foot and crank proportioned to the spool from the free-licence photos build/reel_refs/R078 and R080; W: profiles, grooves, drag star, button / trigger, palette",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; build/reel_refs/R078 (CC0), R080 (CC BY-SA 4.0); proportions only, original design"
+}

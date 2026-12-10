@@ -1,0 +1,48 @@
+{
+ "id": "angler_v01",
+ "generator": "angler_factory/body.py",
+ "generator_version": "0.1.0",
+ "type": "character",
+ "units": "m; glTF frame: +Y up, the figure faces +Z, the soles on y = 0",
+ "status_codes": "(S) from a cited source, (W) the factory's own design choice; no figure here is presented as a measured real person",
+ "source": {
+  "basemesh": "MakeHuman base mesh hm08 (mpfb2 src/mpfb/data/3dobjs/base.obj, CC0: LICENSE.ASSETS.md)",
+  "targets": "MakeHuman macro targets (mpfb2 data/targets/macrodetails, CC0)",
+  "rig": "MPFB rig.game_engine.json + weights.game_engine.json (CC0 data; no MPFB code is run)",
+  "skeleton": "assets/characters/anims_male.glb (the game's 65-joint skeleton and its 23 animations)"
+ },
+ "macros": {
+  "gender": 1.0,
+  "age": 0.62,
+  "muscle": 0.56,
+  "weight": 0.58,
+  "height": 0.62,
+  "proportions": 0.55,
+  "race": {"caucasian": 1.0},
+  "status": "(W) a grown man in his early forties (MakeHuman's age scale: 0.5 = 25 years, 1.0 = 90 years), a little above average muscle and weight, ordinary proportions"
+ },
+ "stature": {
+  "value": 1.78,
+  "tolerance": 0.005,
+  "status": "(W) chosen; the generated body is scaled uniformly to it (sole to the top of the head)"
+ },
+ "swing": {
+  "bones": ["upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky", "thigh", "calf", "foot", "ball"],
+  "aim": "joints",
+  "status": "(W) only the limbs are turned from MakeHuman's A-pose into the game skeleton's T-pose (each bone onto the direction from its joint to its chain child's joint there); the pelvis, spine, neck, head and clavicles keep their modelled shape: the two rigs place those joints by different conventions (pelvis to spine_01 differs by about 40 degrees), and aligning them bent the waist"
+ },
+ "bind": {
+  "pose": "modelled",
+  "status": "(W) the mesh is bound in its modelled pose (the inverse bind matrices carried back by each joint's swing), so an animation deforms the modelled surface once instead of through a baked T-pose"
+ },
+ "weights": {
+  "iterations": 15,
+  "factor": 0.5,
+  "status": "(W) MPFB's game_engine weights, Laplacian-smoothed 15 times over the body's edges (factor 0.5), four strongest per vertex; chosen by QA: the sum of the worst-pose stretch over the 23 animations 15.3 -> 9.1 % while the worst volume change moved -11.3 -> -12.4 % (crouch)"
+ },
+ "qa": {
+  "symmetry_mm": 1.0,
+  "arm_span_to_stature": [0.98, 1.08],
+  "status": "(W) the factory's limits: the span band is a plausibility check, not a population figure"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Ostoja Kirb #10 · haczyk",
+ "Size": 5.0,
+ "RealSize": 10,
+ "Strength": 3.07,
+ "WeightG": 0.0301,
+ "Price": 7,
+ "RequiredLevel": 1,
+ "Stars": 2,
+ "Series": "ostoja_kirb",
+ "Pattern": "kirbed",
+ "Eye": "ring",
+ "Finish": "gold",
+ "WireMm": 0.447,
+ "Description": "Rozmiar #10, kirbed, złoty, średni drut 0.45 mm, jakość 2/5. Wytrzymałość 3.1 kg, rozgina się od 2.3 kg, trwałość przeciętna, 0.030 g. Ostrze odgięte w bok, łatwiej zacina."
+}

@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Ostoja Kryształ #16 · haczyk",
+ "Size": 2.0,
+ "RealSize": 16,
+ "Strength": 1.07,
+ "WeightG": 0.0058,
+ "Price": 4,
+ "RequiredLevel": 1,
+ "Stars": 2,
+ "Series": "ostoja_krysztal",
+ "Pattern": "crystal",
+ "Eye": "spade",
+ "Finish": "tin",
+ "WireMm": 0.254,
+ "Description": "Rozmiar #16, kryształ, cynowany, cienki drut 0.25 mm, jakość 2/5. Wytrzymałość 1.1 kg, rozgina się od 0.8 kg, trwałość przeciętna, 0.006 g. Kanciaste kolano, lekki na drobne przynęty."
+}

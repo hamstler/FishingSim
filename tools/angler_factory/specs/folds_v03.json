@@ -1,0 +1,52 @@
+{
+ "id": "folds_v03",
+ "generator": "angler_factory/folds.py",
+ "model": "angler_v03.glb",
+ "status_codes": "(S) from a cited source, (W) the factory's own design choice",
+ "frames": 60,
+ "subdiv": 2,
+ "subdiv_status": "(W) two Catmull-Clark levels: the MakeHuman garments' 2-3 cm quads become 5-8 mm ones, fine enough for folds a centimetre or two wide",
+ "broad_m": 0.04,
+ "broad_status": "(W) what the cloth does over more than ~4 cm (it sags, slides down the arms) is not a fold: smoothed over the surface and taken away; the rest, along the surface's normal, is the fold height",
+ "fine_m": 0.006,
+ "fine_status": "(W) what is finer than 6 mm is the solver's ripple at the subdivided mesh's spacing, not cloth: smoothed away",
+ "strength": 1.0,
+ "ao_radius_m": 0.015,
+ "ao_depth_m": 0.006,
+ "ao_strength": 0.4,
+ "ao_min": 0.85,
+ "ao_status": "(W) the albedo darkens by 0.4 x the depth under the surroundings (1.5 cm round) / 6 mm, to 0.85 at the most: the cloth's own shading comes from the normal map; at 1.0 and 0.55 the folds' bottoms read as dark stains (dirt on the vest's back, wet streaks down the trouser legs) in Cycles",
+ "random_diagonals": true,
+ "jitter_mm": 0.5,
+ "mesh_status": "(W) the subdivided quads are split along diagonals picked at random and the cloth starts with 0.5 mm of noise: on the plain subdivided grid the buckling followed the coarse mesh's edge loops into evenly spaced pleats",
+ "collider_thickness": 0.0015,
+ "collider_inset": {"Body": 0.0015, "*": 0.004},
+ "collider_status": "(W) the body and the layers under a garment collide with it, set in along their normals: the layers 4 mm (outfit.py settled each layer 1.5 mm under the one over it, and a cloth that starts inside its collision distance is thrown off: the vest slid 28 cm down), the body 1.5 mm (the clothes stand 3 mm off it; set in 4 mm the trouser legs hung loose and lay in even pleats all round)",
+ "garments": {
+  "Trousers": {
+   "colliders": ["Body", "Boots"],
+   "pin": {"top_band": 0.05, "soft": 0.015},
+   "pin_status": "(W) trousers hang from the waistband (the top 5 cm held)",
+   "cloth": {"quality": 8, "mass": 0.6, "stiffness": 30, "bending": 4.0, "damping": 10, "shrink": -0.01},
+   "cloth_status": "(W) between Blender's cotton (mass 0.3, stiffness 15, bending 0.5) and denim (1, 40, 10) presets, for a cotton twill work trouser; 1 % more cloth than the fitted shape (2-3 % laid the legs in even pleats all round)"
+  },
+  "Shirt": {
+   "colliders": ["Body", "Trousers"],
+   "pin": {"top_band": 0.06, "shoulders": {"joint": "upperarm_l", "dy": 0.03, "dx": 0.02}, "soft": 0.015},
+   "pin_status": "(W) a shirt hangs from the shoulders and the collar; the collar band (6 cm under its fold) is held as a stiff band",
+   "cloth": {"quality": 8, "mass": 0.3, "stiffness": 15, "bending": 0.8, "damping": 5, "shrink": -0.01},
+   "cloth_status": "(W) Blender's cotton preset (bending a little stiffer for flannel); 1 % more cloth than the fitted shape"
+  },
+  "Vest": {
+   "colliders": ["Body", "Shirt", "Trousers"],
+   "pin": {"top_band": 0.08, "shoulders": {"joint": "upperarm_l", "dy": 0.0, "dx": 0.0}, "soft": 0.015},
+   "pin_status": "(W) the vest hangs from the shoulders: its top 8 cm (the yoke round the neck) and over the shoulder joints",
+   "cloth": {"quality": 8, "mass": 0.05, "stiffness": 120, "shear": 120, "bending": 20.0, "damping": 15, "shrink": 0.0, "self_collision": false},
+   "cloth_status": "(W) a stiff waxed canvas, the fitted size; light (0.05 a vertex) and stiff (120, bending 20): at Blender's denim preset (mass 0.6, stiffness 40) the loose vest, held only at the shoulders, hung stretched off its pins. No self-collision: the pocket flaps lie on the panels, sewn at their edges, and threw the cloth apart (it fell 23-49 cm)",
+   "fine_m": 0.012,
+   "strength": 0.6,
+   "ao_strength": 0.0,
+   "bake_status": "(W) the stiff vest only dents (1-2 mm, about one cell of the 8.6 mm mesh): smoothed over 12 mm, at 0.6 and no fold AO (the dents read as stains on its back); the hem's roll and the dents round the pockets stay"
+  }
+ }
+}

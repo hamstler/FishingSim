@@ -1,0 +1,79 @@
+{
+ "series": "wobbler_swimbait",
+ "base_spec": "lure_swimbait_160_trout",
+ "id": "lure_swimbait_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_swimbait_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "120",
+   "length": 96,
+   "weight_g": 20,
+   "label": "120",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#3",
+    "line_tie/ring": "#3"
+   }
+  },
+  {
+   "key": "160",
+   "length": 128,
+   "weight_g": 45,
+   "label": "160",
+   "game_size": "16"
+  },
+  {
+   "key": "200",
+   "length": 160,
+   "weight_g": 85,
+   "label": "200",
+   "set": {
+    "hooks/*/treble": "1/0",
+    "hooks/*/ring": "#6",
+    "line_tie/ring": "#5"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "pstrag",
+   "base": true
+  },
+  {
+   "key": "ploc",
+   "finish": {
+    "tail_colour": null,
+    "tail_back": null
+   }
+  },
+  {
+   "key": "szczupaczek",
+   "finish": {
+    "tail_colour": null,
+    "tail_back": null
+   }
+  },
+  {
+   "key": "okon",
+   "finish": {
+    "tail_colour": null,
+    "tail_back": null
+   }
+  },
+  {
+   "key": "karas",
+   "finish": {
+    "tail_colour": null,
+    "tail_back": null
+   }
+  },
+  {
+   "key": "ukleja",
+   "finish": {
+    "tail_colour": null,
+    "tail_back": null
+   }
+  }
+ ]
+}

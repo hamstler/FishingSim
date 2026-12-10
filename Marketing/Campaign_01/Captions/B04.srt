@@ -1,0 +1,48 @@
+1
+00:00:00,050 --> 00:00:02,000
+Ten lakes. Which one do you fish first?
+
+2
+00:00:02,150 --> 00:00:04,400
+Twinbasin Reach
+
+3
+00:00:04,650 --> 00:00:06,900
+Reedmantle Bay
+
+4
+00:00:07,150 --> 00:00:09,400
+Beechfold Lake
+
+5
+00:00:09,650 --> 00:00:11,900
+Willowdrum Isles
+
+6
+00:00:12,150 --> 00:00:14,400
+Lowbank Narrows
+
+7
+00:00:14,650 --> 00:00:16,900
+Limestone Gate
+
+8
+00:00:17,150 --> 00:00:19,400
+Longpine Skerries
+
+9
+00:00:19,650 --> 00:00:21,900
+Caldera Arms
+
+10
+00:00:22,150 --> 00:00:24,400
+Gravelbend Reservoir
+
+11
+00:00:24,650 --> 00:00:26,900
+Bellcliff Lake
+
+12
+00:00:27,000 --> 00:00:30,000
+What should I add next?
+Mereholm: Fishing Simulator

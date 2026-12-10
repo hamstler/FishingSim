@@ -1,0 +1,1237 @@
+{
+  "campaign": "Campaign_01",
+  "game": "Mereholm: Fishing Simulator",
+  "generated": "2026-12-09T14:52:18",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 60,
+    "duration": 30,
+    "video": "H.264 High, yuv420p",
+    "audio": "AAC 48 kHz stereo",
+    "loudness_lufs": -14.0,
+    "optional_master": "2160x3840"
+  },
+  "structure": {
+    "hook": "0-2 s",
+    "topic": "2-8 s",
+    "demonstration": "8-22 s",
+    "best_moment": "22-27 s",
+    "cta": "27-30 s"
+  },
+  "rules": [
+    "Footage is recorded from the game (Unity HDRP) by an automated director; no pre-rendered or fake gameplay.",
+    "Cinematic cameras, slow motion, timelapses and development screenshots are labelled on screen.",
+    "Fish hooked by the recording script and disabled line breaks are disclosed in the descriptions.",
+    "No Steam wishlist call to action until a Steam page exists. Nothing is published without the owner's approval.",
+    "No music without commercial rights: the videos use the game's own sound."
+  ],
+  "series": {
+    "A": "Realistic Fishing Equipment",
+    "B": "Photorealistic Environments",
+    "C": "Fish Behaviour and Underwater Life",
+    "D": "Fishing Physics and Mechanics",
+    "E": "Immersive Fishing and ASMR",
+    "F": "Solo Developer Progress"
+  },
+  "videos": [
+    {
+      "id": "A01",
+      "series": "A",
+      "series_name": "Realistic Fishing Equipment",
+      "title": "The spool that tells the truth",
+      "hook": "Watch the line come back onto the spool.",
+      "cta": "What should I add next?",
+      "pilot": true,
+      "takes": [
+        "A01_01",
+        "A01_02",
+        "A01_03",
+        "A01_04",
+        "A01_05",
+        "A01_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "Wished: filling an empty spool with new line (respooling animation). Not in the game: shown instead the real spool level falling with the cast and rising while reeling in (Fishing.SetSpoolFill).",
+      "final": "FinalVideos/A01_the-spool-that-tells-the-truth.mp4",
+      "thumbnail": "Thumbnails/A01.jpg",
+      "captions": "Captions/A01.srt",
+      "description": "SocialDescriptions/A01.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#fishingreel",
+        "#fishingtackle",
+        "#spinningreel",
+        "#unity",
+        "#hdrp",
+        "#gamedevelopment"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "A02",
+      "series": "A",
+      "series_name": "Realistic Fishing Equipment",
+      "title": "Bail open. Cast.",
+      "hook": "The bail flips before the line flies.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "A02_01",
+        "A02_02",
+        "A02_03",
+        "A02_04",
+        "A02_05",
+        "A02_06"
+      ],
+      "maps": [
+        "jezioro",
+        "zatoka"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/A02_bail-open-cast.mp4",
+      "thumbnail": "Thumbnails/A02.jpg",
+      "captions": "Captions/A02.srt",
+      "description": "SocialDescriptions/A02.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#casting",
+        "#fishingreel",
+        "#slowmotion",
+        "#unity",
+        "#realistic"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "A03",
+      "series": "A",
+      "series_name": "Realistic Fishing Equipment",
+      "title": "The drag is doing the work",
+      "hook": "Hear that click? That's the drag giving line.",
+      "cta": "Real life or video game?",
+      "pilot": false,
+      "takes": [
+        "A03_01",
+        "A03_02",
+        "A03_03",
+        "A03_04",
+        "A03_05",
+        "A03_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/A03_the-drag-is-doing-the-work.mp4",
+      "thumbnail": "Thumbnails/A03.jpg",
+      "captions": "Captions/A03.srt",
+      "description": "SocialDescriptions/A03.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#catfish",
+        "#fishingreel",
+        "#drag",
+        "#fishingtiktok",
+        "#simulation"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "A04",
+      "series": "A",
+      "series_name": "Realistic Fishing Equipment",
+      "title": "Watch the blank bend",
+      "hook": "This rod bends from the tip down.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "A04_01",
+        "A04_02",
+        "A04_03",
+        "A04_04",
+        "A04_05",
+        "A04_06"
+      ],
+      "maps": [
+        "jezioro",
+        "staw"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/A04_watch-the-blank-bend.mp4",
+      "thumbnail": "Thumbnails/A04.jpg",
+      "captions": "Captions/A04.srt",
+      "description": "SocialDescriptions/A04.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#carpfishing",
+        "#fishingrod",
+        "#physics",
+        "#unity",
+        "#hdrp"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "A05",
+      "series": "A",
+      "series_name": "Realistic Fishing Equipment",
+      "title": "What hangs under the float",
+      "hook": "This is what your float is holding.",
+      "cta": "What should I add next?",
+      "pilot": false,
+      "takes": [
+        "A05_01",
+        "A05_02",
+        "A05_03",
+        "A05_04",
+        "A05_05",
+        "A05_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/A05_what-hangs-under-the-float.mp4",
+      "thumbnail": "Thumbnails/A05.jpg",
+      "captions": "Captions/A05.srt",
+      "description": "SocialDescriptions/A05.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#floatfishing",
+        "#underwater",
+        "#fishingrig",
+        "#coarsefishing",
+        "#unity"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "B01",
+      "series": "B",
+      "series_name": "Photorealistic Environments",
+      "title": "Bellcliff Lake at golden hour",
+      "hook": "Golden hour on a lake that doesn't exist.",
+      "cta": "Real life or video game?",
+      "pilot": true,
+      "takes": [
+        "B01_01",
+        "B01_02",
+        "B01_03",
+        "B01_04",
+        "B01_05",
+        "B01_06",
+        "B01_07"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (cinematic free camera)",
+      "substitution_note": "",
+      "final": "FinalVideos/B01_bellcliff-lake-at-golden-hour.mp4",
+      "thumbnail": "Thumbnails/B01.jpg",
+      "captions": "Captions/B01.srt",
+      "description": "SocialDescriptions/B01.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#goldenhour",
+        "#photorealistic",
+        "#lake",
+        "#nature",
+        "#unity",
+        "#hdrp",
+        "#realorgame"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "B02",
+      "series": "B",
+      "series_name": "Photorealistic Environments",
+      "title": "Mist at dawn",
+      "hook": "6:30 a.m. The lake is breathing.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "B02_01",
+        "B02_02",
+        "B02_03",
+        "B02_04",
+        "B02_05",
+        "B02_06"
+      ],
+      "maps": [
+        "gory",
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/B02_mist-at-dawn.mp4",
+      "thumbnail": "Thumbnails/B02.jpg",
+      "captions": "Captions/B02.srt",
+      "description": "SocialDescriptions/B02.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#dawn",
+        "#mist",
+        "#morningfishing",
+        "#nature",
+        "#atmospheric"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "B03",
+      "series": "B",
+      "series_name": "Photorealistic Environments",
+      "title": "Storm on the lake",
+      "hook": "Rain hits. Then the thunder.",
+      "cta": "Real life or video game?",
+      "pilot": false,
+      "takes": [
+        "B03_01",
+        "B03_02",
+        "B03_03",
+        "B03_04",
+        "B03_05",
+        "B03_06"
+      ],
+      "maps": [
+        "zatoka"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/B03_storm-on-the-lake.mp4",
+      "thumbnail": "Thumbnails/B03.jpg",
+      "captions": "Captions/B03.srt",
+      "description": "SocialDescriptions/B03.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#rain",
+        "#storm",
+        "#rainsounds",
+        "#thunderstorm",
+        "#atmospheric"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "B04",
+      "series": "B",
+      "series_name": "Photorealistic Environments",
+      "title": "Ten lakes, one game",
+      "hook": "Ten lakes. Which one do you fish first?",
+      "cta": "What should I add next?",
+      "pilot": false,
+      "takes": [
+        "B04_01",
+        "B04_02",
+        "B04_03",
+        "B04_04",
+        "B04_05",
+        "B04_06",
+        "B04_07",
+        "B04_08",
+        "B04_09",
+        "B04_10",
+        "B04_11"
+      ],
+      "maps": [
+        "gory",
+        "jezioro",
+        "jezioro_brzosz",
+        "pojezierze",
+        "rozlewisko",
+        "starorzecze",
+        "staw",
+        "wyrobisko",
+        "zapora",
+        "zatoka"
+      ],
+      "footage_source": "in-game recording (cinematic free camera)",
+      "substitution_note": "The CTA runs over the last (Bellcliff) clip: the final 3 s of its 5.5 s segment.",
+      "final": "FinalVideos/B04_ten-lakes-one-game.mp4",
+      "thumbnail": "Thumbnails/B04.jpg",
+      "captions": "Captions/B04.srt",
+      "description": "SocialDescriptions/B04.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#lakes",
+        "#openworld",
+        "#travel",
+        "#nature",
+        "#unity"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "B05",
+      "series": "B",
+      "series_name": "Photorealistic Environments",
+      "title": "Day into night",
+      "hook": "From sunset to moonlight in 20 seconds.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "B05_01",
+        "B05_02",
+        "B05_03",
+        "B05_04",
+        "B05_05",
+        "B05_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/B05_day-into-night.mp4",
+      "thumbnail": "Thumbnails/B05.jpg",
+      "captions": "Captions/B05.srt",
+      "description": "SocialDescriptions/B05.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#timelapse",
+        "#sunset",
+        "#nightfishing",
+        "#moonlight",
+        "#hdrp"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "C01",
+      "series": "C",
+      "series_name": "Fish Behaviour and Underwater Life",
+      "title": "Under the pier",
+      "hook": "Put your head under the water.",
+      "cta": "Real life or video game?",
+      "pilot": false,
+      "takes": [
+        "C01_01",
+        "C01_02",
+        "C01_03",
+        "C01_04",
+        "C01_05",
+        "C01_06"
+      ],
+      "maps": [
+        "jezioro",
+        "staw",
+        "zatoka"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/C01_under-the-pier.mp4",
+      "thumbnail": "Thumbnails/C01.jpg",
+      "captions": "Captions/C01.srt",
+      "description": "SocialDescriptions/C01.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#underwater",
+        "#fish",
+        "#pike",
+        "#perch",
+        "#nature"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "C02",
+      "series": "C",
+      "series_name": "Fish Behaviour and Underwater Life",
+      "title": "The leap",
+      "hook": "Hooked fish don't give up.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "C02_01",
+        "C02_02",
+        "C02_03",
+        "C02_04",
+        "C02_05",
+        "C02_06"
+      ],
+      "maps": [
+        "gory"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "Leaps are random in the fight model (Jumps.ThrowChance): a take may show surface thrashing without a full leap; QA notes which.",
+      "final": "FinalVideos/C02_the-leap.mp4",
+      "thumbnail": "Thumbnails/C02.jpg",
+      "captions": "Captions/C02.srt",
+      "description": "SocialDescriptions/C02.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#troutfishing",
+        "#flyfishing",
+        "#slowmotion",
+        "#fishjump",
+        "#simulation"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "C03",
+      "series": "C",
+      "series_name": "Fish Behaviour and Underwater Life",
+      "title": "Wet scales, dry scales",
+      "hook": "This fish has been out of the water 4 minutes.",
+      "cta": "Real life or video game?",
+      "pilot": false,
+      "takes": [
+        "C03_01",
+        "C03_02",
+        "C03_03",
+        "C03_04",
+        "C03_05",
+        "C03_06"
+      ],
+      "maps": [
+        "jezioro",
+        "staw"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "Wished: a wet/dry side-by-side of the same fish. The take order shows fresh fish; the drying is explained by the caption only (the director can set the air time: SmokeAirSeconds; a dedicated dry take can be added).",
+      "final": "FinalVideos/C03_wet-scales-dry-scales.mp4",
+      "thumbnail": "Thumbnails/C03.jpg",
+      "captions": "Captions/C03.srt",
+      "description": "SocialDescriptions/C03.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#carp",
+        "#pike",
+        "#perch",
+        "#catchandrelease",
+        "#hdrp"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "C04",
+      "series": "C",
+      "series_name": "Fish Behaviour and Underwater Life",
+      "title": "Six species, six fights",
+      "hook": "Pike, perch, carp, trout, catfish, bream.",
+      "cta": "What should I add next?",
+      "pilot": false,
+      "takes": [
+        "C04_01",
+        "C04_02",
+        "C04_03",
+        "C04_04",
+        "C04_05",
+        "C04_06",
+        "C04_07"
+      ],
+      "maps": [
+        "gory",
+        "jezioro",
+        "starorzecze",
+        "staw",
+        "zatoka"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/C04_six-species-six-fights.mp4",
+      "thumbnail": "Thumbnails/C04.jpg",
+      "captions": "Captions/C04.srt",
+      "description": "SocialDescriptions/C04.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#fishspecies",
+        "#pike",
+        "#carp",
+        "#trout",
+        "#catfish"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "C05",
+      "series": "C",
+      "series_name": "Fish Behaviour and Underwater Life",
+      "title": "How a bite looks from below",
+      "hook": "The float dips. Here's why.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "C05_01",
+        "C05_02",
+        "C05_03",
+        "C05_04",
+        "C05_05",
+        "C05_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/C05_how-a-bite-looks-from-below.mp4",
+      "thumbnail": "Thumbnails/C05.jpg",
+      "captions": "Captions/C05.srt",
+      "description": "SocialDescriptions/C05.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#floatfishing",
+        "#bite",
+        "#underwater",
+        "#coarsefishing",
+        "#roach"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "D01",
+      "series": "D",
+      "series_name": "Fishing Physics and Mechanics",
+      "title": "This fight is simulated",
+      "hook": "No animation. This fight is physics.",
+      "cta": "Real life or video game?",
+      "pilot": true,
+      "takes": [
+        "D01_01",
+        "D01_02",
+        "D01_03",
+        "D01_04",
+        "D01_05",
+        "D01_06",
+        "D01_07"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/D01_this-fight-is-simulated.mp4",
+      "thumbnail": "Thumbnails/D01.jpg",
+      "captions": "Captions/D01.srt",
+      "description": "SocialDescriptions/D01.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#pikefishing",
+        "#physics",
+        "#simulation",
+        "#realistic",
+        "#unity",
+        "#hdrp"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "D02",
+      "series": "D",
+      "series_name": "Fishing Physics and Mechanics",
+      "title": "The line has physics",
+      "hook": "Slack line, tight line. Watch it.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "D02_01",
+        "D02_02",
+        "D02_03",
+        "D02_04",
+        "D02_05",
+        "D02_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/D02_the-line-has-physics.mp4",
+      "thumbnail": "Thumbnails/D02.jpg",
+      "captions": "Captions/D02.srt",
+      "description": "SocialDescriptions/D02.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#fishingline",
+        "#physics",
+        "#simulation",
+        "#gamedev",
+        "#unity"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "D03",
+      "series": "D",
+      "series_name": "Fishing Physics and Mechanics",
+      "title": "Tension you can read",
+      "hook": "These numbers come from the game, live.",
+      "cta": "What should I add next?",
+      "pilot": false,
+      "takes": [
+        "D03_01",
+        "D03_02",
+        "D03_03",
+        "D03_04",
+        "D03_05",
+        "D03_06"
+      ],
+      "maps": [
+        "staw"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/D03_tension-you-can-read.mp4",
+      "thumbnail": "Thumbnails/D03.jpg",
+      "captions": "Captions/D03.srt",
+      "description": "SocialDescriptions/D03.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#carpfishing",
+        "#physics",
+        "#data",
+        "#simulation",
+        "#fishingtiktok"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "D04",
+      "series": "D",
+      "series_name": "Fishing Physics and Mechanics",
+      "title": "A cast, frame by frame",
+      "hook": "Half speed. Every frame real.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "D04_01",
+        "D04_02",
+        "D04_03",
+        "D04_04",
+        "D04_05",
+        "D04_06"
+      ],
+      "maps": [
+        "jezioro_brzosz"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/D04_a-cast-frame-by-frame.mp4",
+      "thumbnail": "Thumbnails/D04.jpg",
+      "captions": "Captions/D04.srt",
+      "description": "SocialDescriptions/D04.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#casting",
+        "#slowmotion",
+        "#physics",
+        "#fishing",
+        "#unity"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "D05",
+      "series": "D",
+      "series_name": "Fishing Physics and Mechanics",
+      "title": "The boat rides the waves",
+      "hook": "Row out. The waves push back.",
+      "cta": "Real life or video game?",
+      "pilot": false,
+      "takes": [
+        "D05_01",
+        "D05_02",
+        "D05_03",
+        "D05_04",
+        "D05_05",
+        "D05_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/D05_the-boat-rides-the-waves.mp4",
+      "thumbnail": "Thumbnails/D05.jpg",
+      "captions": "Captions/D05.srt",
+      "description": "SocialDescriptions/D05.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#boat",
+        "#rowing",
+        "#lake",
+        "#physics",
+        "#simulation"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "E01",
+      "series": "E",
+      "series_name": "Immersive Fishing and ASMR",
+      "title": "Rain on the lake (sound on)",
+      "hook": "Sound on. Just rain.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "E01_01",
+        "E01_02",
+        "E01_03",
+        "E01_04",
+        "E01_05"
+      ],
+      "maps": [
+        "starorzecze"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/E01_rain-on-the-lake-sound-on.mp4",
+      "thumbnail": "Thumbnails/E01.jpg",
+      "captions": "Captions/E01.srt",
+      "description": "SocialDescriptions/E01.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#asmr",
+        "#rainsounds",
+        "#relaxing",
+        "#ambience",
+        "#cozy"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "E02",
+      "series": "E",
+      "series_name": "Immersive Fishing and ASMR",
+      "title": "Reel ASMR",
+      "hook": "The sound of a reel, in a video game.",
+      "cta": "Real life or video game?",
+      "pilot": false,
+      "takes": [
+        "E02_01",
+        "E02_02",
+        "E02_03",
+        "E02_04",
+        "E02_05"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/E02_reel-asmr.mp4",
+      "thumbnail": "Thumbnails/E02.jpg",
+      "captions": "Captions/E02.srt",
+      "description": "SocialDescriptions/E02.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#asmr",
+        "#fishingreel",
+        "#satisfying",
+        "#sounddesign",
+        "#gamedev"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "E03",
+      "series": "E",
+      "series_name": "Immersive Fishing and ASMR",
+      "title": "Dawn chorus on the pier",
+      "hook": "Birds wake up before the fish do.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "E03_01",
+        "E03_02",
+        "E03_03",
+        "E03_04",
+        "E03_05"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/E03_dawn-chorus-on-the-pier.mp4",
+      "thumbnail": "Thumbnails/E03.jpg",
+      "captions": "Captions/E03.srt",
+      "description": "SocialDescriptions/E03.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#dawn",
+        "#birdsong",
+        "#asmr",
+        "#relaxing",
+        "#morningvibes"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "E04",
+      "series": "E",
+      "series_name": "Immersive Fishing and ASMR",
+      "title": "Night fishing",
+      "hook": "Crickets, frogs, a float in the moonlight.",
+      "cta": "What should I add next?",
+      "pilot": false,
+      "takes": [
+        "E04_01",
+        "E04_02",
+        "E04_03",
+        "E04_04",
+        "E04_05"
+      ],
+      "maps": [
+        "zatoka"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/E04_night-fishing.mp4",
+      "thumbnail": "Thumbnails/E04.jpg",
+      "captions": "Captions/E04.srt",
+      "description": "SocialDescriptions/E04.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#nightfishing",
+        "#asmr",
+        "#moonlight",
+        "#relaxing",
+        "#nature"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "E05",
+      "series": "E",
+      "series_name": "Immersive Fishing and ASMR",
+      "title": "Rowing out at sunset",
+      "hook": "Oars, water, nothing else.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "E05_01",
+        "E05_02",
+        "E05_03",
+        "E05_04",
+        "E05_05"
+      ],
+      "maps": [
+        "starorzecze"
+      ],
+      "footage_source": "in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/E05_rowing-out-at-sunset.mp4",
+      "thumbnail": "Thumbnails/E05.jpg",
+      "captions": "Captions/E05.srt",
+      "description": "SocialDescriptions/E05.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#rowing",
+        "#asmr",
+        "#sunset",
+        "#relaxing",
+        "#boat"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "F01",
+      "series": "F",
+      "series_name": "Solo Developer Progress",
+      "title": "Same lake, new engine look",
+      "hook": "One developer. Then vs now.",
+      "cta": "Follow the development",
+      "pilot": false,
+      "takes": [
+        "F01_05",
+        "F01_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "development screenshots from docs/GraphicsOverhaul/img; in-game recording (cinematic free camera)",
+      "substitution_note": "",
+      "final": "FinalVideos/F01_same-lake-new-engine-look.mp4",
+      "thumbnail": "Thumbnails/F01.jpg",
+      "captions": "Captions/F01.srt",
+      "description": "SocialDescriptions/F01.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#solodev",
+        "#indiedev",
+        "#beforeandafter",
+        "#unity",
+        "#hdrp",
+        "#devlog"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "F02",
+      "series": "F",
+      "series_name": "Solo Developer Progress",
+      "title": "Water: before and after",
+      "hook": "The water used to look like this.",
+      "cta": "Follow the development",
+      "pilot": false,
+      "takes": [
+        "F02_03",
+        "F02_04",
+        "F02_05",
+        "F02_06"
+      ],
+      "maps": [
+        "jezioro",
+        "zatoka"
+      ],
+      "footage_source": "development screenshots from docs/GraphicsOverhaul/img; in-game recording (cinematic free camera)",
+      "substitution_note": "",
+      "final": "FinalVideos/F02_water-before-and-after.mp4",
+      "thumbnail": "Thumbnails/F02.jpg",
+      "captions": "Captions/F02.srt",
+      "description": "SocialDescriptions/F02.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#solodev",
+        "#water",
+        "#shader",
+        "#beforeandafter",
+        "#devlog"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "F03",
+      "series": "F",
+      "series_name": "Solo Developer Progress",
+      "title": "Low vs Photorealistic",
+      "hook": "Same shot. Lowest vs highest settings.",
+      "cta": "Would you play this?",
+      "pilot": false,
+      "takes": [
+        "F03_01a",
+        "F03_01b",
+        "F03_02a",
+        "F03_02b",
+        "F03_03a",
+        "F03_03b",
+        "F03_04a",
+        "F03_04b",
+        "F03_05",
+        "F03_06"
+      ],
+      "maps": [
+        "gory",
+        "jezioro",
+        "zatoka"
+      ],
+      "footage_source": "in-game recording (cinematic free camera)",
+      "substitution_note": "Wished: comparisons of model versions (old vs procedural factory models). The factory models are not in the game branch yet, so the comparison uses the game's real graphics presets instead.",
+      "final": "FinalVideos/F03_low-vs-photorealistic.mp4",
+      "thumbnail": "Thumbnails/F03.jpg",
+      "captions": "Captions/F03.srt",
+      "description": "SocialDescriptions/F03.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#graphics",
+        "#lowvsultra",
+        "#pcgaming",
+        "#hdrp",
+        "#beforeandafter"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "F04",
+      "series": "F",
+      "series_name": "Solo Developer Progress",
+      "title": "Fish, then and now",
+      "hook": "The fish got wet.",
+      "cta": "Follow the development",
+      "pilot": false,
+      "takes": [
+        "F04_04",
+        "F04_05",
+        "F04_06"
+      ],
+      "maps": [
+        "jezioro"
+      ],
+      "footage_source": "development screenshots from docs/GraphicsOverhaul/img; fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/F04_fish-then-and-now.mp4",
+      "thumbnail": "Thumbnails/F04.jpg",
+      "captions": "Captions/F04.srt",
+      "description": "SocialDescriptions/F04.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#solodev",
+        "#fish",
+        "#materials",
+        "#devlog",
+        "#unity"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "F05",
+      "series": "F",
+      "series_name": "Solo Developer Progress",
+      "title": "What should I add next?",
+      "hook": "I make this fishing game alone. You decide what's next.",
+      "cta": "What should I add next?",
+      "pilot": false,
+      "takes": [
+        "F05_01",
+        "F05_02",
+        "F05_03",
+        "F05_04",
+        "F05_05",
+        "F05_06",
+        "F05_07"
+      ],
+      "maps": [
+        "jezioro",
+        "starorzecze",
+        "zatoka"
+      ],
+      "footage_source": "fish hooked by the recording script; the fight is the game's model; line breaks disabled while filming; in-game recording (cinematic free camera); in-game recording (gameplay systems driven by the director)",
+      "substitution_note": "",
+      "final": "FinalVideos/F05_what-should-i-add-next.mp4",
+      "thumbnail": "Thumbnails/F05.jpg",
+      "captions": "Captions/F05.srt",
+      "description": "SocialDescriptions/F05.md",
+      "hashtags": [
+        "#Mereholm",
+        "#fishingsimulator",
+        "#fishinggame",
+        "#indiegame",
+        "#gamedev",
+        "#solodev",
+        "#indiedev",
+        "#gamedev",
+        "#devlog",
+        "#feedback"
+      ],
+      "status": "planned"
+    }
+  ]
+}

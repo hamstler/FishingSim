@@ -1,0 +1,103 @@
+{
+ "series": "softbait_craw",
+ "base_spec": "lure_craw_60_brown",
+ "id": "lure_craw_{size}",
+ "length_key": "soft_body/length",
+ "game": "l_softbait_craw_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "5",
+   "length": 31.0,
+   "weight_g": 5,
+   "label": "5 cm / 5 g",
+   "set": {
+    "jig_head/weight_g": 5,
+    "jig_head/hook": "#2",
+    "jig_head/hook_mass_g": 0.35
+   }
+  },
+  {
+   "key": "6",
+   "length": 38.0,
+   "weight_g": 8,
+   "label": "6 cm / 8 g",
+   "game_size": "6"
+  },
+  {
+   "key": "8",
+   "length": 50.0,
+   "weight_g": 10,
+   "label": "8 cm / 10 g",
+   "set": {
+    "jig_head/weight_g": 10,
+    "jig_head/hook": "1/0",
+    "jig_head/hook_mass_g": 0.6
+   }
+  },
+  {
+   "key": "10",
+   "length": 63.0,
+   "weight_g": 14,
+   "label": "10 cm / 14 g",
+   "set": {
+    "jig_head/weight_g": 14,
+    "jig_head/hook": "2/0",
+    "jig_head/hook_mass_g": 0.8
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "brazowy",
+   "base": true
+  },
+  {
+   "key": "zielony"
+  },
+  {
+   "key": "watermelon"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "junebug"
+  },
+  {
+   "key": "pumpkin"
+  },
+  {
+   "key": "motor_oil"
+  },
+  {
+   "key": "czerwony"
+  },
+  {
+   "key": "ognisty"
+  },
+  {
+   "key": "naturalny"
+  }
+ ],
+ "rigs": [
+  {
+   "key": "offset",
+   "label": "główka offsetowa",
+   "family": "softbait_offset",
+   "sizes": {
+    "5": {
+     "weight_g": 3
+    },
+    "6": {
+     "weight_g": 5
+    },
+    "8": {
+     "weight_g": 7
+    },
+    "10": {
+     "weight_g": 10
+    }
+   }
+  }
+ ]
+}

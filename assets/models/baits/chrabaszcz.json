@@ -1,0 +1,121 @@
+{
+ "id": "bait_chrabaszcz",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "chafer",
+ "game_bait_id": "chrabaszcz",
+ "hook": "hook_iseama_6_ptfe",
+ "hook_label": "#6",
+ "hook_size": 6,
+ "hook_length_mm": 19.49,
+ "lod": "game LOD0",
+ "triangles_bait": 6000,
+ "triangles_bait_master": 20136,
+ "budget": 6000,
+ "triangles_hook": 662,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    -0.63,
+    0.0,
+    18.372
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    9.726,
+    0.0,
+    8.381
+   ],
+   "gltf_m": [
+    0.010356,
+    -0.009992,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    9.79,
+    0.0,
+    6.276
+   ],
+   "gltf_m": [
+    0.010419,
+    -0.012096,
+    -0.0
+   ]
+  },
+  "EyeCentre": {
+   "hook_frame_mm": [
+    -0.63,
+    0.0,
+    18.372
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    5.064,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.005694,
+    -0.018372,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    5.064,
+    0.0,
+    0.307
+   ],
+   "gltf_m": [
+    0.005694,
+    -0.018066,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_chrabaszcz_Hook",
+   "tris": 662
+  },
+  {
+   "name": "bait_chrabaszcz_Bait",
+   "tris": 1500
+  }
+ ],
+ "notes": [
+  "Melolontha melolontha 26 mm, hooked through the thorax from side to side",
+  "260 hairs on the pronotum and 120 under the thorax (geometry in the renders, baked into the game's maps)"
+ ],
+ "size_mb": 1.614,
+ "baked": {
+  "bait_chrabaszcz_Bait": {
+   "col": "textures/bait_chrabaszcz_Bait_col.png",
+   "nrm": "textures/bait_chrabaszcz_Bait_nrm.png",
+   "orm": "textures/bait_chrabaszcz_Bait_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_chrabaszcz_lod1.glb",
+  "triangles_bait": 1500,
+  "size_mb": 1.454
+ },
+ "installed_as": "chrabaszcz"
+}

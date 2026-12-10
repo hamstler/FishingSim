@@ -1,0 +1,136 @@
+{
+ "id": "reel_r086_ironwood_przerebel_27",
+ "catalogue": {
+  "id": "R086",
+  "row": "2.7",
+  "source": "https://www.fishusa.com/13-Fishing-Descent-Aluminum-Inline-Reel/",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_ice_inline",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "ice_inline",
+ "display": {
+  "brand": "IRONWOOD",
+  "model": "PRZERĘBEL",
+  "size_label": "2.7",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 5102,
+ "real": {
+  "spool_diameter_mm": 54.0,
+  "gear_ratio": 2.7,
+  "mass_g": 201,
+  "drag_kg": 2.0,
+  "line": "2 lb-320 m, 4 lb-192 m, 6 lb-137 m",
+  "capacity_rows_mm_m": [
+   [
+    0.13,
+    320
+   ],
+   [
+    0.18,
+    192
+   ],
+   [
+    0.23,
+    137
+   ]
+  ]
+ },
+ "geometry": {
+  "spool_width": 16.2,
+  "core_radius": 22.157,
+  "flange_thickness": 1.6,
+  "ports": 6,
+  "port_radius": 0.36,
+  "crank_axis": [
+   -0.18,
+   -0.22
+  ],
+  "crank_arm": 30.7,
+  "crank_rest_deg": 250.0,
+  "star_radius": 11.9,
+  "trigger": false,
+  "plate_ports": 5,
+  "guard_span": [
+   200.0,
+   350.0
+  ]
+ },
+ "line_check_mm": [
+  0.13,
+  0.18,
+  0.23
+ ],
+ "finish": {
+  "Frame": {
+   "kind": "anodized",
+   "colour": [
+    0.06,
+    0.07,
+    0.09
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "anodized",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.22,
+   "axis": "X",
+   "turned": true
+  },
+  "StarDrag": {
+   "kind": "anodized",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.25,
+   "axis": "X",
+   "turned": true
+  },
+  "Crank": {
+   "kind": "anodized",
+   "colour": [
+    0.06,
+    0.07,
+    0.09
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": true
+  },
+  "Knob": {
+   "kind": "eva",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.5,
+   "axis": "Y",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 120000,
+  "lod1": 50000,
+  "lod2": 15000
+ },
+ "animation": {
+  "crank": "forward (the knob over the top towards the rod tip)",
+  "spool_per_crank": 2.7,
+  "spool": "about X"
+ },
+ "dimension_status": "P: gear ratio 2.7 (the model's code, as the catalogue reads it), mass 201 g, drag 2.0 kg, capacity 2 lb-320 m, 4 lb-192 m, 6 lb-137 m; D: core 22.16 from the mean of the capacity rows (packing 0.85; the rows disagree by up to 29 %; US line classes as mono, S); W: spool diameter 54.0 and winding width 10.0 (no free photographs of ice reels and no published size), every frame, guard, eye, crank and proportion",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; no photographs (none under a free licence): an original design from the catalogue's numbers"
+}

@@ -4,8 +4,14 @@
  "Size": 8.0,
  "RealSize": 4,
  "Strength": 6.88,
- "WeightG": 0.297,
+ "WeightG": 0.0929,
  "Price": 13,
  "RequiredLevel": 2,
- "Description": "Rozmiar #4, drut 0.62 mm, wytrzymałość 6.9 kg, 0.30 g. Mocny na karpia, lina i większe ryby z dna."
+ "Stars": 3,
+ "Series": "kaminari_iseama",
+ "Pattern": "iseama",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.616,
+ "Description": "Rozmiar #4, iseama, czarny nikiel, średni drut 0.62 mm, jakość 3/5. Wytrzymałość 6.9 kg, rozgina się od 5.5 kg, trwałość dobra, 0.093 g. Mocny na karpia, lina i większe ryby z dna."
 }

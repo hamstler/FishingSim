@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Octopus #8 · haczyk"
+Size = 6.0
+RealSize = 8
+Strength = 4.47
+WeightG = 0.0412
+Price = 10
+RequiredLevel = 1
+Stars = 3
+Series = "borealis_octopus"
+Pattern = "octopus"
+Eye = "ring"
+Finish = "black_nickel"
+WireMm = 0.501
+Description = "Rozmiar #8, octopus, czarny nikiel, średni drut 0.50 mm, jakość 3/5. Wytrzymałość 4.5 kg, rozgina się od 3.6 kg, trwałość dobra, 0.041 g. Krótki trzonek, odgięte oczko, na żywca i drapieżnika."

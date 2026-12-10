@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Worm Offset #1 · haczyk"
+Size = 9.0
+RealSize = 1
+Strength = 11.84
+WeightG = 0.1829
+Price = 27
+RequiredLevel = 4
+Stars = 4
+Series = "ironwood_worm"
+Pattern = "worm_offset"
+Eye = "ring"
+Finish = "blue"
+WireMm = 0.738
+Description = "Rozmiar #1, offset, niebieski, średni drut 0.74 mm, jakość 4/5. Wytrzymałość 11.8 kg, rozgina się od 10.2 kg, trwałość wysoka, 0.18 g. Załamany trzonek pod gumę na offset."

@@ -1,0 +1,71 @@
+{
+ "id": "bait_ciasto",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "paste",
+ "game_bait_id": "ciasto",
+ "hook": "hook_chinu_10_blacknickel",
+ "seed": 3,
+ "budget_tris": 2500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "paste": {
+  "what": "vanilla paste (bread, flour, honey)",
+  "size_mm": [
+   9.5,
+   8.5,
+   10.5
+  ],
+  "centre_at": 0.5,
+  "toward_gape": 0.45,
+  "shift_mm": [
+   0.6,
+   0,
+   -0.4
+  ],
+  "lump": 0.05,
+  "status": "S: a paste ball the size of a pea to a hazelnut; colours P",
+  "colour": [
+   0.93,
+   0.83,
+   0.58
+  ],
+  "colour_fleck": [
+   0.76,
+   0.6,
+   0.36
+  ],
+  "fleck_level": 0.55,
+  "finger_flats": [
+   [
+    0,
+    1,
+    0.2
+   ],
+   [
+    0,
+    -1,
+    0.1
+   ]
+  ],
+  "around": 72,
+  "rings": 56
+ },
+ "macros": [
+  {
+   "name": "ball",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 8.0,
+   "view": "q34"
+  }
+ ]
+}

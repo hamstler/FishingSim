@@ -1,0 +1,193 @@
+{
+ "generator": "lure_factory",
+ "generator_version": "0.6.0",
+ "type": "lure",
+ "family": "wobbler",
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the tow point (line tie ring)",
+ "hollow_mats": [
+  "body_paint"
+ ],
+ "wear": "new",
+ "lod": "master",
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "id": "lure_vib_70_silver",
+ "shape": "vib",
+ "category": "wobbler_lipless_vib",
+ "display": {
+  "brand": "Kawase",
+  "model": "Shindō Vib",
+  "size_label": "70 S",
+  "colour": "srebrna"
+ },
+ "game_item": "l_wobbler_vib_7_srebrna",
+ "weight_g": 18,
+ "seed": 7301,
+ "mass_note": "hollow body with a lead chin weight and rattles: not computed from the outer volume",
+ "dimension_status": "(S) 70 mm lipless vibration lure class (tall flat body, height ~40 % of the length, width ~13 %, line tie on the back behind the head); (P) station table, tie place, eye place. No maker's drawings.",
+ "body": {
+  "length": 70.0,
+  "nose_round": 0.08,
+  "tail_round": 0.03,
+  "gill": {
+   "u": 0.21,
+   "bulge": 0.06,
+   "height": 0.16,
+   "edge": 0.005
+  },
+  "stations": [
+   [
+    0.0,
+    0.06,
+    -0.1,
+    0.03,
+    2.3
+   ],
+   [
+    0.05,
+    0.125,
+    -0.17,
+    0.05,
+    2.6
+   ],
+   [
+    0.14,
+    0.172,
+    -0.212,
+    0.061,
+    2.9
+   ],
+   [
+    0.26,
+    0.19,
+    -0.216,
+    0.065,
+    3.0
+   ],
+   [
+    0.4,
+    0.18,
+    -0.2,
+    0.063,
+    3.0
+   ],
+   [
+    0.55,
+    0.15,
+    -0.175,
+    0.056,
+    2.9
+   ],
+   [
+    0.7,
+    0.11,
+    -0.135,
+    0.045,
+    2.6
+   ],
+   [
+    0.84,
+    0.07,
+    -0.09,
+    0.03,
+    2.3
+   ],
+   [
+    0.94,
+    0.046,
+    -0.06,
+    0.018,
+    2.1
+   ],
+   [
+    1.0,
+    0.037,
+    -0.048,
+    0.012,
+    2.0
+   ]
+  ]
+ },
+ "mesh": {
+  "nu": 240,
+  "nv": 128
+ },
+ "eye": {
+  "t": 0.11,
+  "h": 0.25,
+  "diameter": 4.6,
+  "dimple": 0.6,
+  "sink": 0.55
+ },
+ "line_tie": {
+  "at": "back",
+  "t": 0.2,
+  "lean": 0.25,
+  "inner_d": 1.7,
+  "wire_d": 0.8,
+  "stem": 3.0,
+  "ring": "#2"
+ },
+ "hooks": [
+  {
+   "at": "belly",
+   "eye_inner_d": 1.9,
+   "eye_wire_d": 0.8,
+   "ring": "#3",
+   "treble": "#6",
+   "phase": 30,
+   "t": 0.33
+  },
+  {
+   "at": "tail",
+   "eye_inner_d": 1.9,
+   "eye_wire_d": 0.8,
+   "ring": "#3",
+   "treble": "#6",
+   "phase": 90
+  }
+ ],
+ "pose": {
+  "hook_trail_deg": 10,
+  "tail_trail_deg": 20
+ },
+ "finish": {
+  "kind": "hard_paint",
+  "pattern": "plain",
+  "back": [
+   0.2,
+   0.27,
+   0.38
+  ],
+  "flank": [
+   0.8,
+   0.82,
+   0.85
+  ],
+  "belly": [
+   0.95,
+   0.95,
+   0.95
+  ],
+  "foil": "holo_scale",
+  "foil_show": 0.7,
+  "foil_saturation": 0.1,
+  "gill": true,
+  "gill_u": 0.21,
+  "gill_bulge": 0.06,
+  "clear_coat": 1.0,
+  "length_mm": 70,
+  "girth_mm": 58,
+  "scale_mm": 1.0
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 4000,
+  "lod3": 2200
+ },
+ "references": "type study only (lipless vibration lure class); no product copied"
+}

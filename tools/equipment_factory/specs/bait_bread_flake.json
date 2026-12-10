@@ -1,0 +1,70 @@
+{
+ "id": "bait_bread_flake",
+ "generator": "bait_build",
+ "generator_version": "0.3.3",
+ "kind": "bread",
+ "game_bait_id": "bread",
+ "hook": "hook_chinu_10_spade_nickel",
+ "seed": 6,
+ "bread": {
+  "what": "a flake of white loaf crumb pinched on the shank",
+  "size_mm": [
+   10.0,
+   4.6,
+   10.5
+  ],
+  "status": "S/P: thumbnail-sized flake as anglers pinch it; crumb pores 0.3-1.5 mm (P)",
+  "centre_on_shank": 0.36,
+  "back_offset_mm": 1.3,
+  "pinch": 0.5,
+  "pore_scale": 1.15,
+  "pore_depth": 0.4,
+  "colour": [
+   0.9,
+   0.86,
+   0.76
+  ],
+  "colour_pore": [
+   0.6,
+   0.55,
+   0.44
+  ],
+  "around": 180,
+  "rings": 140,
+  "lump": 0.25,
+  "rim_lump": 1.3
+ },
+ "budget_tris": 3500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "q34_back",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "crumb",
+   "at": "BaitHeld",
+   "offset": [
+    -2.5,
+    0,
+    1.0
+   ],
+   "radius_mm": 4.0,
+   "view": "q34"
+  },
+  {
+   "name": "point",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -1.5
+   ],
+   "radius_mm": 4.0,
+   "view": "side"
+  }
+ ],
+ "bake_depth_mm": 0.7
+}

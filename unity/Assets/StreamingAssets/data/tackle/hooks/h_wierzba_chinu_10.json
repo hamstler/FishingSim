@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Wierzba Chinu #10 · haczyk",
+ "Size": 5.0,
+ "RealSize": 10,
+ "Strength": 2.6,
+ "WeightG": 0.0306,
+ "Price": 5,
+ "RequiredLevel": 1,
+ "Stars": 1,
+ "Series": "wierzba_chinu",
+ "Pattern": "chinu",
+ "Eye": "ring",
+ "Finish": "black_nickel",
+ "WireMm": 0.447,
+ "Description": "Rozmiar #10, chinu, czarny nikiel, średni drut 0.45 mm, jakość 1/5. Wytrzymałość 2.6 kg, rozgina się od 1.8 kg, trwałość niska, 0.031 g. Uniwersalny i tani, na spławik i grunt."
+}

@@ -1,0 +1,66 @@
+{
+ "id": "bait_konopie",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "seeds",
+ "game_bait_id": "konopie",
+ "hook": "hook_sode_16_red",
+ "seed": 2,
+ "budget_tris": 1500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "seed_bait": {
+  "what": "cooked hemp seed, split",
+  "shape": "hemp",
+  "material": "hemp",
+  "length_mm": 4.6,
+  "width_mm": 3.9,
+  "thickness_mm": 3.3,
+  "split_mm": 1.2,
+  "status": "S: hemp achenes 3.5-5 mm long; split when cooked; colours P",
+  "colour": [
+   0.37,
+   0.35,
+   0.27
+  ],
+  "colour_vein": [
+   0.16,
+   0.13,
+   0.08
+  ],
+  "colour_kernel": [
+   0.95,
+   0.93,
+   0.86
+  ],
+  "around": 40,
+  "rings": 30
+ },
+ "places": [
+  {
+   "at": 0.5,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 0,
+   "pierce_from_centre_mm": 1.2
+  }
+ ],
+ "macros": [
+  {
+   "name": "seeds",
+   "at": "BaitHeld",
+   "offset": [
+    1.5,
+    0,
+    0
+   ],
+   "radius_mm": 4.5,
+   "view": "q34"
+  }
+ ],
+ "note": "one seed on a #16 (the usual hemp hookbait): the bend sits in the split, the point stays out"
+}

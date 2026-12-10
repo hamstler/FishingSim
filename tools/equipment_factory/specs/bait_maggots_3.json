@@ -1,0 +1,90 @@
+{
+ "id": "bait_maggots_3",
+ "generator": "bait_build",
+ "generator_version": "0.1.0",
+ "kind": "maggots",
+ "game_bait_id": "maggot",
+ "hook": "hook_sode_16_red",
+ "seed": 5,
+ "maggot": {
+  "species": "Calliphora vicina larva, third instar (biały robak)",
+  "length_mm": 17.0,
+  "diameter_mm": 3.7,
+  "segments": 12,
+  "curl": 0.026,
+  "end_round": 0.3,
+  "end_skin_mm": 0.7,
+  "status": "S: commercial bait maggots 15-20 mm x 3.5-4.5 mm; 12 visible segments; posterior spiracles on the flat end face; colours P",
+  "colour": [
+   0.86,
+   0.8,
+   0.66
+  ],
+  "colour_gut": [
+   0.45,
+   0.36,
+   0.27
+  ],
+  "around": 32,
+  "edge_offset": 0.55
+ },
+ "places": [
+  {
+   "at": 0.36,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": -40,
+   "roll_deg": 0
+  },
+  {
+   "at": 0.5,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 5,
+   "roll_deg": 120
+  },
+  {
+   "at": 0.64,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 45,
+   "roll_deg": 240
+  }
+ ],
+ "budget_tris": 3000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "q34_back",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "hooking",
+   "at": "BendBottom",
+   "offset": [
+    0,
+    0,
+    -1.0
+   ],
+   "radius_mm": 4.5,
+   "view": "low"
+  },
+  {
+   "name": "spade_knot",
+   "at": "SpadeTop",
+   "offset": [
+    0,
+    0,
+    -1.5
+   ],
+   "radius_mm": 3.0,
+   "view": "front"
+  }
+ ],
+ "auto_place": true,
+ "auto_tries": 400,
+ "contact_mm": 0.35,
+ "swing_limit_deg": 55
+}

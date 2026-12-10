@@ -1,0 +1,170 @@
+{
+ "id": "reel_r050_ostoja_puszka_100",
+ "catalogue": {
+  "id": "R050",
+  "row": "100",
+  "source": "https://www.daiwa.com/scandinavia/product/25voccn",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_spincast",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "spincast",
+ "display": {
+  "brand": "OSTOJA",
+  "model": "PUSZKA",
+  "size_label": "100",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 5001,
+ "real": {
+  "spool_diameter_mm": 48.6,
+  "winding_diameter_mm": 46.6,
+  "gear_ratio": 4.3,
+  "retrieve_cm": 63,
+  "mass_g": 270,
+  "line": "0.28-90",
+  "capacity_rows_mm_m": [
+   [
+    0.28,
+    90
+   ]
+  ]
+ },
+ "geometry": {
+  "spool_width": 11.4,
+  "core_radius": 14.036,
+  "flange_thickness": 1.4,
+  "mount": "over",
+  "drag": "dial",
+  "crank_arm": 38.9,
+  "knob_length": 21.4,
+  "star_radius": 0.5,
+  "button_radius": 0.42,
+  "nose_hole": 3.57,
+  "cover_grooves": [
+   0.35,
+   0.62
+  ],
+  "nose_out": 0.26,
+  "dome_n": 2.4
+ },
+ "line_check_mm": [
+  0.28
+ ],
+ "finish": {
+  "Body": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.42,
+   "axis": "Y",
+   "turned": true
+  },
+  "Cover": {
+   "kind": "brushed",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.22,
+   "axis": "Y",
+   "turned": true
+  },
+  "LineRing": {
+   "kind": "polished",
+   "colour": [
+    0.86,
+    0.86,
+    0.88
+   ],
+   "rough": 0.06,
+   "axis": "Y",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.06,
+    0.062,
+    0.066
+   ],
+   "rough": 0.5,
+   "axis": "Y",
+   "turned": true
+  },
+  "Rotor": {
+   "kind": "brushed",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.25,
+   "axis": "Y",
+   "turned": true
+  },
+  "Crank": {
+   "kind": "polished",
+   "colour": [
+    0.7,
+    0.71,
+    0.73
+   ],
+   "rough": 0.12,
+   "axis": "X",
+   "turned": true
+  },
+  "Knob": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.025,
+    0.026,
+    0.028
+   ],
+   "rough": 0.4,
+   "axis": "Y",
+   "turned": true
+  },
+  "Button": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.55,
+    0.06,
+    0.04
+   ],
+   "rough": 0.35,
+   "axis": "Y",
+   "turned": true
+  },
+  "DragDial": {
+   "kind": "satin_plastic",
+   "colour": [
+    0.55,
+    0.06,
+    0.04
+   ],
+   "rough": 0.4,
+   "axis": "X",
+   "turned": true
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 150000,
+  "lod1": 60000,
+  "lod2": 18000
+ },
+ "animation": {
+  "crank": "forward (the knob over the top towards the rod tip)",
+  "rotor_per_crank": 4.3,
+  "spool": "fixed while reeling; turns about Y only when the drag slips",
+  "release": "thumb button pressed forwards (ButtonTravel) and held through the cast"
+ },
+ "dimension_status": "P: gear ratio 4.3, retrieve 63 cm, mass 270 g, capacity 0.28-90; D: spool flange = winding diameter 46.6 / 2 + 1 mm, core 14.04 and width 11.4 from the capacity (packing 0.85, the width chosen for a core of 0.6 R, the core solved for it; US line classes as mono 2 lb = 0.13 mm, 4 lb = 0.18 mm, 6 lb = 0.23 mm, 8 lb = 0.25 mm, 10 lb = 0.28 mm, 12 lb = 0.3 mm, 15 lb = 0.33 mm, 20 lb = 0.38 mm (S)); S: head, cover, body, stem, foot and crank proportioned to the spool from the free-licence photos build/reel_refs/R078 and R080; W: profiles, grooves, drag dial, button / trigger, palette",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; build/reel_refs/R078 (CC0), R080 (CC BY-SA 4.0); proportions only, original design"
+}

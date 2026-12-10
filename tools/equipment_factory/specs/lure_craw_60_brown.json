@@ -1,0 +1,159 @@
+{
+ "id": "lure_craw_60_brown",
+ "generator": "lure_factory",
+ "generator_version": "0.7.0",
+ "type": "lure",
+ "family": "softbait_jig",
+ "shape": "craw",
+ "category": "softbait_craw_on_round_jig",
+ "display": {
+  "brand": "Bayou Bill",
+  "model": "Mud Craw",
+  "size_label": "6 cm / 8 g",
+  "colour": "brązowy"
+ },
+ "game_item": "l_softbait_craw_6_brazowy",
+ "weight_g": 8,
+ "seed": 9601,
+ "units": "mm; +Y up, +Z nose (towards the line), +X the lure's left; root origin = the jig eye's tow point",
+ "dimension_status": "(S) soft craw class (segmented tail threaded on the hook, claws trailing), round jig head 8 g with hook #1; (P) body stations, claw and leg sizes. No maker's drawings.",
+ "mass_note": "the game's WeightG is the jig head's; the soft body adds its own mass",
+ "jig_head": {
+  "weight_g": 8,
+  "hook_mass_g": 0.45,
+  "collar_r": 1.9,
+  "collar_len": 5.0,
+  "hook": "#1",
+  "mat": "lead_paint",
+  "eye_d": 3.4,
+  "eye_angle": 58,
+  "eye_elev": 16
+ },
+ "soft_body": {
+  "length": 38.0,
+  "nose_round": 0.03,
+  "tail_round": 0.06,
+  "stations": [
+   [
+    0.0,
+    0.07,
+    -0.07,
+    0.07,
+    2.0
+   ],
+   [
+    0.1,
+    0.085,
+    -0.08,
+    0.095,
+    2.2
+   ],
+   [
+    0.45,
+    0.1,
+    -0.09,
+    0.13,
+    2.4
+   ],
+   [
+    0.7,
+    0.115,
+    -0.1,
+    0.15,
+    2.4
+   ],
+   [
+    0.88,
+    0.11,
+    -0.095,
+    0.14,
+    2.3
+   ],
+   [
+    1.0,
+    0.07,
+    -0.06,
+    0.09,
+    2.1
+   ]
+  ],
+  "rings": {
+   "t0": 0.08,
+   "t1": 0.55,
+   "count": 6,
+   "depth": 0.08,
+   "width": 0.18
+  },
+  "tail": {
+   "kind": "craw",
+   "shoulder_t": 0.9,
+   "spread_deg": 22.0,
+   "arm_len": 7.0,
+   "arm_r": 1.3,
+   "claw_len": 20.0,
+   "claw_w": 8.5,
+   "claw_thick": 2.0,
+   "leg_len": 7.0,
+   "leg_r": 0.55,
+   "legs_t": [
+    0.62,
+    0.71,
+    0.8
+   ],
+   "antenna_len": 24.0,
+   "antenna_r": 0.45
+  },
+  "bone_t": [
+   0.3,
+   0.55,
+   0.8
+  ]
+ },
+ "finish": {
+  "kind": "soft",
+  "soft_colour": [
+   0.13,
+   0.065,
+   0.025
+  ],
+  "pearl": 0.02,
+  "pearl_colour": [
+   0.6,
+   0.45,
+   0.3
+  ],
+  "glitter": 0.05,
+  "flake_mm": 0.25,
+  "glitter_colour": [
+   0.35,
+   0.12,
+   0.03
+  ],
+  "sss": 0.45,
+  "head_colour": [
+   0.1,
+   0.05,
+   0.02
+  ],
+  "head_eye": [
+   0.89,
+   0.69,
+   0.03
+  ],
+  "sss_mm": 1.2
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2000,
+  "lod3": 900
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "references": "type study only (soft craw class); no product copied. docs/FishingEquipmentFactory/LURE_GENERATOR_SPEC.md"
+}

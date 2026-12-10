@@ -1,0 +1,76 @@
+{
+ "series": "wobbler_popper",
+ "base_spec": "lure_popper_60_white_red",
+ "id": "lure_popper_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_popper_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "45",
+   "length": 45,
+   "weight_g": 5,
+   "label": "45 F",
+   "set": {
+    "hooks/*/treble": "#10",
+    "hooks/*/ring": "#1",
+    "line_tie/ring": "#1"
+   }
+  },
+  {
+   "key": "60",
+   "length": 60,
+   "weight_g": 9,
+   "label": "60 F",
+   "game_size": "6"
+  },
+  {
+   "key": "80",
+   "length": 80,
+   "weight_g": 15,
+   "label": "80 F",
+   "set": {
+    "hooks/*/treble": "#6",
+    "hooks/*/ring": "#3",
+    "line_tie/ring": "#3"
+   }
+  },
+  {
+   "key": "100",
+   "length": 100,
+   "weight_g": 24,
+   "label": "100 F",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "bialy_z_czerwona_glowa",
+   "base": true
+  },
+  {
+   "key": "zaba"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "kosc"
+  },
+  {
+   "key": "tygrys_fluo"
+  },
+  {
+   "key": "clown"
+  },
+  {
+   "key": "ploc"
+  },
+  {
+   "key": "okon"
+  }
+ ]
+}

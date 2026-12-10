@@ -1,0 +1,1121 @@
+{
+ "id": "rod_karp_classic_300",
+ "generator": "cad/rod_spin.py",
+ "generator_version": "0.4.0",
+ "type": "rod",
+ "category": "carp",
+ "display": {
+  "brand": "OSTOJA",
+  "model": "KARP CLASSIC",
+  "label": "KARP CLASSIC 300 2.75 lb",
+  "markings": [
+   "3.00 m",
+   "2.75 lb",
+   "MODERATE",
+   "2 pcs",
+   "LINE 10-15 lb"
+  ]
+ },
+ "seed": 0,
+ "lod": "master",
+ "units": "mm",
+ "dimension_status": "(S) typical of the category (ROD_MARKET_STUDY.md), no maker's drawing; (W) blank diameters from the bend solver (rod_bend); (P) the generator's own choice",
+ "frame": {
+  "note": "The game's RodRig frame (Fishing.cs: ButtY, BlankStart, SegmentLength): blank along +Y, guides and the reel at -Z, mm. Exported GLB = this frame in metres (glTF +Y up, same handedness as Godot's rig; glTFast mirrors x, the rod is symmetric).",
+  "butt_y": -330.0,
+  "seat_centre_y": 100.0,
+  "blank_start_y": 250.0,
+  "joints": 10
+ },
+ "rod": {
+  "length": 3000.0,
+  "pieces": 2,
+  "casting_weight_g": null,
+  "test_curve_lb": 2.75,
+  "line_lb": [
+   10,
+   15
+  ],
+  "action": "Moderate",
+  "power": "2.75 lb"
+ },
+ "blank": {
+  "butt_diameter": 14.85,
+  "tip_diameter": 3.06,
+  "butt_end_s": 4.0,
+  "profile_samples": 40,
+  "profile": [
+   [
+    0.0,
+    14.85
+   ],
+   [
+    0.0167,
+    14.558
+   ],
+   [
+    0.0333,
+    14.269
+   ],
+   [
+    0.05,
+    13.983
+   ],
+   [
+    0.0667,
+    13.698
+   ],
+   [
+    0.0833,
+    13.416
+   ],
+   [
+    0.1,
+    13.137
+   ],
+   [
+    0.1167,
+    12.86
+   ],
+   [
+    0.1333,
+    12.586
+   ],
+   [
+    0.15,
+    12.314
+   ],
+   [
+    0.1667,
+    12.045
+   ],
+   [
+    0.1833,
+    11.779
+   ],
+   [
+    0.2,
+    11.515
+   ],
+   [
+    0.2167,
+    11.254
+   ],
+   [
+    0.2333,
+    10.995
+   ],
+   [
+    0.25,
+    10.74
+   ],
+   [
+    0.2667,
+    10.487
+   ],
+   [
+    0.2833,
+    10.237
+   ],
+   [
+    0.3,
+    9.989
+   ],
+   [
+    0.3167,
+    9.745
+   ],
+   [
+    0.3333,
+    9.503
+   ],
+   [
+    0.35,
+    9.265
+   ],
+   [
+    0.3667,
+    9.029
+   ],
+   [
+    0.3833,
+    8.797
+   ],
+   [
+    0.4,
+    8.567
+   ],
+   [
+    0.4167,
+    8.341
+   ],
+   [
+    0.4333,
+    8.117
+   ],
+   [
+    0.45,
+    7.897
+   ],
+   [
+    0.4667,
+    7.68
+   ],
+   [
+    0.4833,
+    7.467
+   ],
+   [
+    0.5,
+    7.256
+   ],
+   [
+    0.5167,
+    7.05
+   ],
+   [
+    0.5333,
+    6.846
+   ],
+   [
+    0.55,
+    6.646
+   ],
+   [
+    0.5667,
+    6.45
+   ],
+   [
+    0.5833,
+    6.258
+   ],
+   [
+    0.6,
+    6.069
+   ],
+   [
+    0.6167,
+    5.884
+   ],
+   [
+    0.6333,
+    5.702
+   ],
+   [
+    0.65,
+    5.525
+   ],
+   [
+    0.6667,
+    5.352
+   ],
+   [
+    0.6833,
+    5.183
+   ],
+   [
+    0.7,
+    5.019
+   ],
+   [
+    0.7167,
+    4.859
+   ],
+   [
+    0.7333,
+    4.703
+   ],
+   [
+    0.75,
+    4.552
+   ],
+   [
+    0.7667,
+    4.406
+   ],
+   [
+    0.7833,
+    4.265
+   ],
+   [
+    0.8,
+    4.129
+   ],
+   [
+    0.8167,
+    3.999
+   ],
+   [
+    0.8333,
+    3.874
+   ],
+   [
+    0.85,
+    3.755
+   ],
+   [
+    0.8667,
+    3.643
+   ],
+   [
+    0.8833,
+    3.537
+   ],
+   [
+    0.9,
+    3.438
+   ],
+   [
+    0.9167,
+    3.347
+   ],
+   [
+    0.9333,
+    3.265
+   ],
+   [
+    0.95,
+    3.192
+   ],
+   [
+    0.9667,
+    3.131
+   ],
+   [
+    0.9833,
+    3.083
+   ],
+   [
+    1.0,
+    3.056
+   ]
+  ],
+  "ferrules": [
+   {
+    "type": "put_over",
+    "female_s": 1452.8,
+    "overlap": 94.3,
+    "wall": 0.54,
+    "flare_run": 65.3,
+    "mouth_round": 0.35,
+    "clearance": 0.03,
+    "whip_width": 16.0,
+    "whip_thickness": 0.22
+   }
+  ]
+ },
+ "handle": {
+  "butt_cap": {
+   "y0": -330.0,
+   "y1": -312.0,
+   "diameter": 26.2,
+   "end_round": 4.2,
+   "logo_pocket_d": 14.0,
+   "logo_pocket_depth": 0.8,
+   "logo_disc_t": 0.6
+  },
+  "rear_grip": {
+   "material": "eva",
+   "y0": -312.0,
+   "y1": 22.0,
+   "profile": [
+    [
+     0,
+     24.6
+    ],
+    [
+     0.1,
+     25.8
+    ],
+    [
+     0.45,
+     25.0
+    ],
+    [
+     1,
+     22.0
+    ]
+   ],
+   "end_round": 1.2
+  },
+  "lower_grip": null,
+  "fore_grip": {
+   "material": "eva",
+   "y0": 148.0,
+   "y1": 242.0,
+   "profile": [
+    [
+     0,
+     22.0
+    ],
+    [
+     0.15,
+     22.6
+    ],
+    [
+     0.4,
+     21.4
+    ],
+    [
+     0.8,
+     18.0
+    ],
+    [
+     1,
+     16.4
+    ]
+   ],
+   "end_round": 1.2
+  },
+  "trims": [],
+  "winding_check": {
+   "y0": 242.0,
+   "y1": 250.0,
+   "d0": 16.2,
+   "d1": 13.02,
+   "round": 0.5
+  },
+  "hook_keeper": {
+   "y": 262.0,
+   "foot_length": 7.0,
+   "loop_diameter": 5.0,
+   "wire": 0.8
+  }
+ },
+ "seat": {
+  "type": "pipe_downlocking",
+  "body_y0": 22.0,
+  "body_y1": 144.0,
+  "body_diameter": 20.5,
+  "thread": {
+   "y0": 24.0,
+   "y1": 60.0,
+   "core_diameter": 17.4,
+   "major_diameter": 19.0,
+   "pitch": 1.5,
+   "flank_deg": 60.0,
+   "hidden_run": 1.5
+  },
+  "nut": {
+   "y0": 36.0,
+   "y1": 60.0,
+   "diameter": 25.0,
+   "flutes": 24,
+   "flute_width": 1.3,
+   "flute_depth": 0.55,
+   "round": 1.2
+  },
+  "sliding_hood": {
+   "y0": 60.0,
+   "y1": 80.0,
+   "back_diameter": 22.4,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "fixed_hood": {
+   "y0": 120.0,
+   "y1": 144.0,
+   "back_diameter": 21.6,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "foot": {
+   "length": 60.0,
+   "width": 18.0,
+   "thickness": 3.2,
+   "seat_radius": 13.0,
+   "clearance": 0.25
+  },
+  "grip_grooves": {
+   "y0": 86.0,
+   "y1": 116.0,
+   "count": 7,
+   "width": 1.4,
+   "depth": 0.45,
+   "sector_deg": 150.0
+  },
+  "channel": {
+   "depth": 0.6,
+   "note": "trough for the foot (R seat_radius) between the hoods, (W)"
+  },
+  "window": {
+   "y0": 91.0,
+   "y1": 111.0,
+   "width": 6.5,
+   "edge_round": 0.35,
+   "note": "blank shows through the barrel top, (W)"
+  }
+ },
+ "guides": {
+  "layout": "geometric_from_tip",
+  "stripper_from_seat": 930.0,
+  "first_gap": 137.0,
+  "sizes": [
+   50,
+   25,
+   12,
+   12,
+   12
+  ],
+  "heights": [
+   60.0,
+   33.4,
+   12.4,
+   12.4,
+   12.4
+  ],
+  "frames": [
+   "two_leg",
+   "two_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg"
+  ],
+  "insert_id_ratio": 0.62,
+  "band_ratio": 0.085,
+  "ring_width_ratio": 0.1,
+  "foot_length_ratio": 0.5,
+  "foot_width_ratio": 0.16,
+  "foot_thickness": 0.55,
+  "leg_section": [
+   1.45,
+   0.85
+  ],
+  "tip_top": {
+   "size": 8,
+   "tube_length": 9.0,
+   "tube_wall": 0.3
+  },
+  "leg_width": [
+   0.12,
+   0.4
+  ],
+  "two_leg_width": [
+   0.06,
+   0.7
+  ],
+  "two_leg_psi": 52,
+  "rib": 0.35,
+  "note_v02": "frames: one stamped strip (foot -> leg); two_leg = KL-like web with a pressed rib splitting into two legs (W)"
+ },
+ "whipping": {
+  "thread_coat": 0.16,
+  "before_toe": 2.0,
+  "leg_gap": 0.8,
+  "shoulder_deg": 28.0,
+  "trim_band": 1.2,
+  "end_taper": 0.6,
+  "resin_run": 0.35
+ },
+ "line_path_check": {
+  "reel_line_exit_rig_mm": [
+   0.0,
+   140.0,
+   -61.8
+  ],
+  "note": "approx. top of the factory reel V0.2's spool lip on this seat (ReelFoot at ReelMount z -10.25, spool axis 77 mm below the foot, lip radius 24.8, lip ~40 mm ahead of the seat centre); checked again when the reel is fitted"
+ },
+ "wear": "new",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 80000,
+  "lod1": 20000,
+  "lod2": 6000,
+  "lod3": 1500
+ },
+ "tessellation": {
+  "master": [
+   0.01,
+   0.1
+  ],
+  "game": [
+   0.05,
+   0.3
+  ],
+  "game_small": [
+   0.1,
+   0.75
+  ],
+  "small_materials": [
+   "metal_frame",
+   "ceramic",
+   "thread",
+   "thread_trim",
+   "epoxy"
+  ],
+  "note": "[linear mm, angular rad]; the B-rep is re-meshed from scratch for each (OCC keeps the first triangulation otherwise)",
+  "overrides": {
+   "SeatBody": [
+    0.06,
+    0.45
+   ],
+   "HookKeeper_Frame": [
+    0.12,
+    0.9
+   ],
+   "HookKeeper_Whip": [
+    0.12,
+    0.9
+   ]
+  }
+ },
+ "textures": {
+  "bake": 4096,
+  "game": 2048,
+  "decal": [
+   1024,
+   128
+  ]
+ },
+ "animation": {
+  "bend": "RodBendModel joints Seg0..Seg9 (game), guides children of their section",
+  "nut_turn_per_mm": "1/pitch"
+ },
+ "references": "No product data copied. Category ranges (S): ROD_MARKET_STUDY.md. Own brand OSTOJA (P).",
+ "lods": [
+  {
+   "suffix": "_lod1",
+   "game": [
+    0.4,
+    0.8
+   ],
+   "game_small": [
+    0.6,
+    1.3
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*"
+   ]
+  },
+  {
+   "suffix": "_lod2",
+   "game": [
+    1.6,
+    1.2
+   ],
+   "game_small": [
+    2.6,
+    1.9
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip"
+   ],
+   "lathe": {
+    "segments": 12,
+    "tol": 0.2
+   }
+  },
+  {
+   "suffix": "_lod3",
+   "game": [
+    3.0,
+    1.5
+   ],
+   "game_small": [
+    3.0,
+    1.5
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip",
+    "Guide*_Frame",
+    "TipTop_*",
+    "Nut",
+    "SlidingHood",
+    "FixedHood"
+   ],
+   "lathe": {
+    "segments": 10,
+    "tol": 0.4
+   }
+  }
+ ],
+ "materials": {
+  "blank": {
+   "baseColorFactor": [
+    0.0085,
+    0.0134,
+    0.0066,
+    1
+   ],
+   "roughnessFactor": 0.55,
+   "metallicFactor": 0.0
+  },
+  "thread": {
+   "baseColorFactor": [
+    0.0039,
+    0.0039,
+    0.0039,
+    1
+   ]
+  }
+ },
+ "look": {
+  "blank": [
+   0.09,
+   0.12,
+   0.075
+  ],
+  "finish": 1,
+  "whip": [
+   0.05,
+   0.05,
+   0.05
+  ],
+  "tip": null,
+  "grip": "eva"
+ },
+ "game": {
+  "Kind": 3,
+  "KindName": "Carp",
+  "Length": 3.0,
+  "MaxLoad": 7.48,
+  "Action": 0.658,
+  "ShockAbsorb": 0.271,
+  "CastMult": 1.061,
+  "BlankColor": [
+   0.09,
+   0.12,
+   0.075
+  ],
+  "BlankFinish": 1,
+  "WhipColor": [
+   0.05,
+   0.05,
+   0.05
+  ],
+  "TipColor": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "FoamGrip": true,
+  "JointStiffness": [
+   187.1,
+   123.613,
+   79.349,
+   49.363,
+   29.705,
+   17.292,
+   9.782,
+   5.458,
+   3.114,
+   1.986
+  ]
+ },
+ "bend": {
+  "test_curve_N": 6.728,
+  "test_curve_lb": 1.513,
+  "test_curve_kg": 0.686,
+  "test_angle_deg": 80.0,
+  "top_third_share": 0.55,
+  "half_rotation_point": 0.7,
+  "action_measured": "Moderate",
+  "butt_diameter": 14.85,
+  "tip_diameter": 3.06,
+  "taper_exponent": 1.49,
+  "wall_butt": 1.262,
+  "wall_tip": 0.755,
+  "solid_tip_mm": 0.0,
+  "fibre": "carbon",
+  "tip_fibre": "carbon",
+  "quiver": null,
+  "quiver_rating_oz": null,
+  "top_third_share_with_quiver": null,
+  "test_curve_reached": 1.0,
+  "blank_mass_g": 107.2,
+  "joint_stiffness_Nm_per_rad": [
+   187.1,
+   123.613,
+   79.349,
+   49.363,
+   29.705,
+   17.292,
+   9.782,
+   5.458,
+   3.114,
+   1.986
+  ],
+  "ei_Nm2": [
+   55.10839,
+   46.7825,
+   39.53708,
+   33.25811,
+   27.84052,
+   23.18778,
+   19.21143,
+   15.83068,
+   12.97201,
+   10.56871,
+   8.56059,
+   6.89345,
+   5.51883,
+   4.39355,
+   3.47936,
+   2.74263,
+   2.15396,
+   1.68784,
+   1.3224,
+   1.03906,
+   0.82227,
+   0.65939,
+   0.54065,
+   0.45974
+  ],
+  "curves_m": {
+   "25": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.1008,
+     -0.0004
+    ],
+    [
+     0.2017,
+     -0.0015
+    ],
+    [
+     0.3025,
+     -0.0035
+    ],
+    [
+     0.4033,
+     -0.0066
+    ],
+    [
+     0.504,
+     -0.0107
+    ],
+    [
+     0.6047,
+     -0.0162
+    ],
+    [
+     0.7053,
+     -0.0231
+    ],
+    [
+     0.8058,
+     -0.0316
+    ],
+    [
+     0.906,
+     -0.0421
+    ],
+    [
+     1.0061,
+     -0.0547
+    ],
+    [
+     1.1058,
+     -0.0697
+    ],
+    [
+     1.205,
+     -0.0876
+    ],
+    [
+     1.3036,
+     -0.1086
+    ],
+    [
+     1.4014,
+     -0.1332
+    ],
+    [
+     1.4981,
+     -0.1619
+    ],
+    [
+     1.5933,
+     -0.1949
+    ],
+    [
+     1.6867,
+     -0.2329
+    ],
+    [
+     1.7778,
+     -0.2761
+    ],
+    [
+     1.8661,
+     -0.3248
+    ],
+    [
+     1.9512,
+     -0.3789
+    ],
+    [
+     2.0327,
+     -0.4383
+    ],
+    [
+     2.1107,
+     -0.5021
+    ],
+    [
+     2.1857,
+     -0.5695
+    ],
+    [
+     2.2589,
+     -0.6388
+    ]
+   ],
+   "50": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.1008,
+     -0.0007
+    ],
+    [
+     0.2016,
+     -0.0027
+    ],
+    [
+     0.3024,
+     -0.0064
+    ],
+    [
+     0.4031,
+     -0.0118
+    ],
+    [
+     0.5036,
+     -0.0193
+    ],
+    [
+     0.604,
+     -0.029
+    ],
+    [
+     0.7041,
+     -0.0412
+    ],
+    [
+     0.8038,
+     -0.0563
+    ],
+    [
+     0.9029,
+     -0.0746
+    ],
+    [
+     1.0014,
+     -0.0965
+    ],
+    [
+     1.0988,
+     -0.1224
+    ],
+    [
+     1.1949,
+     -0.1528
+    ],
+    [
+     1.2893,
+     -0.1882
+    ],
+    [
+     1.3815,
+     -0.229
+    ],
+    [
+     1.4709,
+     -0.2756
+    ],
+    [
+     1.5568,
+     -0.3285
+    ],
+    [
+     1.6383,
+     -0.3877
+    ],
+    [
+     1.7148,
+     -0.4534
+    ],
+    [
+     1.7854,
+     -0.5253
+    ],
+    [
+     1.8497,
+     -0.603
+    ],
+    [
+     1.9074,
+     -0.6856
+    ],
+    [
+     1.9591,
+     -0.7722
+    ],
+    [
+     2.0059,
+     -0.8615
+    ],
+    [
+     2.0499,
+     -0.9522
+    ]
+   ],
+   "100": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.1008,
+     -0.0011
+    ],
+    [
+     0.2016,
+     -0.0047
+    ],
+    [
+     0.3022,
+     -0.011
+    ],
+    [
+     0.4026,
+     -0.0203
+    ],
+    [
+     0.5027,
+     -0.0329
+    ],
+    [
+     0.6022,
+     -0.0492
+    ],
+    [
+     0.7009,
+     -0.0696
+    ],
+    [
+     0.7986,
+     -0.0944
+    ],
+    [
+     0.8949,
+     -0.1243
+    ],
+    [
+     0.9894,
+     -0.1594
+    ],
+    [
+     1.0815,
+     -0.2004
+    ],
+    [
+     1.1707,
+     -0.2475
+    ],
+    [
+     1.2561,
+     -0.301
+    ],
+    [
+     1.337,
+     -0.3612
+    ],
+    [
+     1.4124,
+     -0.428
+    ],
+    [
+     1.4816,
+     -0.5013
+    ],
+    [
+     1.5438,
+     -0.5807
+    ],
+    [
+     1.5983,
+     -0.6655
+    ],
+    [
+     1.6449,
+     -0.7549
+    ],
+    [
+     1.6836,
+     -0.8479
+    ],
+    [
+     1.715,
+     -0.9437
+    ],
+    [
+     1.7402,
+     -1.0413
+    ],
+    [
+     1.7607,
+     -1.1401
+    ],
+    [
+     1.7787,
+     -1.2393
+    ]
+   ]
+  },
+  "test_curve_nominal_lb": 2.75
+ },
+ "catalog": {
+  "series": "karp_classic",
+  "existing_in_game": true,
+  "family": "carp",
+  "category": "karpiówka",
+  "description": "Klasyczna, paraboliczna karpiówka z pełną pianką.",
+  "length_m": 3.0,
+  "fibre": "carbon",
+  "tip": "tubular",
+  "handle": "full_eva",
+  "guides": "carp"
+ }
+}

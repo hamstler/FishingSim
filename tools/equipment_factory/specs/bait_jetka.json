@@ -1,0 +1,114 @@
+{
+ "id": "bait_jetka",
+ "generator": "bait_build",
+ "generator_version": "0.3.1",
+ "kind": "mayfly",
+ "game_bait_id": "jetka",
+ "hook": "hook_sode_12_red",
+ "seed": 3,
+ "budget_tris": 5000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "mayfly": {
+  "what": "Ephemera danica adult (green drake)",
+  "body_mm": 20.0,
+  "thorax_mm": 3.0,
+  "wing_mm": 17.0,
+  "tails": 1.15,
+  "leg_mm": 7.0,
+  "status": "S: E. danica body 15-24 mm, forewing 15-22 mm, tails ~ body length; colours P",
+  "colour_abdomen": [
+   0.9,
+   0.84,
+   0.6
+  ],
+  "colour_thorax": [
+   0.42,
+   0.32,
+   0.2
+  ],
+  "colour_marks": [
+   0.25,
+   0.17,
+   0.1
+  ],
+  "colour_wing": [
+   0.66,
+   0.64,
+   0.52
+  ],
+  "colour_vein": [
+   0.28,
+   0.24,
+   0.16
+  ],
+  "colour_costal": [
+   0.78,
+   0.72,
+   0.46
+  ],
+  "colour_spot": [
+   0.18,
+   0.14,
+   0.1
+  ],
+  "hook_at": 0.45
+ },
+ "place": {
+  "at": 0.5,
+  "from": "bend_start",
+  "to": "bend_end",
+  "up": [
+   0,
+   0,
+   1
+  ],
+  "swing_deg": 0
+ },
+ "bake_px": 1024,
+ "lod1_tris": 1500,
+ "macros": [
+  {
+   "name": "thorax",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    2
+   ],
+   "radius_mm": 8.0,
+   "view": "q34"
+  },
+  {
+   "name": "wings",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    9
+   ],
+   "radius_mm": 13.0,
+   "view": "side"
+  }
+ ],
+ "translucent": {
+  "material": "Wing",
+  "light": [
+   0.66,
+   0.64,
+   0.52
+  ],
+  "dark": [
+   0.28,
+   0.24,
+   0.16
+  ],
+  "alpha_clear": 0.4,
+  "alpha_dark": 0.92,
+  "status": "P: E. danica dun wings smoky, see-through between the veins; spots and veins nearly opaque"
+ }
+}

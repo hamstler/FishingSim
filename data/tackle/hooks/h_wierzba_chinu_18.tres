@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Wierzba Chinu #18 · haczyk"
+Size = 1.5
+RealSize = 18
+Strength = 1.10
+WeightG = 0.0054
+Price = 2
+RequiredLevel = 1
+Stars = 1
+Series = "wierzba_chinu"
+Pattern = "chinu"
+Eye = "ring"
+Finish = "black_nickel"
+WireMm = 0.255
+Description = "Rozmiar #18, chinu, czarny nikiel, średni drut 0.26 mm, jakość 1/5. Wytrzymałość 1.1 kg, rozgina się od 0.7 kg, trwałość niska, 0.005 g. Uniwersalny i tani, na spławik i grunt."

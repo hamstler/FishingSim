@@ -171,10 +171,10 @@ namespace FishingSim.Game
             // the name and password are typed); the smoke test and runs without saving play as a guest
             var guess = GuessProfile();
             _guessLocation = guess.Location;
-            if (noSave || Smoke.Enabled)
+            if (noSave || Smoke.Enabled || Marketing.VideoDirector.Enabled)
             {
                 _user = "gość";
-                if (Smoke.Enabled && _locations.Count > 0 && int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LOCATION"), out int location))
+                if ((Smoke.Enabled || Marketing.VideoDirector.Enabled) && _locations.Count > 0 && int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LOCATION"), out int location))
                     _profile.Location = Mathf.Clamp(location, 0, _locations.Count - 1);
                 guess = _profile;
             }
@@ -210,6 +210,19 @@ namespace FishingSim.Game
                 smoke.Player = _player;
                 smoke.Day = _day;
                 smoke.Boat = _boat;
+            }
+            // the Marketing Video Factory's recorder (tools/marketing): plays a video's shots on the game and quits
+            if (Marketing.VideoDirector.Enabled)
+            {
+                var director = gameObject.AddComponent<Marketing.VideoDirector>();
+                director.Ready = () => _world.Ready && _screen == Screen.Play && !_loading;
+                director.EnterPlay = EnterPlay;
+                director.LoadMap = index => StartCoroutine(LoadMap(index, true));
+                director.CurrentMap = () => _loading ? -1 : _loadedLocation;
+                director.Rod = _rod;
+                director.Player = _player;
+                director.Day = _day;
+                director.Boat = _boat;
             }
         }
 
@@ -1169,6 +1182,9 @@ namespace FishingSim.Game
         /// <summary>The smoke test's picture of a shop tab (-1 = none), and of the fisheries' panel.</summary>
         public static int ShopShotTab { get; set; } = -1;
         public static bool ShopAtCounterForShot { get; set; }
+
+        /// <summary>The smoke test's item to show in the shop (an item id), else the first of the tab.</summary>
+        public static string? ShopShotItem { get; set; }
         public static bool ShowTravelForShot { get; set; }
         public static bool ShowJournalForShot { get; set; }
         public static bool ShowCareerForShot { get; set; }
@@ -1205,7 +1221,9 @@ namespace FishingSim.Game
             {
                 _shopTab = ShopShotTab;
                 _atShop = ShopAtCounterForShot;
-                if (_shopSelection == null || HasInventoryItem(_shopSelection))
+                if (ShopShotItem != null && Tackle.Hook(ShopShotItem) is { } shotHook)
+                    _shopSelection = shotHook;
+                else if (_shopSelection == null || HasInventoryItem(_shopSelection))
                     _shopSelection = Tackle.Rods.FirstOrDefault(r => !HasInventoryItem(r) && r.RequiredLevel <= _profile.Level && r.Price <= _profile.Money)
                         ?? Tackle.Rods.FirstOrDefault(r => !HasInventoryItem(r));
                 GUI.BeginGroup(new Rect(0, S(64), w, h - S(64)));
@@ -2492,7 +2510,11 @@ namespace FishingSim.Game
                         ? new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg"),
                             ("Na szpulę", $"{Fishing.CapacityFor(mounted, line.Diameter):0} m ({mounted.DisplayName.Split('·')[0].Trim()})") }
                         : new[] { ("Średnica", $"{line.Diameter:0.00} mm"), ("Wytrzymałość", $"{line.Strength:0.0} kg") },
-                    HookData hook => new[] { ("Masa", $"{hook.WeightG:0.00} g"), ("Wytrzymałość", $"{hook.Strength:0.0} kg") },
+                    HookData hook => new[] { ("Jakość", $"{hook.Stars}/5"), ("Wytrzymałość", $"{Core.Methods.HookQuality.Strength(hook.Strength, _profile.BentOf(hook.ItemId)):0.0} kg"),
+                        ("Rozgina się od", $"{Core.Methods.HookQuality.YieldLoad(hook.Strength, hook.Stars):0.0} kg"),
+                        ("Trwałość", Core.Methods.HookQuality.Durability(hook.Stars)),
+                        ("Drut", $"{hook.WireMm:0.00} mm"), ("Masa", $"{hook.WeightG:0.00#} g"),
+                        ("Stan", HookState(hook.ItemId) is { Length: > 0 } st ? st : "nowy") },
                     BaitData bait when bait.Reusable => new[] { ("Długość", $"{bait.SizeCm:0.#} cm"), ("Masa", $"{bait.WeightG:0.#} g") },
                     _ => Array.Empty<(string, string)>()
                 };
@@ -2561,6 +2583,8 @@ namespace FishingSim.Game
                 LineData { Kind: LineKind.Braid } => "line_braid",
                 LineData { Kind: LineKind.Fluoro } => "line_fluoro",
                 LineData => "line_mono",
+                // a picture per hook series (its shape and colour: tools/equipment_factory/cad/hook_thumbnails.py)
+                HookData hook when hook.Series.Length > 0 && _gearRegions.ContainsKey("hooks/" + hook.Series) => "hooks/" + hook.Series,
                 HookData => "hook",
                 BaitData { Kind: BaitKind.Natural } => "bait_worm",
                 BaitData { Kind: BaitKind.Plant } => "bait_corn",
@@ -2772,7 +2796,7 @@ namespace FishingSim.Game
                 int category = EquipmentCategory(selectedItem);
                 var preview = new Rect(detail.x + pad, y + pad, detail.width - 2f * pad, height * .29f);
                 bool hasPreview = false;
-                if (selectedItem is RodData or ReelData)
+                if (selectedItem is RodData or ReelData or HookData)
                 {
                     _tacklePreview ??= new TacklePreview();
                     hasPreview = _tacklePreview.Draw(preview, selectedItem, PreviewLine(selectedItem));
@@ -2880,6 +2904,7 @@ namespace FishingSim.Game
             {
                 0 => new[] { "Wszystkie", "Spławikowe", "Spinningowe", "Gruntowe", "Karpiowe" },
                 1 => new[] { "Wszystkie", "Do 2500", "3000–5000", "Od 6000" },
+                3 => new[] { "Wszystkie", "Jakość 0–1", "Jakość 2–3", "Jakość 4–5" },
                 _ => new[] { "Wszystkie" },
             };
             float fx = r.x;
@@ -2913,6 +2938,7 @@ namespace FishingSim.Game
             {
                 RodData rd => (int)rd.Kind == (_shopFilter == 1 ? (int)RodKind.Float : _shopFilter == 2 ? (int)RodKind.Spinning : _shopFilter == 3 ? (int)RodKind.Bottom : (int)RodKind.Carp),
                 ReelData => _shopFilter == 1 ? sizeOf(it) <= 2500 : _shopFilter == 2 ? sizeOf(it) is >= 3000 and <= 5000 : sizeOf(it) >= 6000,
+                HookData h => _shopFilter == 1 ? h.Stars <= 1 : _shopFilter == 2 ? h.Stars is 2 or 3 : h.Stars >= 4,
                 _ => true,
             };
             var list = items.Where(it => fits(it) && (query.Length == 0 || it.DisplayName.ToLowerInvariant().Contains(query)))
@@ -2939,6 +2965,8 @@ namespace FishingSim.Game
                     _shopSelection = item;
                 float icon = S(58);
                 InventoryIcon(new Rect(tile.center.x - icon * .5f, tile.y + S(5), icon, icon), item, _shopTab);
+                if (item is HookData tileHook)
+                    DrawStars(new Rect(tile.x + S(7), tile.y + S(7), S(13), S(13)), tileHook.Stars);
                 var lengths = SeriesLengths(item, pool);
                 GUI.Label(new Rect(tile.x + S(8), tile.y + S(65), tile.width - S(16), S(38)),
                     Shorten(lengths.Count > 1 ? SeriesTitle(item) : item.DisplayName, 34), tileName);
@@ -2958,9 +2986,11 @@ namespace FishingSim.Game
             }
             var display = new Rect(detail.x + pad, detail.y + pad, detail.width - pad * 2f, detail.height * .30f);
             bool model = false;
-            if (selected is RodData or ReelData)
+            if (selected is RodData or ReelData or HookData)
             {
                 _tacklePreview ??= new TacklePreview();
+                // the angler's own hook as it is: its bend opened by the wear (stage C)
+                _tacklePreview.HookBent = selected is HookData ownHook && HasInventoryItem(ownHook) ? _profile.BentOf(ownHook.ItemId) : 0f;
                 model = _tacklePreview.Draw(display, selected, PreviewLine(selected));
             }
             if (!model)
@@ -2970,6 +3000,13 @@ namespace FishingSim.Game
             }
             else
                 GUI.Label(new Rect(display.x, display.yMax, display.width, S(24)), "Przeciągnij, aby obrócić", _small);
+            if (selected is HookData shownHook)
+            {
+                DrawStars(new Rect(display.x + S(4), display.y + S(4), S(18), S(18)), shownHook.Stars);
+                string state = HookState(shownHook.ItemId);
+                if (state.Length > 0 && HasInventoryItem(shownHook))
+                    GUI.Label(new Rect(display.x + display.width * .5f, display.yMax, display.width * .5f, S(24)), "Twój: " + state, _small);
+            }
             var shopLengths = SeriesLengths(selected, pool);
             GUI.Label(new Rect(display.x, display.yMax + S(29), display.width, S(92)), shopLengths.Count > 1 ? SeriesTitle(selected) : selected.DisplayName, _title);
             float statsAt = S(126);
@@ -2989,6 +3026,7 @@ namespace FishingSim.Game
         // reels sold in several sizes: r_<brand>_<model>_<size>[hs|pro] (one card per model and variant, sizes as chips)
         private static readonly System.Text.RegularExpressions.Regex ReelSeriesId = new(@"^(r_.+)_(\d{4,5})(hs|pro)?$");
         private static readonly System.Text.RegularExpressions.Regex SizeInName = new(@"\s+\d{4,5}(?=\s|$)");
+        private static readonly System.Text.RegularExpressions.Regex HookSizeInName = new(@"\s+(?:#\d+|\d+/0)(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthInName = new(@"\s+\d+(?:[.,]\d+)?\s*m(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthWord = new(@"\s*\((?:krótka|średnia|długa|krótki|średni|długi)\)");
 
@@ -2997,6 +3035,7 @@ namespace FishingSim.Game
         {
             RodData when SeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value,
             ReelData when ReelSeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value + "#" + m.Groups[3].Value,
+            HookData hook when hook.Series.Length > 0 => "hook:" + hook.Series,
             _ => null,
         };
 
@@ -3005,11 +3044,12 @@ namespace FishingSim.Game
         {
             RodData rod => rod.Length > 0f ? rod.Length : 3.58f,
             ReelData reel => Core.Physics.SpoolCapacity.SizeFromName(reel.DisplayName, reel.LineCapacity),
+            HookData hook => hook.Size,
             _ => 0f,
         };
 
         /// <summary>"3 długości", "3 rozmiary", "5 rozmiarów".</summary>
-        private static string SeriesCount(TackleItem item, int n) => item is ReelData
+        private static string SeriesCount(TackleItem item, int n) => item is ReelData or HookData
             ? $"{n} {(n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "rozmiary" : "rozmiarów")}"
             : $"{n} długości";
 
@@ -3017,6 +3057,7 @@ namespace FishingSim.Game
         private static string SeriesTitle(TackleItem item) =>
             RodSeries(item) == null ? item.DisplayName
             : item is ReelData ? SizeInName.Replace(item.DisplayName, "", 1).Trim()
+            : item is HookData ? HookSizeInName.Replace(item.DisplayName, "", 1).Trim()
             : LengthWord.Replace(LengthInName.Replace(item.DisplayName, ""), "").Trim();
 
         private static string Metres(float m) => m.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + " m";
@@ -3074,18 +3115,80 @@ namespace FishingSim.Game
         {
             if (lengths.Count < 2)
                 return null;
-            GUI.Label(new Rect(row.x, row.y, S(80), row.height), selected is ReelData ? "Rozmiar" : "Długość", _small);
+            GUI.Label(new Rect(row.x, row.y, S(80), row.height), selected is ReelData or HookData ? "Rozmiar" : "Długość", _small);
             float x = row.x + S(82), width = Mathf.Min(S(96), (row.width - S(82)) / lengths.Count - S(6));
             TackleItem? picked = null;
             foreach (var rod in lengths)
             {
                 bool on = rod.ItemId == selected.ItemId;
-                string chip = rod is ReelData ? $"{SeriesValue(rod):0}" : Metres(SeriesValue(rod));
+                string chip = rod switch
+                {
+                    ReelData => $"{SeriesValue(rod):0}",
+                    HookData h => h.Label,
+                    _ => Metres(SeriesValue(rod)),
+                };
                 if (GUI.Button(new Rect(x, row.y, width, row.height), chip, on ? _inventoryAction : _button) && !on)
                     picked = rod;
                 x += width + S(6);
             }
             return picked;
+        }
+
+        /// <summary>A hook's quality as five stars (amber earned, dim not), each <paramref name="first"/>'s size, in a row.</summary>
+        private void DrawStars(Rect first, int stars)
+        {
+            _starTexture ??= MakeStar(48);
+            var old = GUI.color;
+            for (int i = 0; i < Core.Methods.HookQuality.MaxStars; i++)
+            {
+                GUI.color = i < stars ? Accent : new Color(Muted.r, Muted.g, Muted.b, 0.45f);
+                GUI.DrawTexture(new Rect(first.x + i * first.width * 1.12f, first.y, first.width, first.height), _starTexture);
+            }
+            GUI.color = old;
+        }
+
+        private static Texture2D? _starTexture;
+
+        /// <summary>A white five-pointed star with a soft edge (the UI font may have no star glyph).</summary>
+        private static Texture2D MakeStar(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            var points = new Vector2[10];
+            for (int k = 0; k < 10; k++)
+            {
+                float a = Mathf.PI * 0.5f + k * Mathf.PI / 5f, r = k % 2 == 0 ? 0.48f : 0.2f;
+                points[k] = new Vector2(0.5f + r * Mathf.Cos(a), 0.47f + r * Mathf.Sin(a));
+            }
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    // 4x4 samples a pixel: inside the star polygon (even-odd rule)
+                    int hits = 0;
+                    for (int sy = 0; sy < 4; sy++)
+                        for (int sx = 0; sx < 4; sx++)
+                        {
+                            var p = new Vector2((x + (sx + 0.5f) / 4f) / size, (y + (sy + 0.5f) / 4f) / size);
+                            bool inside = false;
+                            for (int i = 0, j = 9; i < 10; j = i++)
+                                if ((points[i].y > p.y) != (points[j].y > p.y)
+                                    && p.x < (points[j].x - points[i].x) * (p.y - points[i].y) / (points[j].y - points[i].y) + points[i].x)
+                                    inside = !inside;
+                            if (inside) hits++;
+                        }
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(hits * 255 / 16));
+                }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        /// <summary>"lekko wygięty, stępiony" for an owned hook ("" when like new).</summary>
+        private string HookState(string id)
+        {
+            string bent = Core.Methods.HookQuality.Word(_profile.BentOf(id)), dull = Core.Methods.HookWear.Word(_profile.DullOf(id));
+            return bent.Length > 0 && dull.Length > 0 ? bent + ", " + dull : bent + dull;
         }
 
         private void DrawShopActions(TackleItem item, Rect panel, float pad)
@@ -3094,19 +3197,23 @@ namespace FishingSim.Game
             var bait = item as BaitData;
             bool consumable = bait is { Reusable: false };
             bool owned = HasInventoryItem(item);
+            // an opened or blunt hook is replaced by a new one of the same kind at the full price
+            bool renew = owned && item is HookData && (Core.Methods.HookQuality.Damaged(_profile.BentOf(id)) || Core.Methods.HookWear.Blunt(_profile.DullOf(id)));
             bool locked = item.RequiredLevel > _profile.Level;
             bool idle = _rod.State == RodState.Idle && !_rod.Swinging;
             bool equipped = id == _profile.Rod || id == _profile.Reel || id == _profile.Line || id == _profile.Hook || id == _profile.Bait;
             var buy = new Rect(panel.x + pad, panel.yMax - S(107), panel.width - pad * 2f, S(42));
-            string purchase = locked ? $"Od poziomu {item.RequiredLevel}" :
+            string purchase = locked ? $"Od poziomu {item.RequiredLevel}" : renew ? $"Nowy haczyk · {item.Price:N0} zł" :
                 owned && !consumable ? "Posiadane" : consumable ? $"Kup ×{bait!.PackSize} · {item.Price:N0} zł" : $"Kup · {item.Price:N0} zł";
-            if (!_atShop && !locked && (!owned || consumable))
+            if (!_atShop && !locked && (!owned || consumable || renew))
                 purchase = $"{item.Price:N0} zł · kup w sklepie";
-            GUI.enabled = _atShop && idle && !locked && (!owned || consumable) && _profile.Money >= item.Price;
+            GUI.enabled = _atShop && idle && !locked && (!owned || consumable || renew) && _profile.Money >= item.Price;
             if (GUI.Button(buy, purchase, _accentButton))
             {
                 _profile.Spend(item.Price);
-                if (consumable)
+                if (renew)
+                    _profile.RenewHook(id);
+                else if (consumable)
                     _profile.Baits[id] = _profile.BaitCount(id) + bait!.PackSize;
                 else
                 {
@@ -3158,7 +3265,9 @@ namespace FishingSim.Game
             RodData r => $"{KindName(r.Kind)} · {(r.Length > 0 ? r.Length : 3.58f):0.00} m · udźwig {r.MaxLoad:0.0} kg · rzut ×{r.CastMult:0.00}",
             ReelData r => $"hamulec do {r.DragMax:0.0} kg · {r.ReelSpeed * 0.24f * 100f:0} cm żyłki na obrót korby · {Fishing.CapacityFor(r, 0.2f):0} m żyłki 0,20 / {Fishing.CapacityFor(r, 0.3f):0} m 0,30",
             LineData l => $"{l.Diameter:0.00} mm · wytrzymałość {l.Strength:0.0} kg · widoczność {l.Visibility:0.00}",
-            HookData k => $"{k.DisplayName} · wytrzymałość {k.Strength:0.0} kg · {k.WeightG:0.00} g",
+            HookData k => $"{k.DisplayName} · jakość {k.Stars}/5 · wytrzymałość {k.Strength:0.0} kg (rozgina się od "
+                + $"{Core.Methods.HookQuality.YieldLoad(k.Strength, k.Stars):0.0}) · trwałość "
+                + $"{Core.Methods.HookQuality.Durability(k.Stars)} · drut {k.WireMm:0.00} mm · {k.WeightG:0.00#} g",
             AccessoryData a => a.Description.Length > 90 ? a.Description.Substring(0, 90) + "…" : a.Description,
             BaitData b => b.Reusable ? $"przynęta sztuczna · {b.SizeCm:0.#} cm · {b.WeightG:0.#} g" : $"{BaitKindName(b.Kind)} · paczka {b.PackSize} szt.",
             _ => "",

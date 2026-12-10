@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Fjordline Sode Pro #16 · haczyk",
+ "Size": 2.0,
+ "RealSize": 16,
+ "Strength": 1.57,
+ "WeightG": 0.0054,
+ "Price": 13,
+ "RequiredLevel": 5,
+ "Stars": 5,
+ "Series": "fjordline_sode",
+ "Pattern": "sode",
+ "Eye": "spade",
+ "Finish": "red",
+ "WireMm": 0.254,
+ "Description": "Rozmiar #16, sode, czerwony, cienki drut 0.25 mm, jakość 5/5. Wytrzymałość 1.6 kg, rozgina się od 1.4 kg, trwałość bardzo wysoka, 0.005 g. Chemicznie ostrzony, cienki i twardy."
+}

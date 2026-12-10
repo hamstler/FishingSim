@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Iseama Pro #10 · haczyk"
+Size = 5.0
+RealSize = 10
+Strength = 6.37
+WeightG = 0.0441
+Price = 16
+RequiredLevel = 3
+Stars = 4
+Series = "hokuto_iseama"
+Pattern = "iseama"
+Eye = "ring"
+Finish = "black_nickel"
+WireMm = 0.536
+Description = "Rozmiar #10, iseama, czarny nikiel, gruby drut 0.54 mm, jakość 4/5. Wytrzymałość 6.4 kg, rozgina się od 5.5 kg, trwałość wysoka, 0.044 g. Kuty, mocny na duże karpie i amury."
