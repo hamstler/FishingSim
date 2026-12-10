@@ -11,6 +11,8 @@ A model passes when:
     different moving groups, at rest and in every motion, at least CLEAR_MIN (0.1 mm, the gate the ice-reel session
     uses): a 0.005 mm rub of the rotor on the housing passed the sampled clearance and the boolean;
   - LOD: L0/L1/L2 within the spec's budgets (hero / lod1 / lod2);
+  - grip points (reel_grip.py, written by family_game.py): the json's grip.qa passed (axis points within 0.5 mm of
+    the part's turning axis, contact points on its surface, GLB nodes = json points);
   - a render exists.
 Reported, not gating: the line capacity of the geometry against the first published one (more than 15 % short is
 marked: V0.4.1's drag chamber limits the core, see CHANGELOG), the tessellation coarsened to meet a budget, the
@@ -90,6 +92,11 @@ def main():
                     r["fails"].append("L%d %d > %d" % (i, lv["triangles"], lv["budget"]))
                 if lv.get("coarsened"):
                     r["notes"].append("L%d coarsened x%d" % (i, lv["coarsened"]))
+            gq = (g.get("grip") or {}).get("qa")
+            if not gq:
+                r["fails"].append("no grip points (reel_grip.py)")
+            elif not gq.get("passed"):
+                r["fails"].append("grip points QA failed (max %.3f mm)" % gq.get("max_dev_mm", -1))
             w = g.get("winding", {}).get("LineCapacity_m", {})
             pub = published(spec)
             if pub and w:
