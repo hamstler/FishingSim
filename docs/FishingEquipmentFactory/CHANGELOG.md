@@ -166,6 +166,20 @@
   - tryb 10 shadera rozróżnia fluorocarbon;
   - `Fishing.SpoolMaterial` przekazuje rodzaj żyłki;
   - smoke robi ujęcia `factory_eye_*` z oka wędkarza.
+## Wędki 0.5.2 (2026-12-10), chwyt dla wędkarza
+
+Prośba z sesji orkiestratora: angler-anim i angler-game potrzebują chwytu do dopasowania dłoni.
+- **`cad/rod_grip.py`**. Dla każdej wędki z katalogu liczy `GripPoint` i `RearGripPoint` oraz opis `grip`: `style` z kategorii (spinning, carp_duplex, carp, feeder, match, bolo, surf…), średnice, `trigger`, `seat_type`, `two_handed`.
+  - Wynik zapisuje w `<id>.json` i jako puste węzły w GLB hero i LOD1–3. Zmienia tylko część JSON pliku, bez przebudowy siatek.
+  - Wynik kontroli trafia do `grip_qa.json`.
+- **GripPoint** przeszedł z (0, 30, 0) na (0, 100, 0): środek prawej dłoni na osi przy nóżce kołowrotka, nóżka między palcem środkowym a serdecznym (P).
+- **RearGripPoint**: lewa dłoń przy końcu najdalszego chwytu, pół dłoni (44 mm) i 4 mm od jego początku. Gdy chwyt jest krótszy od dłoni, punkt leży na jego środku.
+- `rod_spin.build` i `rod_build.write_game` liczą to samo przy pełnej przebudowie (słownik w `extras.grip`).
+- QA: 198 wędek, 792 GLB, 0 błędów.
+  - 13 wędek carp_abbrev ma w siatce hero tylny chwyt bez wybrzuszenia z projektu (błąd teselacji OCC), więc JSON podaje dla nich średnicę z siatki.
+  - Chwyty w LOD1 są ośmiokątne (do 3,4 mm cieńsze), co jest odnotowane jako ostrzeżenie.
+  - Szczegóły w VISUAL_QA.
+
 ## Wędki 0.5.1 (2026-12-10), gatunki korka
 - `rod_textures.py`: cztery nowe rodzaje korka. `cork_flor` (premium: mało, drobne przetchlinki, jaśniejszy i równiejszy), `cork_agglo` (aglomerat: granulki ~1 mm ze spoinami), `cork_burl` (burl: ciemne i jasne kawałki ~1,1 mm z ciemnym rysunkiem, w pierścieniach 12,7 mm), `cork_rubber` (gumokorek: granulki korka w szarej gumie). Granulki to ważony diagram Woronoja oglądany przez okresowe zniekształcenie, więc mają zaokrąglone, nierówne obrysy. Stare rodzaje mają te same bajty (stała kolejność ziaren `SEED_ORDER`).
 - `rod_catalog.py`: `look.cork` z gatunkiem dla każdej rękojeści (tył / środek / przód) według klasy blanku (`CORK_GRADE`) oraz akcent z tyłu: gumokorek w karpiówkach z korkiem, burl w pstrągówkach (`CORK_REAR`). Specyfikacje różnią się tylko tym polem.

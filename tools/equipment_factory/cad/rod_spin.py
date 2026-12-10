@@ -1065,7 +1065,9 @@ class SpinningRod:
             self.log.append("%s %.1f s" % (fn.__name__, time.time() - t0))
             print("[rod] %s %.1f s" % (fn.__name__, time.time() - t0), flush=True)
         self.split_blank()
-        self.points["GripPoint"] = [0.0, 30.0, 0.0]
+        from cad.rod_grip import grip_for          # the hands: GripPoint at the reel stem, RearGripPoint at the butt
+        hands, self.grip = grip_for(self.spec)
+        self.points.update({k: p for k, p in hands.items() if p is not None})
         self.points["RodBendReference"] = [0.0, self.blank0, 0.0]
         self.points["Joints"] = [[0.0, self.blank0 + i * self.section, 0.0] for i in range(self.joints + 1)]
         return self.parts
