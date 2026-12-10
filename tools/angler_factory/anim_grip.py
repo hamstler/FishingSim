@@ -382,16 +382,18 @@ def rod_obstacles(rod, reel, reel_in_rod, theta=0.0, bail=0.0):
 
 
 def wrap(hs, ob, local, axis_y, roll_deg, cross_deg, r_handle, palm_gap=0.001, stem_y=None, lateral=0.0, log=print,
-         label="wrap", max_in=0.0009):
+         label="wrap", max_in=0.0009, wrap_sign=1.0):
     """A power grip round a handle along the frame's +Y (the rod frame): the palm on the side `roll_deg` round from the
     hand's own side (the right hand on the handle's right, the left on its left, > 0 up), the fingers down and round
     under it, the knuckle line `cross_deg` off the handle (the wrist up and back). With stem_y the hand slides along
-    the handle until the middle-ring gap is over the stem (the reel's leg); else the palm centre sits at axis_y."""
+    the handle until the middle-ring gap is over the stem (the reel's leg); else the palm centre sits at axis_y.
+    wrap_sign -1 wraps the fingers the other way round the handle: for the right hand with the palm on top, over the
+    handle's left side and under it, the forearm coming from the outside (the elbow out by the side)."""
     side = hs.side
     sgn = 1.0 if side == "r" else -1.0
     roll = np.radians(roll_deg)
     into = -np.array([sgn * np.cos(roll), 0.0, np.sin(roll)])
-    e_down = sgn * np.cross(into, [0.0, 1.0, 0.0])
+    e_down = sgn * wrap_sign * np.cross(into, [0.0, 1.0, 0.0])
     cross = np.radians(cross_deg)
     want = ac.unit(np.cos(cross) * np.array([0.0, 1.0, 0.0]) - np.sin(cross) * e_down)
     pn_l = hs.hand.palm_normal_local
@@ -575,10 +577,29 @@ def solve_all(rig, rod, reel, spec, log=print):
     for f, a in s["pre_flex"].items():
         hs.set_flex(local, f, a)
     G = wrap(hs, ob, local, stem_y, s["palm_roll_deg"], s["cross_deg"], r_seat, stem_y=stem_y, log=log,
-             label="right seat", lateral=s.get("lateral", 0.0))
+             label="right seat", lateral=s.get("lateral", 0.0), wrap_sign=s.get("wrap_sign", 1.0))
     for f in ("index", "middle", "ring", "pinky"):
         hs.set_flex(local, f, [0, 0, 0], splay=s["splay"].get(f, 0.0))
     curls = hs.curl(local, G, ob_r, ("index", "middle", "ring", "pinky"))
+    # a finger stopped early by the reel's moving parts (their sweep round a turn) while its three joints closed
+    # together: on a reel with a short stem (hokuto c2500s: the bail's sweep 50 mm under the rod's axis) the closing
+    # tip's arc crosses the sweep before the finger wraps the handle (v06 trial: middle and ring stopped at ~20 deg,
+    # straight down by the rotor). Close it again hook first (the outer joints ahead of the knuckle, the way a hand
+    # closes round a handle above an obstacle) and keep that when it wraps further.
+    hook = s.get("hook_first", {"ratio": [0.35, 1.25, 1.0], "below_deg": 35.0})
+    for f in ("index", "middle", "ring", "pinky"):
+        if curls[f][0] >= hook["below_deg"]:
+            continue
+        bones_f = [rig.index[f"{f}_0{k}_r"] for k in (1, 2, 3)]
+        keep = [local[b].copy() for b in bones_f]
+        hs.set_flex(local, f, [0, 0, 0], splay=s["splay"].get(f, 0.0))
+        alt = hs.curl(local, G, ob_r, (f,), ratio=tuple(hook["ratio"]))[f]
+        if sum(alt) > sum(curls[f]) + 5.0:
+            log(f"[grip] right seat: {f} closed hook first {curls[f]} -> {alt}")
+            curls[f] = alt
+        else:
+            for b, m in zip(bones_f, keep):
+                local[b] = m
     top = np.array([0.0, stem_y + s["thumb_ahead"], s.get("thumb_height", 0.0125)])
     th = hs.thumb_to(local, G, top, ob)
     relax(hs, local, G, ob_r, log=log, label='ob (rotor round a turn)')

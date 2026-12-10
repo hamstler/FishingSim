@@ -533,7 +533,8 @@ def newest(pattern, must):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--v03", default="", help="folder with angler_v03.glb/.json (default: the newest v03* build)")
-    ap.add_argument("--v05", default="", help="folder with angler_anim_v05.glb and clips.json (default: v05)")
+    ap.add_argument("--v05", default="", help="folder with angler_anim_v06.glb or angler_anim_v05.glb and clips.json "
+                    "(default: v05; the V0.6 clips: X:/Gra/angler-factory-builds/v06)")
     ap.add_argument("--out", default=os.path.join(ROOT, "unity", "Assets", "StreamingAssets", "Models", "angler"))
     ap.add_argument("--max", type=int, default=2048)
     ap.add_argument("--rod", default="rod_raiden_270", help="the angler's factory rod (rod_catalog/<id>)")
@@ -543,8 +544,8 @@ def main():
     a = ap.parse_args()
     if a.clips_only:
         v05 = a.v05 or os.path.join(BUILDS, "v05")
-        print("V0.5 from " + v05 + " into " + a.out)
-        clips(os.path.join(v05, "angler_anim_v05.glb"), os.path.join(v05, "clips.json"), a.out)
+        print("clips from " + v05 + " into " + a.out)
+        clips(anim_glb(v05), os.path.join(v05, "clips.json"), a.out)
         return
     gear(a.rod, a.reel, os.path.dirname(a.out))
     if a.gear_only:
@@ -556,7 +557,16 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     print(f"V0.3 from {v03}\nV0.5 from {v05}\ninto {a.out}")
     body(os.path.join(v03, "angler_v03.glb"), os.path.join(v03, "angler_v03.json"), a.out, a.max)
-    clips(os.path.join(v05, "angler_anim_v05.glb"), os.path.join(v05, "clips.json"), a.out)
+    clips(anim_glb(v05), os.path.join(v05, "clips.json"), a.out)
+
+
+def anim_glb(folder):
+    """The clip factory's GLB in a build folder: angler_anim_v06.glb (V0.6 on) or angler_anim_v05.glb. The game keeps
+    its ModelLibrary id angler/angler_anim_v05 for either (the clip names, events and nodes did not change)."""
+    for name in ("angler_anim_v06.glb", "angler_anim_v05.glb"):
+        if os.path.exists(os.path.join(folder, name)):
+            return os.path.join(folder, name)
+    return os.path.join(folder, "angler_anim_v05.glb")
 
 
 if __name__ == "__main__":
