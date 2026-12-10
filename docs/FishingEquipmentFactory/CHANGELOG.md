@@ -1,5 +1,17 @@
 # Changelog fabryki
 
+## Rodziny kołowrotków z katalogu, partia 3 (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **12 nowych rozmiarów**, wszystkie przechodzą automatyczne progi (12 z 12):
+  - spinning R009 C2000S, R081 1000 i 8000;
+  - feeder R058 2508QD, R072 55F;
+  - big pit R024 Spod, R053 45 SCW, R074 60;
+  - wolny bieg R094 ABF-500 i ABF-8000, R015 12000, R051 LT2500.
+- **Pierwsza partia z punktami chwytu.** `family_game.py` dopisał je do każdego GLB; wszystkie 12 przechodzą bramkę 0,5 mm (najwięcej 0,0001 mm). `family_batch_report.py` sprawdza je razem z resztą progów.
+- `cad/reel_grip.py`: komentarz przy `GRIP_NODES`, że `cad/closed_grip.py` sesji reel-build-2 dopisuje do tej listy swoje nazwy i woła `compute`. Zmianę nazw albo sygnatury trzeba im zgłosić.
+- Kod generatorów bez zmian; partia przeszła bez powtórek kroków.
+- Zestawienie: `family/renders/partia_3/report.md`, arkusze serii `series_*.jpg`. Liczby: PERFORMANCE_REPORT, luzy i słabe punkty: VISUAL_QA (partia 3).
+
 ## Punkty chwytu kołowrotków dla wędkarza (2026-12-10, gałąź `claude/reel-references-834a13`)
 
 - **Nowe narzędzie `cad/reel_grip.py`.** Mierzy na bryłach B-rep, gdzie wędkarz chwyta kołowrotek, i zapisuje to w json gry.

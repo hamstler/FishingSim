@@ -43,6 +43,9 @@ from cad.game_reel import mesh_at, read_brep  # noqa: E402
 
 GATE = 0.5           # mm
 NODE_TOL = 1e-6      # m
+# Shared with the reel-build-2 session: its cad/closed_grip.py (spincasts, ice reels) appends ThumbButtonPivot and
+# TriggerGripPoint to GRIP_NODES and calls compute(parts_dir, game) -> (out, parent, grip, qa, dims). Tell that session
+# before renaming GRIP_NODES or changing compute's signature or return value.
 GRIP_NODES = ("HandlePivot", "KnobPivot", "KnobPivot2", "KnobGrip", "KnobGrip2", "ThumbRest", "RimGripPoint")
 
 

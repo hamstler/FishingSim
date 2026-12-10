@@ -68,6 +68,37 @@ Wciąż amatorskie, do zrobienia w V0.3:
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
 
+## Rodziny z katalogu, partia 3 (2026-12-10)
+
+Dwanaście nowych rozmiarów, 12 z 12 przechodzi: 0 kolizji w ruchu i w spoczynku między grupami ruchomymi, gęsty luz ≥ 0,1 mm, LOD w budżecie, render, punkty chwytu w bramce 0,5 mm.
+
+| Model | Najmniejszy luz (gęsty pomiar) | Gdzie | Punkty chwytu, odchyłka |
+|---|---|---|---|
+| R009 C2000S | 0,130 mm | ramię kabłąka–rotor, otwieranie | 0,000 mm |
+| R081 1000 | 0,126 mm | ramię kabłąka–rotor, otwieranie | 0,000 mm |
+| R081 8000 | 0,188 mm | ramię kabłąka–rotor, spoczynek | 0,000 mm |
+| R058 2508QD | 0,144 mm | ramię kabłąka–rotor, otwieranie | 0,000 mm |
+| R072 55F | 0,170 mm | uchwyt kabłąka–rotor, otwieranie | 0,000 mm |
+| R024 Spod | 0,152 mm | szpula–ramię kabłąka, skok | 0,000 mm |
+| R053 45 SCW | 0,183 mm | drut kabłąka–rotor, otwieranie | 0,000 mm |
+| R074 60 | 0,183 mm | drut kabłąka–rotor, otwieranie | 0,0001 mm |
+| R094 ABF-500 | 0,108 mm | dźwignia wolnego biegu–korpus, przerzut | 0,000 mm |
+| R094 ABF-8000 | 0,120 mm | dźwignia–korpus, przerzut | 0,000 mm |
+| R015 12000 | 0,120 mm | dźwignia–korpus, przerzut | 0,000 mm |
+| R051 LT2500 | 0,120 mm | dźwignia–korpus, przerzut | 0,000 mm |
+
+Pojemność bębna (geometria / producent) zgadza się w modelach z pojemnością podaną w mm: R009, R024, R053, R074 (599 z 600 m), R051, R058, R072.
+
+Uczciwie:
+- Raport nie porównuje pojemności podanej w funtach (R081, R094) ani brakującej (R015). Przy moim przeliczeniu funtów na średnicę (20 lb ≈ 0,40 mm, 12 lb ≈ 0,31 mm) bęben R081 8000 mieści 176 m zamiast 311 m (57 %), a R094 ABF-8000 320 m zamiast 402 m (80 %). To ta sama przyczyna co w partii 2: stała komora hamulca V0.4.1 nie pozwala pogłębić bębna dużych rozmiarów.
+- Najciaśniejszy luz to dźwignia wolnego biegu R094 ABF-500: 0,108 mm, tuż nad progiem.
+- Punkty chwytu spinningów mają odchyłkę 0, bo KnobPivot i HandlePivot pochodzą wprost z generatora, a oś gałki z jej bryły toczonej. Niezależne są tu tylko sprawdzenia przekroju gałki i pivotu w materiale.
+- Korpus, stopka i kabłąk są wspólne dla wszystkich serii, więc po znormalizowaniu skali rozmiary jednej serii (ABF-500 i ABF-8000, Bitwa 1000 i 8000) wyglądają na renderach tak samo; serie różnią się głównie kolorem szpuli i pokrętła. W prawdziwych seriach duże rozmiary mają inne proporcje korpusu.
+- Drut kabłąka big pitów (R024) zwisa daleko pod szpulą; to kształt z V0.4.1, bez porównania ze zdjęciem.
+- Nic nie jest jeszcze podpięte w grze.
+
+Arkusze serii (q34, PBR): `renders/partia_3/series_*.jpg` w katalogu buildów.
+
 ## Rodziny z katalogu, partia 2 i korekta etapu 1 (2026-12-10)
 
 **Korekta etapu 1.** Tabela „W ruchu 0 kolizji” niżej była niepełna. W `family_qa.py` zamiana `x, y = y, x` w pętli par ruchu nadpisywała zmienną pętli, więc po pierwszej zamianie reszta par danej części nie była porównywana. Na przykład rotor nie był sprawdzany z korpusem.

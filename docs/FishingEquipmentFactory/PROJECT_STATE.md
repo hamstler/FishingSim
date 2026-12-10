@@ -1,5 +1,22 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 3
+
+Zrobione:
+- 12 nowych rozmiarów: spinning R009 C2000S, R081 1000 i 8000; feeder R058 2508QD, R072 55F; big pit R024 Spod, R053 45 SCW, R074 60; wolny bieg R094 ABF-500 i ABF-8000, R015 12000, R051 LT2500. Razem 32 modele tej sesji (22 nowe rozmiary i 10 z etapu 1).
+- Wszystkie 12 przechodzą progi, w tym nową bramkę punktów chwytu (`cad/reel_grip.py`, 0,5 mm). Zestawienie: `renders/partia_3/report.md`; luzy w VISUAL_QA (partia 3).
+- Punkty chwytu ma każdy GLB tej sesji (28 z etapu 1 i 2 oraz 12 z partii 3). Sesja reel-build-2 przyjęła ten format (`cad/closed_grip.py`).
+- Gałąź scalona z graphics-overhaul (35b2ecf).
+
+Uczciwie, słabe punkty:
+- Pojemność bębna dużych rozmiarów za mała: R081 8000 ok. 57 %, R094 ABF-8000 ok. 80 % (przeliczone z funtów; raport porównuje tylko pojemność w mm).
+- Rozmiary jednej serii mają te same proporcje korpusu.
+- Reszta jak w partii 2.
+
+Dalej:
+- reszta spinningów, feederów, wolnego biegu i big pitów partiami (175 specyfikacji);
+- potem generator tylnego hamulca.
+
 ## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 2
 
 Zrobione:
