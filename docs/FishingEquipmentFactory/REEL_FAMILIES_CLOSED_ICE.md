@@ -113,7 +113,7 @@ Pojemność wychodzi 100 %, bo rdzeń szpuli liczę z katalogu. G5 sprawdza tu t
 - Na ae69efc R097 nie przechodził QA: korbka zahaczała o wirnik, drut kabłąka nachodził na wirnik, a luz korpus–wirnik wynosił 0,005 mm.
 - W e9b76da te wady są poprawione: ramię korbki odsunięte, nowe wejście drutu w uchwyt, wybrzuszenie nasady ramion wirnika przycięte 0,05 mm za tylną płytą.
 - Do przebudowy użyłem kopii `tools/equipment_factory` z e9b76da i swoich plików `closed_*`, bez merge'a gałęzi.
-- Po merge'u obu gałęzi przebuduj R097, żeby buildy zgadzały się z kodem: `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`. Uruchamiaj z `JOBS=1`.
+- Po merge'u obu gałęzi przebuduj R097, żeby buildy zgadzały się z kodem: `bash tools/equipment_factory/cad/closed_run.sh X:/Gra/equipment-factory-builds/family_b reel_r097_borealis_szron_s5 reel_r097_borealis_szron_s8 reel_r097_borealis_szron_s15`. `closed_run.sh` puszcza build, GLB i QA jako osobne zadania kolejki (każde poniżej 50 minut) i ponawia krok po awarii.
 - Najmniejsze luzy w ruchu:
   - kabłąk–wirnik przy otwarciu do ogranicznika 116° (`BailOpenDeg`): 0,107 / 0,125 / 0,137 mm;
   - korpus–wirnik: ok. 0,29 mm;
