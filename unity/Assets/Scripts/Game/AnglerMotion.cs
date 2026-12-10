@@ -46,12 +46,15 @@ namespace FishingSim.Game
         private static bool? _factoryGear;
 
         /// <summary>
-        /// FISHSIM_ANGLER_GEAR=factory puts the same pair in the player's hands whatever rod and reel are equipped. Not by
-        /// default: the shop's items keep their own models in the hand until each has its factory model (and the tackle
-        /// smokes check the items' models).
+        /// The same pair in the player's hands whatever rod and reel are equipped (the user's decision, 2026-12-10): only
+        /// the model in the hand changes, the equipped items' line, drag and the rest stay the game's. FISHSIM_ANGLER_GEAR=meshy
+        /// (or the factory files missing) shows the items' own models again; the tackle smokes that check the items'
+        /// models set <see cref="ItemModels"/>.
         /// </summary>
-        public static bool FirstPersonGear =>
-            FactoryGear && System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_GEAR") == "factory";
+        public static bool FirstPersonGear => FactoryGear && !ItemModels;
+
+        /// <summary>The equipped items' own models in the hand in place of the factory pair (the item-model smokes).</summary>
+        public static bool ItemModels { get; set; }
 
         public static string ReelId => FactoryGear ? FactoryReelId : BenchReelId;
         public static string NpcRodId => FactoryGear ? FactoryRodId : MeshyRodId;

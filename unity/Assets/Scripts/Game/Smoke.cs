@@ -968,6 +968,8 @@ namespace FishingSim.Game
         private IEnumerator TackleFit()
         {
             EnterPlay();
+            // the items' own models in the hand: their lengths, seats and spools are what this checks
+            AnglerMotion.ItemModels = true;
             Player.Place(new Vector3(0f, WorldView.PierDeck, -2f), 180f);
             Player.Look(180f, 1f);
             Day.SetWeatherNow(Core.Weather.Clear);
@@ -1057,6 +1059,47 @@ namespace FishingSim.Game
                 }
             }
             Destroy(close.gameObject);
+            // by default the factory pair is in the hand whatever is equipped, and the items still fish (the same limit)
+            if (AnglerMotion.FactoryGear)
+                foreach (var (rod, reel, line) in new[]
+                {
+                    ("s_hikari_180", "mlynek1000", "g_plecionka_012_pomaranczowa_fluo"),
+                    ("s_sztorm_600", "beben_sumowy", "g_zylka_018_zolta_fluo"),
+                })
+                {
+                    Rod.Profile.Rod = rod;
+                    Rod.Profile.Reel = reel;
+                    Rod.Profile.Line = line;
+                    AnglerMotion.ItemModels = true;
+                    Rod.ApplyTackle();
+                    float itemLimit = Rod.EffectiveLimit;
+                    AnglerMotion.ItemModels = false;
+                    Rod.ApplyTackle();
+                    float end = Time.realtimeSinceStartup + 30f;
+                    while ((Rod.ShownRodId != AnglerMotion.FactoryRodId || Rod.ShownReelId != AnglerMotion.FactoryReelId)
+                           && Time.realtimeSinceStartup < end)
+                    {
+                        Rod.ApplyTackle();
+                        yield return null;
+                    }
+                    for (int i = 0; i < 12; i++)
+                        yield return null;
+                    Rod.SmokeReelPose(Mathf.PI * 0.5f, false);
+                    float seatGap = Vector3.Distance(Rod.SmokeReelSeat.position, Rod.SmokeReelFoot);
+                    Rod.SmokeReelPose(0f, false);
+                    seatGap = Mathf.Max(seatGap, Vector3.Distance(Rod.SmokeReelSeat.position, Rod.SmokeReelFoot));
+                    bool items = Rod.SmokeTackleReady && Mathf.Abs(Rod.EffectiveLimit - itemLimit) < 0.0001f;
+                    bool pair = Rod.ShownRodId == AnglerMotion.FactoryRodId && Rod.ShownReelId == AnglerMotion.FactoryReelId
+                        && Mathf.Abs(Rod.SmokeRodLength - 2.70f) < 0.01f && seatGap < 0.0005f && Rod.SmokeLineMatchesSpool;
+                    ok &= items && pair;
+                    Debug.Log($"SMOKE tackle factory pair with {rod} {reel} {line}: shown {Rod.ShownRodId} + {Rod.ShownReelId}, "
+                              + $"{Rod.SmokeRodLength:0.000} m, seat gap {seatGap * 1000f:0.00} mm, colour match {Rod.SmokeLineMatchesSpool}, "
+                              + $"limit {Rod.EffectiveLimit:0.00} kg (items' {itemLimit:0.00}), ok {items && pair}");
+                    yield return new WaitForEndOfFrame();
+                    var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shot, "factory_pair_" + rod + "_" + reel);
+                    Destroy(shot);
+                }
             Debug.Log(ok ? "SMOKE OK (tackle fit)" : "SMOKE FAIL (tackle fit)");
             Application.Quit(ok ? 0 : 1);
         }
@@ -3811,6 +3854,8 @@ namespace FishingSim.Game
             if (Environment.GetEnvironmentVariable("FISHSIM_SMOKE_FACTORY_ITEM") is { Length: > 0 } factoryItem
                 && Tackle.Reel(factoryItem) is { } factoryReel)
             {
+                // the item's own model, not the angler's factory pair
+                AnglerMotion.ItemModels = true;
                 Rod.Profile.Reel = factoryItem;
                 ModelLibrary.Start(factoryReel.Model);
                 float wait = Time.realtimeSinceStartup + 60f;
