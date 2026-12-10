@@ -63,6 +63,11 @@ namespace FishingSim.Game
             public Transform Upper = null!, Lower = null!, Hand = null!;
             public Transform? Index, Thumb;
             public float Residual, ResidualMax, Distance, Length;
+            public Finger[] Fingers = System.Array.Empty<Finger>();   // index, middle, ring, pinky
+            public Finger? ThumbFinger;
+            public float PalmSign = 1f;     // which way of (middle knuckle - wrist) x (index - pinky knuckle) the palm faces
+            public float Phi;               // the hand's turn about the handle (deg), eased
+            public bool HasPhi;
         }
 
         public Pose Current => _pose;
@@ -77,7 +82,7 @@ namespace FishingSim.Game
 
         private Animation _anim = null!;
         private Transform _model = null!, _host = null!, _clipRod = null!, _clipCrank = null!, _neck = null!, _head = null!;
-        private Transform? _clipKnobNode;
+        private Transform? _clipKnobNode, _npcRod, _clipReel;
         private Arm? _right, _left;
         private Camera? _camera;
         private readonly Dictionary<string, ClipInfo> _clips = new();
@@ -192,7 +197,9 @@ namespace FishingSim.Game
 
             motion._anim = host.GetComponent<Animation>() ?? host.gameObject.AddComponent<Animation>();
             motion._anim.playAutomatically = false;
-            motion._anim.cullingType = firstPerson ? AnimationCullingType.AlwaysAnimate : AnimationCullingType.BasedOnRenderers;
+            // always: the hands' grip is laid over the clips' pose every frame the angler is seen, and a culled Animation
+            // would leave that grip on the bones to be laid over again
+            motion._anim.cullingType = AnimationCullingType.AlwaysAnimate;
             var json = ModelLibrary.Json(ClipsId);
             var info = json != null ? JObject.Parse(json)["clips"] as JObject : null;
             foreach (AnimationState s in src)
@@ -364,9 +371,35 @@ namespace FishingSim.Game
             var upper = ModelLibrary.Find(_model, "upperarm_" + side);
             var lower = ModelLibrary.Find(_model, "lowerarm_" + side);
             var hand = ModelLibrary.Find(_model, "hand_" + side);
-            return upper != null && lower != null && hand != null
-                ? new Arm { Upper = upper, Lower = lower, Hand = hand, Index = ModelLibrary.Find(_model, "index_03_" + side), Thumb = ModelLibrary.Find(_model, "thumb_03_" + side) }
-                : null;
+            if (upper == null || lower == null || hand == null)
+                return null;
+            var arm = new Arm { Upper = upper, Lower = lower, Hand = hand, Index = ModelLibrary.Find(_model, "index_03_" + side), Thumb = ModelLibrary.Find(_model, "thumb_03_" + side) };
+            // the fingers' turns at rest from the body's template (straight, T-pose: the clips never play on it)
+            var template = ModelLibrary.Template(BodyId)?.transform;
+            var fingers = new List<Finger>();
+            foreach (var name in new[] { "index", "middle", "ring", "pinky" })
+                if (MakeFinger(name, side, template) is { } f)
+                    fingers.Add(f);
+            if (fingers.Count == 4)
+                arm.Fingers = fingers.ToArray();
+            arm.ThumbFinger = MakeFinger("thumb", side, template);
+            return arm;
+        }
+
+        private Finger? MakeFinger(string finger, string side, Transform? template)
+        {
+            var f = new Finger();
+            for (int i = 0; i < 4; i++)
+            {
+                string name = i < 3 ? $"{finger}_0{i + 1}_{side}" : $"{finger}_04_leaf_{side}";
+                var b = ModelLibrary.Find(_model, name);
+                if (b == null)
+                    return null;
+                f.Bones[i] = b;
+                if (i < 3)
+                    f.Rest[i] = (template != null ? ModelLibrary.Find(template, name) : null)?.localRotation ?? b.localRotation;
+            }
+            return f;
         }
 
         /// <summary>
@@ -403,6 +436,18 @@ namespace FishingSim.Game
             _clipThumbKnob = thumb / 8f * 1000f;
             if (_clips.TryGetValue("hold_idle", out var hold))
                 hold.State.clip.SampleAnimation(_host.gameObject, 0f);
+            // the palm's side, read off the clip: the right hand holds the handle, so the handle lies on its palm's side
+            // (the left hand is the mirror image: the same cross product points the other way)
+            if (_right is { Fingers: { Length: 4 } } r)
+            {
+                var m = r.Fingers[1].Bones[0].position;
+                var n = Vector3.Cross(m - r.Hand.position, r.Fingers[0].Bones[0].position - r.Fingers[3].Bones[0].position);
+                var axisPoint = _clipRod.position + _clipRod.up * Vector3.Dot(m - _clipRod.position, _clipRod.up);
+                r.PalmSign = Vector3.Dot(n, axisPoint - m) >= 0f ? 1f : -1f;
+                if (_left != null)
+                    _left.PalmSign = -r.PalmSign;
+                Debug.Log($"ANGLER palm sign right {r.PalmSign:+0;-0}, left {(_left?.PalmSign ?? 0f):+0;-0}");
+            }
             Debug.Log($"ANGLER clips {_clips.Count}: knob at {_clipKnobAngle0 * Mathf.Rad2Deg:0} deg at the reel clip's start, " +
                       $"{quarter:0} deg in a quarter second ({(_clipKnobSign < 0 ? "atan2 falling" : "atan2 rising")}), left wrist {_leftPinch * 1000f:0} mm from the knob");
         }
@@ -543,8 +588,10 @@ namespace FishingSim.Game
         /// <summary>The game's rod model on the clips' rod sections and the factory reel's parts on its nodes.</summary>
         private void DressTackle()
         {
+            _clipReel = ModelLibrary.Find(_clipRod, "Reel");
             if (ModelLibrary.Spawn(NpcRodId, _clipRod) is { } rod)
             {
+                _npcRod = rod.transform;
                 rod.transform.localPosition = Vector3.zero;
                 rod.transform.localRotation = Quaternion.identity;
                 var rings = TackleLook.DressRod(rod, NpcRodId, null);
@@ -1017,7 +1064,12 @@ namespace FishingSim.Game
 
         private void LateUpdate()
         {
-            if (!FirstPerson || Rod == null || _camera == null)
+            if (!FirstPerson)
+            {
+                GripNpc();
+                return;
+            }
+            if (Rod == null || _camera == null)
                 return;
             bool show = Rod.RodVisible && GripArms.ShowAngler;
             _model.gameObject.SetActive(show);
@@ -1064,8 +1116,21 @@ namespace FishingSim.Game
                 var wrist = Map(_right.Hand.position);
                 var rot = turn * _right.Hand.rotation;
                 // the elbow down and out (the clip's elbow carried up with the rod came up into the view)
-                var pole = Map(_right.Lower.position) + Vector3.down * ElbowDrop + transform.right * ElbowOut;
-                Reach(_right, wrist, rot, pole);
+                var pole = _right.Fingers.Length == 4
+                    ? _right.Upper.position + transform.TransformDirection(LowElbow)
+                    : Map(_right.Lower.position) + Vector3.down * ElbowDrop + transform.right * ElbowOut;
+                if (_right.Fingers.Length == 4)
+                {
+                    for (int i = 0; i < 4; i++)
+                        _knuckles[i] = Map(_right.Fingers[i].Bones[0].position);
+                    var foot = Rod.ReelFootPoint;
+                    float radius = HandleRadiusOf(Rod.RodModelRoot, g, Vector3.Dot(_knuckles[1] - g.position, g.up));
+                    (wrist, rot) = OnHandle(_right, wrist, rot, pole, g.position, g.up, foot, true, 1f, radius);
+                    Reach(_right, wrist, rot, pole);
+                    CloseOnHandle(_right, g.position, g.up, foot, radius);
+                }
+                else
+                    Reach(_right, wrist, rot, pole);
                 _rightToGrip = Vector3.Distance(_right.Hand.position, Rod.GripRight.position) * 1000f;
             }
             if (_left != null)
@@ -1080,6 +1145,8 @@ namespace FishingSim.Game
                 var rot = turn * _left.Hand.rotation;
                 var pole = Map(_left.Lower.position) + Vector3.down * ElbowDrop - transform.right * 0.15f;
                 Reach(_left, wrist, rot, pole);
+                if (Rod.CrankPivot is { } crankNow)
+                    PinchKnob(_left, wrist, rot, pole, gameKnob, crankNow.position, crankNow.right, onKnob);
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                 _thumbKnob = _left.Thumb != null ? Vector3.Distance(_left.Thumb.position, gameKnob) * 1000f : -1f;
             }
@@ -1119,6 +1186,460 @@ namespace FishingSim.Game
             arm.Residual = Vector3.Distance(arm.Hand.position, wrist) * 1000f;
             arm.ResidualMax = Mathf.Max(arm.ResidualMax, arm.Residual);
         }
+
+        // ------------------------------------------------------------------ the hands: the grip after the clips
+
+        /// <summary>A finger: its bones 01, 02, 03 and the tip, and the first three's turns at rest (straight).</summary>
+        private sealed class Finger
+        {
+            public readonly Transform[] Bones = new Transform[4];
+            public readonly Quaternion[] Rest = new Quaternion[3];
+            public readonly Quaternion[] Clip = new Quaternion[3];
+            public readonly float[] Angle = new float[3];
+            public bool Touch;
+        }
+
+        /// <summary>A capsule the fingers keep off: the handle, the reel's stem, the crank's knob and arm.</summary>
+        private struct Solid
+        {
+            public Vector3 A, B;
+            public float R, Share;
+
+            public Solid(Vector3 a, Vector3 b, float r, float share = 1f)
+            {
+                A = a;
+                B = b;
+                R = r;
+                Share = share;
+            }
+
+            public float Gap(Vector3 p)
+            {
+                var ab = B - A;
+                float t = Mathf.Clamp01(Vector3.Dot(p - A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                return Vector3.Distance(p, A + ab * t) - R;
+            }
+        }
+
+        /// <summary>Each joint's bend at a closed fist (deg): knuckle, middle joint, last joint.</summary>
+        private static readonly float[] Flex = { 85f, 100f, 70f };
+
+        /// <summary>A finger's half thickness by segment (m): the bones run through its middle.</summary>
+        private static readonly float[] FingerRadius = { 0.0095f, 0.0085f, 0.0075f };
+
+        /// <summary>The crank's knob: its radius and half length (m), as the factory's and the game's reels have it.</summary>
+        private const float KnobRadius = 0.008f, KnobHalf = 0.011f;
+
+        /// <summary>The right arm's elbow lowered by the body in every pose but the cast's (the clips raise it: the user
+        /// picked the cast's frames as the elbow wanted), eased in and out.</summary>
+        private float _elbowWeight = 1f;
+
+        /// <summary>Where the right elbow is pulled (from the shoulder, in the body's axes): down by the body, a little
+        /// out and forward, as in the cast's frames the user picked.</summary>
+        private static readonly Vector3 LowElbow = new(0.15f, -0.6f, 0.1f);
+
+        private readonly Solid[] _solids = new Solid[4];
+        private int _solidCount;
+        private readonly Vector3[] _knuckles = new Vector3[4];
+        private float _handleRadius = 0.0143f, _pinchIndex = -1f, _pinchThumb = -1f, _footSlide;
+        private Renderer[]? _bodyRenderers;
+        private static readonly Dictionary<(Transform, int), float> HandleRadii = new();
+
+        /// <summary>The anglers by the water: the right hand on the handle with the elbow by the body, the left pinching
+        /// the knob (both on the clips' own rod and the factory reel).</summary>
+        private void GripNpc()
+        {
+            if (_right == null || _right.Fingers.Length != 4)
+                return;
+            // only while seen (the clips pose the bones every frame: AlwaysAnimate)
+            _bodyRenderers ??= System.Array.FindAll(GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.gameObject.name.StartsWith("Body"));
+            bool seen = false;
+            foreach (var r in _bodyRenderers)
+                seen |= r.isVisible;
+            if (!seen)
+                return;
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            bool cast = _pose is Pose.CastPrep or Pose.Cast;
+            _elbowWeight = Mathf.MoveTowards(_elbowWeight, cast ? 0f : 1f, dt * 3f);
+            var o = _clipRod.position;
+            var a = _clipRod.up;
+            var foot = _clipReel != null ? _clipReel.position : o + a * 0.095f - _clipRod.forward * 0.09f;
+            var rod = _npcRod != null ? _npcRod : _clipRod;
+            for (int i = 0; i < 4; i++)
+                _knuckles[i] = _right.Fingers[i].Bones[0].position;
+            float radius = HandleRadiusOf(rod, _clipRod, Vector3.Dot(_knuckles[1] - o, a));
+            var clipElbow = _right.Lower.position;
+            var low = _right.Upper.position + transform.TransformDirection(LowElbow);
+            var pole = Vector3.Lerp(clipElbow, low, _elbowWeight);
+            var (wrist, rot) = OnHandle(_right, _right.Hand.position, _right.Hand.rotation, pole, o, a, foot, false, _elbowWeight, radius);
+            Reach(_right, wrist, rot, pole);
+            CloseOnHandle(_right, o, a, foot, radius);
+            if (_left != null)
+            {
+                var knob = _clipCrank.TransformPoint(_knobLocal);
+                var lw = _left.Hand.position;
+                float d = Vector3.Distance(lw, knob);
+                float onKnob = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d));
+                PinchKnob(_left, lw, _left.Hand.rotation, _left.Lower.position, knob, _clipCrank.position, _clipCrank.right, onKnob);
+            }
+        }
+
+        /// <summary>The palm's normal (towards the palm's side) from the hand's knuckles.</summary>
+        private static Vector3 Palm(Arm arm)
+        {
+            var f = arm.Fingers[1].Bones[0].position - arm.Hand.position;
+            var across = arm.Fingers[0].Bones[0].position - arm.Fingers[3].Bones[0].position;
+            return (Vector3.Cross(f, across) * arm.PalmSign).normalized;
+        }
+
+        /// <summary>
+        /// The right hand round the handle (axis through <paramref name="o"/> along <paramref name="a"/>): the clip's hand
+        /// (its wrist on top of the handle, which raised the elbow level with the shoulder) turned about the axis until
+        /// the middle and ring knuckles lie over the reel's stem, as a spinning rod is held (the stem between those two
+        /// fingers, the palm on the handle's side, the fingers round under it, the thumb on top); slid along it in first
+        /// person so the stem lies between them there too (the game's reel is not the clips'), and laid on the handle
+        /// (the palm 13 mm off its surface). <see cref="_knuckles"/> holds the clip's four knuckles in the wrist's space.
+        /// </summary>
+        private (Vector3 Wrist, Quaternion Rot) OnHandle(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, Vector3 o, Vector3 a,
+            Vector3 foot, bool slide, float weight, float radius)
+        {
+            var centre = o + a * Vector3.Dot(wrist - o, a);
+            var between = Vector3.ProjectOnPlane((_knuckles[1] + _knuckles[2]) * 0.5f - o, a);
+            var down = Vector3.ProjectOnPlane(foot - o, a);
+            arm.Phi = between.sqrMagnitude > 1e-8f && down.sqrMagnitude > 1e-8f ? Vector3.SignedAngle(between, down, a) : 0f;
+            arm.HasPhi = true;
+            var turn = Quaternion.AngleAxis(arm.Phi * weight, a);
+            wrist = centre + turn * (wrist - centre);
+            rot = turn * rot;
+            for (int i = 0; i < 4; i++)
+                _knuckles[i] = centre + turn * (_knuckles[i] - centre);
+            // the reel's stem between the middle and ring fingers (first person: the game's reel is not the clips')
+            _footSlide = 0f;
+            if (slide)
+            {
+                float mid = Vector3.Dot((_knuckles[1] + _knuckles[2]) * 0.5f - o, a), at = Vector3.Dot(foot - o, a);
+                _footSlide = Mathf.Clamp(at - mid, -0.06f, 0.06f);
+                wrist += a * _footSlide;
+                for (int i = 0; i < 4; i++)
+                    _knuckles[i] += a * _footSlide;
+            }
+            // the palm on the handle: the nearest knuckle 13 mm (the palm's thickness under it) off the surface
+            int near = 0;
+            float dNear = float.MaxValue;
+            for (int i = 0; i < 4; i++)
+            {
+                float d = Vector3.ProjectOnPlane(_knuckles[i] - o, a).magnitude;
+                if (d < dNear)
+                    (dNear, near) = (d, i);
+            }
+            var toAxis = -Vector3.ProjectOnPlane(_knuckles[near] - o, a).normalized;
+            wrist += toAxis * Mathf.Clamp(dNear - (radius + 0.013f), -0.01f, 0.03f);
+            return (wrist, rot);
+        }
+
+        /// <summary>Closes the right hand's fingers round the handle (and either side of the reel's stem), the thumb
+        /// laid along the handle towards the tip.</summary>
+        private void CloseOnHandle(Arm arm, Vector3 o, Vector3 a, Vector3 foot, float radius)
+        {
+            float y = Vector3.Dot(arm.Fingers[1].Bones[0].position - o, a);
+            float footY = Vector3.Dot(foot - o, a);
+            var down = Vector3.ProjectOnPlane(foot - o, a).normalized;
+            _solidCount = 0;
+            _solids[_solidCount++] = new Solid(o + a * (y - 0.12f), o + a * (y + 0.12f), radius);
+            _solids[_solidCount++] = new Solid(o + a * footY + down * radius, o + a * footY + down * (radius + 0.05f), 0.004f, 0.45f);
+            var palm = Palm(arm);
+            foreach (var f in arm.Fingers)
+                Close(f, palm, 1f);
+            // the thumb along the handle on its own side, its tip 5 cm ahead of its middle joint
+            if (arm.ThumbFinger is { } t)
+            {
+                var p2 = t.Bones[1].position;
+                var side = Vector3.ProjectOnPlane(p2 - o, a).normalized;
+                var target = o + a * (Vector3.Dot(p2 - o, a) + 0.05f) + side * (radius + 0.008f);
+                AimThumb(t, target, -side);
+            }
+            _handleRadius = radius;
+            for (int i = 0; i < 4; i++)
+                _tipGap[i] = (Vector3.ProjectOnPlane(arm.Fingers[i].Bones[3].position - o, a).magnitude - radius - FingerRadius[2]) * 1000f;
+        }
+
+        private readonly float[] _tipGap = new float[4];
+
+        /// <summary>
+        /// The left hand pinching the crank's knob as anglers turn it: the wrist straight (the hand's middle line along
+        /// the forearm, from the elbow to the knob), the palm facing the reel, the knob between the index finger's pad
+        /// (hooked round it) and the thumb's, the other fingers curled loosely beside the crank's arm. The hand is turned
+        /// and moved three times (the elbow follows the wrist). Blended with the clip by <paramref name="onKnob"/> (1 on
+        /// the knob, 0 away from it).
+        /// </summary>
+        private void PinchKnob(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, Vector3 knob, Vector3 hub, Vector3 knobAxis, float onKnob)
+        {
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || onKnob <= 0.01f)
+            {
+                _pinchIndex = _pinchThumb = -1f;
+                return;
+            }
+            foreach (var f in arm.Fingers)
+                Keep(f);
+            Keep(arm.ThumbFinger);
+            // the knob stands out of the crank's arm away from the reel
+            var outward = Vector3.Dot(knob - hub, knobAxis) >= 0f ? knobAxis : -knobAxis;
+            var index = arm.Fingers[0];
+            var palm = Palm(arm);
+            var pad = palm;
+            for (int it = 0; it < 3; it++)
+            {
+                var along = arm.Fingers[1].Bones[0].position - arm.Hand.position;
+                var forearm = knob - arm.Lower.position;
+                if (along.sqrMagnitude < 1e-10f || forearm.sqrMagnitude < 1e-10f)
+                    break;
+                var straight = Quaternion.LookRotation(forearm, -outward) * Quaternion.Inverse(Quaternion.LookRotation(along, palm));
+                var hand = Quaternion.Slerp(rot, straight * arm.Hand.rotation, onKnob);
+                arm.Hand.rotation = hand;
+                palm = Palm(arm);
+                Bend(index, palm, 40f, 40f, 10f);
+                pad = PadNormal(index, palm);
+                var centre = IndexPad(index) + pad * (KnobRadius + 0.007f);
+                Reach(arm, Vector3.Lerp(wrist, arm.Hand.position + (knob - centre), onKnob), hand, pole);
+                palm = Palm(arm);
+            }
+            _solidCount = 0;
+            _solids[_solidCount++] = new Solid(knob - knobAxis * KnobHalf, knob + knobAxis * KnobHalf, KnobRadius);
+            _solids[_solidCount++] = new Solid(hub, knob - outward * KnobHalf, 0.004f);
+            Close(arm.Fingers[1], palm, 0.55f);
+            Close(arm.Fingers[2], palm, 0.62f);
+            Close(arm.Fingers[3], palm, 0.7f);
+            var t = arm.ThumbFinger;
+            pad = PadNormal(index, palm);
+            AimThumb(t, knob + pad * (KnobRadius + 0.007f), (knob - t.Bones[2].position).normalized);
+            // the clip's fingers away from the knob
+            if (onKnob < 0.999f)
+            {
+                foreach (var f in arm.Fingers)
+                    Blend(f, onKnob);
+                Blend(t, onKnob);
+            }
+            _pinchIndex = (_solids[0].Gap(IndexPad(index)) - 0.007f) * 1000f;
+            _pinchThumb = (_solids[0].Gap(t.Bones[3].position) - 0.007f) * 1000f;
+            _pinchOn = onKnob;
+            _leftWrist = WristBend(arm);
+        }
+
+        private float _pinchOn, _leftWrist;
+
+        /// <summary>The wrist's bend (deg): the forearm's line against the hand's middle line.</summary>
+        private static float WristBend(Arm arm) =>
+            Vector3.Angle(arm.Hand.position - arm.Lower.position, arm.Fingers[1].Bones[0].position - arm.Hand.position);
+
+        /// <summary>The index finger's pad: 5 mm back from its tip.</summary>
+        private static Vector3 IndexPad(Finger f) => f.Bones[3].position - (f.Bones[3].position - f.Bones[2].position).normalized * 0.005f;
+
+        /// <summary>Which way the finger's last pad faces: the palm's normal turned by the finger's whole bend.</summary>
+        private static Vector3 PadNormal(Finger f, Vector3 palm)
+        {
+            var axis = Vector3.Cross(f.Bones[1].position - f.Bones[0].position, palm);
+            // the first segment is bent already: its bend axis is the same, the pad turned by all three joints' angles
+            return axis.sqrMagnitude < 1e-12f ? palm : Quaternion.AngleAxis(f.Angle[0] + f.Angle[1] + f.Angle[2], axis.normalized) * palm;
+        }
+
+        private static void Keep(Finger f)
+        {
+            for (int j = 0; j < 3; j++)
+                f.Clip[j] = f.Bones[j].localRotation;
+        }
+
+        private static void Blend(Finger f, float w)
+        {
+            for (int j = 0; j < 3; j++)
+                f.Bones[j].localRotation = Quaternion.Slerp(f.Clip[j], f.Bones[j].localRotation, w);
+        }
+
+        /// <summary>A finger straight (at rest) and bent at its three joints towards the palm by the angles (deg).</summary>
+        private static void Bend(Finger f, Vector3 palm, float k0, float k1, float k2)
+        {
+            for (int j = 0; j < 3; j++)
+                f.Bones[j].localRotation = f.Rest[j];
+            var axis = Vector3.Cross(f.Bones[1].position - f.Bones[0].position, palm);
+            if (axis.sqrMagnitude < 1e-12f)
+                return;
+            axis.Normalize();
+            f.Bones[0].rotation = Quaternion.AngleAxis(k0, axis) * f.Bones[0].rotation;
+            f.Bones[1].rotation = Quaternion.AngleAxis(k1, axis) * f.Bones[1].rotation;
+            f.Bones[2].rotation = Quaternion.AngleAxis(k2, axis) * f.Bones[2].rotation;
+            f.Angle[0] = k0;
+            f.Angle[1] = k1;
+            f.Angle[2] = k2;
+        }
+
+        /// <summary>How far a segment of the finger keeps off the solids (m, below 0 inside).</summary>
+        private float SegmentClearance(Finger f, int s)
+        {
+            float worst = float.MaxValue;
+            var p0 = f.Bones[s].position;
+            var p1 = f.Bones[s + 1].position;
+            for (int k = 1; k <= 3; k++)
+            {
+                var p = Vector3.Lerp(p0, p1, k / 3f);
+                for (int i = 0; i < _solidCount; i++)
+                    worst = Mathf.Min(worst, _solids[i].Gap(p) - FingerRadius[s] * _solids[i].Share);
+            }
+            return worst;
+        }
+
+        private float Clearance(Finger f, int from)
+        {
+            float worst = float.MaxValue;
+            for (int s = from; s < 3; s++)
+                worst = Mathf.Min(worst, SegmentClearance(f, s));
+            return worst;
+        }
+
+        /// <summary>
+        /// Closes a finger as a hand does round a bar: all its joints together (up to <paramref name="max"/> of a fist)
+        /// until a segment touches; the joints past that segment go on until the next one touches, and so on.
+        /// </summary>
+        private void Close(Finger f, Vector3 palm, float max)
+        {
+            float a0 = 0f, a1 = 0f, a2 = 0f;
+            f.Touch = false;
+            for (int start = 0; start < 3; start++)
+            {
+                float s0 = a0, s1 = a1, s2 = a2;
+                float e0 = start <= 0 ? Flex[0] * max : a0, e1 = start <= 1 ? Flex[1] * max : a1, e2 = Flex[2] * max;
+                float lo = 0f, hi = -1f;
+                for (int step = 1; step <= 10; step++)
+                {
+                    float u = step / 10f;
+                    Bend(f, palm, Mathf.Lerp(s0, e0, u), Mathf.Lerp(s1, e1, u), Mathf.Lerp(s2, e2, u));
+                    if (Clearance(f, start) < 0f)
+                    {
+                        hi = u;
+                        break;
+                    }
+                    lo = u;
+                }
+                if (hi > 0f)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        Bend(f, palm, Mathf.Lerp(s0, e0, mid), Mathf.Lerp(s1, e1, mid), Mathf.Lerp(s2, e2, mid));
+                        if (Clearance(f, start) < 0f) hi = mid;
+                        else lo = mid;
+                    }
+                (a0, a1, a2) = (Mathf.Lerp(s0, e0, lo), Mathf.Lerp(s1, e1, lo), Mathf.Lerp(s2, e2, lo));
+                Bend(f, palm, a0, a1, a2);
+                if (hi < 0f)
+                    break;
+                f.Touch = true;
+                // the segment that touched: the joints up to it stay, the ones past it close on
+                int touched = start;
+                float least = float.MaxValue;
+                for (int sgm = start; sgm < 3; sgm++)
+                {
+                    float own = SegmentClearance(f, sgm);
+                    if (own < least)
+                        (least, touched) = (own, sgm);
+                }
+                start = touched;
+            }
+        }
+
+        /// <summary>The thumb from rest, its two outer joints bent towards <paramref name="toward"/> until it is as long as
+        /// the way to the target, then turned at its root so its tip lies there.</summary>
+        private static void AimThumb(Finger t, Vector3 target, Vector3 toward)
+        {
+            for (int j = 0; j < 3; j++)
+                t.Bones[j].localRotation = t.Rest[j];
+            float want = Vector3.Distance(t.Bones[0].position, target);
+            var axis = Vector3.Cross(t.Bones[2].position - t.Bones[1].position, toward);
+            if (axis.sqrMagnitude > 1e-12f)
+            {
+                axis.Normalize();
+                var r1 = t.Bones[1].rotation;
+                var r2 = t.Bones[2].localRotation;
+                float lo = 0f, hi = 1f;
+                for (int i = 0; i < 10; i++)
+                {
+                    float mid = (lo + hi) * 0.5f;
+                    BendThumb(t, axis, r1, r2, mid);
+                    if (Vector3.Distance(t.Bones[3].position, t.Bones[0].position) > want) lo = mid;
+                    else hi = mid;
+                }
+                BendThumb(t, axis, r1, r2, lo);
+            }
+            var from = t.Bones[3].position - t.Bones[0].position;
+            var to = target - t.Bones[0].position;
+            if (from.sqrMagnitude > 1e-10f && to.sqrMagnitude > 1e-10f)
+                t.Bones[0].rotation = Quaternion.FromToRotation(from, to) * t.Bones[0].rotation;
+        }
+
+        private static void BendThumb(Finger t, Vector3 axis, Quaternion r1, Quaternion r2, float k)
+        {
+            t.Bones[1].rotation = Quaternion.AngleAxis(k * 55f, axis) * r1;
+            t.Bones[2].localRotation = r2;
+            t.Bones[2].rotation = Quaternion.AngleAxis(k * 70f, axis) * t.Bones[2].rotation;
+        }
+
+        /// <summary>
+        /// The handle's radius where the hand holds it, measured once per rod model on its meshes in the rod's frame
+        /// (the 85th percentile of the vertices' distances from the axis within 4 cm of the hand); 14.3 mm (the Meshy
+        /// rods' grip) when the meshes cannot be read.
+        /// </summary>
+        private static float HandleRadiusOf(Transform rod, Transform frame, float y)
+        {
+            var model = rod.childCount > 0 && rod.name == "RodModel" ? rod.GetChild(0) : rod;
+            var key = (model, Mathf.RoundToInt(y * 100f));
+            if (HandleRadii.TryGetValue(key, out var r))
+                return r;
+            var radii = new List<float>();
+            var toFrame = frame.worldToLocalMatrix;
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null || !mesh.isReadable)
+                    continue;
+                var m = toFrame * mf.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices)
+                {
+                    var p = m.MultiplyPoint3x4(v);
+                    if (Mathf.Abs(p.y - y) > 0.04f)
+                        continue;
+                    float rr = Mathf.Sqrt(p.x * p.x + p.z * p.z);
+                    if (rr < 0.035f)
+                        radii.Add(rr);
+                }
+            }
+            if (radii.Count > 20)
+            {
+                radii.Sort();
+                r = Mathf.Clamp(radii[(int)(radii.Count * 0.85f)], 0.008f, 0.025f);
+            }
+            else
+                r = 0.0143f;
+            HandleRadii[key] = r;
+            Debug.Log($"ANGLER handle radius of {model.name} at {y * 1000f:0} mm: {r * 1000f:0.0} mm from {radii.Count} vertices");
+            return r;
+        }
+
+        /// <summary>The grip for the smoke: the hand's turn about the handle, the right elbow under the shoulder, each
+        /// finger's bends, whether it touches and its tip's gap from the handle, the pinch's pads from the knob.</summary>
+        public string GripReport()
+        {
+            if (_right == null || _right.Fingers.Length != 4)
+                return "grip: no fingers";
+            float drop = (_right.Upper.position.y - _right.Lower.position.y) * 1000f;
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"grip: hand turned {_right.Phi * (FirstPerson ? 1f : _elbowWeight):0} deg about the handle (r {_handleRadius * 1000f:0.0} mm, slid {_footSlide * 1000f:0} mm), right elbow {drop:0} mm under the shoulder; fingers");
+            string[] names = { "index", "middle", "ring", "pinky" };
+            for (int i = 0; i < 4; i++)
+            {
+                var f = _right.Fingers[i];
+                sb.Append($" {names[i]} {f.Angle[0]:0}/{f.Angle[1]:0}/{f.Angle[2]:0}{(f.Touch ? " touch" : "")} tip {_tipGap[i]:0} mm,");
+            }
+            sb.Append($" right wrist bent {WristBend(_right):0} deg; left pinch (weight {_pinchOn:0.00}) index pad {_pinchIndex:0} mm, thumb {_pinchThumb:0} mm off the knob, left wrist bent {_leftWrist:0} deg, left elbow {(_left != null ? (_left.Upper.position.y - _left.Lower.position.y) * 1000f : -1f):0} mm under the shoulder, residual {_left?.Residual ?? -1f:0} mm");
+            return sb.ToString();
+        }
+
 
         /// <summary>Starts a pose now (the smoke: an angler by the water casts on cue).</summary>
         public void Begin(Pose pose)
@@ -1183,6 +1704,6 @@ namespace FishingSim.Game
             $"ANGLER pose {_pose} t {_t:0.00}: gear offset (clip knob vs game knob) {_gearOffset:0} mm, " +
             $"IK right {_right?.Residual ?? -1f:0} (max {_right?.ResidualMax ?? -1f:0}) mm, left {_left?.Residual ?? -1f:0} (max {_left?.ResidualMax ?? -1f:0}) mm, " +
             $"right wrist to GripRight {_rightToGrip:0} mm, reel clip t {_reelT:0.00}; body stepped {_step * 1000f:0} mm, shoulder to target right {_right?.Distance ?? -1f:0} / arm {_right?.Length ?? -1f:0} mm, left {_left?.Distance ?? -1f:0} / {_left?.Length ?? -1f:0} mm; " +
-            $"left index to the game knob {_indexKnob:0} mm (clip {_clipIndexKnob:0}), thumb {_thumbKnob:0} mm (clip {_clipThumbKnob:0})";
+            $"left index to the game knob {_indexKnob:0} mm (clip {_clipIndexKnob:0}), thumb {_thumbKnob:0} mm (clip {_clipThumbKnob:0}); " + GripReport();
     }
 }

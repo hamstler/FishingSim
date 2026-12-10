@@ -199,6 +199,8 @@ namespace FishingSim.Game
                     Destroy(t);
                     if (k % 7 == 0)
                         Debug.Log("SMOKE " + npc.Diagnose());
+                    if (k % 2 == 0)
+                        Debug.Log($"SMOKE angler npc {k:00} {npc.Current}: " + npc.GripReport());
                 }
                 // close up from the front three-quarters (the hands on the rod and the reel)
                 {
@@ -213,6 +215,46 @@ namespace FishingSim.Game
                     var t = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(t, "angler_npc_hands");
                     Destroy(t);
+                    // the grip through the retrieve: a still camera close to the hands from his right-front, then his left-front
+                    for (int view = 0; view < 2; view++)
+                    {
+                        float sign = view == 0 ? 1f : -1f;
+                        var aim = root.position + Vector3.up * 1.0f + root.forward * 0.35f;
+                        var cam = aim + root.forward * 0.55f + root.right * (0.42f * sign) + Vector3.up * 0.12f;
+                        side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                        side.fieldOfView = 34f;
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float wait = 0f;
+                            while (wait < 0.35f) { wait += Time.deltaTime; yield return null; }
+                            yield return new WaitForEndOfFrame();
+                            t = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(t, $"angler_npc_grip_{(view == 0 ? "prawa" : "lewa")}_{k:00}");
+                            Destroy(t);
+                            if (k % 3 == 0)
+                                Debug.Log($"SMOKE angler grip {view} {k}: " + npc.GripReport());
+                        }
+                    }
+                    // each hand close: the right round the handle from the angler's right, the left on the knob from his left
+                    foreach (var (bone, sideSign, shot) in new[] { ("hand_r", 1f, "angler_npc_hand_right"), ("hand_l", -1f, "angler_npc_hand_left") })
+                        if (ModelLibrary.Find(npc.transform, bone) is { } hb)
+                        {
+                            float still = 0f;
+                            while (still < 0.6f)
+                            {
+                                var aim = hb.position + root.forward * 0.05f;
+                                var cam = aim + root.right * (0.32f * sideSign) + root.forward * 0.16f + Vector3.up * 0.1f;
+                                side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                                side.fieldOfView = 32f;
+                                still += Time.deltaTime;
+                                yield return null;
+                            }
+                            yield return new WaitForEndOfFrame();
+                            t = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(t, shot);
+                            Destroy(t);
+                            Debug.Log($"SMOKE angler {shot}: " + npc.GripReport());
+                        }
                     // the face: eyes (iris, cornea), brows, hair cards, skin
                     if (ModelLibrary.Find(npc.transform, "Head") is { } head)
                     {

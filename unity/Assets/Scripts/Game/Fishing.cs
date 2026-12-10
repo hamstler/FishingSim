@@ -436,6 +436,12 @@ namespace FishingSim.Game
         public Transform? Frame => _frame;
         public Transform? CrankPivot => _crank;
 
+        /// <summary>The rod model's holder in the rig frame (the angler's fingers measure the handle's thickness on it).</summary>
+        public Transform RodModelRoot => _rodModel;
+
+        /// <summary>Where the reel's foot meets the seat (the angler's fingers lie either side of the stem below it).</summary>
+        public Vector3 ReelFootPoint => (_modelledReel ? _reelModel : _builtReel).TransformPoint(ReelMount.FootDatum);
+
         /// <summary>The straight blank's tip in the rod's frame (butt to tip along +Y).</summary>
         public Vector3 TipRestLocal => new(0f, BlankStart + _section * 10f, 0f);
 
