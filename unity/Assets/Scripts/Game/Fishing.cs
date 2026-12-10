@@ -49,6 +49,9 @@ namespace FishingSim.Game
         /// <summary>The reel turns (line out and the left button held).</summary>
         public bool Reeling { get; private set; }
 
+        /// <summary>The rod raised with the right mouse button (in the fight: the pump; AnglerMotion holds the lift's top).</summary>
+        public bool Lifting { get; private set; }
+
         /// <summary>A well-fed angler waits less for a bite (the meal's buff).</summary>
         public Func<float> BiteBonus { get; set; } = () => 0f;
 
@@ -71,6 +74,9 @@ namespace FishingSim.Game
         private RodData? _bendFor;
         private readonly Core.Physics.LineRope _rope = new();
         private bool _ropeLive;
+        /// <summary>A reel model's front drag knob, when it has one as its own part (the factory reels' DragKnob): turned by DragSetting.</summary>
+        private Transform? _dragKnob;
+
         private float _lineLength, _bailOpen, _drawTight, _bitePull, _crankAngle, _spoolFill = 1f, _section = SegmentLength;
         private readonly List<Transform> _guides = new();
         private readonly Vector3[] _ropePts = new Vector3[Core.Physics.LineRope.Points];
@@ -685,7 +691,7 @@ namespace FishingSim.Game
                 GripLeft.localPosition = new Vector3(0f, -0.2f, 0.02f);
                 foreach (Transform c in _reelModel)
                     Destroy(c.gameObject);
-                _rotor = _crank = _bail = _spoolLine = _lineExit = _spoolMover = null;
+                _rotor = _crank = _bail = _spoolLine = _lineExit = _spoolMover = _dragKnob = null;
                 _spoolRenderer = null;
                 _spoolStroke = 0f;
                 _spoolBand = Vector2.zero;
@@ -716,6 +722,7 @@ namespace FishingSim.Game
                         _mountScale = reelScale;
                         // the moving parts are stored in their own pivots' frames (meshy_rod_split.py): each goes to its pivot
                         (_rotor, _crank, _bail) = AssembleReel(model.transform, frames);
+                        _dragKnob = ModelLibrary.Find(model.transform, "DragKnob");
                         _bailAxis = frames.bail_axis is { Length: 3 } ? M(frames.bail_axis).normalized : Vector3.right;
                         // the wound line cut out of the body, shrinking towards the spool's axis as line goes out
                         var rotorAt = M(frames.rotor);
@@ -1878,7 +1885,10 @@ namespace FishingSim.Game
 
         /// <summary>The cast's forward swing: seconds from the release to the end tackle leaving the tip (-1 = not swinging).</summary>
         private float _swing = -1f;
-        private const float SwingSeconds = 0.16f, CastLift = 60f;
+        /// <summary>The cast's forward swing, release to the end tackle leaving the tip (s; AnglerMotion times its stroke by it).</summary>
+        public const float SwingSeconds = 0.16f;
+
+        private const float CastLift = 60f;
 
         private void Cast()
         {
@@ -2871,6 +2881,9 @@ namespace FishingSim.Game
             bool open = State is RodState.Charging or RodState.Flying || _bailManual;
             // opened by the finger (about a third of a second), snapped shut by the crank's turn or after the cast
             SetBail(Mathf.MoveTowards(_bailOpen, open ? 1f : 0f, dt * (open ? (_bailManual ? 3.2f : 7f) : 9f)));
+            // the drag knob: its full range is 3 turns (angler_anim_v05.json reel.drag_turns_full), tightened clockwise seen from the front
+            if (_dragKnob != null)
+                _dragKnob.localRotation = Quaternion.AngleAxis(-DragSetting * 3f * 360f, Vector3.up);
             _bitePull = Mathf.MoveTowards(_bitePull, State == RodState.Bite && Method == FishingMethod.Bottom ? 1f : 0f, dt * 3f);
 
             // the blank: every joint bends by the line's moment about it (RodBendModel), in the plane of the line
@@ -2896,9 +2909,9 @@ namespace FishingSim.Game
             // first quarter second so a quick click still shows the rod going back
             float charge = State == RodState.Charging && _swing < 0f
                 ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f * Mathf.Clamp01(_stateTime / 0.25f))) : 0f;
+            Lifting = Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
             float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
-                : Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed)
-                    ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
+                : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
             _rodRoot.localRotation = Quaternion.Slerp(_rodRoot.localRotation, RestTurn(lift), 1f - Mathf.Exp(-dt * rate));
             if (_framed)

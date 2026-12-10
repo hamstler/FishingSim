@@ -20,8 +20,11 @@ namespace FishingSim.Game
         /// one kind after another, each reeling and casting by itself (<see cref="RetrieveRig.Auto"/>).</summary>
         public static readonly string[] RetrieveIds = { "anglers/spinning_retrieve", "anglers/feeder_retrieve", "anglers/casting_retrieve" };
 
-        public static readonly string[] ModelIds = { "meshy_fisherman", "meshy_spinning_rod",
+        private static readonly string[] OldModelIds = { "meshy_fisherman", "meshy_spinning_rod",
             "anglers/spinning_retrieve", "anglers/feeder_retrieve", "anglers/casting_retrieve" };
+
+        /// <summary>The factory anglers (AnglerMotion) when their files are there, else the Meshy / Retrieve figures (the fallback).</summary>
+        public static string[] ModelIds => AnglerMotion.Present ? AnglerMotion.ModelIds : OldModelIds;
 
         public void Build(Lake lake)
         {
@@ -88,7 +91,7 @@ namespace FishingSim.Game
                 var root = new GameObject("Angler").transform;
                 root.SetParent(transform, false);
                 root.SetPositionAndRotation(new Vector3(seat.x, h, seat.y), Quaternion.Euler(0f, Mathf.Atan2(toWater.x, toWater.y) * Mathf.Rad2Deg, 0f));
-                if (!Retrieving(root, Spots.Count) && !Standing(root))
+                if (!Factory(root, Spots.Count) && !Retrieving(root, Spots.Count) && !Standing(root))
                 {
                     Destroy(root.gameObject);
                     return;
@@ -104,6 +107,10 @@ namespace FishingSim.Game
                 Spots.Add((root.position, new Vector3(floatAt.x, 0f, floatAt.y)));
             }
         }
+
+        /// <summary>The factory angler (V0.3 body, V0.5 clips) casting and retrieving by himself, feet on the ground,
+        /// facing the water (+Z); false without the models (the older figures follow).</summary>
+        private static bool Factory(Transform root, int index) => AnglerMotion.CreateNpc(root, index) != null;
 
         /// <summary>One of the posed retrieve anglers, feet on the ground, his rod's tip towards the water (+Z).</summary>
         private static bool Retrieving(Transform root, int index)

@@ -333,6 +333,23 @@ namespace FishingSim.Game
                 GripArms.FrameOnly(_player.Camera, _rod);
                 yield break;
             }
+            // the factory angler (V0.3 body, V0.5 clips: AnglerMotion) when its files are there, the older arms otherwise
+            if (AnglerMotion.Present)
+            {
+                yield return ModelLibrary.Preload(AnglerMotion.ModelIds);
+                AnglerMotion? body = null;
+                try
+                {
+                    GripArms.FrameOnly(_player.Camera, _rod);
+                    body = AnglerMotion.CreatePlayer(_player.Camera, _rod);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                }
+                if (body != null)
+                    yield break;
+            }
             yield return ModelLibrary.Preload(new[] { GripArms.ModelId, "characters/player_angler" });
             try
             {

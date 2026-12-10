@@ -1,0 +1,290 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace FishingSim.Game
+{
+    /// <summary>
+    /// FISHSIM_SMOKE_ONLY=angler: the factory angler (AnglerMotion, stage V0.4). First person at a clear noon: holding,
+    /// a cast (charging, the stroke, the follow-through; also from beside the angler, head shown), reeling (a sequence
+    /// of frames from the angler's eyes and from beside the reel: angler_reel_seq_*), the strike and the fight; then an
+    /// angler by the water from the side through his own cycle (angler_npc_*); last the cost: 200 frames with the body
+    /// and without it (CPU and GPU ms). The deviations (gear offset, IK residuals in mm) go to the log every second.
+    /// </summary>
+    public sealed partial class Smoke
+    {
+        private IEnumerator AnglerShots()
+        {
+            float since = Time.realtimeSinceStartup;
+            AnglerMotion? body = null;
+            while (Time.realtimeSinceStartup - since < 120f)
+            {
+                body = GameObject.Find("AnglerBody")?.GetComponent<AnglerMotion>();
+                if (body != null && ModelLibrary.Has(Rod.WantedRodModel) && ModelLibrary.Has(Rod.WantedReelModel))
+                    break;
+                yield return null;
+            }
+            if (body == null)
+            {
+                Debug.Log($"SMOKE FAIL angler: no factory body (present {AnglerMotion.Present}, ready {AnglerMotion.Ready})");
+                _partFailed = true;
+                yield break;
+            }
+            AnglerMotion.SmokeLog = true;
+            Rod.ApplyTackle();
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 12f;
+            Day.Apply();
+            Player.Place(Player.World.Lake.StartPoint, 180f);
+            Player.Look(180f, 22f);
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            yield return AnglerShot("angler_fp_hold");
+            Debug.Log($"SMOKE angler hold: {body.Report()}");
+            Debug.Log("SMOKE " + body.Diagnose());
+
+            // a side camera beside the angler (his right, chest high), the head shown for it
+            var side = new GameObject("AnglerSideCam").AddComponent<Camera>();
+            side.depth = Player.Camera.depth + 1f;
+            side.cullingMask = Player.Camera.cullingMask;
+            side.nearClipPlane = 0.05f;
+            side.fieldOfView = 45f;
+            side.allowHDR = true;
+            side.depthTextureMode |= DepthTextureMode.Depth;
+            side.gameObject.AddComponent<PostFx>();
+            side.enabled = false;
+            IEnumerator Side(string name, float distance = 3.2f)
+            {
+                var p = Player.transform;
+                var chest = p.position + Vector3.up * 1.15f;
+                var from = chest + p.right * distance + p.forward * 0.8f + Vector3.up * 0.2f;
+                side.transform.SetPositionAndRotation(from, Quaternion.LookRotation(chest + p.forward * 0.4f - from, Vector3.up));
+                AnglerMotion.HideHead = false;
+                side.enabled = true;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                var t = ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(t, name);
+                Destroy(t);
+                side.enabled = false;
+                AnglerMotion.HideHead = true;
+            }
+            yield return Side("angler_side_hold");
+
+            // the cast: charging, the stroke, the follow-through
+            Rod.Reset();
+            Rod.SmokeCharge = true;
+            float held = 0f;
+            while (held < 0.35f) { held += Time.deltaTime; yield return null; }
+            yield return AnglerShot("angler_cast_0_charge");
+            while (held < 0.8f) { held += Time.deltaTime; yield return null; }
+            yield return Side("angler_cast_1_back_side");
+            Debug.Log($"SMOKE angler cast back: power {Rod.CastPower:0.00}, {body.Report()}");
+            Rod.SmokeCharge = false;
+            float w = 0f;
+            while (!Rod.Swinging && w < 0.5f) { w += Time.deltaTime; yield return null; }
+            yield return AnglerShot("angler_cast_2_stroke");
+            w = 0f;
+            while (w < 0.25f) { w += Time.deltaTime; yield return null; }
+            yield return Side("angler_cast_3_follow_side");
+            w = 0f;
+            while (w < 0.6f) { w += Time.deltaTime; yield return null; }
+            yield return AnglerShot("angler_cast_4_after");
+            Debug.Log($"SMOKE angler cast: state {Rod.State}, pose {body.Current}, line {Rod.LineOut:0.0} m");
+            w = 0f;
+            while (Rod.State is RodState.Charging or RodState.Flying && w < 6f) { w += Time.deltaTime; yield return null; }
+            for (int i = 0; i < 20; i++)
+                yield return null;
+            yield return AnglerShot("angler_cast_5_bail");
+            Rod.Reset();
+
+            // reeling: the crank and the hand frame by frame (the clip's time follows the game's knob)
+            Player.Place(Player.World.Lake.StartPoint, 180f);
+            Player.Look(180f, 22f);
+            Rod.SmokeCast(Player.transform.position + Player.transform.forward * 16f);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            Rod.SmokeReel = true;
+            for (int i = 0; i < 20; i++)
+                yield return null;
+            var eye = Player.Camera.transform;
+            var close = new GameObject("AnglerReelCam").AddComponent<Camera>();
+            close.depth = Player.Camera.depth + 2f;
+            close.cullingMask = Player.Camera.cullingMask;
+            close.nearClipPlane = 0.01f;
+            close.fieldOfView = 40f;
+            close.allowHDR = true;
+            close.depthTextureMode |= DepthTextureMode.Depth;
+            close.gameObject.AddComponent<PostFx>();
+            close.enabled = false;
+            for (int k = 0; k < 12; k++)
+            {
+                float step = 0f;
+                while (step < 0.08f) { step += Time.deltaTime; yield return null; }
+                yield return AnglerShot($"angler_reel_seq_{k:00}");
+                if (k % 3 == 0)
+                {
+                    // like the factory's close-ups: from the angler's left and a little ahead, at both hands
+                    var left = Rod.GripLeft.position;
+                    var hands = Vector3.Lerp(left, Rod.GripRight.position, 0.4f);
+                    var from = hands - eye.right * 0.38f + eye.forward * 0.22f + eye.up * 0.02f;
+                    close.transform.SetPositionAndRotation(from, Quaternion.LookRotation(hands - from, eye.up));
+                    close.enabled = true;
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var c = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(c, $"angler_reel_close_{k / 3}");
+                    Destroy(c);
+                    close.enabled = false;
+                }
+            }
+            Debug.Log($"SMOKE angler reel: {body.Report()}, crank {Rod.CrankTurns:0.00} turns/s, {Rod.MetresPerTurn:0.000} m a turn");
+            yield return Side("angler_reel_side");
+
+            // the strike and the fight
+            Rod.SmokeReel = false;
+            Rod.SmokeBiteNow();
+            w = 0f;
+            while (Rod.State != RodState.Bite && w < 40f)
+            {
+                if (Rod.State == RodState.Waiting)
+                    Rod.SmokeBiteNow();
+                w += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            if (Rod.State == RodState.Bite)
+            {
+                Rod.SmokeStrike();
+                for (int i = 0; i < 4; i++)
+                    yield return null;
+                yield return AnglerShot("angler_fight_0_strike");
+                w = 0f;
+                while (w < 1.2f) { w += Time.deltaTime; yield return null; }
+                yield return AnglerShot("angler_fight_1_hold");
+                Rod.SmokeReel = true;
+                w = 0f;
+                while (w < 1f && Rod.State == RodState.Fight) { w += Time.deltaTime; yield return null; }
+                yield return AnglerShot("angler_fight_2_reel");
+                yield return Side("angler_fight_side");
+                Debug.Log($"SMOKE angler fight: pose {body.Current}, {body.Report()}");
+                Rod.SmokeReel = false;
+            }
+            else
+                Debug.Log($"SMOKE angler: no bite for the fight ({Rod.State})");
+            Rod.Reset();
+
+            // an angler by the water from the side through his cycle
+            var npc = FindFirstObjectByType<Anglers>()?.GetComponentInChildren<AnglerMotion>();
+            if (npc != null)
+            {
+                var root = npc.transform;
+                var chest = root.position + Vector3.up * 1.1f;
+                var from = chest + root.right * 3.4f + root.forward * 1.2f + Vector3.up * 0.15f;
+                side.transform.SetPositionAndRotation(from, Quaternion.LookRotation(chest + root.forward * 0.6f - from, Vector3.up));
+                // the player out of the picture: behind the camera
+                var away = from + (from - chest).normalized * 6f;
+                Player.Place(new Vector3(away.x, 0f, away.z), 0f);
+                side.enabled = true;
+                yield return null;
+                Debug.Log("SMOKE " + npc.Audit());
+                // the cast on cue, then the cycle: a picture every half second (a short sequence)
+                npc.Begin(AnglerMotion.Pose.CastPrep);
+                for (int k = 0; k < 28; k++)
+                {
+                    float step = 0f;
+                    while (step < 0.5f) { step += Time.deltaTime; yield return null; }
+                    yield return new WaitForEndOfFrame();
+                    var t = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(t, $"angler_npc_side_{k:00}_{npc.Current}");
+                    Destroy(t);
+                    if (k % 7 == 0)
+                        Debug.Log("SMOKE " + npc.Diagnose());
+                }
+                // close up from the front three-quarters (the hands on the rod and the reel)
+                {
+                    var hands = root.position + Vector3.up * 1.05f + root.forward * 0.25f;
+                    var at = hands + root.forward * 1.1f + root.right * 0.7f + Vector3.up * 0.25f;
+                    side.transform.SetPositionAndRotation(at, Quaternion.LookRotation(hands - at, Vector3.up));
+                    side.fieldOfView = 35f;
+                    npc.Begin(AnglerMotion.Pose.Reel);
+                    float step = 0f;
+                    while (step < 1f) { step += Time.deltaTime; yield return null; }
+                    yield return new WaitForEndOfFrame();
+                    var t = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(t, "angler_npc_hands");
+                    Destroy(t);
+                    side.fieldOfView = 45f;
+                }
+                // the levels of detail
+                if (npc.GetComponent<LODGroup>() is { } group)
+                {
+                    var lods = group.GetLODs();
+                    for (int i = 0; i < lods.Length; i++)
+                    {
+                        long tris = 0;
+                        foreach (var r in lods[i].renderers)
+                            if (r is SkinnedMeshRenderer s && s.sharedMesh != null)
+                                for (int sm = 0; sm < s.sharedMesh.subMeshCount; sm++) tris += s.sharedMesh.GetIndexCount(sm) / 3;
+                            else if (r != null && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null)
+                                for (int sm = 0; sm < mf.sharedMesh.subMeshCount; sm++) tris += mf.sharedMesh.GetIndexCount(sm) / 3;
+                        Debug.Log($"SMOKE angler lod {i}: {lods[i].renderers.Length} renderers, {tris} triangles, to {lods[i].screenRelativeTransitionHeight:0.000} of the screen");
+                    }
+                }
+                side.enabled = false;
+            }
+            else
+            {
+                Debug.Log("SMOKE FAIL angler: no factory angler by the water");
+                _partFailed = true;
+            }
+            Destroy(side.gameObject);
+            Destroy(close.gameObject);
+
+            // the cost: the first-person body on and off (VSync and the frame limit off)
+            Player.Place(Player.World.Lake.StartPoint, 180f);
+            Player.Look(180f, 22f);
+            int keepVsync = QualitySettings.vSyncCount, keepRate = Application.targetFrameRate;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            var timing = new FrameTiming[1];
+            foreach (bool on in new[] { true, false, true })
+            {
+                body.gameObject.SetActive(on);
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                double cpu = 0, gpu = 0;
+                int frames = 0, timed = 0;
+                float worst = 0f, t0 = Time.realtimeSinceStartup, last = t0;
+                for (int i = 0; i < 200; i++)
+                {
+                    yield return null;
+                    float now = Time.realtimeSinceStartup;
+                    worst = Mathf.Max(worst, now - last);
+                    last = now;
+                    frames++;
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0)
+                    {
+                        gpu += timing[0].gpuFrameTime;
+                        cpu += timing[0].cpuMainThreadFrameTime;
+                        timed++;
+                    }
+                }
+                float avg = (Time.realtimeSinceStartup - t0) / frames * 1000f;
+                Debug.Log($"SMOKE angler perf body {(on ? "on" : "off")}: {avg:0.00} ms a frame ({1000f / avg:0} FPS), worst {worst * 1000f:0.0} ms, " +
+                          $"CPU main {(timed > 0 ? cpu / timed : -1):0.00} ms, GPU {(timed > 0 ? gpu / timed : -1):0.00} ms");
+            }
+            QualitySettings.vSyncCount = keepVsync;
+            Application.targetFrameRate = keepRate;
+            AnglerMotion.SmokeLog = false;
+        }
+
+        private static IEnumerator AnglerShot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            var t = ScreenCapture.CaptureScreenshotAsTexture();
+            SaveFull(t, name);
+            Destroy(t);
+        }
+    }
+}
