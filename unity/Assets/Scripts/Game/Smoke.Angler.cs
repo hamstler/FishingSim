@@ -187,6 +187,7 @@ namespace FishingSim.Game
                 side.enabled = true;
                 yield return null;
                 Debug.Log("SMOKE " + npc.Audit());
+                Debug.Log("SMOKE angler gear: " + npc.GearReport() + "; " + Rod.GearReport());
                 // the cast on cue, then the cycle: a picture every half second (a short sequence)
                 npc.Begin(AnglerMotion.Pose.CastPrep);
                 for (int k = 0; k < 28; k++)
@@ -199,6 +200,8 @@ namespace FishingSim.Game
                     Destroy(t);
                     if (k % 7 == 0)
                         Debug.Log("SMOKE " + npc.Diagnose());
+                    if (k % 2 == 0)
+                        Debug.Log($"SMOKE angler npc {k:00} {npc.Current}: " + npc.GripReport());
                 }
                 // close up from the front three-quarters (the hands on the rod and the reel)
                 {
@@ -213,6 +216,95 @@ namespace FishingSim.Game
                     var t = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(t, "angler_npc_hands");
                     Destroy(t);
+                    // the grip through the retrieve: a still camera close to the hands from his right-front, then his left-front
+                    for (int view = 0; view < 2; view++)
+                    {
+                        float sign = view == 0 ? 1f : -1f;
+                        var aim = root.position + Vector3.up * 1.0f + root.forward * 0.35f;
+                        var cam = aim + root.forward * 0.55f + root.right * (0.42f * sign) + Vector3.up * 0.12f;
+                        side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                        side.fieldOfView = 34f;
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float wait = 0f;
+                            while (wait < 0.35f) { wait += Time.deltaTime; yield return null; }
+                            yield return new WaitForEndOfFrame();
+                            t = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(t, $"angler_npc_grip_{(view == 0 ? "prawa" : "lewa")}_{k:00}");
+                            Destroy(t);
+                            if (k % 3 == 0)
+                                Debug.Log($"SMOKE angler grip {view} {k}: " + npc.GripReport());
+                        }
+                    }
+                    // each hand close: the right round the handle from the angler's right, the left on the knob from his left
+                    foreach (var (bone, sideSign, shot) in new[] { ("hand_r", 1f, "angler_npc_hand_right"), ("hand_l", -1f, "angler_npc_hand_left") })
+                        if (ModelLibrary.Find(npc.transform, bone) is { } hb)
+                        {
+                            float still = 0f;
+                            while (still < 0.6f)
+                            {
+                                var aim = hb.position + root.forward * 0.05f;
+                                var cam = aim + root.right * (0.32f * sideSign) + root.forward * 0.16f + Vector3.up * 0.1f;
+                                side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                                side.fieldOfView = 32f;
+                                still += Time.deltaTime;
+                                yield return null;
+                            }
+                            yield return new WaitForEndOfFrame();
+                            t = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(t, shot);
+                            Destroy(t);
+                            Debug.Log($"SMOKE angler {shot}: " + npc.GripReport());
+                        }
+                    // as the user's drawing: the right hand from his right, square to the handle; the left from in front of the
+                    // reel looking back, from behind his left shoulder and square to the knob's axis from the rod's tip side, level
+                    // (the drawing's side view of the left hand: the thumb on the knob, the index under it)
+                    for (int view = 0; view < 4; view++)
+                    {
+                        float still = 0f;
+                        while (still < 0.6f)
+                        {
+                            var hv = npc.HandleView;
+                            var outer = Vector3.Cross(hv.Axis, hv.Up).normalized;
+                            if (Vector3.Dot(outer, root.right) < 0f)
+                                outer = -outer;
+                            Vector3 aim, cam;
+                            if (view == 0)
+                            {
+                                aim = hv.At + hv.Up * 0.025f;
+                                cam = aim + outer * 0.42f;
+                            }
+                            else if (view == 1)
+                            {
+                                aim = hv.Knob;
+                                cam = aim + hv.Axis * 0.36f - outer * 0.07f - hv.Up * 0.05f;
+                            }
+                            else if (view == 2)
+                            {
+                                aim = hv.Knob;
+                                cam = aim - hv.Axis * 0.2f - outer * 0.22f + hv.Up * 0.2f;
+                            }
+                            else
+                            {
+                                aim = hv.Knob;
+                                var across = Vector3.Cross(hv.KnobAxis, Vector3.up).normalized;
+                                if (Vector3.Dot(across, hv.Axis) < 0f)
+                                    across = -across;
+                                cam = aim + across * 0.3f - Vector3.up * 0.02f;
+                            }
+                            side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, view == 3 ? Vector3.up : hv.Up));
+                            side.fieldOfView = 34f;
+                            still += Time.deltaTime;
+                            yield return null;
+                        }
+                        yield return new WaitForEndOfFrame();
+                        t = ScreenCapture.CaptureScreenshotAsTexture();
+                        var shot = view == 0 ? "angler_npc_rysunek_prawa" : view == 1 ? "angler_npc_rysunek_lewa_przod"
+                            : view == 2 ? "angler_npc_rysunek_lewa_gora" : "angler_npc_rysunek_lewa_bok";
+                        SaveFull(t, shot);
+                        Destroy(t);
+                        Debug.Log($"SMOKE angler {shot}: " + npc.GripReport());
+                    }
                     // the face: eyes (iris, cornea), brows, hair cards, skin
                     if (ModelLibrary.Find(npc.transform, "Head") is { } head)
                     {
@@ -233,6 +325,57 @@ namespace FishingSim.Game
                         SaveFull(t, "angler_npc_face");
                         Destroy(t);
                     }
+                    side.fieldOfView = 45f;
+                }
+                // FISHSIM_ANGLER_TURN=1: every pose held still and seen from eight sides (0 = in front of him, 90 = his
+                // right, 180 = behind, 270 = his left), the whole figure, for the review of each pose
+                if (System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_TURN") == "1")
+                {
+                    Player.Place(root.position - root.forward * 30f + root.right * 10f, 0f);
+                    var poses = new (string Name, AnglerMotion.Pose Pose, string Clip, float U, string? Mark)[]
+                    {
+                        ("01_trzymanie", AnglerMotion.Pose.Hold, "hold_idle", 0.5f, null),
+                        ("02_przygotowanie_rzutu", AnglerMotion.Pose.CastPrep, "cast_prep", 0.8f, null),
+                        ("03_zamach_w_tyl", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "back"),
+                        ("04_wypuszczenie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "release"),
+                        ("05_po_rzucie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.97f, null),
+                        ("06_zamkniecie_kablaka", AnglerMotion.Pose.BailCloseCrank, "bail_close_crank", 0.5f, null),
+                        ("07_zwijanie", AnglerMotion.Pose.Reel, "reel_loop", 0.25f, null),
+                        ("08_zaciecie", AnglerMotion.Pose.Strike, "strike", 0.5f, null),
+                        ("09_hol_trzymanie", AnglerMotion.Pose.FightHold, "fight_hold", 0.5f, null),
+                        ("10_hol_pompowanie", AnglerMotion.Pose.FightPump, "fight_pump", 0.5f, "pump"),
+                        ("11_ladowanie_ryby", AnglerMotion.Pose.Land, "land_hand", 0.6f, null),
+                        ("12_hamulec_dokrecanie", AnglerMotion.Pose.DragTighten, "drag_tighten", 0.5f, null),
+                        ("13_hamulec_luzowanie", AnglerMotion.Pose.DragLoosen, "drag_loosen", 0.5f, null),
+                    };
+                    side.fieldOfView = 42f;
+                    foreach (var (poseName, pose, clip, u, mark) in poses)
+                    {
+                        float heldAt = npc.Still(pose, clip, u, mark);
+                        Debug.Log($"SMOKE angler turn {poseName}: {clip} held at {heldAt:0.00} s");
+                        for (int angle = 0; angle < 360; angle += 45)
+                        {
+                            float still = 0f;
+                            while (still < 0.6f)
+                            {
+                                var aim = root.position + Vector3.up * 1.0f + root.forward * 0.25f;
+                                float a = angle * Mathf.Deg2Rad;
+                                var cam = aim + (root.forward * Mathf.Cos(a) + root.right * Mathf.Sin(a)) * 3.8f + Vector3.up * 0.15f;
+                                // never under the ground (the bank rises behind him)
+                                if (Physics.Raycast(cam + Vector3.up * 30f, Vector3.down, out var hit, 60f) && cam.y < hit.point.y + 0.6f)
+                                    cam.y = hit.point.y + 0.6f;
+                                side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                                still += Time.deltaTime;
+                                yield return null;
+                            }
+                            yield return new WaitForEndOfFrame();
+                            var turnShot = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(turnShot, $"angler_turn_{poseName}_{angle:000}");
+                            Destroy(turnShot);
+                        }
+                        Debug.Log($"SMOKE angler turn {poseName}: " + npc.GripReport());
+                    }
+                    npc.Still(AnglerMotion.Pose.Hold, null);
                     side.fieldOfView = 45f;
                 }
                 // the levels of detail

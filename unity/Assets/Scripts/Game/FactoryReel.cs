@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using FishingSim.Data;
 using UnityEngine;
 
@@ -14,6 +15,62 @@ namespace FishingSim.Game
     /// Assemble turns it into the pivots Fishing drives like a Meshy reel's: the rotor about its Y axis (the bail
     /// riding on it), the crank about its X axis, the spool in and out along Y with the crank, the wound line shrinking.
     /// </summary>
+    /// <summary>
+    /// Project Precision's rods (Models/factory/rod_*.glb + json, tools/equipment_factory cad/rod_spin.py): Handle and
+    /// Seg0..Seg9 in the game's rod frame at their real length (no FitLength), the line's points at the guides
+    /// (LineGuidePoint&lt;n&gt; under the sections), and the json's mounts (ReelMount, GripPoint, RearGripPoint) and section
+    /// length, read per rod: the handles differ by style.
+    /// </summary>
+    public static class FactoryRod
+    {
+        public static bool Is(string? id) => id != null && id.StartsWith("factory/rod_", StringComparison.Ordinal);
+
+        [Serializable]
+        internal sealed class Info
+        {
+            public float section_length_m_for_game;
+            public Mounts? mounts_m;
+            public Grip? grip;
+        }
+
+        [Serializable]
+        internal sealed class Mounts
+        {
+            public float[]? ReelMount, GripPoint, RearGripPoint, RodTip;
+        }
+
+        [Serializable]
+        internal sealed class Grip
+        {
+            public float diameter_mm_at_grip, diameter_mm_rear;
+        }
+
+        private static readonly Dictionary<string, Info?> Infos = new();
+
+        internal static Info? Of(string id)
+        {
+            if (!Infos.TryGetValue(id, out var info))
+                Infos[id] = info = ModelLibrary.Json(id) is { } json ? JsonUtility.FromJson<Info>(json) : null;
+            return info;
+        }
+
+        /// <summary>The json's point in the game's frame (glTF x flipped, as the model's nodes).</summary>
+        private static Vector3? Point(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : null;
+
+        public static float? Section(string id) => Of(id) is { section_length_m_for_game: > 0.05f } i ? i.section_length_m_for_game : null;
+        public static Vector3? ReelMount(string id) => Point(Of(id)?.mounts_m?.ReelMount);
+        public static Vector3? GripPoint(string id) => Point(Of(id)?.mounts_m?.GripPoint);
+
+        /// <summary>The line's points at the guides, from the butt (LineGuidePoint0..), under the model.</summary>
+        public static List<Transform> Guides(Transform model)
+        {
+            var guides = new List<Transform>();
+            for (int i = 0; i < 32 && ModelLibrary.Find(model, "LineGuidePoint" + i) is { } g; i++)
+                guides.Add(g);
+            return guides;
+        }
+    }
+
     public static class FactoryReel
     {
         public static bool Is(string? id) => id != null && id.StartsWith("factory/", StringComparison.Ordinal);
@@ -26,6 +83,66 @@ namespace FishingSim.Game
             public float bail_open_sign = -1f;
             public Winding? winding;
             public float oscillation_stroke = 0.015f, foot_length = 0.052f;
+            // the family generator's json (cad/family_game.py): named points and group pivots, the winding in mm
+            public Points? points;
+            public Groups? groups;
+            public Real? real;
+
+            /// <summary>The family generator's points and mm in this frame's fields (cad/game_reel.py's names, metres).</summary>
+            internal Frame Normalised()
+            {
+                static bool Has(float[]? a) => a is { Length: 3 };
+                if (groups != null && !Has(pivots?.Crank) && Has(groups.Crank?.pivot))
+                    pivots = new Pivots
+                    {
+                        Body = groups.Body?.pivot, Spool = groups.Spool?.pivot, Rotor = groups.Rotor?.pivot,
+                        Bail = groups.Bail?.pivot, Crank = groups.Crank?.pivot,
+                    };
+                if (points != null)
+                {
+                    if (!Has(foot) && Has(points.ReelFoot)) foot = points.ReelFoot;
+                    if (!Has(knob) && Has(points.KnobPivot)) knob = points.KnobPivot;
+                    if (!Has(line_exit) && Has(points.LineExitPoint)) line_exit = points.LineExitPoint;
+                    if (!Has(bail_axis) && Has(points.BailAxis)) bail_axis = points.BailAxis;
+                    if (points.BailOpenSign != 0f) bail_open_sign = points.BailOpenSign;
+                }
+                if (winding != null && winding.max_radius <= 0f && winding.MaxWindingRadius > 0f)
+                {
+                    winding.core_radius = winding.CoreRadius * 0.001f;
+                    winding.max_radius = winding.MaxWindingRadius * 0.001f;
+                    winding.start = winding.WindingStartY * 0.001f;
+                    winding.end = winding.WindingEndY * 0.001f;
+                    winding.taper = winding.WindingTaper * 0.001f;
+                }
+                if (real != null && real.stroke_mm > 0f)
+                    oscillation_stroke = real.stroke_mm * 0.001f;
+                return this;
+            }
+        }
+
+        [Serializable]
+        internal sealed class Points
+        {
+            public float[]? ReelFoot, KnobPivot, KnobGrip, HandlePivot, LineExitPoint, BailAxis;
+            public float BailOpenSign;
+        }
+
+        [Serializable]
+        internal sealed class Group
+        {
+            public float[]? pivot;
+        }
+
+        [Serializable]
+        internal sealed class Groups
+        {
+            public Group? Body, Spool, Rotor, Bail, Crank;
+        }
+
+        [Serializable]
+        internal sealed class Real
+        {
+            public float stroke_mm;
         }
 
         [Serializable]
@@ -38,13 +155,14 @@ namespace FishingSim.Game
         internal sealed class Winding
         {
             public float core_radius, max_radius, start, end, taper;
+            public float CoreRadius, MaxWindingRadius, WindingStartY, WindingEndY, WindingTaper;   // the family json, mm
         }
 
         /// <summary>The generator's frame to the model's (Unity's x flip, as the Meshy reels' json).</summary>
         private static Vector3 M(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : Vector3.zero;
 
         internal static Frame? FrameOf(string id) =>
-            ModelLibrary.Json(id) is { } json ? JsonUtility.FromJson<Frame>(json) : null;
+            ModelLibrary.Json(id) is { } json ? JsonUtility.FromJson<Frame>(json).Normalised() : null;
 
         internal readonly struct Rig
         {
@@ -72,6 +190,11 @@ namespace FishingSim.Game
                 return m;
             (Color c, float metal, float smooth) = finish switch
             {
+                "anodized" => (new Color(0.16f, 0.165f, 0.18f), 0.9f, 0.6f),
+                "polished" => (new Color(0.8f, 0.8f, 0.82f), 1f, 0.88f),
+                "brushed" => (new Color(0.55f, 0.56f, 0.58f), 1f, 0.55f),
+                "satin_plastic" => (new Color(0.05f, 0.05f, 0.055f), 0f, 0.45f),
+                "eva" => (new Color(0.04f, 0.04f, 0.04f), 0f, 0.2f),
                 "gunmetal" => (new Color(0.16f, 0.165f, 0.18f), 1f, 0.62f),
                 "rubber" => (new Color(0.05f, 0.05f, 0.055f), 0f, 0.32f),
                 "graphite" => (new Color(0.07f, 0.072f, 0.078f), 0.2f, 0.5f),
@@ -86,6 +209,29 @@ namespace FishingSim.Game
             return Mats[finish] = m;
         }
 
+        /// <summary>
+        /// The material of a factory reel's mesh by its node's name: &lt;Group&gt;_&lt;finish&gt;_L&lt;n&gt; (cad/game_reel.py) or
+        /// &lt;Group&gt;_&lt;finish&gt;_&lt;rrggbb&gt;_L&lt;n&gt; (cad/family_game.py: the finish may hold an underscore, the colour
+        /// is sRGB); null when the name is neither.
+        /// </summary>
+        public static Material? FinishOf(string node)
+        {
+            var parts = node.Split('_');
+            if (parts.Length < 3 || parts[^1].Length != 2 || parts[^1][0] != 'L')
+                return null;
+            string hex = parts[^2];
+            if (parts.Length < 4 || hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out int rgb))
+                return MaterialFor(parts[1]);
+            string finish = string.Join("_", parts, 1, parts.Length - 3);
+            string key = finish + "#" + hex;
+            if (Mats.TryGetValue(key, out var m) && m != null)
+                return m;
+            var basis = MaterialFor(finish);
+            m = new Material(basis) { name = "Factory_" + key };
+            m.SetColor("_Color", new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f).linear);
+            return Mats[key] = m;
+        }
+
         private static readonly System.Collections.Generic.Dictionary<string, Material> Mats = new();
 
         /// <summary>The finishes and the levels of detail on a copy of the model (the game's reel and the shop's preview).
@@ -97,11 +243,10 @@ namespace FishingSim.Game
             {
                 // <Group>_<finish>_L<n>: glTFast puts the renderer on the mesh's node (or a child of it)
                 string name = r.name.Contains("_L") ? r.name : r.transform.parent != null ? r.transform.parent.name : r.name;
-                var parts = name.Split('_');
-                if (parts.Length < 3 || parts[^1].Length != 2 || parts[^1][0] != 'L')
+                if (FinishOf(name) is not { } material)
                     continue;
-                r.sharedMaterial = MaterialFor(parts[1]);
-                int level = parts[^1][1] - '0';
+                r.sharedMaterial = material;
+                int level = name[^1] - '0';
                 if (level is >= 0 and < 3)
                     levels[level].Add(r);
             }
