@@ -1,5 +1,35 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 2
+
+Zrobione:
+- 10 nowych rozmiarów z 197 specyfikacji:
+  - spinning R001 1000, R006 500, R070 500, R028 4000, R044 8000-H;
+  - feeder R061 25QD;
+  - big pit R022 14000;
+  - wolny bieg R014 Big, R057 14000, R073 10000.
+- Przebudowane spinningi z etapu 1.
+- Wszystkie 20 modeli przechodzi automatyczne progi: 0 kolizji w ruchu i w spoczynku między grupami ruchomymi, gęsty luz ≥ 0,1 mm, LOD w budżecie, render. Zestawienie: `renders/etap2/report.md` w katalogu buildów; luzy w VISUAL_QA (partia 2).
+- **Korekta etapu 1**: „0 kolizji w ruchu” było niepełne, bo `family_qa.py` przez błąd pętli nie porównywał części par. Po naprawie i nowym gęstym pomiarze wyszły:
+  - otarcie rotora o korpus (wada V0.4.1);
+  - dźwignia wolnego biegu 0,02 mm od korpusu;
+  - koniec drutu kabłąka big pita;
+  - nakrętka centerpina 0,09 mm od bębna.
+  Wszystkie są poprawione w plikach rodzin; moduły V0.4.1 bez zmian.
+- `family_batch.sh`: budowa i GLB z kontrolą to osobne zadania w kolejce, z jedną powtórką kroku, który padnie.
+
+Uczciwie, słabe punkty (dochodzą do tych z etapu 1):
+- Najciaśniejsze miejsca leżą tuż nad progiem: R031 100 0,101 mm (z B-rep 0,235) i R070 500 0,109 mm.
+- Pojemność bębna jest za mała: R044 84 %, R057 77 % i R073 59 % podanej (stała komora hamulca V0.4.1).
+- Zaokrąglenie końca dźwigni wolnego biegu zawsze odrzucone przez OCC.
+- Losowe awarie OCC i eksportu przy obciążeniu: przyczyna nieznana; partia powtarza krok.
+- Korpus spinningu wciąż jeden dla wszystkich serii.
+- Nic nie jest podpięte w grze.
+
+Dalej:
+- reszta spinningów, feederów, wolnego biegu i big pitów partiami (187 specyfikacji z 197);
+- potem generator tylnego hamulca.
+
 ## Stan na 2026-12-09, rodziny kołowrotków z katalogu, etap 1
 
 Zadanie (przez sesję „Dostęp”): budować kołowrotki z [katalogu 100](../katalog_modeli/kolowrotki_100.md) według zasad Project Precision. Etap 1 to sześć wzorców w 1–2 rozmiarach.

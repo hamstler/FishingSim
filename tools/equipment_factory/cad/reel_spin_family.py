@@ -70,6 +70,8 @@ class SpinFamilyReel(FrontDragReel):
     ROTOR_CLEAR = 0.2      # base mm: the bail wire from the rotor, rest and opening (V0.4.1's own end: 0.35)
     HUB_CLEAR = 0.45       # base mm: the free-spool lever's hub from the housing
     ROOT_TRIM = 0.05       # base mm: the rotor arms' roots trimmed this far behind the back plate (housing 0.4 behind)
+    WIRE_FLUSH = 0.02      # base mm: the bail wire's end cut this far inside the holder's inner face
+    PIN_CLEAR = 0.25       # real mm: the free-spool lever's bore round its pin (QA gate 0.1, see lever())
     def __init__(self, spec):
         self.family = spec
         b, self.scale = base_spec(spec)
@@ -147,7 +149,8 @@ class SpinFamilyReel(FrontDragReel):
         y0, zk, Rk, Lk = self.freespool_knob
         ye = y0 - Lk * fs.get('lever_reach', 0.75)
         ze = max(zk + Rk + fs.get('lever_clear', 1.6), zp + 2.0)
-        hub = S.lathe_closed(S.fillet_closed([(1.3, -lw / 2), (3.0, -lw / 2), (3.0, lw / 2), (1.3, lw / 2)],
+        rb = max(1.3, 1.25 + self.PIN_CLEAR / self.scale)
+        hub = S.lathe_closed(S.fillet_closed([(rb, -lw / 2), (3.0, -lw / 2), (3.0, lw / 2), (rb, lw / 2)],
                                              [0, 0.5, 0.5, 0], 6), Axis.X).moved(Location((0, yp, zp)))
         pts, tans = S.path_frames([(0, yp - 1.0, zp + 1.0), (0, yp - 6.0, zp + 2.6),
                                    (0, (yp + ye) / 2 - 2.0, (zp + ze) / 2 + 2.2), (0, ye, ze)], 9)
@@ -160,6 +163,29 @@ class SpinFamilyReel(FrontDragReel):
             secs.append(S.superellipse(w / 2, t / 2, 3.2, 48))
         paddle = S.loft_along(pts, tans, secs, up=(1, 0, 0))
         lever = S.one_solid(hub.fuse(paddle).clean())
+        # the paddle's first section crosses the hub's bore 1.257 from the axis (the pin is 1.25: 0.02 mm at R018
+        # 2500), and the lathe's bore left the pin 0.05 base mm: the bore cut again after the fuse, PIN_CLEAR in
+        # real mm round the pin
+        lever = S.one_solid(lever.cut(Solid.make_cylinder(rb, lw + 2.0, Plane(origin=(-(lw + 2.0) / 2, yp, zp),
+                                                                             z_dir=(1, 0, 0)))).clean())
+        if lever is None or not lever.is_valid:
+            raise RuntimeError("free-spool lever: the bore cut failed")
+        # PIN_CLEAR 0.15 left the batch QA's dense clearance at 0.02 mm: at the bore's edge a sample's normal is the
+        # next face's, the tangent-plane distance fails and the estimate falls to its floor (point distance less
+        # 0.13 mm); 0.25 keeps that floor above 0.1. The loft also bulges past the hub's width between the ears
+        # (0.116 mm from them at R018 2500 by BRepExtrema, 0.3 base mm by design): trimmed back to the hub's faces
+        # within the ears (they end 4.2 behind the pin).
+        v0 = lever.volume
+        for sx in (1.0, -1.0):
+            x0 = lw / 2 if sx > 0 else -lw / 2 - 6.0
+            lever = S.one_solid(lever.cut(Solid.make_box(6.0, 10.5, 14.0, Plane(origin=(x0, yp - 4.5, zp - 6.0))))
+                                .clean())
+            if lever is None or not lever.is_valid:
+                raise RuntimeError("free-spool lever: the trim between the ears failed")
+        if not 0.0 <= v0 - lever.volume <= 6.0:
+            raise RuntimeError("free-spool lever: the trim between the ears took %.2f mm3" % (v0 - lever.volume))
+        print("[family] free-spool lever trimmed to the hub's width between the ears: %.2f base mm3"
+              % (v0 - lever.volume), flush=True)
         end = pts[-1]
         lever, _ = S.fillet_classes(lever, [(0.9, lambda c: math.dist((c.X, c.Y, c.Z), end) < 5.5, 20.0)],
                                     "lever end")
@@ -348,8 +374,34 @@ class SpinFamilyReel(FrontDragReel):
                                               (0, zt + 2.6)], [0, 0.3, 0.6, 0.6, 0], 6), Axis.Z).moved(
             Location((rx, ry, 0)))
         wp = self.wire_control(bl['apex_radius'], bl.get('lean', 14.0))
-        out['BailWire'] = S.one_solid(S.tube_loft(wp, bl['wire_diameter'] / 2, n=30, up=(0, 1, 0)).fuse(cap).clean())
+        wire = S.one_solid(S.tube_loft(wp, bl['wire_diameter'] / 2, n=30, up=(0, 1, 0)).fuse(cap).clean())
+        out['BailWire'] = self.trim_wire_end(wire, wp[-1])
         return out
+
+    def trim_wire_end(self, wire, end):
+        """The loft of the wire's last tight bend bulges off its path, out of the holder's inner face (x = -x0)
+        towards the rotor arm's hinge boss 0.15 base mm beyond that face: R022's fitted 47.5 mm hoop came within
+        0.04 mm of the boss, R054's within 0.08 (the QA's running clearance is 0.1). Cut flush with the holder's
+        inner face (WIRE_FLUSH inside it) in a box round the last bend only (y < pivot + 4.6, z < 5.2: the approach
+        from the hoop keeps out of it), checked: one valid solid, at most 1 base mm3 removed, its centre within
+        4 mm of the wire's end."""
+        ro = self.s['rotor']
+        py = ro['pivot_y']
+        xf = -(ro['arm_radius'] + 1.9 + 0.15 + self.WIRE_FLUSH)
+        y0, y1, z0, z1 = py - 6.0, py + 4.6, -4.0, 5.2
+        box = Solid.make_box(8.0, y1 - y0, z1 - z0, Plane(origin=(xf, y0, z0)))
+        v = common_volume(wire, box)
+        if v <= 1e-4:
+            return wire
+        piece = wire.intersect(box)
+        c = piece.center() if piece is not None else None
+        trimmed = S.one_solid(wire.cut(box).clean())
+        ok = (trimmed is not None and trimmed.is_valid and v <= 1.0 and c is not None and
+              math.dist((c.X, c.Y, c.Z), end) <= 4.0)
+        if not ok:
+            raise RuntimeError("bail wire end trim failed (%.3f mm3 at %s)" % (v, c))
+        print("[family] bail wire end trimmed flush with the holder: %.3f base mm3" % v, flush=True)
+        return trimmed
 
     def fit_bail(self, open_deg, rotor=None):
         """Hoop radius A and forward lean (base mm) whose swing to `open_deg` keeps `bail.swing_clear` (+ the wire's

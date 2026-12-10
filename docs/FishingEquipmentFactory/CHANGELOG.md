@@ -1,5 +1,48 @@
 # Changelog fabryki
 
+## Rodziny kołowrotków z katalogu, partia 2 i naprawa kontroli (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **Błąd w `family_qa.py`, który unieważnił wyniki ruchu z etapu 1.** W pętli par ruchu zamiana `x, y = y, x` nadpisywała zmienną pętli. Po pierwszej zamianie reszta par danej części nie była już porównywana: na przykład rotor nigdy nie był sprawdzany z korpusem.
+  - Zapis „0 kolizji w ruchu” z etapu 1 był więc niepełny.
+  - Po naprawie stary R001 4000 dał 16 kolizji rotor–korpus (0,39 mm³).
+  - Wszystkie modele etapu 1 przeszły kontrolę od nowa (VISUAL_QA, korekta etapu 1).
+- **Gęsty pomiar luzu** (`family_qa.py`). Próbki co 0,8 mm dawały luz z dokładnością do ~0,5 mm, a boolean nie widzi szczeliny. Dlatego otarcie 0,005 mm przeszło obie kontrole.
+  - Teraz obie części są teselowane z cięciwą 0,02 mm, a trójkąty w miejscu spotkania dzielone do krawędzi 0,25 mm.
+  - Luz to odległość próbki od płaszczyzny stycznej w najbliższej próbce drugiej części. Nie spada niżej niż odległość punktów minus 0,13 mm, więc przy krawędzi zaniża wynik najwyżej o 0,13 mm.
+  - Pomiar obejmuje spoczynek oraz najbliższą pozę każdej pary w każdym ruchu.
+- **Poprawka wyboru miejsca spotkania.** Pierwsza wersja brała trójkąty, których wierzchołki leżą we wspólnym pudełku części. Duże trójkąty płaskiej ściany ramy nie mają tam wierzchołków, więc prowadnik nawijania multiplikatora wychodził „bez luzu” (pusta wartość).
+  - Teraz liczą się trójkąty, które mogą mieć punkt do 1 mm od drugiej części.
+  - Przy okazji pomiar obrotu szpuli multiplikatora skrócił się z 1406 do 370 s.
+- **Próg w partii** (`family_batch_report.py`): luz między różnymi grupami ruchomymi ≥ 0,1 mm, ten sam co w sesji reel-build-2.
+- **Wady znalezione nowym pomiarem, poprawione we własnych plikach rodzin** (moduły V0.4.1 bez zmian):
+  - **nasada ramion rotora** (wada V0.4.1). Loft nasady wybrzusza się za tylną płytę do y ≈ 1,2 i raz na obrót mija górną krawędź czoła korpusu o 0,005 mm; boolean pokazuje 0,4 mm³.
+    - Przesunięcie tylnej płyty do przodu (`back_y` 2,0) psuło fuzję ramienia w R014.
+    - Przesunięcie czoła korpusu do tyłu psuło fuzję korpusu ze stopką.
+    - Dlatego `c_rotor` obcina sam nadmiar: pierścień 0,05 mm za tylną płytą, poza nią. Cięcie jest sprawdzane na siatce, bo objętość OCC tych loftów różni się od siatki o ~4 %.
+    - Luz rotor–korpus wynosi teraz 0,35–0,39 mm.
+  - **dźwignia wolnego biegu**:
+    - pierwszy przekrój łopatki przecinał otwór piasty 0,007 mm bazy od sworznia;
+    - otwór z toczenia dawał sworzniowi tylko 0,05 mm bazy;
+    - loft łopatki wybrzuszał się między uszami poza szerokość piasty (0,116 mm od ucha w R018 2500 według BRepExtrema).
+    - Teraz otwór jest wycinany ponownie po połączeniu z łopatką, z luzem 0,25 mm w rzeczywistej skali, a łopatka między uszami jest przycięta do ścian piasty.
+    - Przy 0,15 mm gęsty pomiar dawał na krawędzi otworu 0,02 mm, bo normalna próbki należała do sąsiedniej ściany i działało dolne ograniczenie.
+  - **koniec drutu kabłąka** przy dużych pałąkach (R022, R054). Loft ostatniego, ciasnego łuku wychodził poza wewnętrzną ścianę uchwytu w stronę tulei zawiasu ramienia rotora: 0,04 i 0,08 mm.
+    - Teraz drut jest przycinany równo ze ścianą uchwytu, tylko w ostatnim łuku.
+    - Cięcie jest sprawdzane: jedna poprawna bryła, ≤ 1 mm³ bazy, środek wyciętej części ≤ 4 mm od końca drutu.
+    - W modelach, które już przechodziły, cięcie niczego nie zmienia (R028: 0,001 mm³; przebudowany).
+  - **centerpin R083**: tylna ściana nakrętki osi stała 0,1 mm przed piastą bębna (gęsty pomiar 0,089). Jest teraz 0,25 mm (`reel_centerpin.py`).
+- **Zapis części sprawdzany** (`build_family.py`). Dwa pliki `.brep` z partii próbnej miały wstawiony bajt NUL i OCC ich nie czytał. Zapis jest teraz czytany z powrotem i w razie błędu ponawiany do 3 razy.
+- **Partie** (`family_batch.sh`):
+  - budowa oraz GLB z kontrolą to osobne zadania w kolejce. Kolejka uznaje slot starszy niż 50 minut za porzucony, a budowa z kontrolą w jednym zadaniu trwała 45–60 minut, więc chodziło więcej niż 3 zadania naraz;
+  - krok, który padł, jest powtarzany raz, a log nieudanej próby zostaje jako `*.fail1.log`;
+  - przy przebudowie usuwane są stare pliki części.
+- **Losowe awarie**:
+  - segfault OCC przy budowie lub kontroli (R014, R070, R006);
+  - cichy zgon eksportu GLB (R057, pusty log);
+  - pusta bryła po odejmowaniu w `reel_front` (sesja reel-build-2).
+  - Każda z nich przy powtórce przeszła bez zmian. Działo się to i przy trzech, i przy czterech zadaniach naraz.
+  - Hipoteza, niesprawdzona: niestabilność pod obciążeniem (pamięć?) albo nadmiar zadań poza kolejką. Zgłoszona użytkownikowi.
+
 ## Rodziny kołowrotków z katalogu, etap 1 (2026-12-09, gałąź `claude/reel-references-834a13`)
 - Sześć wzorców z [katalogu 100 kołowrotków](../katalog_modeli/kolowrotki_100.md), każdy w 1–2 rozmiarach katalogowych (10 modeli). Specyfikacje: `specs/reel_r0*.json` (P/D/S/W przy każdym wymiarze, źródło i data). Opis w [REEL_FAMILIES_SPEC.md](REEL_FAMILIES_SPEC.md).
   - przedni hamulec: R001 C2500S i 4000;

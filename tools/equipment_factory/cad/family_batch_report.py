@@ -43,6 +43,8 @@ def main():
         sid = spec["id"]
         short = sid[len("reel_"):]
         d = os.path.join(F, short)
+        if not os.path.isdir(d):  # stage 1 built into <catalogue>_<size> (r031_100), before the full ids
+            d = os.path.join(F, ("%s_%s" % (spec["catalogue"]["id"], spec["display"]["size_label"])).lower())
         r = {"id": sid, "catalogue": spec["catalogue"]["id"], "size": spec["display"]["size_label"],
              "name": "%s %s %s" % (spec["display"]["brand"].title(), spec["display"]["model"].title(),
                                    spec["display"]["size_label"]), "fails": [], "notes": []}

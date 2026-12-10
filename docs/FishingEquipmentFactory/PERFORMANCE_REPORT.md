@@ -2,6 +2,33 @@
 
 Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez okna, RTX 3080.
 
+## Rodziny z katalogu, partia 2 (2026-12-10)
+
+Dziesięć nowych rozmiarów (partie 2, 2b, 2c) i przebudowa pięciu modeli etapu 1. Zestawienie wszystkich 20: `renders/etap2/report.md` w katalogu buildów (`family_batch_report.py etap2`). Wszystkie przechodzą progi.
+
+| Model | Części | Skala bazy | L0 | L1 | L2 | Cięciwa L0/L1/L2 (mm) | GLB (MB) | Kontrola (min) |
+|---|---|---|---|---|---|---|---|---|
+| R001 1000 | 15 | 0,831 | 158 082 | 63 506 | 17 982 | 0,08 / 0,2 / 1,28 | 6,6 | 20,7 |
+| R006 500 | 15 | 0,823 | 151 637 | 66 568 | 18 066 | 0,08 / 0,2 / 1,28 | 6,6 | 22,9 |
+| R070 500 | 15 | 0,756 | 146 695 | 62 508 | 17 120 | 0,08 / 0,2 / 1,28 | 6,3 | 20,9 |
+| R028 4000 | 15 | 1,058 | 174 172 | 49 302 | 18 988 | 0,08 / 0,32 / 1,28 | 6,7 | 23,2 |
+| R044 8000-H | 15 | 1,279 | 131 580 | 55 972 | 17 310 | 0,128 / 0,32 / 2,05 | 5,7 | 23,9 |
+| R061 25QD | 15 | 1,354 | 137 030 | 58 396 | 17 846 | 0,128 / 0,32 / 2,05 | 5,9 | 19,0 |
+| R022 14000 | 15 | 1,588 | 143 427 | 65 057 | 18 731 | 0,128 / 0,32 / 2,05 | 6,3 | 14,2 |
+| R014 Big | 17 | 1,585 | 166 588 | 48 589 | 19 423 | 0,128 / 0,51 / 3,28 | 6,6 | 21,0 |
+| R057 14000 | 17 | 1,440 | 162 133 | 67 380 | 18 936 | 0,128 / 0,32 / 3,28 | 6,9 | 29,3 |
+| R073 10000 | 17 | 1,375 | 149 966 | 66 578 | 18 660 | 0,128 / 0,32 / 3,28 | 6,6 | 42,3 |
+
+- Wszystkie poziomy mieszczą się w budżetach. Najbliżej L0 jest R028 4000 (174 tys. ze 180 tys.), a L1 R001 C2500S (69,5 tys. z 70 tys.).
+- L2 dużych kołowrotków potrzebuje cięciwy 2–3,3 mm, więc z bliska jest kanciasty. Przy odległości, z której gra pokazuje L2, to wystarcza, ale w grze tego nie sprawdzałem.
+- **Czas kontroli** (`family_qa.py --batch`, do 3 zadań w kolejce naraz):
+  - spinning 14–29 min, a wolny bieg R073 42 min;
+  - multiplikator 15–39 min, centerpin 16–25 min.
+  - Najdłużej trwa boolean przy obrocie rotora: w R006 34 sprawdzenia trwały 824 s z 1372 s całej kontroli.
+  - Gęsty pomiar po poprawce wyboru trójkątów trwa 1–8 s na ruch u spinningu i do 370 s przy obrocie szpuli multiplikatora.
+  - Czasy rosną, gdy na maszynie biegną zadania innych sesji, i są o 30–60 % dłuższe niż w etapie 1.
+- **Budowa**: 3–7 min na spinning (17 części z wolnym biegiem). Losowe awarie (segfault OCC, cichy zgon eksportu GLB) wymagały powtórki w czterech modelach partii 2: R014 i R070 (budowa lub kontrola), R006 (kontrola, segfault) i R057 (GLB). Każda powtórka przeszła bez zmian w kodzie.
+
 ## Rodziny z katalogu, etap 1 (2026-12-09)
 
 Budowa B-rep: `cad/build_family.py`, python 3.12 + build123d 0.14, CPU dzielone z innymi sesjami. GLB do gry: `cad/family_game.py`, L0/L1/L2 teselowane z B-rep. Budżety ze specu: hero 180 000, lod1 70 000, lod2 20 000. Gdy poziom nie mieści się w budżecie, tolerancja cięciwy rośnie (×1,6 na krok, kąt ×1,25), a liczba kroków jest zapisana w `<id>.json` (`levels[].coarsened`).

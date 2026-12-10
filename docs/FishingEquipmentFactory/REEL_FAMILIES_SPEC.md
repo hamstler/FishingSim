@@ -18,11 +18,11 @@ Stan: 2026-12-09. Podstawa: [katalog 100 kołowrotków](../katalog_modeli/kolowr
 | `cad/reel_common.py` | Wspólne pomocnicze dla nowych rodzin: obrys, kopuła z loftu, promień do powierzchni, śruba, gwiazda, radełko, objętość wspólna, odległość. |
 | `cad/build_family.py` | Buduje rodzinę ze specu. Wynik w tym samym formacie co `build_cad.py` (`.brep` + `.glb` na część, `parts.json`), plus wykończenie każdej części i `_meta`. |
 | `cad/family_game.py` | GLB do gry: grupy ruchome z punktów obrotu, LOD L0/L1/L2 teselowane z B-rep, pilnuje budżetów ze specu, materiały z palety do json. Używa `game_reel.py` bez zmian. |
-| `cad/family_qa.py` | Kolizje na dokładnym B-rep, w spoczynku i w ruchu. |
+| `cad/family_qa.py` | Kolizje na dokładnym B-rep, w spoczynku i w ruchu, oraz gęsty pomiar luzu: siatka o cięciwie 0,02 mm, a trójkąty w miejscu spotkania części, czyli te, które mogą leżeć do 1 mm od drugiej części, dzielone do krawędzi 0,25 mm. Wynik jest ostrożny: przy krawędzi może zaniżyć luz najwyżej o 0,13 mm, nigdy go nie zawyża. `--batch` pomija pary z tej samej grupy ruchomej. |
 | `cad/family_render.py`, `cad/family_run.sh`, `cad/render_family_stage1.sh` | Rendery Cycles przez kolejkę ciężkich zadań: PBR z palety części i clay. |
 | `cad/quick_preview.py` | Roboczy podgląd siatek bez Blendera (numpy). Nie jest renderem do oceny. |
 | `cad/family_specs.py` | Partie po etapie 1: z wierszy katalogu (spinningi, feedery i match, wolny bieg, big pity) robi specyfikacje w `specs/reels/`. Każda wartość ma status P/D/S/W (szczegóły w docstringu): średnica szpuli z danych producenta, z nawoju na obrót albo z klasy rozmiaru; skok z danych albo z proporcji; rdzeń szpuli z pierwszej podanej pojemności (żyłka w lb przeliczona); paleta serii. Tylny hamulec pomija. Specyfikacje etapu 1 zostawia. |
-| `cad/family_batch.sh`, `cad/family_batch_report.py` | Partia: budowa, GLB, kontrola (`family_qa.py --batch`) i render q34 + bok każdego modelu przez kolejkę. Potem progi: zbudowany, GLB, 0 kolizji w ruchu, 0 kolizji w spoczynku między grupami ruchomymi, L0/L1/L2 w budżecie, render. Wynik w `report.md` i arkusze serii. |
+| `cad/family_batch.sh`, `cad/family_batch_report.py` | Partia: budowa, GLB z kontrolą (`family_qa.py --batch`) oraz render q34 i bok każdego modelu, każde jako osobne zadanie kolejki (kolejka uznaje slot starszy niż 50 min za porzucony). Krok, który padnie, jest powtarzany raz; log pierwszej próby zostaje jako `*.fail1.log`. `FORCE=1` przebudowuje model; model ze specem nowszym niż `qa.json` też jest przebudowywany. Progi: zbudowany, GLB, 0 kolizji w ruchu, 0 kolizji w spoczynku między grupami ruchomymi, gęsty luz między grupami ≥ 0,1 mm, L0/L1/L2 w budżecie, render. Wynik w `report.md`, `report.json` i arkusze serii. Raport czyta też katalogi etapu 1 (`r031_100` zamiast pełnego id). |
 
 Uruchamianie:
 - python: `X:/Gra/FishingSim/build/venv/Scripts/python.exe -I`;
@@ -60,6 +60,22 @@ Uruchamianie:
 | `reel_r083_fjordline_kolowrot_1002` | R083 | centerpin | 1002 | bęben 114 × 18,5, 233 g, 8 lb-251 m | głębokość kanału 0,10 R z pojemności (żyłka 0,25 mm) |
 | `reel_r083_fjordline_kolowrot_463` | R083 | centerpin (mooching) | 463 | bęben 116 × 25,4, 482 g, 30 lb-366 m | kanał 0,40 R (żyłka 0,55 mm); hamulec dźwigniowy niemodelowany (brak danych) |
 
+## Partia 2: modele (specyfikacje z `family_specs.py`)
+
+Dziesięć skrajnych rozmiarów z 197 specyfikacji, żeby sprawdzić generator na krańcach skali bazy (0,76–1,59):
+- przedni hamulec: R001 1000, R006 500, R070 500, R028 4000, R044 8000-H, R061 25QD (feeder);
+- big pit: R022 14000;
+- wolny bieg: R014 Big, R057 14000, R073 10000.
+
+Każdy wymiar ma status w `dimension_status` specu. Wszystkie dziesięć przechodzi progi partii, a z nimi przebudowane modele etapu 1 (zestawienie: `renders/etap2/report.md` w katalogu buildów).
+
+Poprawki geometrii w `reel_spin_family.py`, wykryte gęstym pomiarem (CHANGELOG, partia 2). Moduły V0.4.1 są bez zmian:
+- nasada ramion rotora jest przycięta za tylną płytą;
+- otwór dźwigni wolnego biegu ma 0,25 mm luzu wokół sworznia, a łopatka między uszami jest przycięta do szerokości piasty;
+- koniec drutu kabłąka jest przycięty równo z wewnętrzną ścianą uchwytu.
+
+Każde cięcie jest sprawdzane (poprawna bryła, ograniczona objętość, położenie), a gdy coś się nie zgadza, budowa się zatrzymuje.
+
 Wolne zdjęcia z katalogu użyte do proporcji:
 - R001/R003/R004: spinning;
 - R015–R018: wolny bieg;
@@ -90,6 +106,9 @@ Wolne zdjęcia z katalogu użyte do proporcji:
   - Big pit dostaje długą szpulę i dłuższe ramiona rotora, ale korpus ma proporcje spinningu 3000. Prawdziwy big pit ma korpus mniejszy względem szpuli.
   - Tylny hamulec (SPIN_RD, FREESPOOL_RD) jeszcze nie istnieje.
   - Komora hamulca ma stałe promienie, więc rdzeń szpuli nie schodzi poniżej 16,6 mm w jednostkach bazy. Głębokie szpule z katalogu (duża pojemność cienkiej żyłki) mają przez to mniej żyłki niż u producenta. `family_batch_report.py` zaznacza modele poniżej 85 % podanej pojemności.
+    - W partii 2: R044 84 %, R057 77 % i R073 59 % podanej pojemności. Bęben R073 jest za płytki na 310 m żyłki 0,45.
+  - Zaokrąglenie końca dźwigni wolnego biegu (r 0,9) OCC zawsze odrzuca, więc koniec zostaje ostry. Jest to w logu budowy („0 edges rounded, 4 skipped”).
+  - Luz kabłąka przy rotorze w najmniejszych rozmiarach to tylko 0,11–0,12 mm (R070 500: 0,109): pałąk i ogranicznik są dobrane do 116°, a mała skala zbliża ramię kabłąka do rotora.
 - **Multiplikatory**:
   - brak rzeczywistego mechanizmu w środku: przekładni, ślimaka poziomownicy, hamulca odśrodkowego czy magnetycznego (z zewnątrz ich nie widać);
   - pokrywy są kopułami z loftu przez wsunięte obrysy, bez linii charakteru i bez osobnej płyty bocznej;

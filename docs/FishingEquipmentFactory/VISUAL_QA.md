@@ -68,7 +68,69 @@ Wciąż amatorskie, do zrobienia w V0.3:
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
 
+## Rodziny z katalogu, partia 2 i korekta etapu 1 (2026-12-10)
+
+**Korekta etapu 1.** Tabela „W ruchu 0 kolizji” niżej była niepełna. W `family_qa.py` zamiana `x, y = y, x` w pętli par ruchu nadpisywała zmienną pętli, więc po pierwszej zamianie reszta par danej części nie była porównywana. Na przykład rotor nie był sprawdzany z korpusem.
+- Po naprawie stary R001 4000 miał 16 kolizji rotor–korpus (najgorsza 0,39 mm³) przy obrocie rotora. Przyczyną była nasada ramion rotora z V0.4.1: wybrzusza się za tylną płytę i ociera o górną krawędź czoła korpusu.
+- Luz w etapie 1 był liczony z próbek co 0,8 mm (z dokładnością do ~0,5 mm) i dokładnie z B-rep tylko dla najbliższej pary. Dlatego otarcie 0,005 mm przeszło niezauważone.
+- Dźwignia wolnego biegu R018 (0,022 mm) i drut big pita R054 (0,076 mm) były w tabeli etapu 1 oznaczone jako „mały luz”. Według nowego progu 0,1 mm to błąd: oba są poprawione.
+
+**Kontrola teraz** (`cad/family_qa.py`, CHANGELOG, partia 2):
+- naprawiona pętla par;
+- gęsty pomiar luzu: siatka 0,02 mm; trójkąty, które mogą leżeć do 1 mm od drugiej części, dzielone do krawędzi 0,25 mm. Luz = odległość od płaszczyzny stycznej w najbliższej próbce, nie mniej niż odległość punktów minus 0,13 mm;
+- próg partii: luz między różnymi grupami ruchomymi ≥ 0,1 mm, w spoczynku i w każdym ruchu.
+
+Gęsty pomiar jest ostrożny: przy krawędzi normalna próbki należy do sąsiedniej ściany, więc wynik może być do 0,13 mm za mały, ale nigdy za duży. Przykład: prowadnik nawijania R031 100 ma 0,235 mm z B-rep, a gęsty pomiar podaje 0,101 mm.
+
+Pierwsza wersja gęstego pomiaru brała trójkąty, których wierzchołki leżą we wspólnym pudełku części. Duże trójkąty płaskiej ramy nie mają tam wierzchołków, więc przy prowadniku multiplikatora pomiar zwracał pustą wartość. Poprawione: teraz liczy się odległość trójkąta od drugiej części.
+
+**Wynik: 20 modeli** (10 nowych rozmiarów i 10 z etapu 1, spinningi przebudowane), wszystkie z kontrolą po poprawkach. Każdy ma 0 kolizji w ruchu i 0 kolizji w spoczynku między grupami ruchomymi:
+
+| Model | Najmniejszy luz (gęsty pomiar) | Gdzie |
+|---|---|---|
+| R001 4000 | 0,158 mm | uchwyt kabłąka–rotor, otwieranie |
+| R001 C2500S | 0,132 mm | ramię kabłąka–rotor, spoczynek |
+| R001 1000 | 0,120 mm | ramię kabłąka–rotor, otwieranie |
+| R006 500 | 0,119 mm | ramię kabłąka–rotor, otwieranie |
+| R070 500 | 0,109 mm | ramię kabłąka–rotor, otwieranie |
+| R028 4000 | 0,154 mm | ramię kabłąka–rotor, otwieranie |
+| R044 8000-H | 0,186 mm | ramię kabłąka–rotor, spoczynek |
+| R061 25QD | 0,197 mm | uchwyt kabłąka–rotor, otwieranie |
+| R018 2500 | 0,120 mm | dźwignia wolnego biegu–korpus, przerzut |
+| R018 4000 | 0,120 mm | dźwignia–korpus, przerzut |
+| R014 Big | 0,118 mm | dźwignia–korpus, przerzut |
+| R057 14000 | 0,120 mm | dźwignia–korpus, przerzut |
+| R073 10000 | 0,120 mm | dźwignia–korpus, przerzut |
+| R054 5000C | 0,183 mm | drut kabłąka–rotor, otwieranie |
+| R022 14000 | 0,150 mm | szpula–ramię kabłąka, skok |
+| R031 100 | 0,101 mm | prowadnik–rama, przesuw (B-rep 0,235) |
+| R031 200 | 0,105 mm | rama–prowadnik, spoczynek |
+| R034 200 | 0,115 mm | prowadnik–rama, przesuw |
+| R083 1002 | 0,236 mm | bęben–nakrętka osi, obrót |
+| R083 463 | 0,234 mm | bęben–nakrętka osi, obrót |
+
+Poprawki geometrii (opis w CHANGELOG, partia 2):
+- nasada ramion rotora przycięta za tylną płytą (rotor–korpus 0,005 → 0,32–0,39 mm);
+- dźwignia wolnego biegu: otwór wycięty ponownie z luzem 0,25 mm, łopatka przycięta do szerokości piasty (0,020 → 0,118–0,120 mm przy korpusie, 0,25 mm od ucha);
+- koniec drutu kabłąka R022 i R054 przycięty równo z uchwytem (0,04 / 0,08 → 0,150 / 0,183 mm);
+- nakrętka osi centerpina R083 cofnięta (0,089 → 0,234–0,236 mm).
+
+Uczciwie:
+- Najciaśniejsze miejsca są tuż nad progiem: prowadnik R031 100 (0,101 mm, ale z B-rep 0,235) i kabłąk najmniejszych spinningów (R070 500: 0,109 mm). Przy większej tolerancji produkcyjnej prawdziwy kołowrotek tu by ocierał.
+- BRepExtrema potrafi zwrócić 0 tam, gdzie jest luz (zgłosiła to też sesja reel-build-2: pokrętło R050 przy 120°). Dlatego bramka korzysta tylko z gęstego pomiaru, a BRepExtrema podaje się wyłącznie informacyjnie.
+- Objętość z OCC (GProp) dla loftów różni się od objętości siatki o ~4 %. Przycięcia sprawdzam na siatce albo z ograniczeniem objętości, a nie przez różnicę objętości z OCC.
+- Losowe awarie (segfault, NUL w `.brep`, cichy zgon eksportu GLB) mijają przy powtórce. Partia powtarza krok raz. Ich przyczyna nie jest znana.
+
+Arkusze serii (q34, PBR): `renders/etap2/series_*.jpg` w katalogu buildów.
+
+Co widać na renderach:
+- Wszystkie spinningi, feedery, big pity i kołowrotki z wolnym biegiem mają ten sam korpus V0.4.1 w skali; serie różnią tylko paleta i proporcje szpuli.
+- Wolny bieg ma tylne pokrętło i dźwignię za korpusem.
+- Pałąk big pitów jest duży (patrz etap 1).
+
 ## Rodziny z katalogu, etap 1 (2026-12-09)
+
+> Korekta z 2026-12-10: wyniki ruchu z tej sekcji były niepełne z powodu błędu w pętli par. Aktualne wyniki są w sekcji wyżej.
 
 Rendery: `cad/family_render.py` przez kolejkę (Cycles 64 próbki, 1200 × 900, studio `efactory/studio.py`), PBR z palety specu i clay. Arkusze w `renders/family_stage1_*.jpg`, przegląd wszystkich dziesięciu: [renders/family_stage1_overview.jpg](renders/family_stage1_overview.jpg).
 

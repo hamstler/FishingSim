@@ -158,7 +158,9 @@ class CenterpinReel:
     def nut(self):
         ff, xr, xf, xb = self.layout()
         r = self.g.get('nut_radius', 7.5)
-        nut = C.lathe_poly([(3.1, xf - 1.1, 0), (r, xf - 1.1, 0.4), (r, xf - 5.0, 0.6), (r - 1.6, xf - 6.4, 0.8),
+        # its rear face 0.25 mm in front of the drum's hub (xf - 1.0): at xf - 1.1 the running gap was 0.09-0.1 mm,
+        # under the batch QA's 0.1 mm
+        nut = C.lathe_poly([(3.1, xf - 1.25, 0), (r, xf - 1.25, 0.4), (r, xf - 5.0, 0.6), (r - 1.6, xf - 6.4, 0.8),
                             (3.1, xf - 6.4, 0)], Axis.X)
         nut = C.ribs_cut(nut, 'x', (0, 0, 0), r, 18, 3.0, xf - 4.6, 0.55, 0.2)
         return nut

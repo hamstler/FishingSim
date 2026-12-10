@@ -160,26 +160,34 @@ def main():
 
     def fine_clear(x, tx, y, ty):
         """Clearance of two parts that come within FINE_NEAR on the samples, from dense samples where they meet:
-        both tessellated at FINE_CHORD, the triangles within 1 mm of the other part's box split to FINE_H edges;
-        from each sample of one part, the distance to the tangent plane at the other's nearest sample, never taken
-        below the plain point distance less FINE_SLACK (so off an edge it errs at most FINE_SLACK low). The sampled
-        clearance is an upper bound up to ~0.5 mm too high and the boolean sees no gap: a 0.005 mm rub of the
-        rotor's arm root on the housing passed both."""
+        both tessellated at FINE_CHORD; the triangles that may hold a point within FINE_NEAR of the other part
+        (their centroid within FINE_NEAR + 0.5 + their radius of its coarse samples, which lie within 0.46 mm of
+        every point of it) split to FINE_H edges; from each sample of one part, the distance to the tangent plane at
+        the other's nearest sample, never taken below the plain point distance less FINE_SLACK (so off an edge it
+        errs at most FINE_SLACK low). The sampled clearance is an upper bound up to ~0.5 mm too high and the boolean
+        sees no gap: a 0.005 mm rub of the rotor's arm root on the housing passed both. (The meeting region was
+        first picked by the triangles' vertices inside the parts' common box: a flat face's large triangles have
+        none there, so the level wind's guide against the frame came out empty at some poses.)"""
         pts_ = {}
         for n, tf in ((x, tx), (y, ty)):
             if n not in fine_mesh:
-                fine_mesh[n] = mesh_at(shapes[n], FINE_CHORD, 0.2)
-            V, T, N = fine_mesh[n]
-            pts_[n] = (apply_pts(V, tf), T, apply_dirs(N, tf))
-        (Vx, Tx, Nx), (Vy, Ty, Ny) = pts_[x], pts_[y]
-        lo = np.maximum(Vx.min(0), Vy.min(0)) - 1.0
-        hi = np.minimum(Vx.max(0), Vy.max(0)) + 1.0
-        if np.any(lo > hi):
-            return None
+                V, T, N = mesh_at(shapes[n], FINE_CHORD, 0.2)
+                tri = V[T]
+                c = tri.mean(1)
+                fine_mesh[n] = (V, T, N, c, np.linalg.norm(tri - c[:, None], axis=2).max(1))
+            V, T, N, c, r = fine_mesh[n]
+            pts_[n] = (apply_pts(V, tf), T, apply_dirs(N, tf), apply_pts(c, tf), r)
         S_ = []
-        for V, T, N in ((Vx, Tx, Nx), (Vy, Ty, Ny)):
-            inside = np.all((V >= lo) & (V <= hi), axis=1)
-            sel = inside[T].any(1)
+        for n, m, tm in ((x, y, ty), (y, x, tx)):
+            V, T, N, c, r = pts_[n]
+            cm = apply_pts(c, inverse(tm))                     # centroids in the other part's rest frame
+            reach = r + FINE_NEAR + 0.5
+            lo, hi = boxes[m]
+            sel = np.all((cm + reach[:, None] >= lo) & (cm - reach[:, None] <= hi), axis=1)
+            if sel.any():
+                idx = np.flatnonzero(sel)
+                d, _ = trees[m].query(cm[idx])
+                sel[idx[d > reach[idx]]] = False
             if not sel.any():
                 return None
             S_.append(samples(V, T[sel], N, FINE_H))
