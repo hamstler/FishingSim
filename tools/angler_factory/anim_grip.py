@@ -632,13 +632,29 @@ def solve_all(rig, rod, reel, spec, log=print):
 
     # the index out to the line roller (the rotor turned to theta_pick)
     lp = reel_in_rod @ np.r_[reel.line_exit(theta_pick), 1.0]
-    lp = lp[:3] + np.array([0.004, 0.0, 0.0])   # the finger meets the line on the roller's outer side
+    # the finger meets the line on the roller's outer side (right_seat.hook_out, m, rod frame x), hook_along (m) up the
+    # line from the roller towards the first guide: at the roller itself (4 mm out) the fingertip wrapped the roller and
+    # the bail's wire 5-6 mm deep (the forearm/wire QA on v06r16 and r18)
+    lp = lp[:3]
+    g0 = np.asarray(rod.points.get("LineGuidePoint0", lp + np.array([0.0, 0.8, 0.0])), float)
+    g0 = g0[:3, 3] if g0.shape == (4, 4) else g0
+    lp = lp + s.get("hook_along", 0.0) * ac.unit(g0 - lp) + np.array([s.get("hook_out", 0.004), 0.0, s.get("hook_up", 0.0)])
     hk = hs.finger_to(local, G, "index", lp, ob)
     relax(hs, local, G, ob, log=log, label='ob')
     c = hs.contacts(local, G, ob)
     log(f"[grip] right hook: index to the roller {hk}, contacts {c['index_03_r']}")
     out["right_hook"] = pack(hs, local, G, dict(contacts=c, index=hk, anchor="rod", line_point=lp.tolist(),
                                                 theta=theta_pick))
+    # on the way back to the seat the index first rises off the roller towards the rod (right_seat.hook_via, m, rod
+    # frame, from the line point): straight from the roller to the seat its tip swept across the spool's face through
+    # the bail's wire (cast_prep, v06r19: the wire 5-6 mm in the index's last joint at t 0.87)
+    if s.get("hook_via"):
+        vp = lp + np.asarray(s["hook_via"], float)
+        hv = hs.finger_to(local, G, "index", vp, ob)
+        relax(hs, local, G, ob, log=log, label='ob')
+        c = hs.contacts(local, G, ob)
+        log(f"[grip] right hook via: index to {np.round(vp * 1000, 1).tolist()} mm {hv}, contacts {c['index_03_r']}")
+        out["right_hook_via"] = pack(hs, local, G, dict(contacts=c, index=hv, anchor="rod", via_point=vp.tolist()))
     # the index holding the line on the seat: closed to the seat again
     local = [m.copy() for m in seat_local]
     out["right_hold"] = pack(hs, local, G, dict(anchor="rod"))
@@ -698,15 +714,21 @@ def solve_all(rig, rod, reel, spec, log=print):
         score = sum(max(0.0, abs(p_[2]) * 1000 - k.get("pad_ok_mm", 1.2)) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - k.get("deepest_allow_mm", 0.9)) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
         # where the pads touch along the knob (its frame's x; the free end at -x): pads squeezing the knob's end cap
         # instead of its faces read as a pinch beside the knob (Codex on game round 39); pad_x_min [m, weight per mm]
-        on_x = []
+        on_x, on_y = [], []
         for f_ in ("thumb", "index"):
             P_, _ = hl.skin(local, Gk, hl.hand.seg_verts[f"{f_}_03_l"])
             dd_, _ = obk.signed(P_, 0.03, ["reel_Knob"])
             on_x.append(float(P_[int(np.argmin(dd_))][0]))
+            on_y.append(float(P_[int(np.argmin(dd_))][1]))
         if k.get("pad_x_min"):
             score += sum(max(0.0, k["pad_x_min"][0] - x_) * 1000 for x_ in on_x) * k["pad_x_min"][1]
+        # each pad on its own face (the thumb on thumb_face's side, the index on the other, at least pad_face[0] off
+        # the knob's middle plane): the pinch otherwise ended with both pads on one side or on the knob's edge
+        if k.get("pad_face"):
+            score += (max(0.0, k["pad_face"][0] - sf * on_y[0]) + max(0.0, k["pad_face"][0] + sf * on_y[1])) * 1000 *                 k["pad_face"][1]
         log(f"[grip] left knob at thumb ({tx}, {tz}) index ({ix}, {iz}): pads "
-            f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, on the knob at x {[round(x_ * 1000, 1) for x_ in on_x]} mm, "
+            f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, on the knob at x {[round(x_ * 1000, 1) for x_ in on_x]} "
+            f"y {[round(y_ * 1000, 1) for y_ in on_y]} mm, "
             f"deepest {c['deepest']}, score {score:.2f}")
         if best is None or score < best[0]:
             best = (score, [m.copy() for m in local], Gk, pk, curls, c, t_t, i_t)

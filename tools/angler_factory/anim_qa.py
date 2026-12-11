@@ -161,6 +161,15 @@ def main():
     fore_ids = {s_: np.where(share(("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"), s_) >= 0.9)[0]
                 for s_ in "lr"}
     torso_ids = np.where(share(("pelvis", "spine", "neck", "clavicle")) >= 0.9)[0]
+    # the forearms' outer surfaces (sleeve, cuff, wrist skin): the hand's check covers only the hand's own vertices, so
+    # the open bail passing through the left wrist on the way to the butt (cast_prep, game round 41) went unseen
+    arm_ids = {s_: np.where(share(("lowerarm",), s_) >= 0.5)[0] for s_ in "lr"}
+    REEL_MOVING = ["reel_" + k for k in reel.parts]      # every part by its exact name (materials split them)
+    # the bail's wire is thinner than the sleeve's vertex spacing: its own points are tested inside the forearm and hand
+    # surfaces instead (8 nearest figure vertices, as the rod's points against the figure)
+    bail_parts = [(k, V[::3]) for k, (V, F, g) in reel.parts.items() if k.split("_")[0] == "Bail"]
+    armhand_ids = {s_: np.where(share(("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"), s_) >= 0.5)[0]
+                   for s_ in "lr"}
     part, keys = qa.part_of(model, mesh)
     part = qa.finger_aware(model, mesh, part, keys)
     W0 = rig.world(rig.pose())
@@ -221,6 +230,7 @@ def main():
         n = len(fr["t"])
         idx = list(range(0, n, a.every))
         r = dict(stretch_share=0.0, arm_torso_mm=0.0, cloth_arm_torso_mm=0.0, rod_body_mm=0.0, hand_into=dict(r=(0.0, ""), l=(0.0, "")),
+                 arm_into=dict(r=(0.0, "", -1), l=(0.0, "", -1)),
                  right_palm_gap_mm=[], knob_pinch_mm=[], knob_fingers_vs_moving_mm=0.0, reach_r=0.0, reach_l=0.0,
                  legs=0.0, wrist=dict(r=[0, 0, 0, 0], l=[0, 0, 0, 0]), foot_slide_mm=0.0, soles_mm=[1e9, -1e9],
                  frames=len(idx))
@@ -291,6 +301,28 @@ def main():
                     vi = hand_ids[s][j]
                     r.setdefault("hand_into_at", {})[s] = dict(
                         frame=int(f), bone=rig.jnames[int(body["J"][vi][int(np.argmax(body["W"][vi]))])])
+            for s in "lr":
+                dd, who = ob.signed(P[arm_ids[s]], 0.03, names=REEL_MOVING)
+                j = int(np.argmin(dd))
+                if -dd[j] * 1000 > r["arm_into"][s][0]:
+                    r["arm_into"][s] = (round(float(-dd[j] * 1000), 2), str(who[j]), int(f))
+            pfb = reel.part_frames(th, ba, dr, sl)
+            Mb = fr["Mrod"][f].astype(np.float64) @ reel_in_rod @ pfb["Bail"]
+            QB = np.concatenate([V_ @ Mb[:3, :3].T + Mb[:3, 3] for _, V_ in bail_parts])
+            for s in "lr":
+                ids_ = armhand_ids[s]
+                tr_ = cKDTree(P[ids_])
+                dqb, jqb = tr_.query(QB, k=8)
+                depb = -np.einsum("ikj,ikj->ik", QB[:, None, :] - P[ids_][jqb], N[ids_][jqb])
+                insb = (np.median(depb, axis=1) > 0) & ((depb > 0).sum(1) >= 6) & (dqb[:, 0] < 0.02)
+                if insb.any():
+                    mdb = np.median(depb, axis=1)
+                    kb_ = int(np.argmax(np.where(insb, mdb, -1.0)))
+                    v_ = float(mdb[kb_] * 1000)
+                    if v_ > r["arm_into"][s][0]:
+                        vb_ = ids_[jqb[kb_, 0]]
+                        bone_ = rig.jnames[int(mesh["J"][vb_][int(np.argmax(mesh["W"][vb_]))])]
+                        r["arm_into"][s] = (round(v_, 2), f"reel_Bail wire inside, {bone_}", int(f))
             rw = fr["right_w"][f]
             lw = fr["left_w"][f]
             if rw[0] >= 0.99 or rw[2] >= 0.99:
@@ -353,6 +385,10 @@ def main():
         for s in "lr":
             need(r["hand_into"][s][0] <= lim["hand_into_mm"],
                  f"{s} hand into the rod/reel {r['hand_into'][s][0]} mm ({r['hand_into'][s][1]}) <= {lim['hand_into_mm']}")
+        for s in "lr":
+            lim_a = lim.get("arm_into_mm", lim["hand_into_mm"])
+            need(r["arm_into"][s][0] <= lim_a,
+                 f"{s} forearm into the reel {r['arm_into'][s][0]} mm ({r['arm_into'][s][1]}, frame {r['arm_into'][s][2]}) <= {lim_a}")
         if r["right_palm_gap_mm"]:
             g0, g1 = r["right_palm_gap_mm"]
             need(g0 >= lim["palm_gap_mm"][0] and g1 <= lim["palm_gap_mm"][1],

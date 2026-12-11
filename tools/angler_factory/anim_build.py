@@ -182,6 +182,22 @@ class Builder:
         self._rodtree = None
         self.surf_rod = {n: ac.Surface(V, F, n) for n, (V, F, seg) in self.rod.parts.items() if seg < 0}
         self.surf_reel = {k: ac.Surface(V, F, k) for k, (V, F, g) in self.reel.parts.items()}
+        # the left forearm's and hand's outer surfaces (skin and sleeve) and the bail's wire (its own frame, every third
+        # point): the wire is thinner than the sleeve's vertex spacing, so the hand's clearance also tests the wire's
+        # points inside them (game round 41: the open bail through the left wrist on the way to the butt)
+        hb_ = [i for i, nm in enumerate(self.rig.jnames) if nm.endswith("_l") and nm.split("_")[0] in
+               ("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")]
+        arm = []
+        for m in self.rig.meshes:
+            if m["name"] in ("Body", "Shirt", "Vest"):
+                Wn = m["W"] / np.maximum(m["W"].sum(1, keepdims=True), 1e-9)
+                aw_ = sum(Wn[:, c] * np.isin(m["J"][:, c], hb_) for c in range(Wn.shape[1]))
+                keep = np.where(aw_ >= 0.5)[0]
+                if len(keep):
+                    arm.append({k: m[k][keep] for k in ("P", "N", "J", "W")})
+        self.arm_l = {k: np.concatenate([f[k] for f in arm]) for k in ("P", "N", "J", "W")}
+        self.REEL_PARTS = ["reel_" + k for k in self.reel.parts]     # every part by its exact name
+        self.bail_wire = np.concatenate([V[::3] for k, (V, F, g) in self.reel.parts.items() if k.split("_")[0] == "Bail"])
         st = spec["stance"]
         base = self.idle(0.0)
         W = rig.world(base)
@@ -422,7 +438,14 @@ class Builder:
             return dict(local=local, W=W, Mrod=Mrod, arms={k: dict(reach=v["reach"]) for k, v in arms.items()})
         # fingers
         rnames = ["right_seat", "right_hook", "right_hold", "right_release"]
-        self.blend_fingers(local, [(self.grips[n_], w_) for n_, w_ in zip(rnames, right_shape) if w_ > 1e-4])
+        rsh = [(self.grips[n_], w_) for n_, w_ in zip(rnames, right_shape) if w_ > 1e-4]
+        if "right_hook_via" in self.grips and right_shape[1] > 1e-4 and right_shape[0] + right_shape[2] > 1e-4:
+            # from the seat out to the roller and back by way of the index risen off the roller (grip right_hook_via)
+            # (hook_via_gain: 4 = the via only at the middle of the way; 8 = held over its middle 70 %)
+            wv = min(1.0, self.spec["grips"]["right_seat"].get("hook_via_gain", 4.0) * float(right_shape[1]) *
+                     float(right_shape[0] + right_shape[2]))
+            rsh = [(g_, w_ * (1.0 - wv)) for g_, w_ in rsh if w_ * (1.0 - wv) > 1e-6] + [(self.grips["right_hook_via"], wv)]
+        self.blend_fingers(local, rsh)
         self.blend_fingers(local, [(self.grips[n_], w_) for n_, w_ in zip(left_names, left_w) if w_ > 1e-4])
         grab = float(tr("left_grab", t, 0.0))
         if grab > 1e-4:
@@ -441,18 +464,39 @@ class Builder:
             ob = self.world_obstacles(Mrod, theta, bail, drag, slip)
             aw = tr("left_away", t, None)
             away = Mrod[:3, :3] @ ac.unit(np.array([-0.7, 0.0, 0.7]) if aw is None else np.asarray(aw, float))
+            Mb_ = Mrod @ self.reel_in_rod @ self.reel.part_frames(theta, bail, drag, slip)["Bail"]
+            QB = self.bail_wire @ Mb_[:3, :3].T + Mb_[:3, 3]
             for it_ in range(cl["iters"]):
                 W = rig.world(local)
                 P, _ = rig.skin(W, self.hand_l.body, self.hand_l.verts)
                 d, who_ = ob.signed(P, 0.04)
                 k = int(np.argmin(d))
+                # the bail's wire inside the forearm or hand (8 nearest vertices of their outer surfaces, as anim_qa)
+                AP, AN = rig.skin(W, self.arm_l)
+                Q0 = QB[np.linalg.norm(QB - W[rig.index["hand_l"]][:3, 3], axis=1) < 0.3]
+                tree_ = cKDTree(AP) if len(Q0) else None
+
+                def wire_in(sh):
+                    if tree_ is None:
+                        return 0.0
+                    Q = Q0 - sh
+                    dq, jq = tree_.query(Q, k=8)
+                    dep = -np.einsum("ikj,ikj->ik", Q[:, None, :] - AP[jq], AN[jq])
+                    md = np.median(dep, axis=1)
+                    ins = (md > 0) & ((dep > 0).sum(1) >= 6) & (dq[:, 0] < 0.02)
+                    return float(md[ins].max()) if ins.any() else 0.0
+                w0 = wire_in(np.zeros(3))
+                # and the forearm's outer surfaces (sleeve, cuff) off the reel's parts (cast_prep, v06r18: the knob 2.4 mm
+                # in the left cuff on the way from the bail to the butt)
+                da = ob.signed(AP, 0.04, names=self.REEL_PARTS)[0].min()
                 if os.environ.get("ANIM_CLR_DEBUG"):
-                    print(f"[clr] t {t:.3f} it {it_} deepest {-d[k] * 1000:.1f} mm {who_[k]}")
-                if d[k] >= -cl["allow_m"]:
+                    print(f"[clr] t {t:.3f} it {it_} deepest {-d[k] * 1000:.1f} mm {who_[k]}, the bail's wire "
+                          f"{w0 * 1000:.1f} mm in the arm, the arm {-da * 1000:.1f} mm in the reel")
+                if d[k] >= -cl["allow_m"] and w0 <= cl["allow_m"] and da >= -cl["allow_m"]:
                     break
 
                 def clears(dir_, s_):
-                    return ob.signed(P + s_ * dir_, 0.04)[0].min() >= -cl["allow_m"] + 1e-5
+                    return ob.signed(P + s_ * dir_, 0.04)[0].min() >= -cl["allow_m"] + 1e-5 and                         wire_in(s_ * dir_) <= cl["allow_m"] - 1e-5 and                         ob.signed(AP + s_ * dir_, 0.04, names=self.REEL_PARTS)[0].min() >= -cl["allow_m"] + 1e-5
 
                 dirs = [away]
                 g = np.zeros(3)
@@ -916,7 +960,10 @@ class Builder:
     # grip settings that only bend fingers after the hand's frame is chosen (the solver never sees fingers: it reads
     # the hand frames, the arms and the body), left out of the solver's cache key so a finger change keeps the solves
     # (the right thumb's target: after wrap() has chosen the hand's frame; the palm's lift after it reads the palm only)
-    FINGER_ONLY = (("left_knob", "tuck"), ("right_seat", "thumb_height"), ("right_seat", "thumb_ahead"))
+    FINGER_ONLY = (("left_knob", "tuck"), ("right_seat", "thumb_height"), ("right_seat", "thumb_ahead"),
+                   ("right_seat", "hook_out"), ("right_seat", "hook_along"),
+                   ("right_seat", "hook_up"), ("right_seat", "hook_via"),
+                   ("right_seat", "hook_via_gain"))
 
     @staticmethod
     def no_status(v):
@@ -1325,7 +1372,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 8          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 10          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
         "free": [0, 0, 0, 0, 1]}
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}

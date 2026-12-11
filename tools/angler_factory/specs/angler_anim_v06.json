@@ -186,7 +186,7 @@
    "rod_at": [
     -0.29,
     1.1,
-    0.33
+    0.38
    ],
    "rod_ypr": [
     -4,
@@ -211,13 +211,19 @@
     0.0,
     12.0
    ],
-   "reach_status": "(W, v06 round 14, Codex on game round 39: the right hand a little far and low, the arm reaching forward) hold and wait 5 cm nearer the chest and 2 cm higher"
+   "reach_status": "(W, v06 round 17) [-0.29, 1.10, 0.38], Codex on game round 41 (hold 7): the grip lower and further forward than the reference's ~1.15 m, raise it 8-12 cm and take it 5 cm back; 3 cm of each (round 14's 1.10/0.33 lifted the right elbow to 7 cm under the shoulder: round 40 hold 6). Round 16: [-0.29, 1.07, 0.41]",
+   "pelvis": [
+    0.0,
+    -0.03,
+    0.075
+   ],
+   "pelvis_status": "(W, v06 round 16) 3.5 cm further towards the front foot than pelvis_drop [0, -0.025, 0.04] and 0.5 cm lower for the back leg's reach (Codex, game rounds 39-40: the weight hangs between the feet)"
   },
   "wait": {
    "rod_at": [
     -0.29,
     1.1,
-    0.33
+    0.38
    ],
    "rod_ypr": [
     -4,
@@ -241,7 +247,14 @@
     0.6,
     0.0,
     14.0
-   ]
+   ],
+   "pelvis": [
+    0.0,
+    -0.03,
+    0.075
+   ],
+   "pelvis_status": "(W, v06 round 16) 3.5 cm further towards the front foot than pelvis_drop [0, -0.025, 0.04] and 0.5 cm lower for the back leg's reach (Codex, game rounds 39-40: the weight hangs between the feet)",
+   "reach_status": "(W, v06 round 17) [-0.29, 1.10, 0.38], Codex on game round 41 (hold 7): the grip lower and further forward than the reference's ~1.15 m, raise it 8-12 cm and take it 5 cm back; 3 cm of each (round 14's 1.10/0.33 lifted the right elbow to 7 cm under the shoulder: round 40 hold 6). Round 16: [-0.29, 1.07, 0.41]"
   },
   "cast_ready": {
    "rod_at": [
@@ -276,8 +289,8 @@
   "strike_top": {
    "rod_at": [
     -0.24,
-    1.38,
-    0.115
+    1.41,
+    0.03
    ],
    "rod_ypr": [
     6,
@@ -291,8 +304,8 @@
    ],
    "pelvis": [
     0.0,
-    -0.03,
-    -0.14
+    -0.05,
+    -0.2
    ],
    "poles": [
     -0.25,
@@ -308,13 +321,15 @@
     10.0
    ],
    "top_status": "(W, v06 round 9, Codex: the strike's top read like the fight's raised rod) the rod 6 deg nearer the vertical, the hand 3 cm higher and 2 cm back, the pelvis 3 cm further back",
-   "reach_status": "(W, v06 round 14, Codex on game round 39: the body as in the calm hold, the hands only chest-high) the hands 5 cm higher and 3.5 cm back, the pelvis 3 cm back, the chest 4 deg further back, the look nearer the line"
+   "reach_status": "(W, v06 round 14, Codex on game round 39: the body as in the calm hold, the hands only chest-high) the hands 5 cm higher and 3.5 cm back, the pelvis 3 cm back, the chest 4 deg further back, the look nearer the line",
+   "r16_status": "(W, v06 round 16) pelvis 3 cm more to the back foot and 1 cm lower (leg reach), the grip 3 cm up and 3.5 cm back (Codex round 40: the strike reads as a raised hold)",
+   "r17_status": "(W, v06 round 17) the grip 5 cm back to the shoulder, the pelvis 3 cm more over the back foot and 1 cm lower for the leg's reach (Codex round 41)"
   },
   "fight": {
    "rod_at": [
     -0.25,
     1.14,
-    0.19
+    0.11
    ],
    "rod_ypr": [
     6,
@@ -329,7 +344,7 @@
    "pelvis": [
     0.0,
     -0.035,
-    -0.12
+    -0.09
    ],
    "poles": [
     -0.25,
@@ -342,10 +357,12 @@
    "look": [
     3.0,
     0.0,
-    12.0
+    8.5
    ],
    "load_status": "(W, v06 round 9, Codex: a counterweight to the load) the pelvis 3 cm further back over the rear foot, the chest 4 deg further back",
-   "reach_status": "(W, v06 round 14, Codex on game round 39: both arms reach far, the right one almost straight, weight on the arms) the hands 5.5 cm nearer the chest, the pelvis 2.5 cm further back and 0.5 cm lower"
+   "reach_status": "(W, v06 round 14, Codex on game round 39: both arms reach far, the right one almost straight, weight on the arms) the hands 5.5 cm nearer the chest, the pelvis 2.5 cm further back and 0.5 cm lower",
+   "r16_status": "(W, v06 round 16) the grip 4 cm back (the right arm nearly straight), the gaze 4 deg lower along the line (Codex round 40)",
+   "r17_status": "(W, v06 round 17) the grip 4 cm back, the pelvis 3 cm towards the middle of the stance (Codex round 41, fight 8)"
   },
   "pump_low": {
    "rod_at": [
@@ -385,8 +402,8 @@
   "pump_high": {
    "rod_at": [
     -0.24,
-    1.24,
-    0.085
+    1.29,
+    0.025
    ],
    "rod_ypr": [
     6,
@@ -395,13 +412,13 @@
    ],
    "torso": [
     -18,
-    -15,
+    -24,
     0
    ],
    "pelvis": [
     0.0,
-    -0.02,
-    -0.05
+    -0.005,
+    -0.07
    ],
    "poles": [
     -0.25,
@@ -417,7 +434,9 @@
     12.0
    ],
    "torso_status": "(W, v06 round 9, Codex: the pump read only in the hands) the chest 4 deg further back at the top",
-   "reach_status": "(W, v06 round 14, Codex on game round 39: the pump's top like the strike's, legs straight, face to the camera) the hands 4.5 cm back and 4 cm lower, the pelvis 3 cm back and 2 cm lower (knees bent), the look nearer the line"
+   "reach_status": "(W, v06 round 14, Codex on game round 39: the pump's top like the strike's, legs straight, face to the camera) the hands 4.5 cm back and 4 cm lower, the pelvis 3 cm back and 2 cm lower (knees bent), the look nearer the line",
+   "r16_status": "(W, v06 round 16) the weight 3.5 cm more to the back foot, leaning back 5 deg more, the grip 5 cm up and 2.5 cm back (Codex round 40: pump reads from the rod only); pelvis [0, 0, -0.10] reached 0.992 with the back leg",
+   "r17_status": "(W, v06 round 17) the pelvis 2 cm up with straighter knees (as far as the back leg's reach lets: 0.98), leaning back 4 deg more, the grip 3.5 cm back to the lower chest (Codex round 41: the pump from the arms only)"
   },
   "land": {
    "rod_at": [
@@ -438,7 +457,7 @@
    "pelvis": [
     0.0,
     -0.1,
-    0.08
+    0.15
    ],
    "poles": [
     -0.25,
@@ -449,11 +468,13 @@
     0.05
    ],
    "look": [
-    0.3,
+    0.4,
     0.82,
     0.95
    ],
-   "land_status": "(W, v06 round 9, Codex: lower and further forward, the front knee deeper) torso 14 -> 20 deg forward, the pelvis 2 cm lower and 1 cm forward"
+   "land_status": "(W, v06 round 9, Codex: lower and further forward, the front knee deeper) torso 14 -> 20 deg forward, the pelvis 2 cm lower and 1 cm forward",
+   "r16_status": "(W, v06 round 16) pelvis 4 cm to the front foot, the gaze 10 cm to the left onto the hand (Codex round 40)",
+   "r17_status": "(W, v06 round 17) the pelvis 3 cm more to the front foot (Codex round 41)"
   },
   "reach_front": {
    "rod_at": [
@@ -572,10 +593,11 @@
    ],
    "look": [
     -0.05,
-    1.2,
+    1.26,
     0.55
    ],
-   "pole_status": "(W, v06 round 9, Codex: the left elbow in a wide arc over the drag knob) the left pole 15 cm lower and 10 cm in (0.4/-0.3/0.15 -> 0.3/-0.45/0.1)"
+   "pole_status": "(W, v06 round 9, Codex: the left elbow in a wide arc over the drag knob) the left pole 15 cm lower and 10 cm in (0.4/-0.3/0.15 -> 0.3/-0.45/0.1)",
+   "look_status": "(W, v06 round 16) 6 cm higher: the chin 5-8 deg up (Codex round 40)"
   }
  },
  "cast": {
@@ -605,8 +627,8 @@
   ],
   "seat_follow": [
    -0.17,
-   1.4,
-   0.56
+   1.38,
+   0.6
   ],
   "torso_back": [
    -20,
@@ -630,13 +652,13 @@
   ],
   "pelvis_release": [
    0.0,
-   -0.045,
-   0.09
+   -0.055,
+   0.105
   ],
   "pelvis_follow": [
    0.0,
-   -0.055,
-   0.13
+   -0.065,
+   0.145
   ],
   "left_follow": [
    0.26,
@@ -799,7 +821,17 @@
    "status": "(W) the palm on the seat's right side 35 deg up, the knuckle line 55 deg off the handle (the wrist up and back, the butt along the forearm), the reel's stem between the middle and ring fingers, the fingers closed to contact (0.8 mm), the thumb on top 35 mm ahead of the stem",
    "thumb_height": 0.0165,
    "lateral": 0.01,
-   "thumb_height_status": "(W, v06 round 14, Codex on game round 39: the thumb along the handle but off its top in every pose, lower it 3-5 mm) the thumb's target 16.5 mm over the seat's axis (was 18; at 15 its tip sank 1.3 mm into the seat's envelope and 1.55 mm in the casts, QA 1.5); fingers only (FINGER_ONLY)"
+   "thumb_height_status": "(W, v06 round 14, Codex on game round 39: the thumb along the handle but off its top in every pose, lower it 3-5 mm) the thumb's target 16.5 mm over the seat's axis (was 18; at 15 its tip sank 1.3 mm into the seat's envelope and 1.55 mm in the casts, QA 1.5); fingers only (FINGER_ONLY)",
+   "hook_out": 0.011,
+   "hook_out_status": "(W, v06 round 20) the index takes the line 11 mm out of the roller and goes out and back by way of a pose risen 30 mm towards the rod (hook_via, held over 94 % of the way: hook_via_gain 16): straight between the seat and the roller its tip swept across the spool's face through the bail's wire (5-6 mm, QA 1.5; v06r16-r19). Finger only",
+   "hook_along": 0.0,
+   "hook_up": 0.0,
+   "hook_via": [
+    0.006,
+    0.006,
+    0.03
+   ],
+   "hook_via_gain": 16.0
   },
   "left_butt": {
    "y": -0.27,
@@ -846,72 +878,62 @@
    "at_search": [
     [
      [
-      -0.01,
-      0.0
+      -0.008,
+      0.006
      ],
      [
-      -0.012,
-      0.0
+      -0.008,
+      0.006
      ]
     ],
     [
      [
-      -0.01,
-      0.0
+      -0.007,
+      0.006
      ],
      [
-      -0.01,
-      0.0
+      -0.009,
+      0.006
      ]
     ],
     [
      [
       -0.008,
-      0.0
-     ],
-     [
-      -0.01,
-      0.0
-     ]
-    ],
-    [
-     [
-      -0.012,
-      0.0
-     ],
-     [
-      -0.012,
-      0.0
-     ]
-    ],
-    [
-     [
-      -0.01,
-      0.002
-     ],
-     [
-      -0.012,
-      -0.002
-     ]
-    ],
-    [
-     [
-      -0.008,
-      0.0
+      0.004
      ],
      [
       -0.008,
-      0.0
+      0.004
      ]
     ],
     [
      [
       -0.006,
-      0.0
+      0.006
+     ],
+     [
+      -0.006,
+      0.006
+     ]
+    ],
+    [
+     [
+      -0.008,
+      0.003
      ],
      [
       -0.008,
-      0.0
+      0.006
+     ]
+    ],
+    [
+     [
+      -0.009,
+      0.006
+     ],
+     [
+      -0.007,
+      0.006
      ]
     ]
    ],
@@ -938,16 +960,16 @@
     ]
    },
    "status": "(W) the knob is a paddle (flat faces fore and aft): the hand along the forearm (its line in the hold pose, measured in the knob's frame: towards the reel and down), the palm towards the reel and up, the thumb pad on the front face, the index crooked round the back face; the middle, ring and little fingers close to contact",
-   "thumb_face": 1.0,
+   "thumb_face": -1.0,
    "finger_dir": [
-    0.531,
-    -0.051,
-    -0.846
+    0.614,
+    0.6757,
+    -0.408
    ],
    "palm_dir": [
-    0.655,
-    -0.61,
-    0.45
+    0.7605,
+    -0.6448,
+    0.0768
    ],
    "dir_status": "(W, v06 round 2, the user: the left arm set badly) the hand's attitude on the knob decides where the elbow swivels (the least wrist bend). v05's fingers right and down ([0.72, 0.16, -0.68], the palm right and up) put the forearm leftwards and up from the hand: the elbow in front of the chest at 1.27 m, the upper arm 67 deg off vertical, the forearm going down to the knob. The fingers forwards and right, a little down, the palm towards the reel and up (thumb on top, a handshake's forearm): hold_idle's upper arm 15 deg off vertical, the elbow 25 cm under the shoulder by the left side, the forearm forwards and in to the knob as in the reference (v06_knobE1)",
    "index_gap": -0.002,
@@ -970,12 +992,17 @@
     ]
    },
    "tuck_status": "(W, v06 round 12, Codex on game round 38: the free fingers a tight fist in the strike and the pump, open them 5-10 deg) 8 deg less than the default [85,100,75]/[90,105,78]/[95,105,80]; fingers only (FINGER_ONLY: the solves are kept)",
-   "finger_status": "(W, v06 round 14, Codex on game round 39: the thumb and index met beside the knob, at its end) the fingers were laid along the knob's axis, so the pads could reach its faces only 4 mm inside it and the pinch slid to the end cap (both pads 0.7-1 mm from the free end, on its rounded end); turned 45 deg about the palm's normal (was [0.75, 0.52, -0.39]) the thumb lies on the +Y face and the index on the -Y face 4-6 mm in from the end (a sweep of -60..60 deg, scratchpad knob/)",
+   "finger_status": "(W, v06 round 16) the hand set in the world (the hold pose) so the wrist is straight with the elbow low: the forearm from the wrist 42 deg to the angler's left of straight back and 15 deg up (on the circle of elbows the shoulder allows, about 25 cm under the shoulder: scratchpad fore_pts.py), the palm towards the reel rolled 20 deg, the thumb on the knob's -Y face; both pads pinch the knob's upper half (z ~8 mm). Round 15 set the forearm 20 deg left and 5 deg down: no elbow can be there, the wrist bent 40-55 deg back and 25 deg radial (QA). Round 14 (the hand turned 45 deg about the palm): pads on the faces (Codex: left 06 5 -> 8, 07 6 -> 8) but the elbow at the shoulder's height (poses 01 8 -> 6, 07 7 -> 6). Sweeps: scratchpad knob/try3.py, try4.py",
    "pad_x_min": [
     -0.0115,
     2.0
    ],
-   "pad_x_status": "(W, v06 round 14) a pad touching the knob less than 3 mm from its free end costs 2 points a mm in the pair's choice"
+   "pad_x_status": "(W, v06 round 14) a pad touching the knob less than 3 mm from its free end costs 2 points a mm in the pair's choice",
+   "pad_face": [
+    0.002,
+    1.0
+   ],
+   "pad_face_status": "(W, v06 round 15) a pad less than 2 mm off the knob's middle plane on its own side costs a point a mm in the pair's choice"
   },
   "left_drag": {
    "pinch_deg": -90.0,
@@ -1143,7 +1170,8 @@
       0.02,
       0
      ]
-    ]
+    ],
+    "wrist_weight": 160.0
    },
    "kind": "cast_prep",
    "lift": 0.08,
@@ -1169,9 +1197,11 @@
     "elbow_low_r": [
      0.14,
      0.03
-    ]
+    ],
+    "max_step_deg": 14.0
    },
-   "elbow_status": "(W, v06 round 14, Codex on game round 39: the right upper arm almost level, the left hand passing under the reel with the spool over the cuff) the right elbow 14 cm under the shoulder, the left hand lifted 8 cm (was 5) off the rod on its way from the bail to the butt"
+   "elbow_status": "(W, v06 round 14, Codex on game round 39: the right upper arm almost level, the left hand passing under the reel with the spool over the cuff) the right elbow 14 cm under the shoulder, the left hand lifted 8 cm (was 5) off the rod on its way from the bail to the butt",
+   "r16b_status": "(W, v06 round 16b) the elbow may swing 14 deg a frame and the wrist weighs 160 in the solver: with the knob grip under a low elbow (round 16) the left arm came off the knob on the low branch and the swivel (6 deg a frame) could not reach the branch the bail and the butt want in time (cast_prep t 2.25: wrist 76 deg back, round 14 50 deg forward; bail_close_hand t 0.4: ulnar 39.6)"
   },
   "cast_overhead_p35": {
    "swivel": {
@@ -1592,7 +1622,7 @@
     "scale_roll_deg": 40.0,
     "wrist_weight": 160.0
    },
-   "max_gap_s": 0.1,
+   "max_gap_s": 0.05,
    "pre_move": [
     [
      0.0,
@@ -1737,10 +1767,11 @@
     -0.2
    ],
    "power": 0.7,
-   "side": true
+   "side": true,
+   "gap_status": "(W, v06 round 20) solver keys every 0.05 s: between the keys at 1.94 and 2.03 s the left wrist went 35.4 deg ulnar (QA 35) on the way off the butt"
   },
   "bail_close_hand": {
-   "max_gap_s": 0.2,
+   "max_gap_s": 0.1,
    "kind": "bail_close",
    "by": "hand",
    "lift": 0.05,
@@ -1761,9 +1792,14 @@
     "elbow_low_r": [
      0.13,
      0.03
-    ]
+    ],
+    "max_step_deg": 14.0
    },
-   "elbow_status": "(W, v06 round 14, Codex on game round 39: the elbow at the shoulder's height and the forearm steeply down to the handle in bail_close_crank) the right elbow kept 13 cm under the shoulder like in hold_idle (it rose to 6 cm mid-clip at the same hand position)"
+   "elbow_status": "(W, v06 round 14, Codex on game round 39: the elbow at the shoulder's height and the forearm steeply down to the handle in bail_close_crank) the right elbow kept 13 cm under the shoulder like in hold_idle (it rose to 6 cm mid-clip at the same hand position)",
+   "pose_solver": {
+    "wrist_weight": 160.0
+   },
+   "r16b_status": "(W, v06 round 16b) the elbow may swing 14 deg a frame and the wrist weighs 160 in the solver: with the knob grip under a low elbow (round 16) the left arm came off the knob on the low branch and the swivel (6 deg a frame) could not reach the branch the bail and the butt want in time (cast_prep t 2.25: wrist 76 deg back, round 14 50 deg forward; bail_close_hand t 0.4: ulnar 39.6)"
   },
   "bail_close_crank": {
    "kind": "bail_close",
@@ -1984,5 +2020,7 @@
  },
  "v06_round11_status": "(W, v06 round 11, the Codex review of game round 38) the right elbow at the shoulder's height in hold/reel/drag/bail close/cast end (6-7/10): a sweep of the palm's roll (e1/e2: 0-35 deg) dropped the elbow only with the fingers straight down the stem; lowering the seat (e3) dropped it 14-16 cm with the grip kept, so hold 1.15 -> 1.08 m, 2 cm further out, wait and reach_drag likewise; the casts' weight shift (pelvis back over the rear foot, forwards through the release and follow), the backswing's hand 10 cm back by the ear and the rod 2 deg further back; the strike higher and nearer the shoulder, the fight's hips back, the pump's top higher and nearer the chest, the landing hand 9 cm lower and 6 cm further out with the hips over the front foot",
  "v06_round12_status": "(W, v06 round 12) round 11 failed where it moved the body: the hips 2 cm forward (pelvis_drop) took the cast prep's left wrist to 79 deg ext at the butt; the backswing's hand 10 cm back by the ear held the right wrist at its 60 deg extension through the backswing (the solver moved it 6 cm up and 5 cm forward again); the follow-through's hips 15 cm forward put the free left arm 11 mm into the vest. Back to round 9's pelvis_drop and round 10's backswing; the weight shift kept smaller (hips 9 cm back, 9 and 13 cm forward) with the free hand 5 cm further forward; wait = hold's height; the left hand on the knob 0.15 s before the cast ends; the index 3/4 back on the seat after the release",
- "v06_round14_status": "(W, v06 round 14, the Codex review of game round 39: hold 8, backswing 8, drag tighten 8; the left pinch beside the knob in 7 poses, the right thumb off the handle's top, the elbow high in the bail close, the fight and pump reaching far) the knob grip turned 45 deg, the right thumb 3 mm lower, elbow_low_r in the bail close and cast_prep, fight/pump/strike nearer the chest"
+ "v06_round14_status": "(W, v06 round 14, the Codex review of game round 39: hold 8, backswing 8, drag tighten 8; the left pinch beside the knob in 7 poses, the right thumb off the handle's top, the elbow high in the bail close, the fight and pump reaching far) the knob grip turned 45 deg, the right thumb 3 mm lower, elbow_low_r in the bail close and cast_prep, fight/pump/strike nearer the chest",
+ "cast_r20_status": "(W, v06 round 20, Codex round 41: the weight shift shows only in the arms) pelvis_release 1.5 cm and pelvis_follow 1.5 cm more to the front foot than round 16, 1 cm lower each: round 19's 3-3.5 cm at 2 cm lower bent the left wrist on the butt back 60-62 deg at the release (QA 60), round 18's 4-5 cm at 0.5 cm lower stretched the back leg (0.985-0.988, QA 0.98); seat_follow 2 cm lower and 4 cm further out; left_follow at 0.26",
+ "v06_round20_status": "(W, v06 round 20) round 19 with the casts' weight shift between rounds 16 and 19, cast_side keyed every 0.05 s, the right index over the bail's wire on its way to the roller and back"
 }

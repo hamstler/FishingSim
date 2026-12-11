@@ -395,3 +395,122 @@ Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m
   - Zapasy QA: prawa dłoń w rękojeści 1,24–1,30 mm w klipach spokojnych i 1,46–1,47 mm w rzutach (limit 1,5). Dolnik w rękawie 7,8–8,8 mm (limit 10).
   - Wariant b (trzymanie jak w rundzie 13) nie przechodzi zacięcia: lewy nadgarstek 22,6° promieniowo.
 
+
+## 12. Rundy 15–16 (angler-game, 2026-12-11): lewy łokieć przy gałce
+
+- **Codex o grze, runda 40 (klipy v06r14a4):**
+  - Dłonie lepsze: lewa na gałce 06 5 → 8, 07 6 → 8, 01 6 → 7, 02 3 → 5.
+  - Pozy gorsze: 01 8 → 6, 07 7 → 6, 06 5, 08 5.
+  - We wszystkich pozach przy gałce ta sama uwaga: lewy łokieć na wysokości barku, ramię poziomo, przedramię stromo w dół do korbki, a w zacięciu rękaw pod brodą.
+  - Pomiar (`scratchpad/arm_pts.py`, teraz dla obu rąk):
+    - runda 13: lewy łokieć 25 cm pod barkiem, przedramię 72–80° od pionu;
+    - runda 14: łokieć na wysokości barku (+1 cm), przedramię 16–23° od pionu, w zacięciu łokieć 21 cm nad barkiem.
+- **Przyczyna:** chwyt zadany w ramce gałki (obrót o 45° wokół normalnej dłoni) wyznacza kierunek przedramienia przy prostym nadgarstku. Ramię idzie za nim, bo bez tego łamie się nadgarstek.
+  - Łokieć leży na okręgu, który wyznaczają bark, nadgarstek i długości kości (`scratchpad/fore_pts.py` wypisuje ten okrąg).
+  - Przy łokciu około 25 cm pod barkiem przedramię (od nadgarstka do łokcia) idzie 35–75° w lewo od kierunku „prosto w tył” i 9–25° w górę. Wysokość zależy od azymutu: el ≈ 9 + 0,0105·(az − 55)² w trzymaniu.
+- **Runda 15 (nie wysłana):** dłoń zadana w świecie (przedramię 20° w lewo, 5° w dół).
+  - Takiego łokcia nie ma na okręgu, więc solver łamał nadgarstek: wyprost 40–57°, promieniowo do 24,5° w reel_loop.
+  - QA: 6 FAIL w klipach przy gałce.
+- **Runda 16:**
+  - Przegląd `scratchpad/knob/try3.py` i `try4.py`: azymut i wysokość przedramienia, obrót dłoni, strona kciuka i wysokość celów opuszek. Wybrany chwyt jest blisko okręgu.
+  - Ustawienie: przedramię 42° w lewo i 15° w górę, dłoń ku kołowrotkowi obrócona o 20°, kciuk na ściance −Y.
+  - Opuszki obejmują górną połowę gałki (z ≈ 8 mm), na przeciwnych ściankach, 4–11 mm od końca.
+  - `pad_face` [0,002, 1] w `at_search`: punkt za każdy mm, o który opuszka leży bliżej niż 2 mm od środkowej płaszczyzny gałki po swojej stronie.
+  - Szybka próba (`scratchpad/r16/calm.sh`, 9 klipów bez rzutów, około 5 min po chwytach):
+    - lewy łokieć 25–26 cm pod barkiem w trzymaniu, zwijaniu, kabłąku i holu, 16 cm w zacięciu;
+    - wszystkie klipy przy gałce PASS.
+  - Pozy według Codexa:
+    - trzymanie i oczekiwanie: miednica 3,5 cm ku przedniej stopie, wędka 3 cm za nią;
+    - hamulec: broda w górę;
+    - zacięcie: miednica w tył, chwyt wyżej i bliżej;
+    - hol: chwyt 4 cm bliżej, wzrok niżej;
+    - pompowanie: ciężar na tylnej nodze, odchylenie, chwyt wyżej;
+    - lądowanie: miednica w przód, wzrok na dłoń.
+  - Zasięg nogi ogranicza przesuwanie miednicy w tył: przy [0, −0,03, −0,18] w zacięciu wyszło 0,982, przy [0, 0, −0,10] w pompowaniu 0,992 (limit 0,98).
+- **Pełna runda 16 (`v06r16`):** 13/15 PASS.
+  - cast_prep i bail_close_hand przekraczają limit lewego nadgarstka przy odejściu od gałki: w cast_prep wyprost 76° przy t 2,25, w bail_close_hand łokciowo 39,6° przy t 0,4.
+  - Ramię schodzi z gałki na niskiej gałęzi łokcia. Przy 6°/klatkę łokieć nie zdąży przejść na gałąź, której chce kabłąk albo dolnik.
+  - Poprawka 16b: w obu klipach `swivel.max_step_deg` 14 i `pose_solver.wrist_weight` 160, w bail_close_hand `max_gap_s` 0,1. bail_close_hand przechodzi.
+- **Codex o grze, runda 41 (klipy v06r16):**
+
+  | poza | runda 40 | runda 41 |
+  |---|---|---|
+  | 01 trzymanie | 6 | 7 |
+  | 02 przygotowanie rzutu | 6 | 7 |
+  | 03 zamach | 7 | 8 |
+  | 04 wypuszczenie | 7 | 7 |
+  | 05 wymach | 8 | 6 |
+  | 05b koniec rzutu | 7 | 7 |
+  | 06 zamknięcie kabłąka | 5 | 6 |
+  | 07 zwijanie | 6 | 7 |
+  | 08 zacięcie | 5 | 7 |
+  | 09 hol | 6 | 8 |
+  | 10 pompowanie | 6 | 7 |
+  | 11 lądowanie | 8 | 8 |
+  | 12 dokręcanie hamulca | 7 | 8 |
+  | 13 luzowanie hamulca | 7 | 8 |
+
+  - Klipy rzutów w rundzie 16 zmieniły się tylko przez ponowne rozwiązanie, a uwagi Codexa do 05 są te same co w rundzie 40, więc spadek 8 → 6 to w dużej mierze rozrzut ocen (±1 między przebiegami).
+  - Dłonie, prawa i lewa:
+
+    | poza | prawa | lewa |
+    |---|---|---|
+    | 01 | 7 | 7 |
+    | 02 | 7 | 4 |
+    | 03 | 6 | 8 |
+    | 04 | 6 | 8 |
+    | 05 | 6 | 8 |
+    | 05b | 6 | 7 |
+    | 06 | 7 | 7 |
+    | 07 | 7 | 7 |
+    | 08 | 5 | 6 |
+    | 09 | 6 | 7 |
+    | 10 | 5 | 7 |
+    | 11 | 6 | 7 |
+    | 12 | 7 | 6 |
+    | 13 | 7 | 6 |
+
+    - Prawa: kciuk nad korkiem, a środkowy i serdeczny otwarte przy stopce. Palce zatrzymuje obwiednia wirnika w pełnym obrocie (`ob_r`), a kciuk na 16,5 mm trzyma QA rzutów (1,46 mm przy limicie 1,5).
+    - Lewa w 02: kabłąk przecina obrys nadgarstka.
+- **Drut kabłąka w przedramieniu (runda 41, 02 lewa 4/10):** na zrzucie otwarty kabłąk opasuje lewy nadgarstek jak bransoletka, w drodze z kabłąka do dolnika. QA tego nie widziało z dwóch powodów:
+  - sprawdzało tylko wierzchołki dłoni, a nie przedramienia;
+  - drut (około 1,5 mm) jest cieńszy niż odstępy wierzchołków rękawa, więc żaden wierzchołek nie leży w środku drutu.
+- **Nowy test w `anim_qa.py` (limity bez zmian, test tylko dochodzi):** `l/r forearm into the reel` z limitem `hand_into_mm` (1,5 mm). Sprawdza dwie rzeczy:
+  - wierzchołki przedramion (skóra, rękaw, mankiet) w ruchomych częściach kołowrotka;
+  - punkty drutu kabłąka wewnątrz powierzchni przedramienia i dłoni. Kryterium jak dla wędki w sylwetce: 8 najbliższych wierzchołków, mediana głębokości po normalnych.
+- **v06r16 w nowym teście:**
+
+  | klip | ręka | drut w środku | t |
+  |---|---|---|---|
+  | cast_prep | lewa | 12,4 mm | 1,9 |
+  | cast_prep | prawa (wskazujący przy rolce) | 6,1 mm | 0,87 |
+  | bail_close_hand | lewa | 7,2 mm | — |
+  | drag_tighten | lewa | 6,0 mm | — |
+  | drag_loosen | lewa | 5,2 mm | — |
+
+- **Poprawka w `anim_build.py`:** odsuwanie lewej dłoni od sprzętu w przejściach (`clearance`) liczy też punkty drutu wewnątrz przedramienia i dłoni (`arm_l`: Body, Shirt i Vest z wagą lewego przedramienia i dłoni ≥ 0,5). Dłoń przesuwa się po tych samych kierunkach co dotąd. `SOLVER_VERSION` 9, bo solver póz mierzy tym samym kodem.
+- **Haczyk prawego wskazującego:** `right_seat.hook_out` (domyślnie 0,004 m, jak było w kodzie), w specu 0,009. Jest w `FINGER_ONLY`.
+- **Runda 18 (pozy rundy 17 + powyższe), wstępnie:** 10 spokojnych klipów PASS, z nowym testem 0,0 mm.
+- **Runda 18, pełna: 8 FAIL.**
+  - cast_prep:
+    - lewy mankiet 2,4 mm w gałce (t 1,97);
+    - drut kabłąka 5,2 mm w ostatnim członie prawego wskazującego.
+  - Rzuty: noga zakroczna 0,985–0,988 (miednica rundy 17 o 4–5 cm do przodu, tylko 0,5 cm niżej) oraz lewe ramię 8,5–11,3 mm w tułowiu (`left_follow` 0,23).
+- **Poprawki rundy 19:**
+  - odsuwanie lewej dłoni sprawdza też przedramię (`arm_l`) we wszystkich częściach kołowrotka, które `reel.parts` podaje z pełnymi nazwami, bo materiały dzielą części na `Bail_polished_*` itd.;
+  - QA podaje kość, w której siedzi drut;
+  - `SOLVER_VERSION` 10;
+  - przesunięcie miednicy w rzutach zmniejszone, `left_follow` z powrotem 0,26.
+- **Runda 19: 4 FAIL.**
+  - cast_prep: drut 5,9 mm w prawym wskazującym.
+  - cast_overhead p35 i p100: lewy nadgarstek odgięty 62,1 i 60,4° przy wypuszczeniu (miednica 2 cm niżej podnosi dolnik względem barku).
+  - cast_side_p70: łokciowe 35,4° między kluczami solvera 1,94 i 2,03 s.
+- **Prawy wskazujący a drut (diagnoza na v06hook*):**
+  - w samym zaczepie palec jest 4 mm od drutu;
+  - w drodze od siedziska do rolki (t 0,57) i z powrotem (t 0,87) czubek przecina czoło szpuli tam, gdzie drut biegnie nad szpulą (rama wędki: x 4–16 mm, z −48…−60 mm), bo palce mieszają się liniowo między siedziskiem a zaczepem;
+  - same przesunięcia punktu zaczepu (`hook_out`, `hook_up`, `hook_along`) dawały 5,2–6,3 mm.
+- **Poprawka: chwyt pośredni `right_hook_via`.**
+  - Wskazujący wycelowany w punkt zaczepu + `hook_via` (0,006; 0,006; 0,03 m), czyli 3 cm ku wędce, na zewnątrz drutu.
+  - Waga w mieszaniu `min(1, gain·w_hook·(w_seat+w_hold))`, `hook_via_gain` 16: poza ostatnimi 6 % drogi palec idzie górą nad drutem i dopiero na końcu schodzi do linki.
+  - `gain` 4 i 8 dawały jeszcze 1,6–3,5 mm.
+  - Parametry tylko palców (`FINGER_ONLY`): bez ponownego liczenia póz cast_prep przechodzi QA.
