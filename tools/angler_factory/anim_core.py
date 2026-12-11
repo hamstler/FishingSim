@@ -917,3 +917,54 @@ def thumb_to(rig, local, hand, target, obst=None, contact=0.0008, pad_bone_frac=
     W = rig.world(local)
     P, _ = rig.skin(W, hand.body, ids)
     return dict(x=[round(float(v), 4) for v in sol.x], pad=P.mean(0), err_mm=float(np.linalg.norm(P.mean(0) - target) * 1000))
+
+
+def memory_guard(limit_gb=None, what="process"):
+    """Stop this process with an error once the physical memory it uses (its working set) passes limit_gb
+    (ANIM_MEM_LIMIT_GB, default 6; 0 = off), or its committed private memory passes ANIM_COMMIT_LIMIT_GB (12):
+    v06 round 32's bake workers grew to 21-23 GB each (GPU intermediates spilled into the host's RAM) and the PC
+    (32 GB) stopped responding. (torch with CUDA commits ~4.5 GB a process it mostly never touches, so the working
+    set is the measure of what a process takes from the PC.) A daemon thread checks twice a second; the peaks are
+    printed at exit."""
+    import os, sys, threading, time
+    if limit_gb is None:
+        limit_gb = float(os.environ.get("ANIM_MEM_LIMIT_GB", "6"))
+    commit_gb = float(os.environ.get("ANIM_COMMIT_LIMIT_GB", "12"))
+    if limit_gb <= 0:
+        return
+    try:
+        import psutil
+    except ImportError:
+        print("[mem] psutil missing: no memory limit", file=sys.stderr)
+        return
+    pr = psutil.Process()
+    peak = [0, 0]
+
+    def used():
+        m = pr.memory_info()
+        return m.rss, (getattr(m, "private", 0) or m.vms)
+
+    def watch():
+        while True:
+            ws, pv = used()
+            peak[0], peak[1] = max(peak[0], ws), max(peak[1], pv)
+            if ws > limit_gb * 2 ** 30 or pv > commit_gb * 2 ** 30:
+                sys.stderr.write(f"[mem] {what}: working set {ws / 2 ** 30:.1f} GB (limit {limit_gb:g}), private "
+                                 f"{pv / 2 ** 30:.1f} GB (limit {commit_gb:g}): stopped (ANIM_MEM_LIMIT_GB, "
+                                 f"ANIM_COMMIT_LIMIT_GB)\n")
+                sys.stderr.flush()
+                os._exit(3)
+            time.sleep(0.5)
+    threading.Thread(target=watch, daemon=True).start()
+    import atexit
+    atexit.register(lambda: print(f"[mem] {what}: peak working set {peak[0] / 2 ** 30:.2f} GB, private "
+                                  f"{peak[1] / 2 ** 30:.2f} GB", file=sys.stderr))
+
+
+def free_ram_gb():
+    """Available physical memory (GB), None without psutil."""
+    try:
+        import psutil
+        return psutil.virtual_memory().available / 2 ** 30
+    except ImportError:
+        return None

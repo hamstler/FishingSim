@@ -139,6 +139,14 @@ def builder_class(Builder, device="cuda", log=print):
             log(f"[gpu] CUDA unavailable ({why}): falling back to the CPU solver")
             return Builder
         log(f"[gpu] solver on {why}")
+        # the caching allocator kept up to 5 GB of the card reserved a worker, and on Windows that counted as the
+        # process's committed memory (a bake worker 8.8 GB, seven at once more than the PC's 32 GB): capped at
+        # ANIM_GPU_MEM_GB (2.5) a process; at the cap it frees its cache and retries before it fails
+        import torch
+        cap = float(os.environ.get("ANIM_GPU_MEM_GB", "2.5"))
+        if cap > 0:
+            tot = torch.cuda.get_device_properties(0).total_memory / 2 ** 30
+            torch.cuda.set_per_process_memory_fraction(min(1.0, cap / tot), 0)
     fused = triton_ok() if (FUSED and EXACT and device == "cuda") else None
     if FUSED and EXACT and device == "cuda":
         log("[gpu] swivel search: fused Triton kernels" if fused else
@@ -317,8 +325,19 @@ def builder_class(Builder, device="cuda", log=print):
             self.store = store
             self.items = list(items)
 
+        # points answered per pass (v06 round 32: a clearance search sent 2.2 M points at once; the (N, 10..80, 3)
+        # float64 intermediates outgrew the card's 10 GB and the driver spilled them into the host's RAM, 21-23 GB a
+        # process, and the PC stopped)
+        CHUNK = 40_000
+
         def signed(self, P, reach=0.05, names=None):
             P = np.asarray(P, np.float64)
+            if len(P) > self.CHUNK:
+                parts = [self._signed(P[i:i + self.CHUNK], reach, names) for i in range(0, len(P), self.CHUNK)]
+                return np.concatenate([q[0] for q in parts]), np.concatenate([q[1] for q in parts])
+            return self._signed(P, reach, names)
+
+        def _signed(self, P, reach=0.05, names=None):
             st = self.store
             items = [it for it in self.items if names is None or it[0] in names]
             res = [None] * len(items)

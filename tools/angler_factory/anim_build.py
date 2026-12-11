@@ -433,21 +433,36 @@ class Builder:
                 if not moved:
                     break
             # where the straight lift cannot meet both legs (one knee too bent while the other leg is at its reach:
-            # round 31's hand on the bail, 29 deg), each leg's own correction along its hip-ankle line (projections
-            # onto the two spherical shells; the hips may then shift sideways or back, as a body leaning over
-            # does)
-            def miss(dl):
-                return max(abs(soft(dmin - np.linalg.norm(v0 + dl)) - soft(np.linalg.norm(v0 + dl) - dmax))
-                           for dmin, dmax, v0 in lim_.values())
-            if miss(delta) > 1e-3:
-                for _ in range(40):
-                    for s_, (dmin, dmax, v0) in lim_.items():
-                        v = v0 + delta
-                        n_ = np.linalg.norm(v)
-                        c_ = soft(dmin - n_) - soft(n_ - dmax)
-                        delta += v * (c_ / n_)
-                    if miss(delta) <= 2e-4:
+            # round 31's hand on the bail, 29 deg), the least further move of the hips that meets both legs' limits
+            # (each linearised along its hip-ankle line; three rounds), its part across the ground capped at
+            # stance.knee_shift_max_m: the hips may ease back as a body leaning over does, but a free projection
+            # took them 3-5 cm back and the left hand then reached 1.04 of the arm (v06 round 32)
+            hcap = float(sp.get("stance", {}).get("knee_shift_max_m", 0.0))
+
+            def need(dl):
+                rows, rhs = [], []
+                for dmin, dmax, v0 in lim_.values():
+                    v = v0 + dl
+                    n_ = np.linalg.norm(v)
+                    c_ = soft(dmin - n_) - soft(n_ - dmax)
+                    if abs(c_) > 2e-4:
+                        rows.append(v / n_)
+                        rhs.append(c_)
+                return rows, rhs
+            if hcap > 0.0 and need(delta)[0]:
+                base_ = delta.copy()
+                for _ in range(3):
+                    rows, rhs = need(delta)
+                    if not rows:
                         break
+                    A_ = np.asarray(rows)
+                    step = np.linalg.lstsq(A_, np.asarray(rhs), rcond=None)[0]  # least norm (1-2 rows, 3 unknowns)
+                    delta = delta + step
+                h_ = delta - base_
+                h_[1] = 0.0
+                nh = np.linalg.norm(h_)
+                if nh > hcap:
+                    delta = delta - h_ * (1.0 - hcap / nh)
             if os.environ.get("ANIM_KNEE_DEBUG"):
                 print(f"[knee] base_t {base_t:.3f} delta mm {np.round(delta * 1000, 2)} " + " ".join(
                     f"{s_}: {np.linalg.norm(v0) * 1000:.1f} [{dmin * 1000:.1f}, {dmax * 1000:.1f}]"
@@ -723,8 +738,28 @@ class Builder:
                 if d[k] >= -cl["allow_m"] and w0 <= cl["allow_m"] and da >= -cl["allow_m"]:
                     break
 
-                def clears(dir_, s_):
-                    return ob.signed(P + s_ * dir_, 0.04)[0].min() >= -cl["allow_m"] + 1e-5 and                         wire_in(s_ * dir_) <= cl["allow_m"] - 1e-5 and                         ob.signed(AP + s_ * dir_, 0.04, names=self.REEL_PARTS)[0].min() >= -cl["allow_m"] + 1e-5
+                def clears_many(S_):
+                    """clears for each shift of S_ (M, 3) at once: the gear off the hand, the bail's wire off the arm,
+                    the arm off the reel (one query each for all the shifts: the search asked them one by one, 140 of
+                    a clip's 160 s bake)"""
+                    M_ = len(S_)
+                    thr = -cl["allow_m"] + 1e-5
+                    ok = ob.signed((P[None] + S_[:, None]).reshape(-1, 3), 0.04)[0].reshape(M_, -1).min(1) >= thr
+                    ii = np.nonzero(ok)[0]
+                    if len(ii) and tree_ is not None:
+                        Q = (Q0[None] - S_[ii][:, None]).reshape(-1, 3)
+                        dq, jq = tree_.query(Q, k=8)
+                        dep = -np.einsum("ikj,ikj->ik", Q[:, None, :] - AP[jq], AN[jq])
+                        md = np.median(dep, axis=1)
+                        ins = (md > 0) & ((dep > 0).sum(1) >= 6) & (dq[:, 0] < 0.02)
+                        wv = np.where(ins, md, 0.0).reshape(len(ii), -1).max(1)
+                        ok[ii[wv > cl["allow_m"] - 1e-5]] = False
+                        ii = np.nonzero(ok)[0]
+                    if len(ii):
+                        da_ = ob.signed((AP[None] + S_[ii][:, None]).reshape(-1, 3), 0.04,
+                                        names=self.REEL_PARTS)[0].reshape(len(ii), -1).min(1)
+                        ok[ii[da_ < thr]] = False
+                    return ok
 
                 dirs = [away]
                 g = np.zeros(3)
@@ -740,21 +775,28 @@ class Builder:
                     dirs.append(Mrod[:3, :3] @ ac.unit(np.asarray(v_, float)))
                 shift = None
                 best_ = None
+                D_ = np.asarray(dirs, float)
+                st_ = np.arange(0.002, 0.1201, 0.004)
+                okc = clears_many((D_[:, None, :] * st_[None, :, None]).reshape(-1, 3)).reshape(len(D_), len(st_))
+                his = {}
+                for j_ in range(len(D_)):
+                    if okc[j_].any():
+                        his[j_] = float(st_[int(np.argmax(okc[j_]))])
+                # each way's first clearing step refined to 1/64 of it (as the bisection's six halvings did)
+                fine = np.arange(1, 65) / 64.0
+                if his:
+                    js = sorted(his)
+                    S_ = np.concatenate([D_[j_][None] * (max(0.0, his[j_] - 0.004) + (his[j_] - max(0.0, his[j_] - 0.004))
+                                                         * fine)[:, None] for j_ in js])
+                    okf = clears_many(S_).reshape(len(js), len(fine))
+                    for k_, j_ in enumerate(js):
+                        lo_ = max(0.0, his[j_] - 0.004)
+                        if okf[k_].any():
+                            his[j_] = lo_ + (his[j_] - lo_) * float(fine[int(np.argmax(okf[k_]))])
                 for j_, dir_ in enumerate(dirs):
-                    hi_ = None
-                    for s_ in np.arange(0.002, 0.1201, 0.004):
-                        if clears(dir_, s_):
-                            hi_ = s_
-                            break
-                    if hi_ is None:
+                    if j_ not in his:
                         continue
-                    lo_ = max(0.0, hi_ - 0.004)
-                    for _r in range(6):
-                        m_ = 0.5 * (lo_ + hi_)
-                        if clears(dir_, m_):
-                            hi_ = m_
-                        else:
-                            lo_ = m_
+                    hi_ = his[j_]
                     # the transit's own way out first: another way only where it is clearly shorter
                     sc_ = hi_ * (1.0 if j_ == 0 else 1.25)
                     if best_ is None or sc_ < best_:
@@ -2103,6 +2145,12 @@ def bake_parallel(a, names, parts):
     running, todo, failed = [], list(names), []
     while todo or running:
         while todo and len(running) < a.jobs:
+            # a worker may take up to its limit (ANIM_MEM_LIMIT_GB): start one only while that much and a reserve
+            # (ANIM_RAM_RESERVE_GB, 4) stay free, and always at least one
+            fr = ac.free_ram_gb()
+            if running and fr is not None and fr < float(os.environ.get("ANIM_MEM_LIMIT_GB", "6")) + \
+                    float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
+                break
             n = todo.pop(0)
             for ext in (".npz", ".json"):
                 if os.path.exists(os.path.join(parts, n + ext)):
@@ -2111,6 +2159,7 @@ def bake_parallel(a, names, parts):
             pr = subprocess.Popen([sys.executable, "-I", "-u", os.path.abspath(__file__), a.spec, a.out, "--clips", n,
                                    "--part", "--device", a.device], stdout=log, stderr=subprocess.STDOUT, env=env)
             running.append((n, pr, log))
+            time.sleep(2.0)  # let it grow before the next free-RAM reading
         for item in list(running):
             n, pr, log = item
             if pr.poll() is not None:
@@ -2142,6 +2191,7 @@ def main():
                     help="cuda: the elbow swivel and butt roll searches batched on the GPU (anim_gpu.py; falls back to "
                          "cpu with a warning when CUDA is missing)")
     a = ap.parse_args()
+    ac.memory_guard(what=f"anim_build {a.clips or 'all'}{' part' if a.part else ''}")
     spec = json.load(open(resolve(a.spec)))
     os.makedirs(a.out, exist_ok=True)
     B = Builder

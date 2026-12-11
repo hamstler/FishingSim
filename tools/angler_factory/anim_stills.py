@@ -239,6 +239,7 @@ if __name__ == '__main__':
     ap.add_argument('--motion', default='', help="anim_qa.json: the motion strips round each clip's worst elbow moment")
     ap.add_argument('--half', type=int, default=8, help='frames either side of the worst moment')
     a = ap.parse_args()
+    ac.memory_guard(what="anim_stills")
     os.makedirs(a.out, exist_ok=True)
     if a.motion:
         qa_ = json.load(open(a.motion, encoding='utf-8'))['clips']

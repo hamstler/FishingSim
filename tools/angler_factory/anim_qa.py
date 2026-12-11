@@ -33,6 +33,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -67,12 +68,17 @@ def parallel(a, out):
     running, todo, logs = [], list(names), {}
     while todo or running:
         while todo and len(running) < a.jobs:
+            fr = ac.free_ram_gb()
+            if running and fr is not None and fr < float(os.environ.get("ANIM_MEM_LIMIT_GB", "6")) + \
+                    float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
+                break
             n = todo.pop(0)
             d = os.path.join(out, "qa_parts", n)
             os.makedirs(d, exist_ok=True)
             logs[n] = open(os.path.join(d, "qa.log"), "w", encoding="utf-8")
             running.append((n, subprocess.Popen(base + ["--clips", n, "--out", d], stdout=logs[n],
                                                 stderr=subprocess.STDOUT, env=env)))
+            time.sleep(2.0)  # let it grow before the next free-RAM reading
         for n, pr in list(running):
             if pr.poll() is not None:
                 running.remove((n, pr))
@@ -120,6 +126,7 @@ def main():
     ap.add_argument("--clips", default="")
     ap.add_argument("--jobs", type=int, default=1, help="clips checked in parallel, one process each")
     a = ap.parse_args()
+    ac.memory_guard(what=f"anim_qa {getattr(a, 'clips', '') or 'all'}")
     spec = json.load(open(resolve(a.spec)))
     lim = spec["qa"]
     out = a.out or a.build
