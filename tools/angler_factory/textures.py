@@ -91,18 +91,24 @@ def sett_colours(coord, period, sett, colours):
     return table[idx]
 
 
-def flannel(size, pos, part, mask, opt, m_per_px, torso_z=0.0, arm_yz=(1.40, 0.0)):
-    """pos: (size, size, 3) T-pose positions; part: 0 torso, 1 left sleeve, 2 right sleeve.
-    Torso: warp round the body (arc about the spine's vertical axis), weft down; sleeves: warp along the arm."""
+def flannel_coords(pos, part, torso_z=0.0, arm_yz=(1.40, 0.0)):
+    """The check's two thread coordinates (metres) from T-pose positions: torso warp round the body (arc about the
+    spine's vertical axis), weft up; sleeves warp round the arm, weft along it."""
     x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
     R = 0.17
     s_t = R * np.arctan2(x, z - torso_z)            # round the torso
     t_t = y
     s_a = np.abs(x)                                  # along the sleeve (T-pose arms run along x)
     t_a = 0.05 * np.arctan2(y - arm_yz[0], z - arm_yz[1])   # round the sleeve
-    warp_c = np.where(part[..., None] == 0, 0, 1)
-    s = np.where(warp_c[..., 0] == 0, s_t, t_a)
-    t = np.where(warp_c[..., 0] == 0, t_t, s_a)
+    s = np.where(part == 0, s_t, t_a)
+    t = np.where(part == 0, t_t, s_a)
+    return s, t
+
+
+def flannel(size, pos, part, mask, opt, m_per_px, torso_z=0.0, arm_yz=(1.40, 0.0), st=None):
+    """pos: (size, size, 3) T-pose positions; part: 0 torso, 1 left sleeve, 2 right sleeve. st: the thread
+    coordinates given (outfit.piece_check: straight on each flat pattern piece), else flannel_coords."""
+    s, t = st if st is not None else flannel_coords(pos, part, torso_z, arm_yz)
     period = opt["period_m"]
     ca = sett_colours(s, period, opt["sett"], opt["colours"])
     cb = sett_colours(t, period, opt["sett"], opt["colours"])

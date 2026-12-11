@@ -1,0 +1,90 @@
+# Project Precision: wędkarz, ostateczny wygląd (statycznie)
+
+2026-12-11, prośba użytkownika: „wypiecz na podstawie obecnego modelu wędkarza w trybie statycznym ostateczny wygląd wędkarza, ma być ultrarealistyczny człowiek, pokaż efekt końcowy”. Punktem wyjścia był build V0.3m (`v03m`, sesja model-catalog), opisany w [ANGLER_V03.md](ANGLER_V03.md); ten krok zamyka jego punkt 7 („rendery z HDRI, zbliżenia, QA”).
+
+Uczciwie: to nadal człowiek z danych CC0 MakeHumana i własnego kodu, nie skan. Z bliska widać to głównie po kształcie twarzy i brwiach z kart. W plenerze i w portrecie wygląda jednak jak zdjęcie, a nie jak postać z gry.
+
+```
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v4 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v4/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final --res 3200 --samples 256
+```
+
+(Python z `X:/Gra/FishingSim/build/venv`; oba przez `bash /x/Gra/heavy-queue/run.sh`.)
+
+## Co jest wypieczone (do gry)
+
+Wszystko trafia do glb i do `textures/` obok niego, tak jak w V0.3. Szkielet, kości, rest pose, IBM, wagi i kolejność wierzchołków ciała są bez zmian, więc animacje fabryki klipów działają jak dotąd.
+
+**Skóra** (`skin.py`, nowe opcje `skin.detail.colour`; wszystkie mają w kodzie domyślnie 0, więc starsze specyfikacje malują się jak wcześniej):
+
+| opcja | co robi | wartość |
+|---|---|---|
+| `tan` | opalenizna człowieka z pleneru na odkrytej skórze (twarz, szyja, dłonie), najmocniejsza tam, gdzie skóra patrzy w górę i do przodu (grzbiet nosa, kości policzkowe) | 0,55 |
+| `blotch` | nierówne, plamiste zaczerwienienie twarzy | 0,6 |
+| `capillaries` | popękane naczynka na skrzydełkach nosa i policzkach | 0,45 |
+| `lips` | wargi głębsze, różowobrązowe, ciemniejsze w linii zetknięcia | 0,8 |
+| `spots` | piegi, plamy słoneczne i kilka znamion na odkrytej skórze | 0,8 |
+| `veins` | miękkie żyłki na dłoniach | 0,35 |
+| `red` | zaczerwienienie nosa, policzków, uszu i kostek (było 0,6) | 0,75 |
+
+**Oczy** (`eyes.py`):
+
+- **Tęczówka i twardówka:** tęczówka ciemniejsza (orzechowa), z mocniejszym pierścieniem rąbkowym; twardówka złamana biel (170, 156, 144). Jaśniejszy bursztyn w świetle dziennym świecił.
+- **Menisk łzowy** (`tear_line`): cienki, mokry pasek w kącie między gałką a brzegiem dolnej powieki.
+  - Brzeg powieki znajduje się z wierzchołków skóry przylegających do gałki.
+  - Pasek jest częścią siatki `Cornea`, więc w grze dostaje ten sam przezroczysty materiał i nie trzeba dodawać nowej części.
+- **Gałka pod powieką** (`tuck_mm` 0,4), poprawka wady widocznej na zbliżeniach. Dopasowana gałka (promień 15,6 mm) jest większa niż ta, do której przylegają powieki MakeHumana, i jej góra przebijała górną powiekę jako biały skrawek.
+  - Teraz promień ze środka oka przez każdy wierzchołek gałki sprawdza, czy po drodze trafia na skórę. Jeśli trafia, wierzchołek jest cofany 0,4 mm pod nią. Część oka widoczna między powiekami nie trafia na skórę i zostaje bez zmian.
+  - Rogówki nie cofa się (poszarpany brzeg łamał odblask na białe kropki). Jej trójkąty leżące w całości poza skórą są usuwane: 18 032 → 6 306 trójkątów, z tego ~180 to menisk.
+
+**Koszula** (`outfit.py`, `piece_check`; spec: `albedo.grain = "pieces"`):
+
+- **Wada:** krata była malowana wokół ciała według wysokości, więc na barkach jej poziome nitki układały się w daszki „^”.
+- **Teraz:** krata leży prosto na każdym płaskim kawałku wykroju, jak na uszytej koszuli. Wyspa UV jest obrócona tak, żeby nitka szła w dół (`fabric.piece_angles`), i przeskalowana do metrów. Jej środek jest zakotwiczony tam, gdzie miała go krata owinięta wokół ciała, więc sąsiednie kawałki mniej więcej się schodzą.
+
+**Rozmiar:** glb 85,0 MB, 175 392 trójkątów (v03m: 186 942; mniej o rogówkę pod powiekami).
+
+| tekstury | rozdzielczość |
+|---|---|
+| skóra | 4096 |
+| ubrania, oczy, włosy | 2048 |
+| mapy detalu tkanin | 1024 na kafel |
+
+## Rendery (`final_look.py`)
+
+Nowe narzędzie robi zdjęcia jednej nieruchomej pozy, domyślnie `Idle_Loop` z gry: swobodna postawa, ręce wzdłuż ciała. A-poza buildu (`--pose modelled`) wyglądała jak manekin.
+
+- **Siatka:** ciało i ubrania są zespawane na szwach UV i wygładzone dwoma poziomami Catmull-Clarka. To statyczny poziom szczegółu do zbliżeń; w grze siatka jest ta sama, bez podziału. Karty włosów, oczy, rogówka, zęby i język zostają bez zmian.
+- **Materiały:** te same co w `render.py`, wyciągnięte do `render.material_factory`. Jedyna zmiana: włosy odbijają w swoim kolorze (`Specular Tint` = kolor, poziom 0,3), bo biały połysk w świetle kontrowym robił siwe skronie.
+- **Plener:** HDRI z Poly Haven (pobrane w V0.3): `resting_place` (dzień) i `lilienstein` (złota godzina). Ziemia to łapacz cieni.
+- **Studio:** ciemne tło, cztery softboxy i światło na odblask w oczach.
+- **Kadr i ekspozycja:** AgX (Medium High Contrast), obiektywy 70–100 mm z głębią ostrości ustawioną na wierzchołek rogówki.
+- **Wydajność:** Cycles na RTX 3080 (OptiX), adaptacyjne próbkowanie, OIDN, całe klatki w pamięci (`use_auto_tile` wyłączone).
+  - `full_day` i `three_day`: 3200 px, 256 próbek, ok. 13 min na ujęcie przy karcie dzielonej z innymi sesjami.
+  - Pozostałe: 2560 px, 192 próbki, ok. 40 s na ujęcie, gdy karta była wolna.
+  - Pierwszy przebieg przerwał się po trzech ujęciach: ktoś usunął pliki kafli Cycles z `%TEMP%`. Pomijanie gotowych ujęć: `FINAL_SKIP_EXISTING=1` z `--no-prepare`.
+
+Ujęcia: `full_day`, `three_day`, `back_day`, `portrait_day`, `profile_day`, `portrait_gold`, `studio_face`, `studio_three`, `eye`, `hands`, `hand_close`, `cloth_chest`, `boots`. Pliki są w `X:/Gra/angler-factory-builds/final_look/final/` (`final_<ujęcie>.png`, kopie JPG w `jpg/`, `sheet_final.jpg`); arkusz pomniejszony: [renders/angler_final_look.jpg](renders/angler_final_look.jpg).
+
+## QA (build `final_v4` wobec `v03m`)
+
+| | v03m | **final_v4** |
+|---|---|---|
+| `see_qa`: piksele dziur (48 widoków) | 0 | **0** (PASS) |
+| `cloth_qa`: przebicia > 1 mm (23 animacje × 12 klatek) | 0 | **0** (PASS) |
+| `qa.py`: rozciągnięte trójkąty, Idle_Loop / Fixing_Kneeling | 107 / 721 | **106 / 724** |
+| `rig_qa` | alignment, weights FAIL | identycznie (te same liczby) |
+
+`qa.py` pokazuje teraz więcej FAIL-i rozciągnięcia, ale to tylko mianownik. Procent liczy się od wszystkich trójkątów, a usunięta rogówka (sztywna, nigdy się nie rozciąga) zmniejszyła ich liczbę z 44 782 do 33 232. Liczba rozciągniętych trójkątów jest ta sama, co pokazuje tabela. Stare FAIL-e (`rig_qa` alignment i weights, podeszwy w `qa.py`) są opisane w ANGLER_V03.md.
+
+## Widoczne i jeszcze otwarte
+
+- **Brwi** z kart w makro (ujęcie `eye`, 17 cm) mają ostre, ciemne kreski przy ogonie; w portrecie wyglądają dobrze.
+- **Dolne rzęsy** MakeHumana są długie i gęste jak na mężczyznę.
+- **Krata na szwach** kawałków się nie schodzi (zakotwiczenie jest przybliżone). Tak też bywa w prawdziwych koszulach, ale szwu nie ma w geometrii.
+- **Dłonie** w `Idle_Loop` są w luźnej pięści. Siatka palców MakeHumana jest na zbliżeniu miękka, ale już bez kantów (Catmull-Clark).
+- **W grze (HDRP)** potrzebne są:
+  - menisk łzowy z materiałem rogówki (`FS/Cornea`): działa bez zmian w kodzie, bo jest częścią siatki `Cornea`;
+  - nowe tekstury skóry i koszuli: wystarczy podmienić glb.
+
+  Import do Unity należy do sesji angler-game.

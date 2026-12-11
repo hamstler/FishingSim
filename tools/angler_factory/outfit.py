@@ -581,6 +581,44 @@ def neighbours(faces, n):
     return [np.array(sorted(s), np.int64) for s in nb]
 
 
+def piece_check(size, g, VT, tt, lab, ip, tpos, torso_z, arm_yz):
+    """The check's thread coordinates laid straight on each flat pattern piece, as on a cut shirt: per UV island the
+    picture turned so its grain runs down (fabric.piece_angles) and scaled to metres, its middle anchored where the
+    body-wrapped check (textures.flannel_coords) has it, so neighbouring pieces roughly meet. Painted round the body,
+    the check's horizontal threads followed the height and bent into chevrons over the shoulders."""
+    import fabric as fb
+    import textures as tx
+    info = fb.piece_angles(g, VT, lab)
+    isl_tri = np.array([lab[t[0]] for t in tt], np.float32)
+    flat = np.arange(3 * len(tt)).reshape(-1, 3)
+    imap, _ = tx.rasterize(size, VT, flat, tt, np.repeat(isl_tri, 3)[:, None])
+    isl = np.rint(imap[..., 0]).astype(int)
+    yy, xx = np.mgrid[0:size, 0:size]
+    uv = np.stack([(xx + 0.5) / size, 1 - (yy + 0.5) / size], -1)
+    s = np.zeros((size, size), np.float64)
+    t = np.zeros((size, size), np.float64)
+    for i, o in info.items():
+        m = isl == i
+        if not m.any():
+            continue
+        ts = np.where(lab == i)[0]
+        c0 = VT[ts].mean(0)
+        phi = (-np.pi / 2 - o["angle"] + np.pi) % (2 * np.pi) - np.pi
+        if o["along"] < 0.5:
+            phi = 0.0
+        c, s_ = np.cos(phi), np.sin(phi)
+        q = (uv[m] - c0) @ np.array([[c, s_], [-s_, c]]) * o["m_per_uv"]     # x across, y up the grain (metres)
+        # the anchor: the body-wrapped coordinates at the piece's middle texel
+        mid = np.argmin(np.linalg.norm(uv[m] - c0, axis=1))
+        p_ = int(ip.get(i, 0))
+        s0, t0 = tx.flannel_coords(tpos[m][mid][None], np.array([p_]), torso_z, arm_yz)
+        if p_ == 0:
+            s[m], t[m] = q[:, 0] + s0[0], q[:, 1] + t0[0]
+        else:
+            s[m], t[m] = q[:, 0] + s0[0], -q[:, 1] + t0[0]          # along the sleeve: down the grain = to the hand
+    return s, t
+
+
 def m_per_uv(P, VT, tv, tt):
     a3 = 0.5 * np.linalg.norm(np.cross(P[tv[:, 1]] - P[tv[:, 0]], P[tv[:, 2]] - P[tv[:, 0]]), axis=1)
     u = VT[tt]
@@ -701,8 +739,12 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
             part = np.rint(pmap[..., 0]).astype(int)
             jp = ctx["jpos"]
             arm = 0.5 * (jp["upperarm_l"] + jp["hand_l"])
+            st = None
+            if alb.get("grain") == "pieces":
+                st = piece_check(size, kept_g, VT, tt, lab, ip, amap[..., :3], float(jp["spine_02"][2]),
+                                 (float(arm[1]), float(arm[2])))
             col = tx.flannel(size, amap[..., :3], part, mask, alb, m_per_px, torso_z=float(jp["spine_02"][2]),
-                             arm_yz=(float(arm[1]), float(arm[2])))
+                             arm_yz=(float(arm[1]), float(arm[2])), st=st)
         elif alb["kind"] == "canvas":
             col = tx.canvas(size, mask, alb, m_per_px)
         elif alb["kind"] == "tint":

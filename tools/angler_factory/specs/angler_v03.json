@@ -33,26 +33,44 @@
     "size": 2048,
     "iris": {
      "inner": [
-      112,
-      70,
+      96,
+      62,
       30
      ],
      "collarette": [
-      150,
-      112,
-      58
+      128,
+      92,
+      48
      ],
      "outer": [
-      88,
-      84,
-      52
+      70,
+      66,
+      46
      ],
      "limbal": [
-      34,
-      32,
-      28
+      24,
+      22,
+      20
      ]
-    }
+    },
+    "sclera": [
+     170,
+     156,
+     144
+    ],
+    "vessels": 30,
+    "ao_strength": 0.85,
+    "iris_status": "(W) the final look: a darker hazel iris with a stronger limbal ring and an off-white sclera (the lighter amber read as glowing in daylight renders)",
+    "tear_line": {
+     "enabled": true,
+     "width_mm": 0.55,
+     "pull_mm": 0.25,
+     "sag": 0.3,
+     "bins": 28
+    },
+    "tear_line_status": "(W) the final look: the lower tear meniscus, a thin wet fillet between the ball and the lower lid's margin (eyes.tear_line: the margin found from the body's vertices hugging the ball), part of the Cornea mesh so it takes the clear cornea material in the game too",
+    "tuck_mm": 0.4,
+    "tuck_status": "(W) the final look: ball and cornea vertices that stand out through the lids (a ray from the eye's centre meets the skin first) are pulled 0.4 mm under it; the fitted ball is larger than the one MakeHuman's lids hug, and its top showed through the upper lid as a white sliver in close-ups"
    },
    "procedural_status": "(W) eyes.py: MakeHuman's fitted low-poly eye gives only the place and the size; the ball (iris set 0.45 mm back under a 3.4 mm anterior chamber), the clear cornea (radius 7.8 mm, IOR 1.376, KHR_materials_transmission) and the painted hazel iris and sclera are built here; anatomy from textbook averages, colours chosen, not measured"
   },
@@ -244,7 +262,9 @@
        0.72,
        0.58
       ]
-     }
+     },
+     "grain": "pieces",
+     "grain_status": "(W) the final look: the check laid straight on each flat pattern piece (outfit.piece_check: the UV island turned upright and scaled to metres), anchored at its middle on the body-wrapped check; wrapped round the body its threads followed the height and bent into chevrons over the shoulders"
     },
     "normal": "clothes/male_casualsuit03/male_casualsuit03_normal.png",
     "ao": "clothes/male_casualsuit03/male_casualsuit03_ao.png",
@@ -448,8 +468,29 @@
    "neck": 1.45
   },
   "layout_status": "(W) skin.py repack: the body's UV islands on a 4096 picture, MakeHuman's layout scaled by region (head with the neck x1.45, hands x1.9, the clothed rest x0.35, the feet in the boots x0.3): the face from 2.5 to ~7 px/mm, the hands from 1.2 to ~4.5; one material as before The skin the clothes leave bare round the neck (exposed_faces: no cloth along the face's normal within 4.5 cm, grown 2 rings under the collar) is cut off the torso's island and packed at the head's density (the neck below the head island was ~1.2 px/mm and showed as a smooth light patch).",
-  "detail": {},
-  "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here"
+  "detail": {
+   "colour": {
+    "tan": 0.55,
+    "tan_colour": [
+     0.92,
+     0.8,
+     0.68
+    ],
+    "blotch": 0.6,
+    "capillaries": 0.45,
+    "lips": 0.8,
+    "lips_colour": [
+     0.86,
+     0.62,
+     0.6
+    ],
+    "spots": 0.8,
+    "veins": 0.35,
+    "red": 0.75
+   }
+  },
+  "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here",
+  "detail_colour_status": "(W) the final look (2026-12-11): an outdoorsman's weathering on the bare skin (warmer, darker, most where the skin faces the sun), blotchy redness over the face, broken capillaries on the nose's wings and cheeks, deeper rose-brown lips darker where they meet, freckles, sun spots and a few moles, soft veins on the hands; values are looks, not measurements"
  },
  "hide": [
   [

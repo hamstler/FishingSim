@@ -918,6 +918,44 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     ears = np.minimum(np.linalg.norm(q - lm["ear_l"], axis=1), np.linalg.norm(q - lm["ear_r"], axis=1))
     m_red = np.clip(m_nose * 0.8 + m_cheek * 0.6 + smooth_mask(ears, 0.015, 0.035) * 0.6 * face + kn_col * 0.5, 0, 1)
     col *= tint(m_red * cz.get("red", 0.6), (1.0, 0.86, 0.85))
+    # the final look (all 0 by default, so older specs paint as before):
+    exposed = np.clip(wh + wn + wd, 0, 1)
+    # an outdoorsman's weathering: the face, neck and hands warmer and darker than the covered body; the ears' tops,
+    # the nose's bridge and the cheekbones (faces turned up and forward) catch the most sun
+    if cz.get("tan", 0.0) > 0:
+        up_ = np.clip(Nt @ R[1] * 0.5 + 0.5, 0, 1)
+        sunlit = np.clip(0.75 + 0.35 * up_ + 0.25 * m_nose + 0.2 * m_cheek, 0, 1.3)
+        col *= tint(exposed * np.clip(cz["tan"] * sunlit, 0, 1), cz.get("tan_colour", (0.9, 0.8, 0.7)))
+    # broad blotchy redness over the face (uneven blood under the skin)
+    if cz.get("blotch", 0.0) > 0:
+        bl = np.clip((fbm(Pt, 0.022, 71) - 0.42) * 3.5, 0, 1) * np.clip(fbm(Pt, 0.007, 73) * 1.4, 0, 1)
+        col *= tint(bl * np.clip(wh + wn, 0, 1) * cz["blotch"], (1.0, 0.85, 0.84))
+    # broken capillaries on the nose's wings and the cheeks: short wavy red threads
+    if cz.get("capillaries", 0.0) > 0:
+        th = np.abs(fbm(Pt, 0.004, 77) - 0.5)
+        cap = np.clip(1 - th / 0.035, 0, 1) ** 2 * np.clip((fbm(Pt, 0.01, 79) - 0.5) * 4, 0, 1)
+        col *= tint(cap * np.clip(m_nose + 0.7 * m_cheek, 0, 1) * cz["capillaries"], (1.0, 0.7, 0.72))
+    # lips: deeper rose-brown than MakeHuman's pale red, darker at the line where they meet
+    if cz.get("lips", 0.0) > 0:
+        meet = smooth_mask(np.abs(qy - lm["mouth"][1]), 0.0, 0.0025) * m_lips
+        col *= tint(m_lips * cz["lips"], cz.get("lips_colour", (0.86, 0.6, 0.58)))
+        col *= tint(meet * 0.6, (0.55, 0.4, 0.4))
+    # freckles, sun spots and a few moles on the exposed skin: spots in random 3D cells, seen where the surface passes
+    if cz.get("spots", 0.0) > 0:
+        for cell, rmin, rmax, keep, dark, seed in ((0.006, 0.00025, 0.0007, 0.55, (0.86, 0.76, 0.68), 81),
+                                                   (0.02, 0.0006, 0.0013, 0.12, (0.6, 0.45, 0.38), 83)):
+            g = np.floor(Pt / cell).astype(np.int64)
+            rr = cell_rand(g, seed, 5)
+            r_ = rmin + (rmax - rmin) * rr[:, 3]
+            cen = (g + 0.2 + 0.6 * rr[:, :3]) * cell
+            dd = np.linalg.norm(Pt - cen, axis=1)
+            spot = np.clip((r_ - dd) / (0.4 * r_), 0, 1) * (rr[:, 4] < keep) * exposed
+            col *= tint(spot * cz["spots"], dark)
+    # veins on the backs of the hands: soft blue-green lines under the skin
+    if cz.get("veins", 0.0) > 0:
+        th = np.abs(fbm(Pt * np.array([1.0, 0.35, 1.0]), 0.03, 91) - 0.5)
+        vn = np.clip(1 - th / 0.05, 0, 1) ** 1.5
+        col *= tint(vn * np.clip(wd * 1.5 - 0.5, 0, 1) * cz["veins"], (0.88, 0.9, 0.98))
     for e in (lm["eye_l"], lm["eye_r"]):
         de_ = np.hypot((qx - e[0]) / 1.4, (qy - e[1] + lm["eye_radius"] * 0.9))
         col *= tint(smooth_mask(de_, 0.004, 0.012) * front * cz.get("under_eye", 0.5), (0.9, 0.85, 0.88))

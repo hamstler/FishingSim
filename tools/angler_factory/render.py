@@ -22,6 +22,207 @@ POSES = [("Idle_Loop", 0.0), ("Walk_Loop", 0.25), ("Walk_Loop", 0.75), ("Idle_Fo
          ("Farm_Harvest", 0.5)]
 
 
+def material_factory(bpy, tex_dir):
+    """The textured materials of a build (MODEL's textures/ folder), as render.py and final_look.py draw them."""
+    mats = {}
+
+    def textured(name):
+        """Principled material from <tex_dir>/<name>_a.png (+ _n.png normal map); cut-out alpha for hair-like parts."""
+        if name in mats:
+            return mats[name]
+        mat = bpy.data.materials.new("m_" + name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bs = nt.nodes["Principled BSDF"]
+        if name == "Cornea":
+            # clear glass (IOR 1.376) for the camera, transparent for shadow rays (no caustic-dark eyes)
+            bs.inputs["Base Color"].default_value = (1, 1, 1, 1)
+            bs.inputs["Roughness"].default_value = 0.02
+            bs.inputs["IOR"].default_value = 1.376
+            bs.inputs["Transmission Weight"].default_value = 1.0
+            out_ = nt.nodes["Material Output"]
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+            lp = nt.nodes.new("ShaderNodeLightPath")
+            mix = nt.nodes.new("ShaderNodeMixShader")
+            nt.links.new(lp.outputs["Is Shadow Ray"], mix.inputs["Fac"])
+            nt.links.new(bs.outputs["BSDF"], mix.inputs[1])
+            nt.links.new(tr.outputs["BSDF"], mix.inputs[2])
+            nt.links.new(mix.outputs["Shader"], out_.inputs["Surface"])
+            mats[name] = mat
+            return mat
+        bs.inputs["Roughness"].default_value = 0.8 if name != "Body" else 0.5
+        a = os.path.join(tex_dir, name + "_a.png")
+        col_sock = nrm_sock = rough_sock = nm = None
+        if os.path.exists(a):
+            im = nt.nodes.new("ShaderNodeTexImage")
+            im.image = bpy.data.images.load(a)
+            nt.links.new(im.outputs["Color"], bs.inputs["Base Color"])
+            col_sock = im.outputs["Color"]
+            if name in ("Brows", "Lashes", "Hair"):
+                nt.links.new(im.outputs["Alpha"], bs.inputs["Alpha"])
+                if name in ("Hair", "Brows"):
+                    # strand cards: glossier, the highlight stretched across the strands (they run along v)
+                    bs.inputs["Roughness"].default_value = 0.42
+                    bs.inputs["Anisotropic"].default_value = 0.7
+                    bs.inputs["Anisotropic Rotation"].default_value = 0.25
+                    tg = nt.nodes.new("ShaderNodeTangent")
+                    tg.direction_type = "UV_MAP"
+                    tg.uv_map = "UV"
+                    nt.links.new(tg.outputs["Tangent"], bs.inputs["Tangent"])
+                    # dark hair reflects in its own colour more than white: the white lobe made the pressed band under
+                    # the hat read grey against a rim light
+                    bs.inputs["Specular IOR Level"].default_value = 0.3
+                    nt.links.new(im.outputs["Color"], bs.inputs["Specular Tint"])
+                try:
+                    mat.blend_method = "CLIP"
+                except Exception:
+                    pass
+        n = os.path.join(tex_dir, name + "_n.png")
+        if os.path.exists(n):
+            im = nt.nodes.new("ShaderNodeTexImage")
+            im.image = bpy.data.images.load(n)
+            im.image.colorspace_settings.name = "Non-Color"
+            nm = nt.nodes.new("ShaderNodeNormalMap")
+            nt.links.new(im.outputs["Color"], nm.inputs["Color"])
+            nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+            nrm_sock = im.outputs["Color"]
+        mr = os.path.join(tex_dir, name + "_mr.png")
+        if os.path.exists(mr):
+            # glTF metallic-roughness picture: G = roughness
+            im = nt.nodes.new("ShaderNodeTexImage")
+            im.image = bpy.data.images.load(mr)
+            im.image.colorspace_settings.name = "Non-Color"
+            sep = nt.nodes.new("ShaderNodeSeparateColor")
+            nt.links.new(im.outputs["Color"], sep.inputs["Color"])
+            nt.links.new(sep.outputs["Green"], bs.inputs["Roughness"])
+            rough_sock = sep.outputs["Green"]
+        dpath = os.path.join(tex_dir, name + "_d.png")
+        if os.path.exists(dpath) and col_sock is not None:
+            detail(nt, bs, dpath, col_sock, nrm_sock, rough_sock, nm)
+        if name == "Body" and os.path.exists(mr):
+            # the V0.3 skin: random-walk subsurface scattering through a few millimetres (red furthest), IOR 1.4,
+            # a faint sheen of the fine body hair
+            if hasattr(bs, "subsurface_method"):
+                bs.subsurface_method = os.environ.get("FACTORY_SSS", "RANDOM_WALK_SKIN")
+            bs.inputs["Subsurface Weight"].default_value = 1.0
+            bs.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.2)
+            bs.inputs["Subsurface Scale"].default_value = 0.004
+            bs.inputs["IOR"].default_value = 1.4
+            bs.inputs["Sheen Weight"].default_value = 0.12
+            bs.inputs["Sheen Roughness"].default_value = 0.35
+        elif name == "Body":
+            bs.inputs["Subsurface Weight"].default_value = 0.15
+            bs.inputs["Subsurface Radius"].default_value = (0.01, 0.004, 0.0025)
+        mats[name] = mat
+        return mat
+
+    def detail(nt, bs, dpath, col_sock, nrm_sock, rough_sock, nm):
+        """fabric.py's HDRP detail map on the second UV set, decoded as HDRP's Lit shader does: albedo towards black
+        or white by |2R - 1| (squared, in sqrt space), the detail normal (A, G) blended on the base one (RNM, the base's
+        tangent frame), smoothness towards 0 or 1 by |2B - 1|."""
+        L = nt.links.new
+        uv = nt.nodes.new("ShaderNodeUVMap")
+        uv.uv_map = "UV1"
+        im = nt.nodes.new("ShaderNodeTexImage")
+        im.image = bpy.data.images.load(dpath)
+        im.image.colorspace_settings.name = "Non-Color"
+        im.image.alpha_mode = "CHANNEL_PACKED"
+        im.extension = "REPEAT"
+        L(uv.outputs["UV"], im.inputs["Vector"])
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        L(im.outputs["Color"], sep.inputs["Color"])
+
+        def math(op, a, b=None, clamp=False):
+            n = nt.nodes.new("ShaderNodeMath")
+            n.operation = op
+            n.use_clamp = clamp
+            for k, v in enumerate((a, b)):
+                if v is None:
+                    continue
+                if isinstance(v, (int, float)):
+                    n.inputs[k].default_value = v
+                else:
+                    L(v, n.inputs[k])
+            return n.outputs[0]
+
+        def vmath(op, a, b=None, c=None):
+            n = nt.nodes.new("ShaderNodeVectorMath")
+            n.operation = op
+            for k, v in enumerate((a, b, c)):
+                if v is None:
+                    continue
+                if isinstance(v, (tuple, list)):
+                    n.inputs[k].default_value = v
+                else:
+                    L(v, n.inputs[k])
+            return n
+        # albedo
+        dA = math("MULTIPLY_ADD", sep.outputs["Red"], 2.0)
+        dA.node.inputs[2].default_value = -1.0
+        sA = math("MULTIPLY", math("ABSOLUTE", dA), 1.0, clamp=True)
+        f = math("MULTIPLY", sA, sA)
+        tgt = math("GREATER_THAN", dA, 0.0)
+        cc = nt.nodes.new("ShaderNodeCombineColor")
+        for ch in ("Red", "Green", "Blue"):
+            L(tgt, cc.inputs[ch])
+        g1 = nt.nodes.new("ShaderNodeGamma")
+        g1.inputs["Gamma"].default_value = 0.5
+        L(col_sock, g1.inputs["Color"])
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type = "RGBA"
+        by_id = lambda coll, ident: next(x for x in coll if x.identifier == ident)   # the Mix node repeats names
+        L(f, by_id(mx.inputs, "Factor_Float"))
+        L(g1.outputs["Color"], by_id(mx.inputs, "A_Color"))
+        L(cc.outputs["Color"], by_id(mx.inputs, "B_Color"))
+        g2 = nt.nodes.new("ShaderNodeGamma")
+        g2.inputs["Gamma"].default_value = 2.0
+        L(by_id(mx.outputs, "Result_Color"), g2.inputs["Color"])
+        L(g2.outputs["Color"], bs.inputs["Base Color"])
+        # normal: RNM of the detail on the base
+        x = math("MULTIPLY_ADD", im.outputs["Alpha"], 2.0)
+        x.node.inputs[2].default_value = -1.0
+        y = math("MULTIPLY_ADD", sep.outputs["Green"], 2.0)
+        y.node.inputs[2].default_value = -1.0
+        z = math("SQRT", math("SUBTRACT", 1.0, math("ADD", math("MULTIPLY", x, x), math("MULTIPLY", y, y)), clamp=True))
+        n2 = nt.nodes.new("ShaderNodeCombineXYZ")
+        L(x, n2.inputs["X"])
+        L(y, n2.inputs["Y"])
+        L(z, n2.inputs["Z"])
+        if nrm_sock is not None:
+            n1 = vmath("MULTIPLY_ADD", nrm_sock, (2.0, 2.0, 2.0), (-1.0, -1.0, -1.0)).outputs["Vector"]
+        else:
+            n1c = nt.nodes.new("ShaderNodeCombineXYZ")
+            n1c.inputs["Z"].default_value = 1.0
+            n1 = n1c.outputs["Vector"]
+        t = vmath("ADD", n1, (0.0, 0.0, 1.0)).outputs["Vector"]
+        u = vmath("MULTIPLY", n2.outputs["Vector"], (-1.0, -1.0, 1.0)).outputs["Vector"]
+        dot = vmath("DOT_PRODUCT", t, u).outputs["Value"]
+        tz = nt.nodes.new("ShaderNodeSeparateXYZ")
+        L(t, tz.inputs["Vector"])
+        k_ = math("DIVIDE", dot, tz.outputs["Z"])
+        sc = nt.nodes.new("ShaderNodeVectorMath")
+        sc.operation = "SCALE"
+        L(t, sc.inputs[0])
+        L(k_, sc.inputs["Scale"])
+        r = vmath("SUBTRACT", sc.outputs["Vector"], u).outputs["Vector"]
+        enc = vmath("MULTIPLY_ADD", r, (0.5, 0.5, 0.5), (0.5, 0.5, 0.5)).outputs["Vector"]
+        if nm is None:
+            nm = nt.nodes.new("ShaderNodeNormalMap")
+            L(nm.outputs["Normal"], bs.inputs["Normal"])
+        nm.uv_map = "UV"
+        L(enc, nm.inputs["Color"])
+        # smoothness
+        dS = math("MULTIPLY_ADD", sep.outputs["Blue"], 2.0)
+        dS.node.inputs[2].default_value = -1.0
+        s0 = math("SUBTRACT", 1.0, rough_sock if rough_sock is not None else bs.inputs["Roughness"].default_value)
+        tS = math("GREATER_THAN", dS, 0.0)
+        fS = math("MULTIPLY", math("ABSOLUTE", dS), 1.0, clamp=True)
+        s1 = math("ADD", s0, math("MULTIPLY", math("SUBTRACT", tS, s0), fS))
+        L(math("SUBTRACT", 1.0, s1), bs.inputs["Roughness"])
+
+    return textured
+
+
 # ------------------------------------------------------------------ Blender side
 def blender_main(npz, compare, out, closeups=False):
     import bpy
@@ -186,197 +387,7 @@ def blender_main(npz, compare, out, closeups=False):
 
     tex_dir = str(d["tex_dir"]) if "tex_dir" in d else ""
     mesh_names = list(d["meshes"]) if "meshes" in d else []
-    mats = {}
-
-    def textured(name):
-        """Principled material from <tex_dir>/<name>_a.png (+ _n.png normal map); cut-out alpha for hair-like parts."""
-        if name in mats:
-            return mats[name]
-        mat = bpy.data.materials.new("m_" + name)
-        mat.use_nodes = True
-        nt = mat.node_tree
-        bs = nt.nodes["Principled BSDF"]
-        if name == "Cornea":
-            # clear glass (IOR 1.376) for the camera, transparent for shadow rays (no caustic-dark eyes)
-            bs.inputs["Base Color"].default_value = (1, 1, 1, 1)
-            bs.inputs["Roughness"].default_value = 0.02
-            bs.inputs["IOR"].default_value = 1.376
-            bs.inputs["Transmission Weight"].default_value = 1.0
-            out_ = nt.nodes["Material Output"]
-            tr = nt.nodes.new("ShaderNodeBsdfTransparent")
-            lp = nt.nodes.new("ShaderNodeLightPath")
-            mix = nt.nodes.new("ShaderNodeMixShader")
-            nt.links.new(lp.outputs["Is Shadow Ray"], mix.inputs["Fac"])
-            nt.links.new(bs.outputs["BSDF"], mix.inputs[1])
-            nt.links.new(tr.outputs["BSDF"], mix.inputs[2])
-            nt.links.new(mix.outputs["Shader"], out_.inputs["Surface"])
-            mats[name] = mat
-            return mat
-        bs.inputs["Roughness"].default_value = 0.8 if name != "Body" else 0.5
-        a = os.path.join(tex_dir, name + "_a.png")
-        col_sock = nrm_sock = rough_sock = nm = None
-        if os.path.exists(a):
-            im = nt.nodes.new("ShaderNodeTexImage")
-            im.image = bpy.data.images.load(a)
-            nt.links.new(im.outputs["Color"], bs.inputs["Base Color"])
-            col_sock = im.outputs["Color"]
-            if name in ("Brows", "Lashes", "Hair"):
-                nt.links.new(im.outputs["Alpha"], bs.inputs["Alpha"])
-                if name in ("Hair", "Brows"):
-                    # strand cards: glossier, the highlight stretched across the strands (they run along v)
-                    bs.inputs["Roughness"].default_value = 0.42
-                    bs.inputs["Anisotropic"].default_value = 0.7
-                    bs.inputs["Anisotropic Rotation"].default_value = 0.25
-                    tg = nt.nodes.new("ShaderNodeTangent")
-                    tg.direction_type = "UV_MAP"
-                    tg.uv_map = "UV"
-                    nt.links.new(tg.outputs["Tangent"], bs.inputs["Tangent"])
-                try:
-                    mat.blend_method = "CLIP"
-                except Exception:
-                    pass
-        n = os.path.join(tex_dir, name + "_n.png")
-        if os.path.exists(n):
-            im = nt.nodes.new("ShaderNodeTexImage")
-            im.image = bpy.data.images.load(n)
-            im.image.colorspace_settings.name = "Non-Color"
-            nm = nt.nodes.new("ShaderNodeNormalMap")
-            nt.links.new(im.outputs["Color"], nm.inputs["Color"])
-            nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
-            nrm_sock = im.outputs["Color"]
-        mr = os.path.join(tex_dir, name + "_mr.png")
-        if os.path.exists(mr):
-            # glTF metallic-roughness picture: G = roughness
-            im = nt.nodes.new("ShaderNodeTexImage")
-            im.image = bpy.data.images.load(mr)
-            im.image.colorspace_settings.name = "Non-Color"
-            sep = nt.nodes.new("ShaderNodeSeparateColor")
-            nt.links.new(im.outputs["Color"], sep.inputs["Color"])
-            nt.links.new(sep.outputs["Green"], bs.inputs["Roughness"])
-            rough_sock = sep.outputs["Green"]
-        dpath = os.path.join(tex_dir, name + "_d.png")
-        if os.path.exists(dpath) and col_sock is not None:
-            detail(nt, bs, dpath, col_sock, nrm_sock, rough_sock, nm)
-        if name == "Body" and os.path.exists(mr):
-            # the V0.3 skin: random-walk subsurface scattering through a few millimetres (red furthest), IOR 1.4,
-            # a faint sheen of the fine body hair
-            if hasattr(bs, "subsurface_method"):
-                bs.subsurface_method = os.environ.get("FACTORY_SSS", "RANDOM_WALK_SKIN")
-            bs.inputs["Subsurface Weight"].default_value = 1.0
-            bs.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.2)
-            bs.inputs["Subsurface Scale"].default_value = 0.004
-            bs.inputs["IOR"].default_value = 1.4
-            bs.inputs["Sheen Weight"].default_value = 0.12
-            bs.inputs["Sheen Roughness"].default_value = 0.35
-        elif name == "Body":
-            bs.inputs["Subsurface Weight"].default_value = 0.15
-            bs.inputs["Subsurface Radius"].default_value = (0.01, 0.004, 0.0025)
-        mats[name] = mat
-        return mat
-
-    def detail(nt, bs, dpath, col_sock, nrm_sock, rough_sock, nm):
-        """fabric.py's HDRP detail map on the second UV set, decoded as HDRP's Lit shader does: albedo towards black
-        or white by |2R - 1| (squared, in sqrt space), the detail normal (A, G) blended on the base one (RNM, the base's
-        tangent frame), smoothness towards 0 or 1 by |2B - 1|."""
-        L = nt.links.new
-        uv = nt.nodes.new("ShaderNodeUVMap")
-        uv.uv_map = "UV1"
-        im = nt.nodes.new("ShaderNodeTexImage")
-        im.image = bpy.data.images.load(dpath)
-        im.image.colorspace_settings.name = "Non-Color"
-        im.image.alpha_mode = "CHANNEL_PACKED"
-        im.extension = "REPEAT"
-        L(uv.outputs["UV"], im.inputs["Vector"])
-        sep = nt.nodes.new("ShaderNodeSeparateColor")
-        L(im.outputs["Color"], sep.inputs["Color"])
-
-        def math(op, a, b=None, clamp=False):
-            n = nt.nodes.new("ShaderNodeMath")
-            n.operation = op
-            n.use_clamp = clamp
-            for k, v in enumerate((a, b)):
-                if v is None:
-                    continue
-                if isinstance(v, (int, float)):
-                    n.inputs[k].default_value = v
-                else:
-                    L(v, n.inputs[k])
-            return n.outputs[0]
-
-        def vmath(op, a, b=None, c=None):
-            n = nt.nodes.new("ShaderNodeVectorMath")
-            n.operation = op
-            for k, v in enumerate((a, b, c)):
-                if v is None:
-                    continue
-                if isinstance(v, (tuple, list)):
-                    n.inputs[k].default_value = v
-                else:
-                    L(v, n.inputs[k])
-            return n
-        # albedo
-        dA = math("MULTIPLY_ADD", sep.outputs["Red"], 2.0)
-        dA.node.inputs[2].default_value = -1.0
-        sA = math("MULTIPLY", math("ABSOLUTE", dA), 1.0, clamp=True)
-        f = math("MULTIPLY", sA, sA)
-        tgt = math("GREATER_THAN", dA, 0.0)
-        cc = nt.nodes.new("ShaderNodeCombineColor")
-        for ch in ("Red", "Green", "Blue"):
-            L(tgt, cc.inputs[ch])
-        g1 = nt.nodes.new("ShaderNodeGamma")
-        g1.inputs["Gamma"].default_value = 0.5
-        L(col_sock, g1.inputs["Color"])
-        mx = nt.nodes.new("ShaderNodeMix")
-        mx.data_type = "RGBA"
-        by_id = lambda coll, ident: next(x for x in coll if x.identifier == ident)   # the Mix node repeats names
-        L(f, by_id(mx.inputs, "Factor_Float"))
-        L(g1.outputs["Color"], by_id(mx.inputs, "A_Color"))
-        L(cc.outputs["Color"], by_id(mx.inputs, "B_Color"))
-        g2 = nt.nodes.new("ShaderNodeGamma")
-        g2.inputs["Gamma"].default_value = 2.0
-        L(by_id(mx.outputs, "Result_Color"), g2.inputs["Color"])
-        L(g2.outputs["Color"], bs.inputs["Base Color"])
-        # normal: RNM of the detail on the base
-        x = math("MULTIPLY_ADD", im.outputs["Alpha"], 2.0)
-        x.node.inputs[2].default_value = -1.0
-        y = math("MULTIPLY_ADD", sep.outputs["Green"], 2.0)
-        y.node.inputs[2].default_value = -1.0
-        z = math("SQRT", math("SUBTRACT", 1.0, math("ADD", math("MULTIPLY", x, x), math("MULTIPLY", y, y)), clamp=True))
-        n2 = nt.nodes.new("ShaderNodeCombineXYZ")
-        L(x, n2.inputs["X"])
-        L(y, n2.inputs["Y"])
-        L(z, n2.inputs["Z"])
-        if nrm_sock is not None:
-            n1 = vmath("MULTIPLY_ADD", nrm_sock, (2.0, 2.0, 2.0), (-1.0, -1.0, -1.0)).outputs["Vector"]
-        else:
-            n1c = nt.nodes.new("ShaderNodeCombineXYZ")
-            n1c.inputs["Z"].default_value = 1.0
-            n1 = n1c.outputs["Vector"]
-        t = vmath("ADD", n1, (0.0, 0.0, 1.0)).outputs["Vector"]
-        u = vmath("MULTIPLY", n2.outputs["Vector"], (-1.0, -1.0, 1.0)).outputs["Vector"]
-        dot = vmath("DOT_PRODUCT", t, u).outputs["Value"]
-        tz = nt.nodes.new("ShaderNodeSeparateXYZ")
-        L(t, tz.inputs["Vector"])
-        k_ = math("DIVIDE", dot, tz.outputs["Z"])
-        sc = nt.nodes.new("ShaderNodeVectorMath")
-        sc.operation = "SCALE"
-        L(t, sc.inputs[0])
-        L(k_, sc.inputs["Scale"])
-        r = vmath("SUBTRACT", sc.outputs["Vector"], u).outputs["Vector"]
-        enc = vmath("MULTIPLY_ADD", r, (0.5, 0.5, 0.5), (0.5, 0.5, 0.5)).outputs["Vector"]
-        if nm is None:
-            nm = nt.nodes.new("ShaderNodeNormalMap")
-            L(nm.outputs["Normal"], bs.inputs["Normal"])
-        nm.uv_map = "UV"
-        L(enc, nm.inputs["Color"])
-        # smoothness
-        dS = math("MULTIPLY_ADD", sep.outputs["Blue"], 2.0)
-        dS.node.inputs[2].default_value = -1.0
-        s0 = math("SUBTRACT", 1.0, rough_sock if rough_sock is not None else bs.inputs["Roughness"].default_value)
-        tS = math("GREATER_THAN", dS, 0.0)
-        fS = math("MULTIPLY", math("ABSOLUTE", dS), 1.0, clamp=True)
-        s1 = math("ADD", s0, math("MULTIPLY", math("SUBTRACT", tS, s0), fS))
-        L(math("SUBTRACT", 1.0, s1), bs.inputs["Roughness"])
+    textured = material_factory(bpy, tex_dir)
 
     def make_set(label, k, src=d):
         if "meshes" not in src:

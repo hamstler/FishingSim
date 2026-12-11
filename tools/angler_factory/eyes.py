@@ -396,15 +396,144 @@ def build(item, g_eyes, ctx, lm, out_tex, image_base, material_base, body=None):
             Q[:, 0] = -Q[:, 0]                                          # mirrored: the same picture, nasal side in
         return Q @ f["M"] + f["c"]
     out = {}
+    tucked = {}
     for name, P, UV, T, mat in (("Eyes", Pb, UVb, Tb, material_base), ("Cornea", Pc, UVc, Tc, material_base + 1)):
         Ps, Ts, UVs = [], [], []
         for side in ("l", "r"):
             T_ = T if side == "l" else T[:, [0, 2, 1]]                 # the mirror turns the winding
             Ts.append(T_ + sum(len(p) for p in Ps))
-            Ps.append(place(P, side))
+            Pw_ = place(P, side)
+            if body is not None and o.get("tuck_mm", 0) > 0:
+                Pt_, k_ = tuck(Pw_, fr[side]["c"], body, o["tuck_mm"] / 1000)
+                tucked[f"{name}_{side}"] = k_
+                if name == "Eyes":
+                    Pw_ = Pt_
+                else:
+                    # the clear cornea is not pulled in (its jagged edge by the lid broke the catchlight into white
+                    # specks): the triangles wholly outside the lids' skin are dropped instead
+                    out_v = np.linalg.norm(Pt_ - Pw_, axis=1) > 1e-7
+                    keep_t = ~out_v[T_].all(1)
+                    tucked[f"{name}_{side}_dropped_triangles"] = int((~keep_t).sum())
+                    Ts[-1] = Ts[-1][keep_t]
+            Ps.append(Pw_)
             UVs.append(UV)
         out[name] = (np.concatenate(Ps), np.concatenate(Ts), np.concatenate(UVs), mat)
+    tear_rep = None
+    if body is not None and o.get("tear_line", {}).get("enabled", False):
+        # the tear meniscus: a thin wet fillet in the corner between the ball and the lower lid's margin, added to
+        # the cornea's mesh (the same clear material, so the game needs no new part)
+        P_c, T_c, UV_c, mat_c = out["Cornea"]
+        Ps, Ts, tear_rep = [P_c], [T_c], {}
+        for side in ("l", "r"):
+            P_t, T_t, info = tear_line(fr[side], R, body["P"], o)
+            if P_t is None:
+                tear_rep[side] = info
+                continue
+            Ts.append(T_t + sum(len(p) for p in Ps))
+            Ps.append(P_t)
+            tear_rep[side] = info
+        P_all = np.concatenate(Ps)
+        UV_all = np.concatenate([UV_c, np.zeros((len(P_all) - len(P_c), 2))])
+        out["Cornea"] = (P_all, np.concatenate(Ts), UV_all, mat_c)
     rep = dict(rep_b, **rep_c, eyeball_radius_mm=round(R * 1000, 2), picture=size, lid_occlusion=ao_rep,
                mh_front_vs_head_deg={s: round(fr[s]["mh_front_deg"], 1) for s in fr},
-               centres_mm={s: np.round(fr[s]["c"] * 1000, 1).tolist() for s in fr})
+               centres_mm={s: np.round(fr[s]["c"] * 1000, 1).tolist() for s in fr}, tear_line=tear_rep,
+               tucked_vertices=tucked)
     return out, images, materials, rep
+
+
+def tuck(Pw, c, body, gap, reach=0.03, chunk=400):
+    """Pulls the vertices of the ball (or the cornea) that stand out through the lids back under the skin: a ray from
+    the eye's centre through each vertex that meets the body before the vertex (the skin lies between) moves the
+    vertex to gap short of that hit. The visible eye, seen through the lids' opening, meets no skin and stays.
+    MakeHuman's lids hug a smaller ball than the fitted one, and its top showed through the upper lid as a white sliver."""
+    tri = body["P"][body["T"]]
+    tri = tri[np.linalg.norm(tri.mean(1) - c, axis=1) < reach]
+    v0, e1, e2 = tri[:, 0], tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    out = Pw.copy()
+    moved = 0
+    for a in range(0, len(Pw), chunk):
+        D = Pw[a:a + chunk] - c
+        L = np.linalg.norm(D, axis=1)
+        d = D / np.maximum(L, 1e-12)[:, None]
+        h = np.cross(d[:, None, :], e2[None])                           # (n, m, 3)
+        det = np.einsum("mk,nmk->nm", e1, h)
+        ok = np.abs(det) > 1e-14
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        s_ = c - v0                                                     # (m, 3)
+        u = np.einsum("mk,nmk->nm", s_, h) * inv
+        q = np.cross(s_, e1)                                            # (m, 3)
+        v = np.einsum("nk,mk->nm", d, q) * inv
+        t = np.einsum("mk,mk->m", e2, q)[None, :] * inv
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0) & (t < L[:, None] + gap)
+        t = np.where(hit, t, np.inf).min(1)
+        sel = np.isfinite(t)
+        if sel.any():
+            newL = np.minimum(L[sel], t[sel] - gap)
+            out[a:a + chunk][sel] = c + d[sel] * newL[:, None]
+            moved += int(sel.sum())
+    return out, moved
+
+
+def tear_line(f, R, body_P, o):
+    """The lower tear meniscus of one eye in world space: the lid's margin found as the body's vertices hugging the
+    ball below the gaze, followed across the eye in bins; a strip of three rows from the wet film on the ball (row 0,
+    above the margin) to the margin itself (row 2, pulled a little into the corner), the middle row sagging towards
+    the corner (a concave fillet). Returns (P, T, info) or (None, None, why)."""
+    t = o.get("tear_line", {})
+    film = o.get("film_mm", 0.1) / 1000
+    M, c = f["M"], f["c"]
+    L = (np.asarray(body_P, np.float64) - c) @ M.T                     # eye-local: z the gaze, y up
+    r = np.linalg.norm(L, axis=1)
+    hug = (r > R - t.get("inside_mm", 2.0) / 1000) & (r < R + t.get("outside_mm", 2.5) / 1000) & (L[:, 2] > 0.35 * R)
+    low = hug & (L[:, 1] < -0.15 * R)
+    if low.sum() < 12:
+        return None, None, {"lid_points": int(low.sum())}
+    Q = L[low]
+    nb = t.get("bins", 28)
+    x0, x1 = np.percentile(Q[:, 0], [3, 97])
+    edges = np.linspace(x0, x1, nb + 1)
+    xs, ys, rs = [], [], []
+    for i in range(nb):
+        s = (Q[:, 0] >= edges[i]) & (Q[:, 0] < edges[i + 1])
+        if not s.any():
+            continue
+        j = np.argmax(Q[s, 1])                                          # the margin: the lid's point nearest the iris
+        xs.append(Q[s][j, 0])
+        ys.append(Q[s][j, 1])
+        rs.append(np.linalg.norm(Q[s][j]))
+    if len(xs) < 6:
+        return None, None, {"bins": len(xs)}
+    xs, ys, rs = np.array(xs), np.array(ys), np.array(rs)
+    k = np.ones(3) / 3                                                   # smooth the margin's line a little
+    ys = np.r_[ys[0], np.convolve(ys, k, "valid"), ys[-1]]
+    up = t.get("width_mm", 0.55) / 1000
+    pull = t.get("pull_mm", 0.25) / 1000
+    sag = t.get("sag", 0.3)
+    taper = np.sin(np.linspace(0, np.pi, len(xs))) ** 0.5              # thin out to the corners
+
+    def on_ball(x, y, rad):
+        z = np.sqrt(np.maximum(rad ** 2 - x ** 2 - y ** 2, 1e-12))
+        return np.c_[x, y, z]
+    rows = []
+    rows.append(on_ball(xs, ys + up * taper, R + film + 0.00003))
+    margin = on_ball(xs, ys, np.maximum(rs - pull, R + film + 0.00005))
+    corner = on_ball(xs, ys, R + film + 0.00003)
+    mid = 0.5 * (rows[0] + margin)
+    rows.append(mid + sag * (corner - mid) * taper[:, None])
+    rows.append(margin)
+    n = len(xs)
+    P = np.concatenate(rows)
+    T = []
+    for a in range(2):
+        for i in range(n - 1):
+            p, q = a * n + i, (a + 1) * n + i
+            T += [[p, q, p + 1], [p + 1, q, q + 1]]
+    T = np.array(T, np.int64)
+    tri = P[T]
+    nrm = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    if np.mean(np.einsum("ij,ij->i", nrm, tri.mean(1))) < 0:          # face away from the ball's centre
+        T = T[:, [0, 2, 1]]
+    info = {"lid_points": int(low.sum()), "bins": int(n), "width_mm": round(float((x1 - x0) * 1000), 1),
+            "margin_r_mm": [round(float(rs.min() * 1000), 2), round(float(rs.max() * 1000), 2)], "ball_r_mm": round(R * 1000, 2)}
+    return P @ M + c, T, info
