@@ -1105,7 +1105,14 @@ class Builder:
         tr.key(0.5 * (T["hold"] + T["bail_on"]), left_lift=c["lift"])
         tr.key(T["bail_open"], left=LEFT["bail"], bail=1.0)
         tr.key(T["butt"], left=LEFT["butt"], left_lift=0.0)
-        tr.key(0.5 * (T["bail_open"] + T["butt"]), left_lift=c["lift"])
+        tr.key(0.5 * (T["bail_open"] + T["butt"]), left_lift=c.get("lift_butt", c["lift"]))
+        if c.get("away_butt"):
+            # from the open bail to the butt the hand goes out of the bail's way its own way (away_butt, the rod's
+            # frame): out along `away` it passed over the open wire's end with the fingers under it, the wire round
+            # the wrist like a bracelet (game round 42, 02 left)
+            tr.key(0.0, left_away=c["away"])
+            tr.key(T["bail_on"], left_away=c["away"])
+            tr.key(T["bail_open"], left_away=c["away_butt"])
         self.pose(tr, T["hold"], "hold")
         self.pose(tr, T["bail_on"], c.get("reach_pose", "reach_front"))
         self.pose(tr, T["bail_open"], c.get("reach_pose", "reach_front"))

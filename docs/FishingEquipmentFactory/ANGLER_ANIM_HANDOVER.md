@@ -514,3 +514,57 @@ Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m
   - Waga w mieszaniu `min(1, gain·w_hook·(w_seat+w_hold))`, `hook_via_gain` 16: poza ostatnimi 6 % drogi palec idzie górą nad drutem i dopiero na końcu schodzi do linki.
   - `gain` 4 i 8 dawały jeszcze 1,6–3,5 mm.
   - Parametry tylko palców (`FINGER_ONLY`): bez ponownego liczenia póz cast_prep przechodzi QA.
+- **Runda 20: QA 0 FAIL we wszystkich 15 klipach (commit 96f30aa).**
+  - Przeniesienie ciężaru w rzutach o 1,5 cm do przodu i 1 cm niżej niż w rundzie 16 (runda 19 przy 3–3,5 cm do przodu i 2 cm niżej odginała lewy nadgarstek na dolniku o 60–62°).
+  - cast_side kluczowany co 0,05 s.
+  - `right_hook_via`.
+- **Gra, runda 42 (klipy v06r20), Codex:**
+
+  | poza | r41 | r42 |
+  |---|---|---|
+  | 01 | 7 | 7 |
+  | 02 | 7 | 6 |
+  | 03 | 8 | 7 |
+  | 04 | 7 | 8 |
+  | 05 | 6 | 8 |
+  | 05b | 7 | 7 |
+  | 06 | 6 | 7 |
+  | 07 | 7 | 7 |
+  | 08 | 7 | 7 |
+  | 09 | 8 | 8 |
+  | 10 | 7 | 7 |
+  | 11 | 8 | 8 |
+  | 12 | 8 | 8 |
+  | 13 | 8 | 8 |
+
+  - Dłonie: prawa 6–7 w każdej pozie (środkowy i serdeczny w szerokim „C” wokół stopki, kciuk odstaje); lewa 6–8 (02: kabłąk wokół nadgarstka).
+- **Bransoleta w 02 (t 1,92 s):** drut nie wchodzi w rękę (QA 0,0 mm), ale nadgarstek przechodzi 2–3 mm nad końcem otwartego drutu, a palce pod nim (rama wędki: nadgarstek z = −75…−85 mm, drut −85…−120 mm). Widać to jako bransoletę.
+  - Poprawka: `cast_prep.away_butt` (−0,3; 0,15; −0,95), czyli w drodze kabłąk → dolnik dłoń najpierw schodzi 10 cm (`lift_butt`) pod kabłąk.
+  - Kanał `left_away` jest kluczowany w klipie: `away` do `bail_on`, `away_butt` od `bail_open`.
+- **Prawy chwyt siedziska, próba wariantów** (skrypt próbny: odległość każdego palca od rękojeści i kołowrotka):
+
+  | `lateral` | środkowy od rękojeści | serdeczny | mały | uwagi |
+  |---|---|---|---|---|
+  | 10 mm | 19 mm (owinięty wokół nóżki) | 9 mm | 24 mm | |
+  | 5 mm | 6 mm (dotyka nóżki 0,4 mm) | 3 mm | 18 mm | kciuk płaściej (środkowy staw 4 mm niżej), wskazujący zgięty 47/62/68 |
+  | 0–4 mm | | | | wskazujący prosty w nasadzie (9–21°) |
+
+  - `palm_roll` 25–28 i `cross` 34–37 nie pomagały: kciuk tracił cel o 3–12 mm.
+  - Runda 21: `lateral` 5 mm.
+- **Czas ładowania mapy w smoke:** rundy 36–40 około 35 s, runda 41: 212 s, runda 42: dwa razy ponad 240 s (FAIL), potem 487 s.
+  - Pomiar A/B przy tym samym ustawieniu (`FISHSIM_SMOKE_ONLY=tackle`): klipy v06r14a4 dały 126 s, klipy v06r20 dały 35 s.
+  - Wniosek: zmienność środowiska, a nie klipy.
+  - `Smoke.cs`: limit ładowania z `FISHSIM_SMOKE_LOAD_S` (domyślnie 240 s jak dotąd); runda gry ustawia 900.
+- **Runda 21, pierwsze QA: 7 FAIL, wszystkie w rzutach** (cast_prep, trzy rzuty z góry, boczny).
+  - Warianty P / H / PH / L (cofnięte biodra w zamachu / trzymanie / oba / dłoń jak dawniej) pokazały, że przyczyną jest tylko prawa dłoń 5 mm wyżej (`lateral` 5 mm):
+    - w zamachu z góry solver wpada w inny basen (rolka wędki +12…15° zamiast −5°, koszt 8 zamiast 1);
+    - prawy nadgarstek odgina się na 60,5–61° (limit 60);
+    - przy dojściu do gałki w ustaleniu lewy nadgarstek ma 40° łokciowo (limit 35).
+  - Próba palców: środkowy przylega do rękojeści dopiero przy 5 mm (6 mm odstępu). Przy 6–9 mm ma 14–18 mm (próg, gdy środkowy przestaje owijać stopkę).
+- **Haczenie żyłki przy dłoni 5 mm wyżej:**
+  - wskazujący nie sięgał rolki (10,7 mm) i wchodził w drut 4,7 mm;
+  - `hook_along` 6 mm i `hook_via` [6, 12, 30] mm dają 0,66 mm (12 wariantów).
+- **Lądowanie, lewa dłoń:** sięgnięcie 8 cm wyżej (przy biodrze), chwyt 6 cm wyżej, palce mniej zamknięte po drodze (`pre_grab` 0,2/0,7).
+- **Zamknięcie kabłąka ręką:** gałka osiągana o 1,25 s (było 1,1 s), klucze solvera co 0,05 s. Lewy nadgarstek miał 62° odgięcia przy wyższym trzymaniu, teraz 55,7°.
+- **Zacięcie:** szczyt 2 cm do tyłu (4 cm odginało prawy nadgarstek na 60,4°).
+- **Pompowanie:** biodra 1,5 cm wyżej prostowały nogę do 0,994 (limit 0,98), cofnięte.

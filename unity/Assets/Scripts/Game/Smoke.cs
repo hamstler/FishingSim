@@ -73,11 +73,13 @@ namespace FishingSim.Game
             Settings.Apply(Player.Camera);
             Debug.Log($"SMOKE app {Application.companyName} / {Application.productName} {Application.version}, data {Application.persistentDataPath}, gpu {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType})");
             bool ok = true;
+            // FISHSIM_SMOKE_LOAD_S: seconds the map may take to load (240 by default)
+            float loadLimit = float.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LOAD_S"), out float ls) ? Mathf.Max(30f, ls) : 240f;
             while (!Ready())
             {
-                if (Time.realtimeSinceStartup - started > 240f)
+                if (Time.realtimeSinceStartup - started > loadLimit)
                 {
-                    Debug.Log("SMOKE FAIL: the map did not load in 240 s");
+                    Debug.Log($"SMOKE FAIL: the map did not load in {loadLimit:0} s");
                     Application.Quit(1);
                     yield break;
                 }
