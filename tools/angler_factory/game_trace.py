@@ -1,0 +1,190 @@
+"""Project Precision, the game's elbow trace measured against the clips' own anatomy limits (spec qa.motion).
+
+The angler smoke (unity/Assets/Scripts/Game/Smoke.Angler.cs) writes elbow_trace_fp.csv (the first person: the clips
+carried onto the game's rod by the runtime grips, GripRight / PinchKnob) and elbow_trace_npc.csv (an angler by the water:
+his clips and their crossfades): every frame's joints in world space (AnglerMotion.Trace). This reads them and applies the
+rules that joint positions decide (docs/FishingEquipmentFactory/ANATOMIA_REGULY_RUCHU.md):
+
+  A  elbow flexion within its range (85 % in a held pose, the whole range in a cast or the strike)
+  C1 the elbow under the shoulder-wrist line and never pointing in
+  C2 the swivel's change per frame (4 deg slow / 12 deg fast hand at 30 fps, scaled by the frame's time), no flips
+  C3 the elbow no faster than 1.2 x the wrist + 0.1 m/s
+  C4 the elbow's flexion rate (1200 deg/s in a cast, 250 elsewhere)
+  D  jerk of the hand and the forearm (third differences) against the median of the same pose, outside pose changes
+
+Frames are split into runs where the frame time jumps (a screenshot's capture) or the body is moved (the smoke's
+placements); speeds use each frame's own time. Hyperextension, the hinge plane and the forearm's twist need the bones'
+turns, not their places: the clips' QA covers them (the runtime grips move the arm's joints only through Reach, a two-bone
+IK whose elbow stays in its plane).
+
+    python -I tools/angler_factory/game_trace.py SPEC TRACE.csv [TRACE2.csv ...] [--out report.json]
+"""
+import argparse
+import csv
+import json
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from anim_build import resolve  # noqa: E402
+
+FAST_POSES = ("Cast", "Strike")
+JOINTS = ("pelvis", "spine_03", "neck_01", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r",
+          "upperarm_r", "lowerarm_r", "hand_r")
+
+
+def unit(v):
+    n = np.linalg.norm(v, axis=-1, keepdims=True)
+    return v / np.maximum(n, 1e-12)
+
+
+def load(path):
+    rows = list(csv.DictReader(open(path, encoding="utf-8")))
+    t = np.array([float(r["t"]) for r in rows])
+    frame = np.array([int(r["frame"]) for r in rows])
+    pose = [r["pose"] for r in rows]
+    clips = [r["clips"] for r in rows]
+    # Unity's left-handed world to the factory's right-handed one (x mirrored)
+    P = {j: np.array([[-float(r[f"{j}_x"]), float(r[f"{j}_y"]), float(r[f"{j}_z"])] for r in rows]) for j in JOINTS}
+    return t, frame, pose, clips, P
+
+
+def measure(path, lim):
+    t, frame, pose, clips, P = load(path)
+    n = len(t)
+    dt = np.diff(t)
+    med_dt = float(np.median(dt[dt > 0])) if (dt > 0).any() else 1.0 / 30
+    # runs: no frame-time jump (a capture), no teleport (pelvis > 0.25 m in a frame), the same frame count stepping by 1
+    brk = np.zeros(n, bool)
+    brk[0] = True
+    jump = np.linalg.norm(np.diff(P["pelvis"], axis=0), axis=1)
+    brk[1:] = (dt > 2.5 * med_dt) | (dt <= 0) | (jump > 0.25) | (np.diff(frame) != 1)
+    run = np.cumsum(brk) - 1
+    el, jk, rom = lim["elbow"], lim["jerk"], lim["rom"]
+    share = lim["static_share"]
+    # the thorax's frame from the joints: up along the spine to the neck, his left across the clavicles
+    up = unit(P["neck_01"] - P["spine_03"])
+    lat = unit(P["clavicle_l"] - P["clavicle_r"])
+    lat = unit(lat - np.sum(lat * up, 1, keepdims=True) * up)
+    fwd = np.cross(lat, up)
+    worst = {}
+
+    def put(key, v, i, note=""):
+        if key not in worst or v > worst[key]["value"]:
+            worst[key] = dict(value=round(float(v), 3), frame=int(frame[i]), t=round(float(t[i]), 3), pose=pose[i],
+                              clips=clips[i], note=note)
+
+    fast = np.array([p in FAST_POSES for p in pose])
+    j3all = {}
+    for s in "lr":
+        S, E, H = P[f"upperarm_{s}"], P[f"lowerarm_{s}"], P[f"hand_{s}"]
+        out_d = -lat if s == "r" else lat
+        a = unit(S - E)
+        b = unit(H - E)
+        flex = 180.0 - np.degrees(np.arccos(np.clip(np.sum(a * b, 1), -1, 1)))
+        w_ = unit(H - S)
+        foot = S + np.sum((E - S) * w_, 1, keepdims=True) * w_
+        off = E - foot
+        h = np.linalg.norm(off, axis=1)
+        pv = off / np.maximum(h, 1e-9)[:, None]
+        upv = np.sum(pv * up, 1)
+        outv = np.sum(pv * out_d, 1)
+        for i in range(n):
+            sh = 1.0 if fast[i] else share
+            put(f"A {s} elbow flexion over {sh:.2f} x {rom['elbow_flex'][1]}", flex[i] - sh * rom["elbow_flex"][1], i,
+                f"flex {flex[i]:.0f}")
+            if h[i] >= el["line_min_m"]:
+                if H[i, 1] < S[i, 1]:
+                    put(f"C1 {s} elbow above the shoulder-wrist line (up part over {el['above_line']})",
+                        upv[i] - el["above_line"], i, f"up part {upv[i]:.2f}")
+                put(f"C1 {s} elbow pointing in (inward part over {el['inward']})", -outv[i] - el["inward"], i,
+                    f"inward part {-outv[i]:.2f}")
+        for i in range(1, n):
+            if brk[i]:
+                continue
+            d_ = max(t[i] - t[i - 1], 1e-4)
+            k30 = d_ * 30.0                                  # the frame's length in 30 fps frames
+            vH = np.linalg.norm(H[i] - H[i - 1]) / d_
+            vE = np.linalg.norm(E[i] - E[i - 1]) / d_
+            put(f"C3 {s} elbow speed over 1.2 x wrist + 0.1", vE - (el["speed_ratio"] * vH + el["speed_add_ms"]), i,
+                f"elbow {vE:.2f} m/s, wrist {vH:.2f} m/s")
+            rate = abs(flex[i] - flex[i - 1]) / d_
+            lr = el["flex_rate_fast"] if fast[i] else el["flex_rate"]
+            put(f"C4 {s} elbow flexion rate over its limit", rate - lr, i, f"{rate:.0f} deg/s (limit {lr})")
+            if h[i] >= el["line_min_m"] and h[i - 1] >= el["line_min_m"]:
+                u = w_[i]
+                q = pv[i - 1] - np.dot(pv[i - 1], u) * u
+                if np.linalg.norm(q) > 1e-6:
+                    cosd = np.clip(np.dot(unit(q), pv[i]), -1, 1)
+                    d = float(np.degrees(np.arccos(cosd)))
+                    lim_d = (el["swivel_slow_deg"] if vH < el["fast_hand_ms"] else el["swivel_fast_deg"]) * k30
+                    put(f"C2 {s} swivel change a frame (share of its limit)", d / max(lim_d, 1e-6) - 1.0, i,
+                        f"{d:.1f} deg in {d_ * 1000:.0f} ms, wrist {vH:.2f} m/s (limit {lim_d:.1f})")
+            # flips: the elbow from one side to the other within flip_frames (30 fps)
+            if h[i] >= el["line_min_m"]:
+                for g in range(max(0, i - el["flip_frames"]), i):
+                    if run[g] == run[i] and h[g] >= el["line_min_m"] and t[i] - t[g] <= el["flip_frames"] / 30.0 + 1e-6 and \
+                            ((outv[g] >= el["flip_out"] and outv[i] <= -el["flip_out"]) or
+                             (outv[g] <= -el["flip_out"] and outv[i] >= el["flip_out"])):
+                        put(f"C2 {s} elbow flip", 1.0, i, f"side {outv[g]:+.2f} -> {outv[i]:+.2f}")
+        # D: jerk (third differences over 4 frames of one run with near-even frame times), m/s^3
+        for name_, X in ((f"hand_{s}", H), (f"lowerarm_{s}", E)):
+            vals = []
+            for i in range(3, n):
+                if run[i - 3] != run[i]:
+                    continue
+                d4 = t[i - 2:i + 1] - t[i - 3:i]
+                if d4.max() > 1.5 * d4.min():
+                    continue
+                dd = float(np.mean(d4))
+                j3 = np.linalg.norm(X[i] - 3 * X[i - 1] + 3 * X[i - 2] - X[i - 3]) / dd ** 3
+                vals.append((j3, i - 1))
+            j3all[name_] = vals
+    pose_change = set()
+    for i in range(1, n):
+        if pose[i] != pose[i - 1]:
+            pose_change.update(range(i - 3, i + 4))
+    floor = jk["floor_mm"] / 1000.0 * 30.0 ** 3
+    for name_, vals in j3all.items():
+        if not vals:
+            continue
+        # against the median of the same pose (a cast's jerk beside a still hold's would always stand out)
+        meds = {p_: float(np.median([v for v, i in vals if pose[i] == p_])) for p_ in {pose[i] for _, i in vals}}
+        for v, i in vals:
+            if i in pose_change:
+                continue
+            med = meds[pose[i]]
+            if v > floor:
+                put(f"D jerk of {name_} over {jk['ratio']} x its pose's median", v / max(med, 1e-9) - jk["ratio"], i,
+                    f"{v:.0f} m/s^3, median {med:.0f}")
+    checks = [(k, w["value"] <= 0.0, w) for k, w in sorted(worst.items())]
+    return dict(path=path, frames=n, runs=int(run[-1] + 1) if n else 0, frame_ms=round(med_dt * 1000, 1),
+                poses=sorted(set(pose)), checks=[dict(what=k, ok=ok, **w) for k, ok, w in checks])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("spec")
+    ap.add_argument("traces", nargs="+")
+    ap.add_argument("--out", default="")
+    a = ap.parse_args()
+    lim = json.load(open(resolve(a.spec), encoding="utf-8"))["qa"]["motion"]
+    res, fails = [], 0
+    for p in a.traces:
+        r = measure(p, lim)
+        res.append(r)
+        print(f"== {os.path.basename(p)}: {r['frames']} frames in {r['runs']} runs, {r['frame_ms']} ms a frame, poses {r['poses']}")
+        for c in r["checks"]:
+            fails += not c["ok"]
+            print(f"   {'ok  ' if c['ok'] else 'FAIL'} {c['what']}: worst {c['value']:+.3f} at frame {c['frame']} "
+                  f"({c['t']:.2f} s, {c['pose']}, {c['clips']}) {c['note']}")
+    if a.out:
+        json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
+    print(f"[game_trace] {fails} FAIL")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()

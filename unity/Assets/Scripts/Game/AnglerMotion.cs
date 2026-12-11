@@ -1398,6 +1398,7 @@ namespace FishingSim.Game
             if (!FirstPerson)
             {
                 GripNpc();
+                Trace();
                 return;
             }
             if (Rod == null || _camera == null)
@@ -1485,6 +1486,7 @@ namespace FishingSim.Game
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                 _thumbKnob = _left.Thumb != null ? Vector3.Distance(_left.Thumb.position, gameKnob) * 1000f : -1f;
             }
+            Trace();
             if (Time.unscaledTime >= _logAt && SmokeLog)
             {
                 _logAt = Time.unscaledTime + 1f;
@@ -1497,6 +1499,77 @@ namespace FishingSim.Game
 
         /// <summary>Prints the deviations every second (the smoke).</summary>
         public static bool SmokeLog;
+
+        // ------------------------------------------------------------------ the elbow trace (the smoke)
+
+        /// <summary>
+        /// The smoke's elbow trace: every frame's arm joints in world space once the hands are placed (the first person's
+        /// runtime grips, an angler's clips and their crossfades), written by <see cref="WriteTraces"/> as
+        /// elbow_trace_fp.csv and elbow_trace_npc.csv, which tools/angler_factory/game_trace.py measures against the
+        /// clips' own limits (the anatomy rules C and D, spec qa.motion).
+        /// </summary>
+        public static bool TraceFirstPerson;
+
+        /// <summary>The one angler by the water whose frames the trace takes (null: none).</summary>
+        public static AnglerMotion? TraceNpc;
+
+        private static readonly string[] TraceNames =
+            { "pelvis", "spine_03", "neck_01", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r" };
+        private Transform[]? _traceBones;
+        private System.Text.StringBuilder? _trace;
+
+        private void Trace()
+        {
+            if (FirstPerson ? !TraceFirstPerson : TraceNpc != this)
+                return;
+            if (_traceBones == null)
+            {
+                var bones = new Transform[TraceNames.Length];
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    var b = ModelLibrary.Find(_model, TraceNames[i]);
+                    if (b == null)
+                        return;
+                    bones[i] = b;
+                }
+                _traceBones = bones;
+                _trace = new System.Text.StringBuilder("t,frame,pose,clips");
+                foreach (var n in TraceNames)
+                    _trace.Append($",{n}_x,{n}_y,{n}_z");
+                _trace.Append(",spine_03_qx,spine_03_qy,spine_03_qz,spine_03_qw\n");
+            }
+            var sb = _trace!;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            sb.Append(Time.time.ToString("0.00000", ci)).Append(',').Append(Time.frameCount).Append(',').Append(_pose).Append(',');
+            bool first = true;
+            foreach (var c in _all)
+                if (c.State.enabled && c.State.weight > 0.005f)
+                {
+                    sb.Append(first ? "" : "|").Append(c.Name).Append(':').Append(c.State.weight.ToString("0.000", ci));
+                    first = false;
+                }
+            foreach (var b in _traceBones)
+            {
+                var p = b.position;
+                sb.Append(',').Append(p.x.ToString("0.00000", ci)).Append(',').Append(p.y.ToString("0.00000", ci)).Append(',').Append(p.z.ToString("0.00000", ci));
+            }
+            var q = _traceBones[1].rotation;
+            sb.Append(',').Append(q.x.ToString("0.00000", ci)).Append(',').Append(q.y.ToString("0.00000", ci)).Append(',')
+              .Append(q.z.ToString("0.00000", ci)).Append(',').Append(q.w.ToString("0.00000", ci)).Append('\n');
+        }
+
+        /// <summary>Writes every traced body's frames into dir (elbow_trace_fp.csv, elbow_trace_npc.csv).</summary>
+        public static void WriteTraces(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            foreach (var m in FindObjectsByType<AnglerMotion>(FindObjectsSortMode.None))
+                if (m._trace != null && m._trace.Length > 0)
+                {
+                    var path = Path.Combine(dir, $"elbow_trace_{(m.FirstPerson ? "fp" : "npc")}.csv");
+                    File.WriteAllText(path, m._trace.ToString());
+                    Debug.Log($"SMOKE angler elbow trace: {path}");
+                }
+        }
 
         private static void Reach(Arm arm, Vector3 wrist, Quaternion handRot, Vector3 pole)
         {

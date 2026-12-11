@@ -489,6 +489,36 @@ def builder_class(Builder, device="cuda", log=print):
                 # the elbow under the shoulder (anim_build's swivel.elbow_low_<side>, added after this port's base)
                 el = wl[f"elbow_low_{side}"]
                 c = c + torch.clamp((el[0] - (S[1] - E[..., 1])) / el[1], min=0.0) ** 2
+            if cf.get("eln"):
+                # the anatomy rules' C1 (anim_build's swivel.elbow_line_<side>): pv never pointing in, never up with
+                # the wrist under the shoulder; only where the elbow stands off the line (h >= 3 cm)
+                eln = wl[f"elbow_line_{side}"]
+                if len(eln) > 2:
+                    on = torch.clamp(torch.clamp(h[..., 0] / 0.03, min=float(eln[2])), max=1.0)
+                else:
+                    on = (h[..., 0] >= 0.03).to(pv.dtype)
+                inward = -dot(pv, lat_t) * (1.0 if side == "r" else -1.0)
+                lo = (Tp[..., 1] < S[1]).to(pv.dtype)
+                c = c + on * (torch.clamp((inward - eln[0]) / eln[1], min=0.0) ** 2 +
+                              lo * torch.clamp((pv[..., 1] - eln[0]) / eln[1], min=0.0) ** 2)
+            if cf.get("rot"):
+                # the anatomy rules' A for the shoulder (anim_build's swivel.shoulder_rot): the humerus's rotation
+                shr = wl["shoulder_rot"]
+                up_t, fw_t = sc[5:8], sc[8:11]
+                uh = unit(E - S)
+                fo = unit(Tp - E)
+                flexd = torch.rad2deg(torch.acos(torch.clamp(dot(uh, fo), -1.0, 1.0)))
+                c_ = dot(uh, -up_t)
+                ax_ = torch.linalg.cross((-up_t).expand_as(uh), uh)
+                fwb = fw_t.expand_as(uh)
+                axf = torch.linalg.cross(ax_, fwb)
+                nref = fwb + axf + torch.linalg.cross(ax_, axf) / torch.clamp(1.0 + c_, min=1e-3)[..., None]
+                nrp = nref - dot(nref, uh)[..., None] * uh
+                fp = fo - dot(fo, uh)[..., None] * uh
+                rr = torch.rad2deg(torch.atan2(dot(torch.linalg.cross(nrp, fp), uh), dot(nrp, fp))) *                     (1.0 if side == "r" else -1.0)
+                on = ((flexd >= shr[3]) & (c_ > -0.999)).to(pv.dtype)
+                c = c + on * (torch.clamp((-rr - shr[0]) / shr[2], min=0.0) ** 2 +
+                              torch.clamp((rr - shr[1]) / shr[2], min=0.0) ** 2)
             n = ph.shape[1]
             if cf["torso"]:
                 tst = self._statics["torso"]
@@ -516,8 +546,8 @@ def builder_class(Builder, device="cuda", log=print):
         def _search_dev(self, cf, pk, grid, sc):
             """The whole search on the device: the grid's costs, the best grid angle's interval (+-st, within the
             window), DENSE samples of it, their least cost. Returns (B, 2): the angle and its cost."""
-            if cf.get("exact") and fused is not None and not cf.get("el"):
-                # (the fused kernels have no elbow_low term: such a search runs on the exact PyTorch path)
+            if cf.get("exact") and fused is not None and not cf.get("el") and not cf.get("eln") and not cf.get("rot"):
+                # (the fused kernels have no elbow_low or elbow_line term: such a search runs on the exact PyTorch path)
                 return self._search_fused(cf, pk, grid, sc)
             c1 = self._cost_dev(cf, pk, grid, sc)
             k = c1.argmin(1, keepdim=True)
@@ -576,10 +606,10 @@ def builder_class(Builder, device="cuda", log=print):
             one launch), eagerly where graphs are off (ANIM_GPU_GRAPHS=0) or failed."""
             B, ng = grid.shape
             key = json.dumps([cf["side"], B, ng, cf["dense"], cf.get("exact"), cf["tw"], cf["eo"], cf["torso"], cf["rod"],
-                              cf["prev"], cf["win"], cf["wl"]], sort_keys=True, default=str)
+                              cf["prev"], cf["win"], cf["wl"], cf.get("rot"), len(sc)], sort_keys=True, default=str)
             gr = self._graphs.get(key)
             if gr is None:
-                n_in = B * 35 + B * ng + 5
+                n_in = B * 35 + B * ng + len(sc)
                 host = torch.empty(n_in, dtype=f64, pin_memory=dev.type == "cuda")
                 buf = torch.empty(n_in, dtype=f64, device=dev)
                 pk, gd, s5 = buf[:B * 35].view(B, 35), buf[B * 35:B * 35 + B * ng].view(B, ng), buf[B * 35 + B * ng:]
@@ -627,7 +657,11 @@ def builder_class(Builder, device="cuda", log=print):
             tw_ref = self._phi.get(f"tw_{side}")
             g = self._setup(side, S, Hs, hint)
             B = len(Hs)
-            phis, st, prev_w = self._window(side, wl, prev)
+            # (anim_build.carried_prev: the bake's last elbow direction on this axis, one hand frame only)
+            ms_rule = None
+            if B == 1:
+                prev, ms_rule = self.carried_prev(side, prev, g["u"][0], g["e1"][0], g["e2"][0], g["T"][0], float(g["h"][0]))
+            phis, st, prev_w = self._window(side, wl, prev, ms_rule)
             torso = self._torso is not None and bool(wl.get("forearm_radius"))
             rod = self._rodtree is not None and bool(wl.get("rod_radius"))
             if torso:
@@ -638,6 +672,8 @@ def builder_class(Builder, device="cuda", log=print):
             cf = dict(side=side, wl=wl, dense=dense, exact=EXACT, tw=tw_ref is not None,
                       eo=bool(wl.get(f"elbow_out_{side}")) and self._lat is not None, torso=torso, rod=rod,
                       el=bool(wl.get(f"elbow_low_{side}")),
+                      eln=bool(wl.get(f"elbow_line_{side}")) and self._lat is not None,
+                      rot=bool(wl.get("shoulder_rot")) and self._thor is not None,
                       prev=prev is not None, win=prev_w is not None)
             lat = self._lat if self._lat is not None else np.zeros(3)
             row = np.concatenate([g["u"], g["e1"], g["e2"], g["Tc"], g["T"], g["a"][:, None], g["h"][:, None],
@@ -645,11 +681,12 @@ def builder_class(Builder, device="cuda", log=print):
             wlo = whi = 0.0
             if prev_w is not None:
                 wlo, whi = prev_w[0] - np.radians(prev_w[1]), prev_w[0] + np.radians(prev_w[1])
-            sc = np.array([st, wlo, whi, prev or 0.0, tw_ref or 0.0])
+            thor = self._thor if self._thor is not None else (np.zeros(3), np.zeros(3))
+            sc = np.r_[st, wlo, whi, prev or 0.0, tw_ref or 0.0, thor[0], thor[1]]
             res = self._run(cf, row, np.ascontiguousarray(np.broadcast_to(phis, (B, len(phis)))), sc)
             return res[:, 0], res[:, 1], g
 
-        def _window(self, side, wl, prev):
+        def _window(self, side, wl, prev, ms_rule=None):
             """best_pole's search window: the grid of angles, the ternary step and the clamp (as anim_build)."""
             ms = wl.get("max_step_deg")
             if ms:
@@ -657,6 +694,8 @@ def builder_class(Builder, device="cuda", log=print):
             guide = getattr(self, "_guide", {}).get(side)
             if guide is not None and ms and self._step_scale == 1.0:
                 ms = float(getattr(self, "_guide_step", None) or ms)
+                if ms_rule is not None:
+                    ms = min(ms, ms_rule)
                 gg = float(guide)
                 if prev is None:
                     mid = gg
@@ -667,6 +706,8 @@ def builder_class(Builder, device="cuda", log=print):
                 st = np.radians(ms / 16.0)
                 prev_w = (mid, 0.5 * ms)
             elif prev is not None and ms:
+                if ms_rule is not None:
+                    ms = min(ms, ms_rule)
                 prev_w = (prev, ms)
                 phis = prev + np.radians(np.linspace(-ms, ms, 9))
                 st = np.radians(ms / 8.0)
@@ -677,11 +718,24 @@ def builder_class(Builder, device="cuda", log=print):
             return phis, st, prev_w
 
         def best_pole(self, side, S, H, hint, chest, commit=True):
+            if getattr(self, "_rec_grid", None) is not None and commit:
+                # the bake's first pass records the cost grid with the CPU's cost (anim_build.record_grid)
+                Builder.best_pole(self, side, S, H, hint, chest, commit=True, grid_only=True)
+            if getattr(self, "_force", None) and getattr(self, "_frame", None) is not None:
+                # the bake's second pass (anim_build.forced_phi): the smoothed elbow direction, no search
+                g = self._setup(side, S, H[None], hint)
+                fph = self.forced_phi(side, g["u"][0], g["e1"][0], g["e2"][0], self._phi.get(side))
+                if fph is not None:
+                    self.last_cost = 0.0
+                    if commit:
+                        self._phi[side] = fph
+                    return S + g["a"][0] * g["u"][0] + 0.3 * (np.cos(fph) * g["e1"][0] + np.sin(fph) * g["e2"][0])
             phi, cost, g = self._search(side, S, H[None], hint, chest)
             phi = float(phi[0])
             self.last_cost = float(cost[0])
             if commit:
                 self._phi[side] = phi
+                self.note_elbow(side, phi, g["e1"][0], g["e2"][0], g["T"][0])
             return S + g["a"][0] * g["u"][0] + 0.3 * (np.cos(phi) * g["e1"][0] + np.sin(phi) * g["e2"][0])
 
         def butt_roll(self, Mrod, W, hint):

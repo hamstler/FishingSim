@@ -31,6 +31,8 @@ namespace FishingSim.Game
                 yield break;
             }
             AnglerMotion.SmokeLog = true;
+            // the elbow trace: the first person's frames from here to the anglers by the water
+            AnglerMotion.TraceFirstPerson = true;
             Rod.ApplyTackle();
             Day.SetWeatherNow(Core.Weather.Clear);
             Day.Hour = 12f;
@@ -217,7 +219,10 @@ namespace FishingSim.Game
                 yield return null;
                 Debug.Log("SMOKE " + npc.Audit());
                 Debug.Log("SMOKE angler gear: " + npc.GearReport() + "; " + Rod.GearReport());
-                // the cast on cue, then the cycle: a picture every half second (a short sequence)
+                // the cast on cue, then the cycle: a picture every half second (a short sequence); the elbow trace
+                // follows him (his clips and their crossfades) instead of the first person
+                AnglerMotion.TraceFirstPerson = false;
+                AnglerMotion.TraceNpc = npc;
                 npc.Begin(AnglerMotion.Pose.CastPrep);
                 for (int k = 0; k < 28; k++)
                 {
@@ -356,6 +361,11 @@ namespace FishingSim.Game
                     }
                     side.fieldOfView = 45f;
                 }
+                // the trace ends before the poses are held still
+                AnglerMotion.TraceNpc = null;
+                AnglerMotion.TraceFirstPerson = false;
+                if (System.Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR") is { Length: > 0 } traceDir)
+                    AnglerMotion.WriteTraces(traceDir);
                 // FISHSIM_ANGLER_TURN=1: every pose held still and seen from eight sides (0 = in front of him, 90 = his
                 // right, 180 = behind, 270 = his left), the whole figure, for the review of each pose
                 if (System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_TURN") == "1")

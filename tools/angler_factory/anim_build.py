@@ -87,10 +87,17 @@ def game_cast(power, weight_g=10.0, cast_mult=1.0, height=1.6):
 
 # ------------------------------------------------------------------ keys and channels
 class Track:
-    """Named numeric channels keyed at times; values between keys by monotone cubic (no overshoot)."""
+    """Named numeric channels keyed at times; values between keys by monotone cubic (no overshoot), then averaged
+    over a Hann window SMOOTH_S wide (spec track_smooth_s; the anatomy rules' D, minimum jerk: the monotone cubic's
+    acceleration jumps at every key, which read as a one-frame jerk; the window turns each jump into a ramp). A loop
+    clip's track (period = its length) wraps round its seam; any other is continued past its ends by odd reflection,
+    so its first and last values stay exactly what was keyed."""
+    SMOOTH_S = 0.0
+    TAPS = 9
 
     def __init__(self):
         self.keys = {}          # channel -> list of (t, value)
+        self.period = None
 
     def key(self, t, **vals):
         for k, v in vals.items():
@@ -104,16 +111,41 @@ class Track:
         ks = sorted(ks, key=lambda x: x[0])
         ts = np.array([k[0] for k in ks])
         vs = np.stack([k[1] for k in ks])
-        if len(ks) == 1 or t <= ts[0]:
-            return vs[0]
-        if t >= ts[-1]:
-            return vs[-1]
-        # repeated times: a step
-        _, uniq = np.unique(ts, return_index=True)
-        ts, vs = ts[uniq], vs[uniq]
+        if len(ks) > 1:
+            # repeated times: a step (the first value keyed at that time)
+            _, uniq = np.unique(ts, return_index=True)
+            ts, vs = ts[uniq], vs[uniq]
         if len(ts) == 1:
             return vs[0]
-        return PchipInterpolator(ts, vs, axis=0)(t)
+        w = Track.SMOOTH_S
+        if w <= 0.0:
+            if t <= ts[0]:
+                return vs[0]
+            if t >= ts[-1]:
+                return vs[-1]
+            return PchipInterpolator(ts, vs, axis=0)(t)
+        f = PchipInterpolator(ts, vs, axis=0)
+        off = np.linspace(-0.5 * w, 0.5 * w, Track.TAPS + 2)[1:-1]
+        k = np.cos(np.pi * off / w) ** 2
+        k /= k.sum()
+        tt = t + off
+        if self.period:
+            # a channel that runs on through the loop (the crank's turns, the spool's slip) carries its gain per period
+            # past the seam; keys that do not span the period are held outside them, as before
+            P = self.period
+            n = np.floor(tt / P)
+            v = f(np.clip(tt - n * P, ts[0], ts[-1]))
+            if ts[0] <= 1e-6 and ts[-1] >= P - 1e-6:
+                v = v + n.reshape((-1,) + (1,) * (v.ndim - 1)) * (vs[-1] - vs[0])
+            return np.tensordot(k, v, axes=1)
+        lo, hi = ts[0], ts[-1]
+        v = f(np.clip(tt, lo, hi))
+        below, above = tt < lo, tt > hi
+        if below.any():
+            v[below] = 2.0 * vs[0] - f(np.clip(2.0 * lo - tt[below], lo, hi))
+        if above.any():
+            v[above] = 2.0 * vs[-1] - f(np.clip(2.0 * hi - tt[above], lo, hi))
+        return np.tensordot(k, v, axes=1)
 
 
 # ------------------------------------------------------------------ the builder
@@ -123,6 +155,12 @@ class Builder:
         self.out = out
         self.log = log
         self.rig = ac.Rig(resolve(spec["skeleton"]))
+        Track.SMOOTH_S = float(spec.get("track_smooth_s", 0.0))
+        rw_ = self.rig.rest_world
+        k_ = [rw_[self.rig.index[f"{b}_l"]][:3, 3] for b in ("thigh", "calf", "foot")]
+        # the knee's bend in the rest pose (the QA measures its hinge from there): 6.4 deg on the v03 skeleton
+        self.knee_rest_bend = 180.0 - float(np.degrees(np.arccos(np.clip(np.dot(ac.unit(k_[0] - k_[1]),
+                                                                                  ac.unit(k_[2] - k_[1])), -1, 1))))
         self.rod = ac.Rod(resolve(spec["rod"]["glb"]), resolve(spec["rod"].get("json", "")))
         self.reel = ac.Reel(resolve(spec["reel"]["glb"]), spec["reel"].get("level", "L1"))
         self.reel_in_rod = self.reel.place_on(self.rod.points["ReelMount"])
@@ -150,8 +188,10 @@ class Builder:
         self._pole = {}
         self._torso = None
         self._lat = None
+        self._thor = None               # the thorax's up and forward (the anatomy QA's frame for the humerus's rotation)
         self._swivel_over = {}          # the clip's own swivel settings (its spec entry's "swivel"), over the global ones
         self._body_cache = {}
+        self._body_delta = {}
         self._step_scale = 1.0          # the pose solver lets the elbow swing as far as the frames between its keys do
         self.terms = {}
         self.load_solved()
@@ -240,7 +280,35 @@ class Builder:
 
     # ---------------- the base body
     def idle(self, t):
-        """Idle_Loop's local pose at time t (s), the pelvis's vertical scaled like the game's PelvisFit."""
+        """Idle_Loop's local pose at time t (s), the pelvis's vertical scaled like the game's PelvisFit; with
+        track_smooth_s averaged over the same Hann window as the keyed channels (the loop's own seam and its keys'
+        steps in acceleration read as jerks of the calves and the hands), on a grid of 2000 times a cycle."""
+        w = Track.SMOOTH_S
+        if w <= 0.0:
+            return self.idle_raw(t)
+        q = int(round(((t / self.idle_len) % 1.0) * 2000)) % 2000
+        cache = self.__dict__.setdefault("_idle_cache", {})
+        hit = cache.get(q)
+        if hit is None:
+            tc = q / 2000.0 * self.idle_len
+            off = np.linspace(-0.5 * w, 0.5 * w, Track.TAPS + 2)[1:-1]
+            k = np.cos(np.pi * off / w) ** 2
+            k /= k.sum()
+            locs = np.stack([np.stack(self.idle_raw(tc + o)) for o in off])        # (taps, J, 4, 4)
+            M = np.tensordot(k, locs, axes=1)
+            U, _, Vt = np.linalg.svd(M[:, :3, :3])
+            R = U @ Vt
+            bad = np.linalg.det(R) < 0
+            if bad.any():
+                U[bad, :, -1] *= -1.0
+                R = U @ Vt
+            M[:, :3, :3] = R
+            M[:, 3, :] = [0.0, 0.0, 0.0, 1.0]
+            hit = M
+            cache[q] = hit
+        return [m.copy() for m in hit]
+
+    def idle_raw(self, t):
         frac = (t / self.idle_len) % 1.0
         loc = self.anims.sample(self.rig.model, "Idle_Loop", frac, 1.0)
         pi = self.rig.pelvis
@@ -295,10 +363,20 @@ class Builder:
         sp = self.spec
         shift = np.asarray(tr("pelvis", t, np.zeros(3)), float)
         yaw, lean, side = (float(v) for v in tr("torso", t, np.zeros(3)))
-        key = (round(float(base_t), 5), tuple(np.round(shift, 6)), round(yaw, 4), round(lean, 4), round(side, 4))
+        kmax = tr("knee_max", t, None)
+        kmax = None if kmax is None else float(kmax)
+        # the bake's second pass (bake_smooth.pelvis_s): the knee limiter's pelvis move given per frame (the first
+        # pass's moves smoothed), the limiter then adds only what that still misses
+        fd = None
+        fpz = getattr(self, "_force_pelvis", None)
+        if fpz is not None and getattr(self, "_frame", None) is not None:
+            fd = np.asarray(fpz[self._frame], float)
+        key = (round(float(base_t), 5), tuple(np.round(shift, 6)), round(yaw, 4), round(lean, 4), round(side, 4),
+               None if kmax is None else round(kmax, 3), None if fd is None else tuple(np.round(fd, 6)))
         hit = self._body_cache.get(key)
         if hit is not None:
             local, legs, torso = hit
+            self._last_delta = self._body_delta.get(key, np.zeros(3))
             return [m.copy() for m in local], legs, torso
         local = self.idle(base_t)
         pi = rig.pelvis
@@ -317,6 +395,69 @@ class Builder:
                 ac.rot([0.0, 0.0, 1.0], -s * side * DEG) @ W[i][:3, :3]
             rig.set_world_rot(local, W, b, Rw)
             W = rig.world(local)
+        # the knees' bend at most kmax (deg, the knee's hinge from its rest bend, as the anatomy rules' QA measures it;
+        # stance.knee_max_deg, a clip's own knee_max_deg) and no leg past stance.leg_reach_max of its length: the
+        # pelvis moves the least way that meets both (alternate projections: straight up for a knee too bent,
+        # towards the foot for a leg too straight; round 29: 33-39 deg in the fight's low pump, the cast's
+        # preparation and the hand on the bail; round 30's lift alone straightened the other leg to 0.998)
+        if kmax is not None:
+            rmax = float(sp.get("stance", {}).get("leg_reach_max", 0.975))
+            lim_ = {}
+            for s_ in "lr":
+                L1, L2 = rig.len[f"thigh_{s_}"], rig.len[f"calf_{s_}"]
+                th = np.radians(kmax + self.knee_rest_bend)
+                lim_[s_] = (np.sqrt(L1 * L1 + L2 * L2 + 2.0 * L1 * L2 * np.cos(th)), rmax * (L1 + L2),
+                            W[rig.index[f"thigh_{s_}"]][:3, 3] - self.feet[s_][0])
+            # soft edges (stance.knee_soft_m, m of the leg's length: a softplus): the hard limit kinked the pelvis's
+            # path where a knee crossed it and the calves jerked 15-140x their clip's median (round 30)
+            wsoft = float(sp.get("stance", {}).get("knee_soft_m", 0.0))
+
+            def soft(x):
+                return wsoft * np.logaddexp(0.0, x / wsoft) if wsoft > 0.0 else max(0.0, x)
+            delta = np.zeros(3) if fd is None else fd.copy()
+            # (from a given move the projections may start far from both limits' fixed point: more rounds)
+            for _ in range((3 if fd is None else 10) if wsoft > 0.0 else 24):
+                moved = False
+                for s_, (dmin, dmax, v0) in lim_.items():
+                    v = v0 + delta
+                    n_ = np.linalg.norm(v)
+                    # one signed correction, continuous through zero (two separate branches toggled frame to frame
+                    # where both limits lie a few mm apart: the hold's legs, 7 mm)
+                    c_ = soft(dmin - n_) - soft(n_ - dmax)
+                    if c_ > 1e-5 and (n_ + c_) ** 2 > v[0] ** 2 + v[2] ** 2:
+                        delta[1] += -v[1] + np.sqrt((n_ + c_) ** 2 - v[0] ** 2 - v[2] ** 2)
+                        moved = True
+                    elif c_ < -1e-5:
+                        delta += v * (c_ / n_)
+                        moved = True
+                if not moved:
+                    break
+            # where the straight lift cannot meet both legs (one knee too bent while the other leg is at its reach:
+            # round 31's hand on the bail, 29 deg), each leg's own correction along its hip-ankle line (projections
+            # onto the two spherical shells; the hips may then shift sideways or back, as a body leaning over
+            # does)
+            def miss(dl):
+                return max(abs(soft(dmin - np.linalg.norm(v0 + dl)) - soft(np.linalg.norm(v0 + dl) - dmax))
+                           for dmin, dmax, v0 in lim_.values())
+            if miss(delta) > 1e-3:
+                for _ in range(40):
+                    for s_, (dmin, dmax, v0) in lim_.items():
+                        v = v0 + delta
+                        n_ = np.linalg.norm(v)
+                        c_ = soft(dmin - n_) - soft(n_ - dmax)
+                        delta += v * (c_ / n_)
+                    if miss(delta) <= 2e-4:
+                        break
+            if os.environ.get("ANIM_KNEE_DEBUG"):
+                print(f"[knee] base_t {base_t:.3f} delta mm {np.round(delta * 1000, 2)} " + " ".join(
+                    f"{s_}: {np.linalg.norm(v0) * 1000:.1f} [{dmin * 1000:.1f}, {dmax * 1000:.1f}]"
+                    for s_, (dmin, dmax, v0) in lim_.items()))
+            self._last_delta = delta.copy()
+            if np.linalg.norm(delta) > 1e-5:
+                Wp = W[pi].copy()
+                Wp[:3, 3] += delta
+                local[pi] = np.linalg.inv(W[rig.parent[pi]]) @ Wp
+                W = rig.world(local)
         # legs: feet planted
         legs = {}
         for s_ in "lr":
@@ -330,6 +471,7 @@ class Builder:
         if len(self._body_cache) > 4000:
             self._body_cache.clear()
         self._body_cache[key] = ([m.copy() for m in local], legs, torso)
+        self._body_delta[key] = np.array(getattr(self, "_last_delta", np.zeros(3)) if kmax is not None else np.zeros(3))
         return local, legs, torso
 
     def evaluate(self, tr, t, base_t=None, dry=False):
@@ -380,7 +522,16 @@ class Builder:
             elif w_ > 1e-4 and n_ != "left_free":
                 frames.append((self.anchor(n_, Mrod, theta, bail, drag, float(tr("drag_catch", t, 0.0))), w_))
             elif w_ > 1e-4:
-                free = tr("left_free", t)          # [x, y, z, fingers xyz, palm normal xyz] in the world
+                free = np.array(tr("left_free", t), float)   # [x, y, z, fingers xyz, palm normal xyz] in the world
+                frm = sp.get("free_reach_max")
+                if frm:
+                    # a free hand's world target never beyond frm of the arm's length from the shoulder (round 31: the
+                    # casts' knee limit lifted the body, the hand by the thigh lay 1.07 arm lengths away)
+                    sh_ = W[rig.index["upperarm_l"]][:3, 3]
+                    Lr = frm * (rig.len["upperarm_l"] + rig.len["lowerarm_l"])
+                    dv = free[:3] - sh_
+                    if np.linalg.norm(dv) > Lr:
+                        free[:3] = sh_ + dv * (Lr / np.linalg.norm(dv))
                 fy = ac.unit(free[3:6])
                 px = free[6:9] - np.dot(free[6:9], fy) * fy
                 px = ac.unit(px) * np.sign(self.hand_l_pn[0])
@@ -403,21 +554,69 @@ class Builder:
         arms = {}
         chest = W[rig.index["spine_03"]][:3, 3]
         self._lat = ac.unit(W[rig.index["clavicle_r"]][:3, 3] - W[rig.index["clavicle_l"]][:3, 3])
+        Rt_ = W[rig.index["spine_03"]][:3, :3] @ rig.rest_world[rig.index["spine_03"]][:3, :3].T
+        self._thor = (Rt_[:, 1].copy(), Rt_[:, 2].copy())
         # in a transit from the first frame the weights mix (0.991-0.995 there already moves the hand a few mm towards
         # the next grip: land_hand's index went 2 mm into the knob on its way to the fish, unchecked as "held")
         moving = float(np.max(left_w)) < 0.999
         # the swivel the pose solver left at its keys (between them interpolated): the frame-by-frame search
         # follows it, so the baked frames meet the very poses the solver judged
         self._guide = {s_: tr(f"swivel_{s_}", t, None) for s_ in "rl"}
+        sw_cost = {}
         for s_, Hw, po in (("r", Rh, poles[:3]), ("l", Lh, poles[3:6])):
             sh = W[rig.index[f"upperarm_{s_}"]][:3, 3]
             pole = self.best_pole(s_, sh, Hw, sh + po, chest)
+            sw_cost[s_] = float(self.last_cost)
             self._pole[s_] = pole
             arms[s_] = ac.two_bone(rig, local, W, f"upperarm_{s_}", f"lowerarm_{s_}", f"hand_{s_}", Hw[:3, 3],
                                    pole, Hw[:3, :3], sp["forearm_twist"], twist_ref=self._phi.get(f"tw_{s_}"))
             # the forearm's twist carried from frame to frame with the swivel (and cached with it by the solver)
             self._phi[f"tw_{s_}"] = arms[s_]["twist"]
             W = rig.world(local)
+        # the shoulder girdle's rhythm (the anatomy rules' F): the clavicle rises with the humerus's elevation above
+        # from_deg (in the thorax's frame, from the arm hanging), rhythm deg per deg, never below the base's own
+        # shoulder; the arms then reach their hands again from the moved shoulders with the same elbow poles
+        rh = sp["clavicle"].get("rhythm")
+        if rh:
+            ix = rig.index
+            Rt = W[ix["spine_03"]][:3, :3] @ rig.rest_world[ix["spine_03"]][:3, :3].T
+            up_t = Rt[:, 1]
+            moved = False
+            S_before = {s_: W[ix[f"upperarm_{s_}"]][:3, 3].copy() for s_ in "rl"}
+            for s_ in "rl":
+                S_, E_ = W[ix[f"upperarm_{s_}"]][:3, 3], W[ix[f"lowerarm_{s_}"]][:3, 3]
+                elev = float(np.degrees(np.arccos(np.clip(-np.dot(ac.unit(E_ - S_), up_t), -1.0, 1.0))))
+                want = rh * max(0.0, elev - sp["clavicle"]["rhythm_from_deg"])
+                c = ix[f"clavicle_{s_}"]
+                o = local[ix[f"upperarm_{s_}"]][:3, 3]
+                Rw = W[c][:3, :3]
+                c0 = ac.unit(rig.rest_world[ix[f"upperarm_{s_}"]][:3, 3] - rig.rest_world[c][:3, 3])
+                r0 = float(np.degrees(np.arcsin(np.clip(c0[1], -1.0, 1.0))))
+
+                def rise(th):
+                    v = ac.unit(Rw @ ac.rot([1.0, 0.0, 0.0], th) @ o)
+                    return float(np.degrees(np.arcsin(np.clip(np.dot(v, up_t), -1.0, 1.0)))) - r0
+                cur = rise(0.0)
+                if want - cur > 0.05:
+                    th = 0.0
+                    for _ in range(5):
+                        g = (rise(th + 1e-3) - rise(th)) / 1e-3
+                        if abs(g) < 1e-6:
+                            break
+                        th += (want - rise(th)) / g
+                    local[c][:3, :3] = local[c][:3, :3] @ ac.rot([1.0, 0.0, 0.0], th)
+                    moved = True
+            if moved:
+                W = rig.world(local)
+                for s_, Hw in (("r", Rh), ("l", Lh)):
+                    # the pole point moves with the shoulder (left in place, the elbow's plane turned with the
+                    # shoulder's rise: up to ~4 deg of swivel a frame the swivel search never saw)
+                    self._pole[s_] = self._pole[s_] + (W[ix[f"upperarm_{s_}"]][:3, 3] - S_before[s_])
+                    arms[s_] = ac.two_bone(rig, local, W, f"upperarm_{s_}", f"lowerarm_{s_}", f"hand_{s_}", Hw[:3, 3],
+                                           self._pole[s_], Hw[:3, :3], sp["forearm_twist"],
+                                           twist_ref=self._phi.get(f"tw_{s_}"))
+                    self._phi[f"tw_{s_}"] = arms[s_]["twist"]
+                    W = rig.world(local)
         # the left hand in motion between grips: its wrist kept within the comfortable range (the hand turns on
         # the way, the slerp of two grips' attitudes can ask for a bend no wrist makes)
         wc = sp.get("wrist_carry")
@@ -434,7 +633,8 @@ class Builder:
                 self._phi["tw_l"] = arms["l"]["twist"]
                 W = rig.world(local)
         if dry:
-            self.terms = dict(push=float(np.linalg.norm(push)), fore={s_: self.forearm_depth(W, s_) for s_ in "lr"})
+            self.terms = dict(push=float(np.linalg.norm(push)), fore={s_: self.forearm_depth(W, s_) for s_ in "lr"},
+                              swivel=sw_cost)
             return dict(local=local, W=W, Mrod=Mrod, arms={k: dict(reach=v["reach"]) for k, v in arms.items()})
         # fingers
         rnames = ["right_seat", "right_hook", "right_hold", "right_release"]
@@ -455,8 +655,36 @@ class Builder:
                     local[b_][:3, :3] = local[b_][:3, :3] @ ac.rot([1.0, 0.0, 0.0], grab * a_ * DEG)
         # clearance: the left hand pushed off the rod and reel where a blend or a held grip sinks it in
         cl = sp.get("clearance")
+        # the last frame's push carried on (clearance.carry of it a frame, in the rod's frame, before this frame's own
+        # search adds what is still missing): the hand leaves the gear and comes back to its grip smoothly (round 30:
+        # a fresh search each frame chose a new way out and the hand zigzagged 14/40 mm a frame, up to 83 mm in one)
+        carry = None
+        # a held grip is a contact by design: the carry fades out as the hand settles into it (clearance.carry_fade
+        # of the largest grip weight's way from 1; round 31: carried on into the knob, the index stood 13 mm off it
+        # and the overhead casts' left arm reached 1.07 of its length on the way back to the knob)
+        gate = 1.0
+        if cl and cl.get("carry_fade"):
+            gate = float(np.clip((1.0 - float(np.max(left_w))) / cl["carry_fade"], 0.0, 1.0))
+            gate = gate * gate * (3.0 - 2.0 * gate)
+        fpush = getattr(self, "_force_push", None)
+        fr_ = getattr(self, "_frame", None)
+        if fpush is not None and fr_ is not None:
+            carry = Mrod[:3, :3] @ (fpush[fr_] * gate)
+        elif cl and cl.get("carry") and getattr(self, "_clr_prev", None) is not None:
+            carry = Mrod[:3, :3] @ (self._clr_prev * float(cl["carry"]) * gate)
+        if carry is not None and np.linalg.norm(carry) < 2e-4:
+            carry = None
+        pushed = np.zeros(3)
+        if carry is not None:
+            W = rig.world(local)
+            Lh = Lh.copy()
+            Lh[:3, 3] = Lh[:3, 3] + carry
+            pushed = pushed + carry
+            arms["l"] = ac.two_bone(rig, local, W, "upperarm_l", "lowerarm_l", "hand_l", Lh[:3, 3], self._pole["l"],
+                                    W[rig.index["hand_l"]][:3, :3], sp["forearm_twist"], twist_ref=self._phi.get("tw_l"))
+            self._phi["tw_l"] = arms["l"]["twist"]
         # also while the hand rides the bail (it turns with the wire, past the drag knob and the spool's lip)
-        if cl and (moving or left_w[2] > 1e-4):
+        if cl and (moving or left_w[2] > 1e-4 or carry is not None):
             # the hand moved off the gear as a whole along the transit's way out (left_away, the rod's frame), by
             # the least distance that clears every vertex of it (the skin taken as rigid for the search: the IK
             # keeps the hand's turn); the surface's normal at the deepest point only where that way does not clear
@@ -536,10 +764,17 @@ class Builder:
                     break
                 Lh = Lh.copy()
                 Lh[:3, 3] = Lh[:3, 3] + shift
+                pushed = pushed + shift
                 Rkeep = W[rig.index["hand_l"]][:3, :3]
                 arms["l"] = ac.two_bone(rig, local, W, "upperarm_l", "lowerarm_l", "hand_l", Lh[:3, 3],
                                         self._pole["l"], Rkeep, sp["forearm_twist"], twist_ref=self._phi.get("tw_l"))
                 self._phi["tw_l"] = arms["l"]["twist"]
+        if cl:
+            self._clr_prev = Mrod[:3, :3].T @ pushed
+            rp = getattr(self, "_rec_push", None)
+            if rp is not None:
+                rp.append(self._clr_prev.copy())
+        self.note_final(rig.world(local))
         # head
         W = rig.world(local)
         look = tr("look", t)
@@ -577,7 +812,92 @@ class Builder:
             out = max(out, float(np.clip(rad2 - dq2, 0.0, None).max()))
         return out
 
-    def best_pole(self, side, S, H, hint, chest, commit=True):
+    def carried_prev(self, side, prev, u, e1, e2, T, h):
+        """In the bake (swivel.rule_step): the last frame's elbow direction carried onto this frame's shoulder-wrist
+        axis, as an angle in this frame's (e1, e2), i.e. the anatomy QA's swivel, and how far it may turn this frame:
+        rule_step x the QA's limit (qa.motion.elbow: swivel_slow_deg / swivel_fast_deg by the wrist's speed, and the
+        elbow's speed <= speed_ratio x the wrist's + speed_add_ms over h, its distance from the line). The solver's
+        own phi follows the pole's hint, which turns with the pose: round 30's elbows turned 4.3-21.7 deg a frame
+        against the QA's 4 while the bake kept phi within 3-6."""
+        rs = self.spec["swivel"].get("rule_step")
+        if not rs or not getattr(self, "_baking", False) or self._step_scale != 1.0:
+            return prev, None
+        pvp, tp = self._elbow_prev.get(side, (None, None))
+        if pvp is None:
+            return prev, None
+        pc = pvp - np.dot(pvp, u) * u
+        if np.linalg.norm(pc) < 1e-6:
+            return prev, None
+        ph = float(np.arctan2(np.dot(pc, e2), np.dot(pc, e1)))
+        if prev is not None:
+            ph = prev + ((ph - prev + np.pi) % (2.0 * np.pi) - np.pi)
+        el = self.spec["qa"]["motion"]["elbow"]
+        v = float(np.linalg.norm(T - tp)) * self.fps
+        ms = el["swivel_fast_deg"] if v >= el["fast_hand_ms"] else el["swivel_slow_deg"]
+        if h > 0.03:
+            ms = min(ms, np.degrees((el["speed_ratio"] * v + el["speed_add_ms"]) / (h * self.fps)))
+        return ph, max(0.5, rs * ms)
+
+    def note_elbow(self, side, phi, e1, e2, T):
+        """(kept for the GPU port's call; the bake now records the final elbow at the frame's end: note_final)"""
+        return None
+
+    def note_final(self, W):
+        """In the bake: each elbow's final direction off its shoulder-wrist line as the anatomy QA measures it (the
+        shoulder may have risen with the clavicle and the left hand moved off the gear after best_pole chose the
+        swivel), for the next frame's carried swivel (carried_prev) and the smoothing pass (bake_smooth)."""
+        if not getattr(self, "_baking", False):
+            return
+        ix = self.rig.index
+        for s_ in "rl":
+            S_, E_, H_ = (W[ix[f"{b_}_{s_}"]][:3, 3] for b_ in ("upperarm", "lowerarm", "hand"))
+            w_ = ac.unit(H_ - S_)
+            off = E_ - S_ - np.dot(E_ - S_, w_) * w_
+            h_ = float(np.linalg.norm(off))
+            if h_ > 1e-6:
+                self._elbow_prev[s_] = (off / h_, H_.copy())
+            rec = getattr(self, "_rec", None)
+            if rec is not None:
+                rec[s_].append(off.copy())
+
+    def forced_phi(self, side, u, e1, e2, prev):
+        """The bake's second pass (bake_smooth.swivel_s): the elbow's direction given per frame (the first pass's
+        final directions smoothed over time), as a swivel angle in this frame's (e1, e2); None = search."""
+        fz = getattr(self, "_force", None)
+        fr = getattr(self, "_frame", None)
+        if not fz or fr is None or fz.get(side) is None:
+            return None
+        pv = fz[side][fr]
+        if pv is None or not np.all(np.isfinite(pv)):
+            return None
+        pc = pv - np.dot(pv, u) * u
+        if np.linalg.norm(pc) < 1e-6:
+            return None
+        ph = float(np.arctan2(np.dot(pc, e2), np.dot(pc, e1)))
+        if prev is not None:
+            ph = prev + ((ph - prev + np.pi) % (2.0 * np.pi) - np.pi)
+        return ph
+
+    def record_grid(self, side, cost, u, e1, e2, prev, wl, T, h):
+        """The bake's first pass (bake_smooth.swivel_s): this frame's swivel cost (best_pole's, without the steady
+        term) round the shoulder-wrist axis u on a 2-degree grid, in a reference carried from frame to frame as the
+        anatomy QA carries the elbow's direction (the last frame's reference projected onto this frame's plane), so a
+        grid step between frames is the QA's swivel change."""
+        ref = self._ref.get(side)
+        if ref is not None:
+            ref = ref - np.dot(ref, u) * u
+        ref = ac.unit(ref) if ref is not None and np.linalg.norm(ref) > 1e-6 else e1.copy()
+        self._ref[side] = ref
+        ref2 = np.cross(u, ref)
+        al = np.radians(np.arange(0.0, 360.0, 2.0))
+        dirs = np.cos(al)[:, None] * ref + np.sin(al)[:, None] * ref2
+        phis = np.arctan2(dirs @ e2, dirs @ e1)
+        cs = np.array([cost(p_) for p_ in phis])
+        if prev is not None:
+            cs -= wl["steady"] * (1.0 - np.cos(phis - prev))
+        self._rec_grid[side].append(dict(c=cs, ref=ref, u=u.copy(), T=np.array(T, float), h=float(h)))
+
+    def best_pole(self, side, S, H, hint, chest, commit=True, grid_only=False):
         """A pole point for the elbow: the swivel angle round the shoulder->wrist axis with the least cost =
         wrist flexion/extension and radial/ulnar deviation against their comfortable ranges, the elbow's distance
         into a 0.2 m cylinder round the chest, the distance from the spec's pole, the jump from the last frame."""
@@ -602,6 +922,7 @@ class Builder:
         tw_ref = self._phi.get(f"tw_{side}")
         if self._swivel_over:
             wl = {**wl, **self._swivel_over}
+        prev, ms_rule = self.carried_prev(side, prev, u, e1, e2, T, h)
 
         def cost(phi):
             pv = np.cos(phi) * e1 + np.sin(phi) * e2
@@ -629,8 +950,9 @@ class Builder:
             r = np.hypot(E[0] - chest[0], E[2] - chest[2])
             c += max(0.0, (wl["chest_r"] - r) / 0.03) ** 2
             # the elbow out from the body (swivel.elbow_out_<side>: [metres outside the shoulder joint, tolerance m]):
-            # the user wants the right arm away from the body, the elbow out and the forearm coming in to the handle,
-            # where the least wrist bend alone kept it under the shoulder (the angler faces +Z, his left is +X)
+            # added for the user's 2026-12-10 request for the right arm away from the body, which they withdrew on
+            # 2026-12-11 (elbows by natural anatomy): v06 round 29 sets no such term; kept for a clip that needs it
+            # (the angler faces +Z, his left is +X)
             eo = wl.get(f"elbow_out_{side}")
             if eo and self._lat is not None:
                 # measured across the chest (the clavicles' line), so a turned torso or an overhead cast keeps its sense
@@ -642,6 +964,37 @@ class Builder:
             el = wl.get(f"elbow_low_{side}")
             if el:
                 c += max(0.0, (el[0] - float(S[1] - E[1])) / el[1]) ** 2
+            # the anatomy rules' C1 (swivel.elbow_line_<side>: [the largest share, tolerance]): the elbow's way off
+            # the shoulder-wrist line (pv) never pointing in across the chest (its part along the clavicles' line
+            # towards the other side), and with the wrist under the shoulder never up; measured as anim_motion's QA
+            # (a third number = the term's least weight on a nearly straight arm, rising to 1 at h = 3 cm: round 31's
+            # overhead casts straightened the arm at the release, where a gate at 3 cm left the swivel free; it
+            # drifted inwards and the arm bent again in the settle with the elbow across the chest, trapped there)
+            eln = wl.get(f"elbow_line_{side}")
+            if eln and self._lat is not None and (h >= 0.03 or len(eln) > 2):
+                wt = min(1.0, max(eln[2], h / 0.03)) if len(eln) > 2 else 1.0
+                inward = -float(np.dot(pv, self._lat)) * (1.0 if side == "r" else -1.0)
+                c += wt * max(0.0, (inward - eln[0]) / eln[1]) ** 2
+                if T[1] < S[1]:
+                    c += wt * max(0.0, (float(pv[1]) - eln[0]) / eln[1]) ** 2
+            # the anatomy rules' A for the shoulder (swivel.shoulder_rot: [internal, external rotation's largest, deg;
+            # tolerance, deg; the elbow's least bend where it is judged, deg]): the humerus's rotation as the QA
+            # measures it, the forearm's direction about the humerus against the forward direction carried by the
+            # least rotation from the arm hanging down (round 30: 14 frames of 77-142 deg internal, 147-152 external)
+            shr = wl.get("shoulder_rot")
+            if shr and self._thor is not None:
+                up_, fw_ = self._thor
+                uh = ac.unit(E - S)
+                fo = ac.unit(T - E)
+                c_ = float(np.dot(-up_, uh))
+                if np.degrees(np.arccos(np.clip(np.dot(uh, fo), -1.0, 1.0))) >= shr[3] and c_ > -0.999:
+                    ax_ = np.cross(-up_, uh)
+                    axf = np.cross(ax_, fw_)
+                    nref = fw_ + axf + np.cross(ax_, axf) / (1.0 + c_)
+                    nrp = nref - np.dot(nref, uh) * uh
+                    fp = fo - np.dot(fo, uh) * uh
+                    rr = np.degrees(np.arctan2(np.dot(np.cross(nrp, fp), uh), np.dot(nrp, fp))) * (1.0 if side == "r" else -1.0)
+                    c += max(0.0, (-rr - shr[0]) / shr[2]) ** 2 + max(0.0, (rr - shr[1]) / shr[2]) ** 2
             if self._torso is not None and wl.get("forearm_radius"):
                 tree, Pt, Nt = self._torso
                 ts = np.array([0.0, 0.33, 0.66, 0.9])
@@ -661,6 +1014,16 @@ class Builder:
             if prev is not None:
                 c += wl["steady"] * (1.0 - np.cos(phi - prev))
             return c
+        if getattr(self, "_rec_grid", None) is not None and commit:
+            self.record_grid(side, cost, u, e1, e2, prev, wl, T, h)
+        if grid_only:
+            return None
+        fph = self.forced_phi(side, u, e1, e2, prev)
+        if fph is not None:
+            self.last_cost = cost(fph)
+            if commit:
+                self._phi[side] = fph
+            return S + a * u + 0.3 * (np.cos(fph) * e1 + np.sin(fph) * e2)
         ms = wl.get("max_step_deg")
         if ms:
             ms = min(180.0, ms * self._step_scale)
@@ -669,6 +1032,8 @@ class Builder:
             # follow the solver's swivel: the window's middle moves towards it at most swivel_guide.max_step_deg a
             # frame (default the swivel's own) and the search looks half a step either way of it
             ms = float(getattr(self, "_guide_step", None) or ms)
+            if ms_rule is not None:
+                ms = min(ms, ms_rule)
             g = float(guide)
             if prev is None:
                 mid = g
@@ -679,6 +1044,8 @@ class Builder:
             st = np.radians(ms / 16.0)
             prev_w = (mid, 0.5 * ms)
         elif prev is not None and ms:
+            if ms_rule is not None:
+                ms = min(ms, ms_rule)
             prev_w = (prev, ms)
             # the elbow swings at most max_step_deg round the shoulder-wrist line a frame (no flip to another
             # branch: the wrist's excess cost draws it over in steps)
@@ -703,6 +1070,7 @@ class Builder:
         self.last_cost = cost(phi)
         if commit:
             self._phi[side] = phi
+            self.note_elbow(side, phi, e1, e2, T)
         return S + a * u + 0.3 * (np.cos(phi) * e1 + np.sin(phi) * e2)
 
     def butt_roll(self, Mrod, W, hint):
@@ -712,6 +1080,8 @@ class Builder:
         sh = W[rig.index["upperarm_l"]][:3, 3]
         chest = W[rig.index["spine_03"]][:3, 3]
         self._lat = ac.unit(W[rig.index["clavicle_r"]][:3, 3] - W[rig.index["clavicle_l"]][:3, 3])
+        Rt_ = W[rig.index["spine_03"]][:3, :3] @ rig.rest_world[rig.index["spine_03"]][:3, :3].T
+        self._thor = (Rt_[:, 1].copy(), Rt_[:, 2].copy())
         G = self.grips["left_butt"]["G"]
         rl = self.spec["butt_roll"]
         prev = self._roll
@@ -868,6 +1238,7 @@ class Builder:
                 x = np.array(hit["x"])
             else:
                 tt = Track()
+                tt.period = tr.period
                 tt.keys = {c: list(v) for c, v in tr.keys.items()}
 
                 def cost(x, terms=False):
@@ -891,6 +1262,13 @@ class Builder:
                         c += (self.terms["fore"][s_] / ps["fore_m"]) ** 2
                         info[s_] = (round(fl, 1), round(dv, 1), round(reach, 3), round(self.terms["fore"][s_] * 1000, 1))
                     c += (self.terms["push"] / ps["push_m"]) ** 2
+                    # the elbows' own cost at the swivel they took (pose_solver.swivel_weight): a rod move that eases
+                    # one wrist must not buy it with the other arm's elbow (round 30's reel: rolling the rod 4-5 deg
+                    # for the left wrist on the crank lifted the right elbow from 134 to 16-45 mm under the shoulder)
+                    if ps.get("swivel_weight"):
+                        c += ps["swivel_weight"] * sum(self.terms["swivel"].values())
+                        if terms:
+                            info["swivel"] = {k_: round(v_, 2) for k_, v_ in self.terms["swivel"].items()}
                     c += float(((x[:3] / ps["scale_m"]) ** 2).sum()) + (x[3] / ps["scale_roll_deg"]) ** 2
                     if cont is not None:
                         c += float((((x[:3] - cont[0][:3]) / cont[1]) ** 2).sum()) + ((x[3] - cont[0][3]) / cont[2]) ** 2
@@ -933,6 +1311,7 @@ class Builder:
                 out_ypr.append((tk, base_ypr + np.array([0.0, 0.0, x[3]])))
                 continue
             tt = Track()
+            tt.period = tr.period
             tt.keys = {c: list(v) for c, v in tr.keys.items()}
             tt.keys["rod_at"] = [(tk, base_at + x[:3])]
             tt.keys["rod_ypr"] = [(tk, base_ypr + np.array([0.0, 0.0, x[3]]))]
@@ -947,6 +1326,14 @@ class Builder:
             prev, t_prev = x.copy(), tk
             out_at.append((tk, base_at + x[:3]))
             out_ypr.append((tk, base_ypr + np.array([0.0, 0.0, x[3]])))
+        if loop_ and len(out_at) > 1 and abs(out_at[-1][0] - L_) < 1e-6 and abs(out_at[0][0]) < 1e-6:
+            # a loop's last key is its first (solved apart, they differed by a few mm and degrees: a jump at the seam)
+            out_at[-1] = (out_at[-1][0], out_at[0][1])
+            out_ypr[-1] = (out_ypr[-1][0], out_ypr[0][1])
+            for s_ in "rl":
+                if len(swiv[s_]) > 1:
+                    a0, a1 = float(swiv[s_][0][1]), float(swiv[s_][-1][1])
+                    swiv[s_][-1] = (swiv[s_][-1][0], np.asarray(a0 + 2.0 * np.pi * np.round((a1 - a0) / (2.0 * np.pi))))
         tr.keys["rod_at"] = out_at
         tr.keys["rod_ypr"] = out_ypr
         for s_ in "rl":
@@ -963,7 +1350,7 @@ class Builder:
     FINGER_ONLY = (("left_knob", "tuck"), ("right_seat", "thumb_height"), ("right_seat", "thumb_ahead"),
                    ("right_seat", "hook_out"), ("right_seat", "hook_along"),
                    ("right_seat", "hook_up"), ("right_seat", "hook_via"),
-                   ("right_seat", "hook_via_gain"))
+                   ("right_seat", "hook_via_gain"), ("left_free", "flex"))
 
     @staticmethod
     def no_status(v):
@@ -976,6 +1363,8 @@ class Builder:
 
     def grips_for_solver(self):
         gs = copy.deepcopy(self.spec["grips"])
+        gs.pop("curl_max_deg", None)
+        gs.pop("curl_max_status", None)
         for g, k in self.FINGER_ONLY:
             if isinstance(gs.get(g), dict):
                 gs[g].pop(k, None)
@@ -985,9 +1374,11 @@ class Builder:
         ps = self.spec.get("pose_solver")
         self._solver_key = hashlib.sha1(json.dumps(self.no_status(
             [ps, self.spec.get("swivel"), self.spec.get("butt_roll"), self.spec.get("rod_clearance"),
-             self.spec.get("wrist_carry"), self.spec["qa"], self.grips_for_solver(), self.spec["skeleton"],
+             self.spec.get("wrist_carry"), {k: v for k, v in self.spec["qa"].items() if k != "motion"},
+             self.grips_for_solver(), self.spec["skeleton"],
              self.spec.get("torso_share"), self.spec.get("clavicle"), self.spec.get("stance"), SOLVER_VERSION,
-             self.gear_sig]), sort_keys=True).encode()).hexdigest()[:12]
+             self.gear_sig] + ([self.spec["track_smooth_s"]] if self.spec.get("track_smooth_s") else [])),
+            sort_keys=True).encode()).hexdigest()[:12]
         self._solved = {}
         if clip:
             path = os.path.join(self.out, "pose_solve", clip + ".json")
@@ -1005,6 +1396,11 @@ class Builder:
         self._swivel_over = c.get("swivel") or {}
         fn = getattr(self, "clip_" + c.get("kind", name))
         tr, meta = fn(c)
+        if meta.get("loop"):
+            tr.period = meta["length"]
+        km = c.get("knee_max_deg", self.spec.get("stance", {}).get("knee_max_deg"))
+        if km is not None and "knee_max" not in tr.keys:
+            tr.key(0.0, knee_max=float(km))
         if c.get("pre_move"):
             self.pre_move(tr, c["pre_move"])
         if c.get("away") and "left_away" not in tr.keys:
@@ -1150,7 +1546,11 @@ class Builder:
             rel = np.array([y0, cs["release_pitch"], 0.0])
             fol = np.array([y0, cs["follow_pitch"], 0.0])
         swing = float(np.arccos(np.clip(self.rod_dir(back) @ self.rod_dir(rel), -1, 1)))
-        stroke = 2.0 * swing / omega
+        # the rod's share of the swing f = u^rod_power over the stroke (2: constant angular acceleration): its
+        # angular speed at the release, rod_power x swing / stroke, is omega
+        sq = dict(cs.get("sequence", {}))
+        sq.update(cs["side"].get("sequence", {}) if side else {})
+        stroke = float(sq.get("rod_power", 2.0)) * swing / omega
         return dict(gc=gc, v_tip=v_tip, omega=omega, back=back, rel=rel, fol=fol, swing=swing, stroke=stroke)
 
     def clip_cast(self, c):
@@ -1178,19 +1578,37 @@ class Builder:
         pd = np.asarray(self.spec["pelvis_drop"], float)
         pb = np.asarray(sc.get("pelvis_back", pd), float)
         prl = np.asarray(sc.get("pelvis_release", pd), float)
+        # forward stroke, keyed at 8 steps (the anatomy rules' E: proximal to distal). Each part's share of its way
+        # from the back position to the release is prof(u) = (1 - mix) u^2 + mix (3u^2 - 2u^3): mix 0 = constant
+        # acceleration, its speed highest at the release; mix > 0 peaks earlier (at u = (2 + 4 mix) / 12 mix) and
+        # still moves at 1 - mix of the u^2 speed at the release. cast.sequence (a side cast's own over it):
+        # rod_power (the rod's swing u^rod_power: the stroke's time from its speed at the release), seat_mix (the
+        # hand: the arm's extension), torso_mix, pelvis_mix and pelvis_lead (the weight shift's share done by the
+        # pause's end). All 0 = everything together (round 29: the hand and the trunk at full speed at the release,
+        # so the shoulder outran the hand, the elbow bent 62 -> 94 deg through the stroke and straightened only
+        # after the release, behind the wrist's flick; the pelvis started 3-4 frames after the shoulder)
+        sq = dict(cs.get("sequence", {}))
+        sq.update(sc.get("sequence", {}) if side else {})
+        p_rod = float(sq.get("rod_power", 2.0))
+        lead = float(sq.get("pelvis_lead", 0.0))
+
+        def prof(u, mix):
+            return (1.0 - mix) * u * u + mix * (3.0 * u * u - 2.0 * u ** 3)
         self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
-        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
-        # forward stroke: the swing's fraction f = u^2 (constant angular acceleration), keyed at 8 steps
+        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb + (prl - pb) * lead)
         for i in range(1, 9):
             u = i / 8.0
-            f = u * u
+            f = u ** p_rod
+            fs = prof(u, float(sq.get("seat_mix", 0.0)))
+            ft = prof(u, float(sq.get("torso_mix", 0.0)))
+            fp = lead + (1.0 - lead) * prof(u, float(sq.get("pelvis_mix", 0.0)))
             tt = t_pause + stroke * u
             # the seat's path bows out (stroke_arc, m, at the stroke's middle): the butt swings in front of the
             # belly, not through it
-            arc = np.asarray(sc.get("stroke_arc", [0.0, 0.0, 0.0]), float) * np.sin(np.pi * f)
-            self.pose(tr, tt, "cast_ready", rod_at=sb + (sr - sb) * f + arc,
+            arc = np.asarray(sc.get("stroke_arc", [0.0, 0.0, 0.0]), float) * np.sin(np.pi * fs)
+            self.pose(tr, tt, "cast_ready", rod_at=sb + (sr - sb) * fs + arc,
                       rod_ypr=pl["back"] + (pl["rel"] - pl["back"]) * f,
-                      torso=tb + (trl - tb) * f, pelvis=pb + (prl - pb) * f)
+                      torso=tb + (trl - tb) * ft, pelvis=pb + (prl - pb) * fp)
             tr.key(tt, load=-cs["load_release"] * c["power"] * u)
         self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=sc["torso_follow"],
                   pelvis=np.asarray(sc.get("pelvis_follow", pd), float))
@@ -1206,7 +1624,8 @@ class Builder:
         tr.key(t_rel + cs["index_open"], right=RIGHT["release"])
         # the left hand is on the knob knob_early seconds before the clip ends (v06 round 12: at 97 % of the clip it
         # was still a hand's width short of the knob, read as a hand that never arrives)
-        t_knob = t_end - float(cs.get("knob_early", 0.0))
+        # (the side cast's own knob_early, cast.side.knob_early, over the overhead casts' one)
+        t_knob = t_end - float(sc.get("knob_early", cs.get("knob_early", 0.0)))
         if sc.get("left_follow"):
             # the left hand lets the butt go after the release and drops by the hip (a free hand, world target),
             # then takes the knob in the settle
@@ -1386,6 +1805,84 @@ RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "rele
 
 
 # ------------------------------------------------------------------ output
+def plan_swivel(b, G, loop, bs, log=print):
+    """The elbow's swivel over a clip planned as a whole (the bake's second pass): the least sum of the frames'
+    swivel costs (record_grid) with each frame's turn within the anatomy QA's limits (qa.motion.elbow: swivel_slow_deg /
+    swivel_fast_deg by the wrist's speed, the elbow's speed <= speed_ratio x the wrist's + speed_add_ms over its distance
+    from the line; bake_smooth.rate of them; free where the arm is nearly straight both frames, the direction unseen)
+    and a small price on each turn (bake_smooth.turn_weight per deg^2), found by dynamic programming on a 1-degree
+    grid, then smoothed over swivel_s (Hann: an average of steps within the limit stays within it). A loop is planned
+    over three rounds and the middle one taken. Returns the elbow's direction per frame."""
+    el = b.spec["qa"]["motion"]["elbow"]
+    n = len(G)
+    reps = 3 if loop else 1
+    al = np.arange(0.0, 360.0, 2.0)
+    a1 = np.arange(0.0, 360.0, 1.0)
+    # a loop's reference after one round, against its start (the carried reference turns round the axis's path)
+    hol = 0.0
+    if loop:
+        u0, r0 = G[0]["u"], G[0]["ref"]
+        rc = G[-1]["ref"] - np.dot(G[-1]["ref"], u0) * u0
+        rc = ac.unit(rc)
+        hol = float(np.degrees(np.arctan2(np.dot(np.cross(r0, rc), u0), np.dot(r0, rc))))
+    C, L = [], []
+    for k in range(reps):
+        for f in range(n):
+            g = G[f]
+            # copy k's reference is the recorded one turned by k x hol: the angle a there is a + k hol in the record
+            C.append(np.interp((a1 + k * hol) % 360.0, np.r_[al, 360.0], np.r_[g["c"], g["c"][0]]))
+            gp = G[f - 1] if f > 0 else (G[-1] if loop else None)
+            if gp is None:
+                L.append(360.0)
+                continue
+            v = float(np.linalg.norm(g["T"] - gp["T"])) * b.fps
+            ms = el["swivel_fast_deg"] if v >= el["fast_hand_ms"] else el["swivel_slow_deg"]
+            hm = max(g["h"], gp["h"])
+            if hm > 0.03:
+                ms = min(ms, np.degrees((el["speed_ratio"] * v + el["speed_add_ms"]) / (hm * b.fps)))
+            if g["h"] < el["line_min_m"] and gp["h"] < el["line_min_m"]:
+                ms = max(ms, bs.get("straight_deg", 30.0))
+            L.append(max(1.0, bs.get("rate", 0.85) * ms))
+    N = len(C)
+    w = bs.get("turn_weight", 0.05)
+    V = np.asarray(C[0], float).copy()
+    back = np.zeros((N, 360), np.int16)
+    for f in range(1, N):
+        lf = int(min(60, np.floor(L[f])))
+        best = np.full(360, np.inf)
+        arg = np.zeros(360, np.int16)
+        for dlt in range(-lf, lf + 1):
+            cand = np.roll(V, dlt) + w * dlt * dlt
+            m = cand < best
+            best[m] = cand[m]
+            arg[m] = dlt
+        back[f] = arg
+        V = best + C[f]
+    path = np.zeros(N)
+    j = int(np.argmin(V))
+    for f in range(N - 1, -1, -1):
+        path[f] = j
+        if f > 0:
+            j = int((j - back[f][j]) % 360)
+    path = np.degrees(np.unwrap(np.radians(path)))
+    k_ = int(round(bs["swivel_s"] * b.fps))
+    if k_ >= 1:
+        wv = np.hanning(2 * k_ + 3)[1:-1]
+        wv = wv / wv.sum()
+        pad = np.r_[np.full(k_, path[0]), path, np.full(k_, path[-1])]
+        path = np.convolve(pad, wv, mode="valid")
+    if loop:
+        path = path[n:2 * n] - hol
+    out = []
+    for f in range(n):
+        g = G[f]
+        a_ = np.radians(path[f])
+        out.append(np.cos(a_) * g["ref"] + np.sin(a_) * np.cross(g["u"], g["ref"]))
+    steps = np.abs(np.diff(path))
+    log(f"[plan] swivel planned: cost {float(V.min()):.0f}, largest turn {steps.max() if len(steps) else 0:.1f} deg a frame")
+    return out
+
+
 def bake(b, name, log=print):
     """Evaluate a clip at the spec's fps: per frame the local matrices, the rod's world 4x4, the reel's state."""
     tr, meta = b.clip(name)
@@ -1396,16 +1893,85 @@ def bake(b, name, log=print):
     if loop:
         ts = ts[:-1]                        # the last frame is the first
     cyc = meta.get("base_cycles", 0)
-    b._phi = {}
-    b._roll = 0.0
+
+    def fresh():
+        b._phi = {}
+        b._roll = 0.0
+        b._clr_prev = None
+        b._baking = True
+        b._elbow_prev = {}
+        b._frame = None
+    fresh()
+    b._force = b._force_push = b._force_pelvis = b._rec = b._rec_push = None
     # how fast the elbow follows the solved swivel in this clip's frames (swivel_guide.clips, else the swivel's own)
     sg = b.spec.get("swivel_guide", {})
     b._guide_step = sg.get("clips", {}).get(name)
     out = dict(t=[], local=[], Mrod=[], theta=[], bail=[], drag=[], slip=[], load=[], bend=[], arm_r=[], arm_l=[],
                leg_l=[], leg_r=[], left_w=[], right_w=[])
-    for t in ts:
-        base_t = (t / L) * cyc * b.idle_len if (loop and cyc) else t
-        e = b.evaluate(tr, t, base_t)
+
+    def base_of(t):
+        return (t / L) * cyc * b.idle_len if (loop and cyc) else t
+
+    def preroll():
+        if loop:
+            # a loop is evaluated round once first: the frame-by-frame state (the elbows' swivel following the
+            # solver's, the forearms' twist) then enters frame 0 as it leaves the last frame (fresh at frame 0, the
+            # elbows met the seam from another place: a jerk of 5 mm a frame, round 29's hold)
+            for i_, t in enumerate(ts):
+                b._frame = i_
+                b.evaluate(tr, t, base_of(t))
+    # bake_smooth (the anatomy rules' C2-C4 and D): a first pass frame by frame as before, its elbows' final
+    # directions off the shoulder-wrist line (weighted by their distance from it) and the left hand's pushes off the
+    # gear smoothed over swivel_s / push_s (Hann; round a loop's seam), then the frames baked again with those
+    # (round 31: the search's own step limits left the elbows turning 4.2-16 deg a frame, kinks of 5-17 mm in
+    # their paths where a limit took hold or let go, and the push's fresh search zigzagged the left hand)
+    bs = dict(b.spec.get("bake_smooth", {}))
+    bs.update(b.spec["clips"].get(name, {}).get("bake_smooth", {}))
+    if bs.get("swivel_s") or bs.get("push_s") or bs.get("pelvis_s"):
+        b._rec = {"r": [], "l": []}
+        b._rec_push = []
+        preroll()
+        b._rec = {"r": [], "l": []}
+        b._rec_push = []
+        b._ref = {}
+        b._rec_grid = {"r": [], "l": []} if bs.get("swivel_s") else None
+        pel = []
+        for i_, t in enumerate(ts):
+            b._frame = i_
+            b._last_delta = np.zeros(3)
+            b.evaluate(tr, t, base_of(t))
+            pel.append(np.array(b._last_delta, float))
+        n_ = len(ts)
+        grids, b._rec_grid = b._rec_grid, None
+
+        def smooth(X, sec, closing=False):
+            k = int(round(sec * b.fps))
+            if k < 1:
+                return X
+            w = np.hanning(2 * k + 3)[1:-1]
+            w = w / w.sum()
+            idx = np.arange(n_)[:, None] + np.arange(-k, k + 1)[None, :]
+            idx = idx % n_ if loop else np.clip(idx, 0, n_ - 1)
+            if closing:
+                # the largest push in the window first (a smoothed push never falls short of one the gear needs)
+                mag = np.linalg.norm(X, axis=1)
+                X = X[idx[np.arange(n_), np.argmax(mag[idx], axis=1)]]
+            return np.einsum("k,nkd->nd", w, X[idx])
+        if bs.get("swivel_s"):
+            b._force = {s_: plan_swivel(b, grids[s_], loop, bs, log) for s_ in "rl"}
+        if bs.get("push_s"):
+            b._force_push = smooth(np.asarray(b._rec_push, float), bs["push_s"], closing=True)
+        if bs.get("pelvis_s"):
+            # plain (no largest-first: the knees' lift and the legs' pull to the feet point different ways, and a
+            # neighbour's larger move bent the knee more, 28 deg); where a limit sets in, the move is convex in time
+            # and the average lies above it, and the limiter adds what a peak's average misses
+            b._force_pelvis = smooth(np.asarray(pel, float), bs["pelvis_s"])
+        b._rec = b._rec_push = None
+        fresh()
+    preroll()
+    for i_, t in enumerate(ts):
+        b._frame = i_
+        e = b.evaluate(tr, t, base_of(t))
         out["t"].append(t)
         out["local"].append(np.stack(e["local"]).astype(np.float32))
         out["Mrod"].append(e["Mrod"])
@@ -1418,6 +1984,8 @@ def bake(b, name, log=print):
         out["leg_r"].append(e["legs"]["r"]["reach"])
         out["left_w"].append(np.asarray(e["left_w"], float))
         out["right_w"].append(np.asarray(e["right_shape"], float))
+    b._force = b._force_push = b._force_pelvis = None
+    b._frame = None
     out = {k: np.asarray(v) for k, v in out.items()}
     meta["frames"] = len(ts)
     meta["fps"] = b.fps

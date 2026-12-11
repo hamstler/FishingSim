@@ -568,3 +568,119 @@ Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m
 - **Zamknięcie kabłąka ręką:** gałka osiągana o 1,25 s (było 1,1 s), klucze solvera co 0,05 s. Lewy nadgarstek miał 62° odgięcia przy wyższym trzymaniu, teraz 55,7°.
 - **Zacięcie:** szczyt 2 cm do tyłu (4 cm odginało prawy nadgarstek na 60,4°).
 - **Pompowanie:** biodra 1,5 cm wyżej prostowały nogę do 0,994 (limit 0,98), cofnięte.
+
+### Solver GPU, rundy 22–24, rundy gry 43–44 (2026-12-11)
+
+- **Scalony solver GPU** (`claude/gpu-solver-0188b4`, 9ffb701 + f06893d; `--device cuda`, `anim_gpu.py`, `anim_triton.py`).
+  - Gałąź wyszła z 34240c4 (runda 8). Koszt łokcia na CPU dostał od tego czasu `swivel.elbow_low_<side>` (runda 14), więc człon dopisano do jąder PyTorch w tym samym miejscu sumy (c31a9de).
+  - Jądra Triton go nie mają: wyszukiwanie z `elbow_low` idzie dokładną ścieżką PyTorch.
+  - Selftest na spec rundy 21 (fight_hold, bail_close_hand, cast_prep): łokieć 0,0000°, koszt ±1e-13.
+  - Pełna runda (15 klipów) na GPU trwa 5–20 min zamiast 45–60 min na CPU.
+  - Uwagi praktyczne:
+    - 15 procesów wypieku CUDA na wariant przy dwóch wariantach naraz (30 kontekstów) padło: puste logi części. Wystarcza 7 na wariant.
+    - Raz proces solvera padł przy starcie (rc 139) przy 7 startach naraz. Wypiek dolicza brakujące pozy, więc wynik jest pełny; sprawdzać `[solve]` w logu wypieku.
+- **Kolana wg wzorca użytkownika** (`referencja_postawa_wedkarza/side90`: noga przednia prawie prosta, biodra między stopami).
+  - Trzymanie miało przednie kolano 45°, tylne 27°. Miednica 3 cm wyżej i 10,5 cm do tyłu daje obie nogi przy zasięgu 0,973 (~27°).
+  - Limit QA nóg 0,98 trzyma co najmniej ~23°, więc bardziej się nie da.
+  - Hol: miednica 3,5 cm wyżej, 5 cm do przodu.
+  - Runda 24:
+    - szczyt zacięcia: 3 cm wyżej, 5 cm do przodu (tylne kolano 55° → ~45°);
+    - szczyt pompowania: 5 cm do przodu;
+    - lądowanie: 4 cm wyżej, 6 cm do tyłu (przednie 66° → ~56°).
+  - Przesunięcia liczone na klatkach rundy 23 przeszukaniem (dy, dz) pod limit 0,977.
+- **Prawa dłoń 5 mm wyżej (`lateral` 5 mm) w rzutach.** Wymagała trzech zmian:
+  - drugi start solvera z rolką wędki −15° w rzutach z góry (inaczej basen z prawym nadgarstkiem odgiętym na 60–61°);
+  - przedramię sprawdzane względem wędki do 92 % drogi do nadgarstka, a w rzutach z góry dalej od osi (8 / 6,5 cm), bo kolba 10–12 cm za siedziskiem wchodziła 10–12 mm w rękaw;
+  - lewa dłoń na gałce 0,05 s przed końcem rzutu (było 0,15; przy 0,1 rzut boczny miał nadal 35,4° łokciowo).
+- **Runda 22b2** (stara dłoń, `lateral` 10 mm, kolana): QA 0 FAIL, runda gry 43.
+  - Codex, pozy: 01 8, 02 6, 03 7, 04 8, 05 8, 05b 7, 06 7, 07 8, 08 7, 09 8, 10 7, 11 8, 12 7, 13 7.
+  - Prawa dłoń 4–7: środkowy i serdeczny otwarte wokół stopki w każdej pozie, w 08–11 kciuk sterczy.
+  - Lewa dłoń 6–8: pozostałe palce przy gałce za ciasno podwinięte.
+- **Runda 23:** nowa dłoń (`lateral` 5 mm) plus powyższe. QA 0 FAIL, runda gry 44.
+- **Runda 24:**
+  - kolana jak wyżej;
+  - podwinięcie palców przy gałce o 7–9° luźniej;
+  - wolna lewa dłoń przy biodrze z palcami zgiętymi o 6–10° mocniej, stopniowo od wskazującego.
+  - `left_free.flex` dopisane do FINGER_ONLY: tryb suchy solvera kończy przed palcami.
+
+### Rundy 25–27, runda gry 45, stopklatki z fabryki (2026-12-11)
+
+- **Runda 25: prawa dłoń wyżej na rękojeści** (`lateral` −10 mm, `stem_offset` +10 mm, `lift_deepest`; kod w `anim_grip.py`).
+  - Przyczyna otwartych palców: pętla palców obejmowała stopkę 2–3 cm pod rękojeścią.
+  - `stem_offset`: przerwa między środkowym a serdecznym stoi 10 mm przed środkiem stopki. Przy 0 serdeczny wisiał prosto przy omiatanym obszarze kabłąka i rotora (zatrzymany na 4–17°).
+  - `lift_deepest`: pętla podnoszenia dłoni podnosi też najgłębszy punkt dłoni, potem następuje `relax`. Kostka wskazującego w przedniej nakrętce: −2,8 mm → −1,3 mm.
+  - Geometria Hokuto C2500S: stopka ma 17 mm wzdłuż wędki (16–20 mm pod osią) i 8 mm grubości.
+    - Między środkowym a serdecznym musi więc zostać ~17 mm.
+    - Serdeczny za stopką (warianty t1–t6: `stem_offset` −5..+5 mm, rozstaw 10–14°) zatrzymuje się prosto (5/17/13°) na omiatanym obszarze rotora. Przy `cross_deg` 40° palce biegną w dół i do przodu.
+    - Szczelina między środkowym a serdecznym przy skórze: 1,8 mm.
+    - Rura uchwytu kołowrotka ma promień 9 mm, tak jak obwiednia: palce leżą na niej (0,8 mm), więc luz nie bierze się z obwiedni.
+- **QA rundy 25:** 3 rzuty z góry FAIL.
+  - Prawy nadgarstek: 60,2–60,4° odgięcia w zamachu.
+  - Lewy nadgarstek: 35,1–37,6° łokciowo w drodze do gałki.
+  - Naprawa:
+    - w rzutach z góry wagi limitów nadgarstka 1500 od połowy limitu (`excess_from` 0,5);
+    - lewa dłoń na gałce 0,02 s przed końcem;
+    - rzut boczny zachowuje 0,05 s (`cast.side.knob_early`, nowe w `anim_build.py`).
+  - Odrzucone warianty:
+    - sama waga (1500/3000): pręt w postaci 10,4 mm albo ramię w tułowiu 9 mm;
+    - gałka wcześniej (0,1–0,15 s): łokciowe do 44°.
+- **Codex, runda gry 45 (v06r25):**
+  - pozy: 01 7, 02 7, 03 7, 04 8, 05 6, 05b 8, 06 8, 07 7, 08 7, 09 8, 10 7, 11 8, 12 8, 13 7;
+  - prawa dłoń: 8 w trzymaniu, zwijaniu, kabłąku i hamulcu, 5–6 w zacięciu i holu (środkowy i serdeczny rozstawione wokół stopki);
+  - lewa dłoń: 5–9.
+- **Runda 26** (QA 0 FAIL jako v06r26b):
+  - kolana wg wzorca:
+    - szczyt zacięcia 2,5 cm wyżej i 10 cm w przód, wędka 8 cm w przód (sama miednica odginała prawy nadgarstek do 62,6°);
+    - hamulec 2,5 cm wyżej i 6 cm w tył (3,5/7 cm: noga 0,980);
+    - lądowanie 2 cm wyżej i 3 cm w tył (4/6 cm: ryba poza zasięgiem lewej ręki, 0,996);
+  - ciężar w rzucie: miednica 3 cm dalej w tył na szczycie, 3 i 5 cm dalej w przód przy wypuszczeniu i w wymachu, obie 1,5 cm niżej;
+  - wymach: dłoń 6 cm w przód i 3 cm wyżej;
+  - szczyt pompowania: dłonie 7 cm wyżej;
+  - wolna lewa dłoń w wymachu przesunięta razem z miednicą (w miejscu odginała nadgarstek do 68–72° i wchodziła 18 mm w tułów).
+- **Stopklatki z fabryki** (pomysł użytkownika, `scratchpad/posestill.py`, do przeniesienia do `tools/angler_factory`):
+  - render numpy z buforem głębokości z `frames.npz`, bez Unity;
+  - te same chwile co `Smoke.Angler.cs` (FISHSIM_ANGLER_TURN): 8 stron plus obie dłonie z bliska;
+  - ~30 s za 14 póz, wobec ~10 min rundy gry;
+  - tryb `--shots` zapisuje pliki jak gra, więc `turn_review.py` i Codex działają na nich bez zmian.
+  - Na stopklatkach rundy 26 użytkownik odrzucił łokcie: prawy odstawiony 12 cm w bok (po jego dawnej prośbie, teraz wycofanej) oraz lewy w wymachu (dłoń wsparta na biodrze).
+- **Runda 27:**
+  - prawy łokieć przy boku (`elbow_out_r` 3 cm, `elbow_low_r` 20 cm pod barkiem; bieguny bardziej w dół);
+  - luźna lewa dłoń w wymachu przy udzie na prawie prostej ręce (0,86 m).
+
+### Rundy 28–31: reguły anatomiczne ruchu (2026-12-11)
+
+Reguły: [ANATOMIA_REGULY_RUCHU.md](ANATOMIA_REGULY_RUCHU.md), sekcje A–H. Limity trafiły do `qa.motion` w specu
+(commit 225bffd) przed pierwszym pomiarem. Żadnego limitu nie zmieniono pod wynik.
+
+- **Runda 28:** prawy łokieć luźno 12 cm pod barkiem w rzutach z góry (`elbow_low_r` [0,12; 0,06]), lewy 25 cm
+  (wolna dłoń w wymachu stała „pod bokiem”).
+- **Runda 29:** bez członu `elbow_out_r` (użytkownik wycofał rękę odstawioną od ciała). QA fabryki: 6 FAIL
+  (cast_prep: wędka 11,4 mm w postaci; rzuty z góry: prawy nadgarstek 35,7–38,3° łokciowo; p70/p100: noga 0,980/0,981).
+- **QA ruchu (`anim_motion.py`, wpięte w `anim_qa.py`):** reguły A–G klatka po klatce. Wynik `res["worst_elbow"]`
+  to najgorszy moment łokcia w klipie, z którego powstają paski dla Codexa.
+  - Pomiar bazowy: runda 26b 299 FAIL, runda 29 301 FAIL (bez poprawek ruchu).
+  - Główne przyczyny:
+    - szarpnięcie na szwie pętli (klatka 149/0; stan łokcia startował świeży w klatce 0);
+    - szew bazowego Idle_Loop po 2,5 s (łydki, dłonie);
+    - palce zgięte ponad zakres (MCP 95, PIP 105, DIP 80);
+    - obojczyk opadał przy unoszeniu ramienia (udział ujemny);
+    - prawy łokieć w trzymaniu wchodził do środka, przed brzuch (0,82 drogi od linii bark–nadgarstek, przywodzenie poziome 134°);
+    - kolana 26–39° w staniu (limit 25°);
+    - kolejność w rzucie odwrócona: łokieć zginał się 62 → 94° w zamachu i prostował dopiero po wyrzucie (szczyt 7–10 klatek po nadgarstku), a miednica ruszała 3–4 klatki po barku.
+- **Narzędzia:**
+  - `anim_stills.py --motion anim_qa.json`: paski co 2 klatki wokół najgorszego momentu łokcia (±8 klatek), z przodu i z boku, czerwony łańcuch na gorszej ręce;
+  - `scratchpad/motion_codex.sh`: paski z listą kontrolną reguł dla Codexa, ocena „ruch łokcia” /10 na klip;
+  - w grze `AnglerMotion.TraceFirstPerson` / `TraceNpc` zapisują `elbow_trace_fp.csv` i `elbow_trace_npc.csv` (smoke, `FISHSIM_SMOKE_DIR`);
+  - `tools/angler_factory/game_trace.py` sprawdza te same limity (A łokieć, C1–C4, D) w śladzie z gry.
+- **Runda 30 (kod):**
+  - `swivel.elbow_line_r/_l` [0,1; 0,04]: koszt łokcia skierowanego do środka i, przy nadgarstku pod barkiem, w górę (C1); na CPU i GPU (ścieżka dokładna, bez jąder Triton), selftest 0,0000°;
+  - `track_smooth_s` 0,15: klucze i bazowe Idle_Loop przez to samo okno Hanna, pętle okresowo;
+  - pętla przeliczana raz przed zapisem klatek (stan łokcia i skrętu wchodzi w klatkę 0 taki, jak wychodzi z ostatniej);
+  - `grips.curl_max_deg` (`anim_grip.CURL_MAX`): palce przycinane do zakresu z reguły A;
+  - `clavicle.rhythm` 0,25 od 30°: obojczyk dokłada ćwierć uniesienia ramienia ponad 30° (F);
+  - `stance.knee_max_deg` 23° (rzuty i lądowanie 55°): miednica unosi się pionowo, aż bardziej zgięte kolano zmieści się w limicie.
+- **Runda 31 (spec):**
+  - `cast.sequence`: rozpędzanie od środka na zewnątrz (E); tułów osiąga szczyt prędkości w 54 % zamachu, dłoń w 61 %, wędka przy wyrzucie, piąta część przeniesienia ciężaru już w pauzie;
+  - dłoń przy wyrzucie 12 cm dalej z przodu, łokieć prostuje się w zamachu;
+  - kolana w rzucie ≤ 38°, przy lądowaniu ≤ 40° (Dostęp, ujęcia 05 i 11: za głęboki przysiad); biodra w wymachu 1 cm za kostką przedniej stopy.
+    Przy stopach 40 cm od siebie przednie kolano 38° i tylna noga < 0,975 długości spotykają się tylko tam.

@@ -41,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import anim_core as ac  # noqa: E402
 import anim_grip as ag  # noqa: E402
+import anim_motion as am  # noqa: E402
 import qa  # noqa: E402
 from anim_build import resolve  # noqa: E402
 
@@ -233,7 +234,7 @@ def main():
                  arm_into=dict(r=(0.0, "", -1), l=(0.0, "", -1)),
                  right_palm_gap_mm=[], knob_pinch_mm=[], knob_fingers_vs_moving_mm=0.0, reach_r=0.0, reach_l=0.0,
                  legs=0.0, wrist=dict(r=[0, 0, 0, 0], l=[0, 0, 0, 0]), foot_slide_mm=0.0, soles_mm=[1e9, -1e9],
-                 frames=len(idx))
+                 frames=len(idx), thumb_gear_mm=(-99.0, -1))
         feet0 = None
         for f in idx:
             local = remap(fr["local"][f].astype(np.float64))
@@ -325,6 +326,12 @@ def main():
                         r["arm_into"][s] = (round(v_, 2), f"reel_Bail wire inside, {bone_}", int(f))
             rw = fr["right_w"][f]
             lw = fr["left_w"][f]
+            if rw[0] >= 0.99 and lim.get("motion"):
+                # rule G: the right thumb's last segment on the gear while the seat grip holds
+                dd, _ = ob.signed(PB[seg_own["thumb_03_r"]], 0.03)
+                v_ = float(np.min(dd[np.isfinite(dd)]) * 1000) if np.isfinite(dd).any() else 99.0
+                if v_ > r["thumb_gear_mm"][0]:
+                    r["thumb_gear_mm"] = (round(v_, 2), int(f))
             if rw[0] >= 0.99 or rw[2] >= 0.99:
                 palm = hands["r"].palm_ids
                 dd, _ = ob.signed(PB[palm], 0.03)
@@ -423,6 +430,25 @@ def main():
         r["elbow_step_mm"] = {s: round(float(np.linalg.norm(np.diff(np.array(el[s]), axis=0), axis=1).max() * 1000), 1)
                               if n > 1 else 0.0 for s in "lr"}
         chk.append((f"(info) the elbows' largest step a frame: r {r['elbow_step_mm']['r']} mm, l {r['elbow_step_mm']['l']} mm", True))
+        # the anatomy rules A-G (docs/FishingEquipmentFactory/ANATOMIA_REGULY_RUCHU.md), limits in the spec's qa.motion
+        mlim = lim.get("motion")
+        if mlim:
+            evs = dict(meta.get("events") or {})
+            ev, cw = list(evs.values()), None
+            if name.startswith(("cast_overhead", "cast_side")) and "release" in evs:
+                cs = spec["cast"]
+                ev += [cs["back_seconds"], cs["back_seconds"] + cs["pause"]]
+                cw = (cs["back_seconds"] + cs["pause"], evs["release"])
+            mres, mchk = am.measure(base_rig, fr["local"], meta.get("fps", 30), name, mlim, loop=meta.get("loop", False),
+                                    events=ev, left_w=fr["left_w"], cast_window=cw)
+            for w_, ok_ in mchk:
+                need(ok_, w_)
+            if r["thumb_gear_mm"][1] >= 0:
+                g_, gf_ = r["thumb_gear_mm"]
+                need(g_ <= mlim["thumb_on_gear_mm"],
+                     f"G r thumb on the gear {g_:.2f} <= {mlim['thumb_on_gear_mm']} mm (frame {gf_}, "
+                     f"{float(fr['t'][gf_]):.2f} s)")
+            r["motion"] = mres
         r["cloth_idle_mm"] = round(cloth_idle, 1)
         chk.append((f"(info) cloth layers arm in torso {r['cloth_arm_torso_mm']} mm (the game's Idle_Loop: {cloth_idle:.1f} mm)", True))
         r["checks"] = chk
