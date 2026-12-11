@@ -485,6 +485,10 @@ def builder_class(Builder, device="cuda", log=print):
                 eo = wl[f"elbow_out_{side}"]
                 out = dot(E - S, lat_t) * (1.0 if side == "r" else -1.0)
                 c = c + torch.clamp((eo[0] - out) / eo[1], min=0.0) ** 2
+            if cf.get("el"):
+                # the elbow under the shoulder (anim_build's swivel.elbow_low_<side>, added after this port's base)
+                el = wl[f"elbow_low_{side}"]
+                c = c + torch.clamp((el[0] - (S[1] - E[..., 1])) / el[1], min=0.0) ** 2
             n = ph.shape[1]
             if cf["torso"]:
                 tst = self._statics["torso"]
@@ -512,7 +516,8 @@ def builder_class(Builder, device="cuda", log=print):
         def _search_dev(self, cf, pk, grid, sc):
             """The whole search on the device: the grid's costs, the best grid angle's interval (+-st, within the
             window), DENSE samples of it, their least cost. Returns (B, 2): the angle and its cost."""
-            if cf.get("exact") and fused is not None:
+            if cf.get("exact") and fused is not None and not cf.get("el"):
+                # (the fused kernels have no elbow_low term: such a search runs on the exact PyTorch path)
                 return self._search_fused(cf, pk, grid, sc)
             c1 = self._cost_dev(cf, pk, grid, sc)
             k = c1.argmin(1, keepdim=True)
@@ -632,6 +637,7 @@ def builder_class(Builder, device="cuda", log=print):
                 self._static_points("rod", self._rodtree, self._rodtree.data)
             cf = dict(side=side, wl=wl, dense=dense, exact=EXACT, tw=tw_ref is not None,
                       eo=bool(wl.get(f"elbow_out_{side}")) and self._lat is not None, torso=torso, rod=rod,
+                      el=bool(wl.get(f"elbow_low_{side}")),
                       prev=prev is not None, win=prev_w is not None)
             lat = self._lat if self._lat is not None else np.zeros(3)
             row = np.concatenate([g["u"], g["e1"], g["e2"], g["Tc"], g["T"], g["a"][:, None], g["h"][:, None],
