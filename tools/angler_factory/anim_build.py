@@ -36,7 +36,7 @@ import time
 
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.interpolate import PchipInterpolator, CubicSpline
+from scipy.interpolate import PchipInterpolator, CubicSpline, CubicHermiteSpline
 from scipy.spatial.transform import Rotation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,6 +94,7 @@ class Track:
     so its first and last values stay exactly what was keyed."""
     SMOOTH_S = 0.0
     TAPS = 9
+    REST_ENDS = False               # spec track_rest_ends
     MONOTONE = ("theta", "slip")    # channels that only run one way (the crank's turns, the spool's slip)
 
     def __init__(self):
@@ -126,6 +127,15 @@ class Track:
                 return vs[-1]
             return PchipInterpolator(ts, vs, axis=0)(t)
         f = PchipInterpolator(ts, vs, axis=0)
+        if not self.period and Track.REST_ENDS and len(ts) > 2:
+            # a clip that is not a loop starts and ends at rest (it leaves a hold and comes to one): the monotone
+            # cubic's slopes kept, but none at the first and last keys (its one-sided end slope set the hand off at
+            # full speed in the first frame: bail_close_hand's left hand 22 mm a frame from frame 0, jerk 11x the
+            # median at frame 1, v06 round 34)
+            d_ = f.derivative()(ts)
+            d_[0] = 0.0
+            d_[-1] = 0.0
+            f = CubicHermiteSpline(ts, vs, d_, axis=0)
         # (only a channel with no held stretch, two equal neighbouring keys, and that may run both ways: a C2 spline
         # overshoots a hold, and the crank turned back in fight_pump, v06 round 34)
         held = len(ts) > 1 and bool(np.any(np.all(np.isclose(np.diff(vs, axis=0).reshape(len(ts) - 1, -1), 0.0), axis=1)))
@@ -176,6 +186,7 @@ class Builder:
         self.log = log
         self.rig = ac.Rig(resolve(spec["skeleton"]))
         Track.SMOOTH_S = float(spec.get("track_smooth_s", 0.0))
+        Track.REST_ENDS = bool(spec.get("track_rest_ends", False))
         rw_ = self.rig.rest_world
         k_ = [rw_[self.rig.index[f"{b}_l"]][:3, 3] for b in ("thigh", "calf", "foot")]
         # the knee's bend in the rest pose (the QA measures its hinge from there): 6.4 deg on the v03 skeleton
@@ -732,7 +743,7 @@ class Builder:
                                     W[rig.index["hand_l"]][:3, :3], sp["forearm_twist"], twist_ref=self._phi.get("tw_l"))
             self._phi["tw_l"] = arms["l"]["twist"]
         # also while the hand rides the bail (it turns with the wire, past the drag knob and the spool's lip)
-        if cl and (moving or left_w[2] > 1e-4 or carry is not None) and not getattr(self, "_push_final", False):
+        if cl and (moving or left_w[2] > 1e-4 or carry is not None):
             # the hand moved off the gear as a whole along the transit's way out (left_away, the rod's frame), by
             # the least distance that clears every vertex of it (the skin taken as rigid for the search: the IK
             # keeps the hand's turn); the surface's normal at the deepest point only where that way does not clear
@@ -1965,12 +1976,7 @@ def plan_swivel(b, G, loop, bs, log=print):
         pad = np.r_[np.full(k_, path[0]), path, np.full(k_, path[-1])]
         path = np.convolve(pad, wv, mode="valid")
     if loop:
-        # the middle round's end meets the next round's start (in the same turned frame): the plan is not periodic by
-        # itself, and the step from its last frame to its first was a different one (the elbows' jerk 4.4-17.7x the
-        # median at frames 147-149 of every loop, v06 round 34); the mismatch is spread over the round as a ramp
-        d_ = (path[2 * n] - 2.0 * hol) - (path[n] - hol) if len(path) > 2 * n else 0.0
-        d_ = (d_ + 180.0) % 360.0 - 180.0
-        path = path[n:2 * n] - hol - d_ * np.arange(n) / n
+        path = path[n:2 * n] - hol
     out = []
     for f in range(n):
         g = G[f]
@@ -2066,9 +2072,10 @@ def bake(b, name, log=print):
             b._force_pelvis = smooth(np.asarray(pel, float), bs["pelvis_s"])
         if bs.get("push_s") and bs.get("push_final", False):
             # a third pass: the second's whole pushes (the smoothed first ones plus what its own search still added)
-            # smoothed again and taken as they are, no search on top (the second pass's search added its own steps
-            # where the smoothed push fell short: the left hand jumped 42 mm in a frame in cast_side and cast_prep,
-            # jerk 21-61x the median, v06 round 34)
+            # smoothed again as the carry, the search adding only what is still missing (the second pass's search
+            # added its own steps where the smoothed push fell short: the left hand jumped 42 mm in a frame in
+            # cast_side and cast_prep, jerk 21-61x the median, v06 round 34; taken with no search on top, round 35,
+            # the smoothed push fell short of the gear: the left hand 2-15 mm in the handle, reel and knobs in 9 clips)
             b._rec = b._rec_push = None
             fresh()
             b._rec_push = []
