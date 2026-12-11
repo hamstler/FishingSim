@@ -118,8 +118,11 @@ def flannel(size, pos, part, mask, opt, m_per_px, torso_z=0.0, arm_yz=(1.40, 0.0
 def canvas(size, mask, opt, m_per_px, seed=3):
     colour = np.array(opt["colour"], np.float32)
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
-    pitch = max(opt.get("twill_mm", 1.0) * 1e-3 / m_per_px, 2.0)
-    twill = 0.5 + 0.5 * np.sin(2 * np.pi * (xx + yy) / pitch)
+    if opt.get("twill_mm", 1.0) > 0:
+        pitch = max(opt["twill_mm"] * 1e-3 / m_per_px, 2.0)
+        twill = 0.5 + 0.5 * np.sin(2 * np.pi * (xx + yy) / pitch)
+    else:
+        twill = np.full((size, size), 0.5, np.float32)        # the weave comes from a photo (fabric.py)
     mottle = noise(size, 24, seed)
     fine = noise(size, max(16, int(size * m_per_px / 0.003)), seed + 1)
     v = 0.9 + 0.07 * twill + 0.08 * (mottle - 0.5) + 0.08 * (fine - 0.5)

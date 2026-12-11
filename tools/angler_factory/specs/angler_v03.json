@@ -3,6 +3,14 @@
  "generator": "angler_factory/outfit.py",
  "generator_version": "0.3.0",
  "body_spec": "angler_v01.json",
+ "body_override": {
+  "hands": {
+   "scale": 0.9,
+   "finger_across": 0.93,
+   "finger_depth": 0.86
+  }
+ },
+ "body_override_status": "(W) the user's decision 2026-12-10 ('1A'): smaller hands. In the game (build 25, v03l, 1691 mm) the hand measured 196 mm wrist joint to the middle fingertip, the palm 100 mm at the knuckles, the middle finger 21x27 mm; target ~180, ~85, ~18x17, nails and joints unchanged. hand_measure.py on v03l: 200 mm, 94.8 mm, 21.5x22 mm. body.resize_hands: the whole hand x0.9 about the wrist joint (weight-blended, the wrist stays), then each finger thinner about its bones (across x0.93, depth x0.86; the thumb evenly x0.895); the hand's joints move with it, the skeleton keeps its bones, names and hierarchy",
  "status_codes": "(S) from a cited source, (W) the factory's own design choice",
  "source": "MakeHuman system assets (makehuman_system_assets_cc0.zip, CC0): clothes, skin, eyes, eyebrows, eyelashes, hair; fitted by tools/angler_factory/clothes.py; colours and patterns painted by tools/angler_factory/textures.py",
  "delete_body_under": [
@@ -240,7 +248,19 @@
     },
     "normal": "clothes/male_casualsuit03/male_casualsuit03_normal.png",
     "ao": "clothes/male_casualsuit03/male_casualsuit03_ao.png",
-    "roughness": 0.85
+    "roughness": 0.85,
+    "photo": {
+     "set": "rough_linen",
+     "upright": true,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 1.0,
+     "detail_normal": 0.7,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/rough_linen) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; the shirt's pieces turned upright first (sleeves lay at 38-128 degrees: the weave would run on the bias)"
    },
    "status": "(W) a brushed-cotton flannel check in the navy/rust/brown of the game's existing flannel sleeve; pattern period 8.4 cm"
   },
@@ -260,12 +280,24 @@
       0.3,
       0.22
      ],
-     "twill_mm": 1.2,
+     "twill_mm": 0,
      "wear": 0.12
     },
     "normal": "clothes/male_casualsuit03/male_casualsuit03_normal.png",
     "ao": "clothes/male_casualsuit03/male_casualsuit03_ao.png",
-    "roughness": 0.9
+    "roughness": 0.9,
+    "photo": {
+     "set": "denim_fabric_05",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 1.0,
+     "detail_normal": 1.0,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/denim_fabric_05) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain)"
    },
    "status": "(W) olive cotton work trousers (twill), the jeans' cut and seams"
   },
@@ -308,12 +340,24 @@
       0.42,
       0.3
      ],
-     "twill_mm": 0.8,
+     "twill_mm": 0,
      "wear": 0.08
     },
     "normal": "clothes/male_casualsuit05/male_casualsuit05_normal.png",
     "ao": "clothes/male_casualsuit05/male_casualsuit05_ao.png",
-    "roughness": 0.88
+    "roughness": 0.88,
+    "photo": {
+     "set": "book_pattern",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 0.45,
+     "detail_normal": 1.0,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/book_pattern) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain); detail_albedo 0.45: at 1.0 the book cloth's light threads (detail R 0.16-0.89) pulled to white over the dark olive like hessian (v03k close-ups)"
    },
    "status": "(W) the field jacket's body with its chest pockets (its collar and the T-shirt under it left out), sleeves cut off at the shoulder: a tan cotton angler's vest",
    "hug_edges": {
@@ -342,7 +386,19 @@
       0.12
      ]
     },
-    "roughness": 0.6
+    "roughness": 0.6,
+    "photo": {
+     "set": "brown_leather",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.8,
+     "detail_albedo": 1.0,
+     "detail_normal": 1.0,
+     "detail_smooth": 1.0
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/brown_leather) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain)"
    },
    "status": "(W) the boots' own detail (CC0 picture's brightness) in oiled brown leather",
    "closed_below": true,
@@ -361,7 +417,19 @@
       0.3
      ]
     },
-    "roughness": 0.9
+    "roughness": 0.9,
+    "photo": {
+     "set": "book_pattern",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.6,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 0.45,
+     "detail_normal": 0.8,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/book_pattern) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain); detail_albedo 0.45: at 1.0 the book cloth's light threads (detail R 0.16-0.89) pulled to white over the dark olive like hessian (v03k close-ups)"
    },
    "status": "(W) a soft canvas hat (the fedora's shape) in faded olive"
   }
@@ -442,6 +510,15 @@
   "Trousers>Boots": 0.004
  },
  "sink_status": "(W) a trouser leg under a boot's shaft is set at least 4 mm under it",
+ "weight_fit": {
+  "pairs": [
+   "Body>Shirt"
+  ],
+  "frames": 24,
+  "select_mm": -0.5,
+  "clear_mm": 1.0
+ },
+ "weight_fit_status": "(W) weight_fit.py after the glb is written: at the front of the shoulder one shirt triangle spans upper-arm weights 0.13-0.5 and when the arm reaches forward and up the blend collapses (determinant 0.49), so the skin under it came 2.5 mm through (Fixing_Kneeling, Yes, Idle_Rail_Call; v03h). Sinking the skin 5 mm did not help (v03i: 2.9 mm, and 6 hole pixels) and cutting it opened a hole seen down the collar (see_qa 5-15 pixels); the skin vertices that come within 0.5 mm of the shirt in any of 24 frames of every animation get the nearest weights that keep them 1 mm under in all of them",
  "tuck": [
   "Hair>Hat"
  ],

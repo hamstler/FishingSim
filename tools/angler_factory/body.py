@@ -237,6 +237,10 @@ def make_body(spec, src):
     unweighted = int((s <= 0).sum())
     W[s > 0] /= s[s > 0, None]
     W = smooth_weights(W, faces, nbody, spec.get("weights", {}), names)
+    if spec.get("hands"):
+        HANDS.clear()
+        HANDS.update(resize_hands(V, nbody, W, names, rig, heads, tails, spec["hands"]))
+        rest_V = V.copy()
 
     # swing onto the game skeleton's T-pose, parents first
     skel_glb, bones = game_skeleton(spec_path_skeleton(spec))
@@ -321,6 +325,87 @@ def make_body(spec, src):
     return ctx
 
 
+HAND_FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+HANDS = {}
+
+
+def _nearest_on_chain(X, pts):
+    """Nearest point on a polyline (k, 3) for each X (n, 3): the point and the segment's unit direction."""
+    best = np.full(len(X), np.inf)
+    Q = np.zeros_like(X)
+    Dn = np.zeros_like(X)
+    for a, b in zip(pts[:-1], pts[1:]):
+        ab = b - a
+        L2 = max(float(ab @ ab), 1e-12)
+        t = np.clip((X - a) @ ab / L2, 0.0, 1.0)
+        q = a + t[:, None] * ab
+        d = np.linalg.norm(X - q, axis=1)
+        m = d < best
+        best[m], Q[m], Dn[m] = d[m], q[m], ab / np.sqrt(L2)
+    return Q, Dn
+
+
+def resize_hands(V, nbody, W, names, rig, heads, tails, opt):
+    """Make the hands smaller in place (V: all vertices in metres; heads/tails: joints, changed in place).
+
+    scale: the whole hand about the wrist joint (lengths of the palm and the fingers, the palm's width and depth, the
+    nails and the knuckles alike), blended by the vertex's weight on the hand and finger bones, so the wrist, where
+    the forearm's weight takes over, does not move. finger_across / finger_depth: on top of that, each finger is made
+    thinner about its own bones (across the palm / through it), blended by its weight on that finger. The skeleton
+    keeps its bones, names and hierarchy; the hand's joints are moved with the same scale (bones only shorter)."""
+    s = float(opt.get("scale", 1.0))
+    ta, td = float(opt.get("finger_across", 1.0)), float(opt.get("finger_depth", 1.0))
+    col = {k: i for i, k in enumerate(names)}
+    rep = {}
+    for side in ("l", "r"):
+        sx = "_" + side
+        wrist = heads["hand" + sx].copy()
+        hand_bones = [k for k in names if k.endswith(sx) and (k.startswith("hand") or k.startswith(HAND_FINGERS))]
+        h = W[:, [col[k] for k in hand_bones]].sum(1)
+        P = V[:nbody]
+        # the frame across the palm, from the knuckles (before scaling: directions do not change)
+        A = heads["pinky_01" + sx] - heads["index_01" + sx]
+        Lh = heads["middle_01" + sx] - wrist
+        Lh /= np.linalg.norm(Lh)
+        A -= (A @ Lh) * Lh
+        A /= np.linalg.norm(A)
+        # 1. the whole hand about the wrist
+        f = 1.0 - h * (1.0 - s)
+        P[:] = wrist + (P - wrist) * f[:, None]
+        for k in hand_bones:
+            if k != "hand" + sx:
+                heads[k] = wrist + (heads[k] - wrist) * s
+            tails[k] = wrist + (tails[k] - wrist) * s
+        # 2. each finger thinner about its bones
+        moved = 0.0
+        for fn in HAND_FINGERS:
+            chain = [k for k in (f"{fn}_01{sx}", f"{fn}_02{sx}", f"{fn}_03{sx}") if k in col]
+            if not chain:
+                continue
+            wf = W[:, [col[k] for k in chain]].sum(1)
+            sel = np.where(wf > 1e-3)[0]
+            pts = np.array([heads[k] for k in chain] + [tails[chain[-1]]])
+            X = P[sel]
+            Q, Dn = _nearest_on_chain(X, pts)
+            r = X - Q
+            r -= (r * Dn).sum(1)[:, None] * Dn
+            a2 = A - (Dn @ A)[:, None] * Dn
+            a2 /= np.maximum(np.linalg.norm(a2, axis=1, keepdims=True), 1e-9)
+            d2 = np.cross(Dn, a2)
+            if fn == "thumb":           # the thumb lies turned against the palm: evenly round it
+                ka = kd = 0.5 * (ta + td)
+            else:
+                ka, kd = ta, td
+            ra, rd = (r * a2).sum(1), (r * d2).sum(1)
+            w = wf[sel]
+            new = X - r + a2 * (ra * (1 - w * (1 - ka)))[:, None] + d2 * (rd * (1 - w * (1 - kd)))[:, None] +                 (r - a2 * ra[:, None] - d2 * rd[:, None])
+            moved = max(moved, float(np.linalg.norm(new - X, axis=1).max()))
+            P[sel] = new
+        rep[side] = {"vertices_scaled": int((h > 1e-3).sum()), "finger_thinning_max_mm": round(moved * 1000, 2)}
+    rep.update(scale=s, finger_across=ta, finger_depth=td)
+    return rep
+
+
 def build(spec, out_dir, src):
     """The body alone (V0.1): Body mesh, material skin."""
     os.makedirs(out_dir, exist_ok=True)
@@ -348,9 +433,10 @@ SKIN_MATERIAL = {"name": "skin", "pbrMetallicRoughness": {"baseColorFactor": [0.
                                                           "metallicFactor": 0, "roughnessFactor": 0.55}}
 
 
-def skinned_mesh(ctx, keep, P, W, name, material, faces=None, fuv=None, VT=None):
+def skinned_mesh(ctx, keep, P, W, name, material, faces=None, fuv=None, VT=None, VT1=None):
     """Faces (indices into P/W, quads or triangles) split at UV seams into a skinned triangle mesh: smooth normals over
-    the welded surface, the four strongest joints per vertex."""
+    the welded surface, the four strongest joints per vertex. VT1: a second UV set over the same UV vertices (OBJ
+    convention like VT), written as TEXCOORD_1."""
     faces = ctx["faces"] if faces is None else faces
     fuv = ctx["fuv"] if fuv is None else fuv
     VT = ctx["VT"] if VT is None else VT
@@ -378,10 +464,14 @@ def skinned_mesh(ctx, keep, P, W, name, material, faces=None, fuv=None, VT=None)
     dropped = float((1 - w4.sum(1)).max())
     w4 /= np.maximum(w4.sum(1), 1e-12)[:, None]
     J = ctx["col"][top4]
-    return dict(name=name, material=material, vmap=vmap, vertices=int(len(vmap)), dropped=round(dropped, 4),
-                P=P[vmap].astype(np.float32), N=Nw[vmap].astype(np.float32),
-                UV=np.c_[VT[tmap, 0], 1 - VT[tmap, 1]].astype(np.float32), T=T,
-                J=J[vmap].astype(np.uint16), W=w4[vmap].astype(np.float32))
+    out = dict(name=name, material=material, vmap=vmap, vertices=int(len(vmap)), dropped=round(dropped, 4),
+               P=P[vmap].astype(np.float32), N=Nw[vmap].astype(np.float32),
+               UV=np.c_[VT[tmap, 0], 1 - VT[tmap, 1]].astype(np.float32), T=T,
+               J=J[vmap].astype(np.uint16), W=w4[vmap].astype(np.float32))
+    if VT1 is not None:
+        VT1 = np.asarray(VT1)
+        out["UV1"] = np.c_[VT1[tmap, 0], 1 - VT1[tmap, 1]].astype(np.float32)
+    return out
 
 
 def chain_child(k, rig):
@@ -471,6 +561,8 @@ def write_glb(path, spec, ctx, meshes, materials, images=None):
                  "TEXCOORD_0": w.add(m["UV"], "VEC2", 5126, 34962),
                  "JOINTS_0": w.add(m["J"], "VEC4", 5123, 34962),
                  "WEIGHTS_0": w.add(m["W"], "VEC4", 5126, 34962)}
+        if "UV1" in m:
+            attrs["TEXCOORD_1"] = w.add(m["UV1"], "VEC2", 5126, 34962)
         prim = {"attributes": attrs, "indices": w.add(m["T"].reshape(-1), "SCALAR", 5125, 34963),
                 "material": m["material"]}
         gl_meshes.append({"name": m["name"], "primitives": [prim]})
