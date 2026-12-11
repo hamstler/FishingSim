@@ -125,6 +125,13 @@ class Track:
                 return vs[-1]
             return PchipInterpolator(ts, vs, axis=0)(t)
         f = PchipInterpolator(ts, vs, axis=0)
+        if self.period and ts[0] <= 1e-6 and ts[-1] >= self.period - 1e-6 and len(ts) > 2:
+            # a loop's keys continued a period either way before the cubic is fitted: its slopes at the seam come
+            # from the keys on both sides of it (fitted on [0, P] alone, the one-sided end slopes broke the hold's
+            # rod sway at the seam: 3.4 -> 1.9 mm a frame within two frames, the hands' jerk 6-20x the median)
+            P_, g_ = self.period, vs[-1] - vs[0]
+            f = PchipInterpolator(np.concatenate([ts[:-1] - P_, ts, ts[1:] + P_]),
+                                  np.concatenate([vs[:-1] - g_, vs, vs[1:] + g_]), axis=0)
         off = np.linspace(-0.5 * w, 0.5 * w, Track.TAPS + 2)[1:-1]
         k = np.cos(np.pi * off / w) ** 2
         k /= k.sum()
@@ -1840,7 +1847,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 10          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 11          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
         "free": [0, 0, 0, 0, 1]}
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}
