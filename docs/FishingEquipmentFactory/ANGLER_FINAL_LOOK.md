@@ -5,8 +5,8 @@
 Uczciwie: to nadal człowiek z danych CC0 MakeHumana i własnego kodu, nie skan. Z bliska widać to głównie po kształcie twarzy i brwiach z kart. W plenerze i w portrecie wygląda jednak jak zdjęcie, a nie jak postać z gry.
 
 ```
-python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v8 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
-python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v8/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final8 --res 2560 --samples 192
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v9 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v9/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final9 --res 2560 --samples 192
 ```
 
 (Python z `X:/Gra/FishingSim/build/venv`; oba przez `bash /x/Gra/heavy-queue/run.sh`.)
@@ -163,3 +163,21 @@ Decyzja użytkownika 2026-12-11: „Rzeźba twarzy”, czyli starsza, zmęczona,
 - glb i tekstury trzeba podmienić; import należy do sesji angler-game;
 - twarz jest częścią siatki `Body`, więc animacje i klipy działają bez zmian;
 - klipy fabryki animacji liczone na starej siatce warto przepuścić jeszcze raz przez ich QA, choć głowa porusza się sztywno z kośćmi.
+
+## Głębia oczu (v9)
+
+Uwaga użytkownika do v8: „oczy itp. nie mają dobrej głębi”. Przyczyny:
+
+1. **Za duża gałka.** Gałka dopasowana do kulki oka MakeHumana miała promień 15,65 mm; prawdziwe oko ma około 12. Na tak dużej kuli widoczne białko prawie się nie zakrzywia pod powieki: oko wyglądało na płaskie, jak naklejone.
+   - **Poprawka:** `eye.radius_scale` 0,8 (12,5 mm) i `keep_front` (nowe w `eyes.py`). Przód oka zostaje w tym samym miejscu, a środek przesuwa się do przodu wzdłuż kierunku patrzenia.
+   - **Efekt:** białko ucieka w głąb oczodołu i ciemnieje w kącikach.
+   - Rogówka, menisk łzowy i cień powiek liczą się od nowa z nowego promienia.
+2. **Brak odblasku światła w rogówce** (w renderach).
+   - Sprawdzone lustrzaną rogówką (`FINAL_DEBUG_MIRROR=Cornea`, nowe w `final_look.py`): rondo kapelusza zasłania oczom każde światło z góry, łącznie z dawnym światłem na odblask 45 cm nad oczami. W rogówce odbijało się tylko ciemne studio.
+   - **Poprawka:** światło odblaskowe nisko, na wysokości obiektywu, mniejsze i ostrzejsze.
+   - W plenerze to prawda fizyczna: pod rondem oczy są ciemniejsze.
+
+**QA** `final_v9`: `see_qa` 0 dziur, `cloth_qa` PASS (zmieniły się tylko oczy).
+
+**Pliki:** build `X:/Gra/angler-factory-builds/final_v9`, rendery `final_look/final9` (porównania: `jpg/przed_po_oko.jpg`, `przed_po_oczy.jpg`).
+

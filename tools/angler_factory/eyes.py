@@ -345,7 +345,15 @@ def build(item, g_eyes, ctx, lm, out_tex, image_base, material_base, body=None):
     material index), new images, new materials, garment data for the QA writers, report)."""
     o = item.get("eye", {})
     fr = frames(g_eyes, lm)
-    R = float(np.mean([fr[s]["R"] for s in fr])) * o.get("radius_scale", 1.0)
+    R_fit = float(np.mean([fr[s]["R"] for s in fr]))
+    R = R_fit * o.get("radius_scale", 1.0)
+    if o.get("keep_front", False):
+        # a smaller ball with its front where the fitted one had it (the centre moved forward along the gaze):
+        # MakeHuman's ball is ~15.7 mm in radius against a real eye's ~12, and over so large a sphere the visible
+        # sclera hardly curves away under the lids (the eye read flat, pasted on); the smaller one turns back into
+        # the socket at the corners
+        for s_ in fr:
+            fr[s_]["c"] = fr[s_]["c"] + fr[s_]["M"][2] * (R_fit - R)
     Pb, UVb, Tb, rep_b = eyeball(R, o)
     Pc, UVc, Tc, rep_c = cornea(R, o)
     size = o.get("size", 2048)

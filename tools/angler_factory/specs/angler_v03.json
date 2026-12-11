@@ -89,7 +89,10 @@
     },
     "tear_line_status": "(W) the final look: the lower tear meniscus, a thin wet fillet between the ball and the lower lid's margin (eyes.tear_line: the margin found from the body's vertices hugging the ball), part of the Cornea mesh so it takes the clear cornea material in the game too",
     "tuck_mm": 0.4,
-    "tuck_status": "(W) the final look: ball and cornea vertices that stand out through the lids (a ray from the eye's centre meets the skin first) are pulled 0.4 mm under it; the fitted ball is larger than the one MakeHuman's lids hug, and its top showed through the upper lid as a white sliver in close-ups"
+    "tuck_status": "(W) the final look: ball and cornea vertices that stand out through the lids (a ray from the eye's centre meets the skin first) are pulled 0.4 mm under it; the fitted ball is larger than the one MakeHuman's lids hug, and its top showed through the upper lid as a white sliver in close-ups",
+    "radius_scale": 0.8,
+    "keep_front": true,
+    "depth_status": "(W) the user's review 2026-12-11 ('the eyes have no good depth'): the ball fitted to MakeHuman's eye was 15.65 mm in radius (a real eye ~12): its visible sclera hardly curved away under the lids. x0.8 (12.5 mm) with the front kept in place (the centre moved forward along the gaze), so the sclera turns back into the socket at the corners"
    },
    "procedural_status": "(W) eyes.py: MakeHuman's fitted low-poly eye gives only the place and the size; the ball (iris set 0.45 mm back under a 3.4 mm anterior chamber), the clear cornea (radius 7.8 mm, IOR 1.376, KHR_materials_transmission) and the painted hazel iris and sclera are built here; anatomy from textbook averages, colours chosen, not measured"
   },

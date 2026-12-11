@@ -111,10 +111,17 @@ def blender_main(npz, out, res, samples, cpu, shots, pose):
 
     labels = [str(x) for x in d["labels"]]
     k = labels.index(pose) if pose in labels else 0
+    dbg = os.environ.get("FINAL_DEBUG_MIRROR")                       # e.g. "Cornea": that mesh as a plain mirror
     print("[final] pose", labels[k])
     objs = {}
     for nm in list(d["meshes"]):
         objs[nm] = make(nm, d[f"P{k}_{nm}"], d[f"I_{nm}"], d[f"UV_{nm}"], d[f"UV1_{nm}"] if f"UV1_{nm}" in d else None)
+        if dbg and nm == dbg:
+            mm = bpy.data.materials.new("dbg_mirror")
+            mm.use_nodes = True
+            b_ = mm.node_tree.nodes["Principled BSDF"]
+            b_.inputs["Metallic"].default_value, b_.inputs["Roughness"].default_value = 1.0, 0.05
+            objs[nm].data.materials[0] = mm
 
     def world_points(o):
         dg = bpy.context.evaluated_depsgraph_get()
@@ -234,7 +241,9 @@ def blender_main(npz, out, res, samples, cpu, shots, pose):
         area("fill", h + Vector((1.6, -1.2, 0.1)), h, (1.4, 1.4), 30, (0.9, 0.95, 1.0))
         area("rim", h + Vector((0.9, 1.3, 1.1)), h, (0.4, 1.2), 45, (1.0, 0.97, 0.92))
         area("rim2", h + Vector((-1.0, 1.2, 1.0)), h, (0.4, 1.2), 25, (0.92, 0.96, 1.0))
-        area("catch", h + Vector((0.05, -1.6, 0.45)), h, (0.5, 0.3), 18, (1.0, 0.98, 0.95))   # the eyes' catchlight
+        # the eyes' catchlight, low at the lens's height: from above the hat's brim hid every light from the eyes
+        # (a mirror cornea showed only the dark studio)
+        area("catch", h + Vector((0.3, -1.45, -0.05)), h, (0.22, 0.14), 10, (1.0, 0.98, 0.95))
 
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam)
