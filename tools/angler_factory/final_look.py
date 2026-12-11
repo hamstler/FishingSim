@@ -26,7 +26,7 @@ import render  # noqa: E402
 
 HDRI = "X:/Gra/angler-factory-src/polyhaven"
 SHOTS = ["full_day", "three_day", "back_day", "portrait_day", "portrait_gold", "profile_day", "studio_face",
-         "studio_three", "eye", "hands", "hand_close", "cloth_chest", "boots"]
+         "studio_three", "eye", "skin_cheek", "hands", "hand_close", "cloth_chest", "boots"]
 NO_SUBDIV = {"Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue"}
 
 
@@ -297,6 +297,9 @@ def blender_main(npz, out, res, samples, cpu, shots, pose):
     set_studio(head)
     shoot("studio_face", head + Vector((0, 0, -0.03)), (0.12, -1, 0.02), 0.85, 100, sq, fstop=5.6, focus=cornea_front)
     shoot("studio_three", head + Vector((0, 0, -0.25)), (0.7, -1, 0.05), 1.9, 85, P_, fstop=4.0, focus=near_eye)
+    # the skin's own texture: a macro of the cheek under the eye, lit by the studio key
+    shoot("skin_cheek", near_eye + Vector((0, -0.005, -0.035)), (0.45, -1, 0.0), 0.22, 100, L_, fstop=8.0,
+          focus=near_eye + Vector((0, -0.012, -0.035)))
     shoot("eye", near_eye + Vector((0, 0, -0.003)), (0.15, -1, 0.05), 0.17, 100, L_, fstop=11.0, focus=cornea_front)
 
 

@@ -5,8 +5,8 @@
 Uczciwie: to nadal człowiek z danych CC0 MakeHumana i własnego kodu, nie skan. Z bliska widać to głównie po kształcie twarzy i brwiach z kart. W plenerze i w portrecie wygląda jednak jak zdjęcie, a nie jak postać z gry.
 
 ```
-python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v4 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
-python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v4/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final --res 3200 --samples 256
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v6 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v6/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final6 --res 2560 --samples 192
 ```
 
 (Python z `X:/Gra/FishingSim/build/venv`; oba przez `bash /x/Gra/heavy-queue/run.sh`.)
@@ -88,3 +88,36 @@ Ujęcia: `full_day`, `three_day`, `back_day`, `portrait_day`, `profile_day`, `po
   - nowe tekstury skóry i koszuli: wystarczy podmienić glb.
 
   Import do Unity należy do sesji angler-game.
+
+## Poprawka po uwagach (v6): skóra i tkaniny były za gładkie
+
+Uwaga użytkownika do v4: „skóra, tekstury to wszystko jest za gładkie, nie ma w tym realizmu”. Przyczyny, po zmierzeniu tekstur:
+
+- **Rzeźba skóry:** pory i mikrorzeźba były wypieczone, ale za płytko. Odchylenie normal mapy na policzku wynosiło 2,2/128; skany prawdziwej skóry mają kilka razy więcej.
+- **Połysk skóry:** szorstkość twarzy była prawie równa (0,50 ± 0,04), więc połysk nie rozbijał się na porach i skóra wyglądała jak wosk.
+- **Kolor skóry:** prawie jednolity.
+- **Spodnie:** AO MakeHumana ma namalowane zagięcia jego dżinsów, które na symulowanych fałdach wyglądały jak brudne smugi.
+- **Koszula:** krata była ostra i nasycona, jak nadruk.
+
+| zmiana | gdzie | v4 → v6 |
+|---|---|---|
+| pory głębsze (głowa 0,03 → 0,08 mm, policzki 0,045 → 0,12, nos 0,06 → 0,15) | spec `skin.detail.pores` | |
+| mikrorzeźba między porami: szum 0,35 i 1,6 mm, mocniejsza na odkrytej skórze | `skin.py` `detail.micro` (nowe, domyślnie 0) | |
+| zmarszczki 1,6–2 razy głębsze (czoło, kurze łapki, bruzdy, szyja) | spec `skin.detail.wrinkles` | |
+| siła normal mapy | spec `normal_strength` 1 → 2 | odchylenie 2,2 → **12,5** /128 |
+| drobna nierówność pigmentu (1,8 mm), ciemniejsze pory i bruzdy | `skin.py` `colour.fine_mottle` (nowe) | |
+| szorstkość: strefa T 0,34, policzki 0,44, plamy tłuste/suche, pory szorstsze | spec `skin.detail.roughness`, `skin.py` `noise`/`micro` (nowe) | 0,50 ± 0,04 → **0,46 ± 0,07** |
+| flanela szczotkowana: rozmyte brzegi pasów (0,8 mm), mocniejszy szum włókien, barwy o 18 % szarsze, sprane plamy | `textures.flannel`: `edge_fuzz_mm`, `fuzz`, `saturation`, `fade` (nowe) | |
+| AO MakeHumana osłabione (koszula 0,3, spodnie 0,15; było 0,55) | `outfit.py` `material.ao_weight` (nowe) | |
+| delikatny połysk włókien tkanin w renderach | `render.CLOTH_SHEEN` | |
+
+- **Połysk tkanin:** wartości 0,3–0,6 kładły srebrną mgiełkę, więc zostały 0,08–0,18. W grze odpowiada temu shader Fabric w HDRP; w Lit połysku tkanin nie będzie.
+- **Nowe ujęcie** `skin_cheek` (makro policzka, 22 cm) pokazuje pory.
+- **Geometria:** bez zmian (175 392 trójkąty, `see_qa` 0 dziur). Zmieniły się tylko tekstury; glb ma 101 MB, bo mapy ze szczegółem gorzej się kompresują.
+- **Porównania:** `X:/Gra/angler-factory-builds/final_look/final6/jpg/przed_po_*.jpg`.
+- **Dalej widać:**
+  - twarz MakeHumana jest młoda i gładka w bryle: brak worków pod oczami, bruzdy nosowo-wargowe tylko w teksturze;
+  - spodnie mają jeszcze lekkie smugi z fałd zdjęcia dżinsu;
+  - jaśniejsze nitki kraty są lekko „kropkowane”.
+
+  Dalszy krok realizmu wymagałby rzeźby twarzy (geometria) albo skanu, którego nie mamy na licencji CC0.

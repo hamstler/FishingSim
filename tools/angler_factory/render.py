@@ -22,6 +22,9 @@ POSES = [("Idle_Loop", 0.0), ("Walk_Loop", 0.25), ("Walk_Loop", 0.75), ("Idle_Fo
          ("Farm_Harvest", 0.5)]
 
 
+CLOTH_SHEEN = {"Shirt": (0.18, 0.5), "Trousers": (0.1, 0.5), "Vest": (0.08, 0.5), "Hat": (0.12, 0.5)}   # (W): 0.3-0.6 laid a silver haze
+
+
 def material_factory(bpy, tex_dir):
     """The textured materials of a build (MODEL's textures/ folder), as render.py and final_look.py draw them."""
     mats = {}
@@ -113,6 +116,9 @@ def material_factory(bpy, tex_dir):
         elif name == "Body":
             bs.inputs["Subsurface Weight"].default_value = 0.15
             bs.inputs["Subsurface Radius"].default_value = (0.01, 0.004, 0.0025)
+        if name in CLOTH_SHEEN:
+            # loose fibres on woven cloth: a soft sheen at grazing angles (HDRP's Fabric shader has the same lobe)
+            bs.inputs["Sheen Weight"].default_value, bs.inputs["Sheen Roughness"].default_value = CLOTH_SHEEN[name]
         mats[name] = mat
         return mat
 

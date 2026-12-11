@@ -110,14 +110,30 @@ def flannel(size, pos, part, mask, opt, m_per_px, torso_z=0.0, arm_yz=(1.40, 0.0
     coordinates given (outfit.piece_check: straight on each flat pattern piece), else flannel_coords."""
     s, t = st if st is not None else flannel_coords(pos, part, torso_z, arm_yz)
     period = opt["period_m"]
+    # brushed flannel: the raised fibres blur the stripes' edges (each coordinate wanders by a fraction of a
+    # millimetre, finer than a thread's run); 0 by default
+    if opt.get("edge_fuzz_mm", 0.0) > 0:
+        cells = max(8, int(size * m_per_px / 0.0012))
+        amp = opt["edge_fuzz_mm"] / 1000
+        s = s + amp * (noise(size, cells, 13) - 0.5) * 2
+        t = t + amp * (noise(size, cells, 17) - 0.5) * 2
     ca = sett_colours(s, period, opt["sett"], opt["colours"])
     cb = sett_colours(t, period, opt["sett"], opt["colours"])
     # 2/2 twill: at thread scale both show; the eye sees the mix, a little darker where both are dark
     col = 0.5 * (ca + cb)
     col = col * (0.9 + 0.1 * np.minimum(ca, cb).mean(-1, keepdims=True) / np.maximum(col.mean(-1, keepdims=True), 1e-3))
     # brushed fibres: fine noise in picture space (scale-free enough at this size)
+    fz = opt.get("fuzz", 0.16)
     fuzz = noise(size, max(8, int(size * m_per_px / 0.004)), 11)
-    col = col * (0.92 + 0.16 * fuzz[..., None])
+    col = col * ((1 - fz / 2) + fz * fuzz[..., None])
+    # washed and worn: the dyes a little greyer, the light threads less bright, uneven fading in broad patches
+    sat = opt.get("saturation", 1.0)
+    if sat != 1.0:
+        g = col.mean(-1, keepdims=True)
+        col = g + sat * (col - g)
+    if opt.get("fade", 0.0) > 0:
+        f = opt["fade"] * np.clip((noise(size, 7, 19) - 0.35) * 2.5, 0, 1)
+        col = col + f[..., None] * (col.mean(-1, keepdims=True) * 1.25 - col)
     return col
 
 

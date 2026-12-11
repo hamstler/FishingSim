@@ -880,8 +880,21 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
                                 bz.get("length_mm", 6.0) / 1000, bz.get("width_mm", 0.075) / 1000, mpp[on], seed=43)
             rep["brow_texels"] = int(len(on))
 
+    # micro relief between the pores (the skin is never flat at a fraction of a millimetre: fine bumps and a
+    # coarser undulation), stronger on the exposed, weathered skin; 0 by default
+    mc = det.get("micro", {})
+    Hm = np.zeros(n)
+    if mc.get("depth_mm", 0.0) > 0:
+        fine_c, coarse_c = mc.get("fine_mm", 0.35) / 1000, mc.get("coarse_mm", 1.6) / 1000
+        gain = 1 + np.clip(wh + wn + wd, 0, 1) * (mc.get("exposed_gain", 1.5) - 1)
+        Hm = (mc["depth_mm"] / 1000) * gain * (
+            (fbm(Pt, fine_c, 111, 2) - 0.5) * band(fine_c * 0.5, mpp)
+            + mc.get("coarse_share", 0.6) * (fbm(Pt, coarse_c, 113, 3) - 0.5) * band(coarse_c * 0.5, mpp))
+        Hm *= 1 - 0.7 * m_lips
+        rep["micro_texels"] = int((np.abs(Hm) > 0).sum())
+
     # height -> normal map; cavity for the colour and roughness
-    Hgt = np.nan_to_num(Hp + Hf + Hw - 0.00002 * cov - 0.00003 * (cov_s + cov_b))
+    Hgt = np.nan_to_num(Hp + Hf + Hw + Hm - 0.00002 * cov - 0.00003 * (cov_s + cov_b))
     rep["height_nan_texels"] = int((~np.isfinite(Hp + Hf + Hw)).sum())
     img = np.zeros(size * size)
     img[pix] = Hgt
@@ -913,8 +926,14 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     # colour
     cz = det.get("colour", {})
     tint = lambda m_, c_: (1 - m_[:, None]) + m_[:, None] * np.asarray(c_)
+    exposed_ = np.clip(wh + wn + wd, 0, 1)
     mott = fbm(Pt, 0.006, 31) - 0.5
     col *= (1 + cz.get("mottle", 0.10) * mott)[:, None] * np.array([1.0, 0.985, 0.98]) ** (mott[:, None] * 4)
+    # fine uneven pigment (1-2 mm: melanin and blood not evenly spread), each channel a little apart; 0 by default
+    if cz.get("fine_mottle", 0.0) > 0:
+        fm = np.c_[fbm(Pt, 0.0018, 121), fbm(Pt, 0.0018, 123), fbm(Pt, 0.0018, 125)] - 0.5
+        fm = 0.7 * fm.mean(1, keepdims=True) + 0.3 * fm
+        col *= 1 + cz["fine_mottle"] * fm * (0.5 + 0.5 * exposed_)[:, None]
     ears = np.minimum(np.linalg.norm(q - lm["ear_l"], axis=1), np.linalg.norm(q - lm["ear_r"], axis=1))
     m_red = np.clip(m_nose * 0.8 + m_cheek * 0.6 + smooth_mask(ears, 0.015, 0.035) * 0.6 * face + kn_col * 0.5, 0, 1)
     col *= tint(m_red * cz.get("red", 0.6), (1.0, 0.86, 0.85))
@@ -983,6 +1002,11 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     rough += (0.5 * m_beard + 0.5 * cov) * (rz.get("stubble", 0.65) - rough)
     rough += np.clip(m_scalp + m_brow, 0, 1) * (rz.get("hair", 0.6) - rough)
     rough += rz.get("pore", 0.08) * Cp + rz.get("cavity", 0.08) * cavity
+    # the highlight broken up: oilier and drier patches (2-6 mm) and the micro relief's crests a little glossier
+    if rz.get("noise", 0.0) > 0:
+        rough += rz["noise"] * 2 * (fbm(Pt, 0.004, 131) - 0.5)
+    if rz.get("micro", 0.0) > 0 and mc.get("depth_mm", 0.0) > 0:
+        rough -= rz["micro"] * np.clip(Hm / (mc["depth_mm"] / 1000 * 0.5), -1, 1)
     rough = np.clip(rough, 0.05, 1)
 
     def picture(vals):

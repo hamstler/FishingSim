@@ -757,7 +757,10 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
             ao = tx.ao_map(os.path.join(assets, m["ao"]), size)
             if relay is not None:
                 ao = moved((ao * 255).astype(np.uint8)).astype(np.float32) / 255
-            col = col * (0.45 + 0.55 * ao[..., None])
+            # MakeHuman's AO holds its own garment's folds (the jeans' painted creases): over our simulated folds
+            # they read as smudges, so a spec may weaken it (ao_weight, 0.55 as before)
+            aw = m.get("ao_weight", 0.55)
+            col = col * ((1 - aw) + aw * ao[..., None])
         if fold_ao is not None:
             col = col * fold_ao[..., None]
         g["m_per_uv"] = round(mpu, 4)

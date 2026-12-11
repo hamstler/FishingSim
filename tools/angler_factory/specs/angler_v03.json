@@ -264,7 +264,11 @@
       ]
      },
      "grain": "pieces",
-     "grain_status": "(W) the final look: the check laid straight on each flat pattern piece (outfit.piece_check: the UV island turned upright and scaled to metres), anchored at its middle on the body-wrapped check; wrapped round the body its threads followed the height and bent into chevrons over the shoulders"
+     "grain_status": "(W) the final look: the check laid straight on each flat pattern piece (outfit.piece_check: the UV island turned upright and scaled to metres), anchored at its middle on the body-wrapped check; wrapped round the body its threads followed the height and bent into chevrons over the shoulders",
+     "edge_fuzz_mm": 0.8,
+     "fuzz": 0.24,
+     "saturation": 0.82,
+     "fade": 0.25
     },
     "normal": "clothes/male_casualsuit03/male_casualsuit03_normal.png",
     "ao": "clothes/male_casualsuit03/male_casualsuit03_ao.png",
@@ -280,7 +284,9 @@
      "detail_normal": 0.7,
      "detail_smooth": 0.6
     },
-    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/rough_linen) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; the shirt's pieces turned upright first (sleeves lay at 38-128 degrees: the weave would run on the bias)"
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/rough_linen) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; the shirt's pieces turned upright first (sleeves lay at 38-128 degrees: the weave would run on the bias)",
+    "ao_weight": 0.3,
+    "realism_status": "(W) after the user's review (2026-12-11): brushed flannel instead of a printed check: stripe edges blurred by the raised fibres (0.8 mm), stronger fibre noise, dyes 18 % greyer, uneven washed-out patches; MakeHuman's AO at 0.3 (its own creases fought the simulated folds)"
    },
    "status": "(W) a brushed-cotton flannel check in the navy/rust/brown of the game's existing flannel sleeve; pattern period 8.4 cm"
   },
@@ -317,7 +323,9 @@
      "detail_normal": 1.0,
      "detail_smooth": 0.6
     },
-    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/denim_fabric_05) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain)"
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/denim_fabric_05) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain)",
+    "ao_weight": 0.15,
+    "realism_status": "(W) after the user's review (2026-12-11): MakeHuman's jeans AO at 0.15: its painted creases ran down the legs as dark smudges that matched no fold of the simulated cloth"
    },
    "status": "(W) olive cotton work trousers (twill), the jeans' cut and seams"
   },
@@ -476,7 +484,7 @@
      0.8,
      0.68
     ],
-    "blotch": 0.6,
+    "blotch": 0.8,
     "capillaries": 0.45,
     "lips": 0.8,
     "lips_colour": [
@@ -484,13 +492,58 @@
      0.62,
      0.6
     ],
-    "spots": 0.8,
+    "spots": 1.0,
     "veins": 0.35,
-    "red": 0.75
+    "red": 0.75,
+    "mottle": 0.22,
+    "fine_mottle": 0.25,
+    "pore_dark": 0.16,
+    "cavity_dark": 0.3
+   },
+   "pores": {
+    "head_depth_mm": 0.08,
+    "forehead_depth_mm": 0.1,
+    "cheek_depth_mm": 0.12,
+    "nose_depth_mm": 0.15,
+    "hand_depth_mm": 0.045,
+    "body_depth_mm": 0.03
+   },
+   "furrows": {
+    "depth_mm": 0.04,
+    "face_gain": 0.9
+   },
+   "micro": {
+    "depth_mm": 0.05,
+    "fine_mm": 0.35,
+    "coarse_mm": 1.6,
+    "coarse_share": 0.7,
+    "exposed_gain": 1.6
+   },
+   "normal_strength": 2.0,
+   "roughness": {
+    "face": 0.44,
+    "hand": 0.48,
+    "t_zone": 0.34,
+    "lips": 0.3,
+    "pore": 0.14,
+    "cavity": 0.1,
+    "noise": 0.08,
+    "micro": 0.06
+   },
+   "wrinkles": {
+    "forehead_m": 0.00012,
+    "frown_m": 0.0001,
+    "crows_m": 0.0001,
+    "under_eye_m": 6e-05,
+    "crease_m": 0.00014,
+    "neck_m": 0.00012,
+    "knuckle_m": 8e-05,
+    "lips_m": 4e-05
    }
   },
   "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here",
-  "detail_colour_status": "(W) the final look (2026-12-11): an outdoorsman's weathering on the bare skin (warmer, darker, most where the skin faces the sun), blotchy redness over the face, broken capillaries on the nose's wings and cheeks, deeper rose-brown lips darker where they meet, freckles, sun spots and a few moles, soft veins on the hands; values are looks, not measurements"
+  "detail_colour_status": "(W) the final look (2026-12-11): an outdoorsman's weathering on the bare skin (warmer, darker, most where the skin faces the sun), blotchy redness over the face, broken capillaries on the nose's wings and cheeks, deeper rose-brown lips darker where they meet, freckles, sun spots and a few moles, soft veins on the hands; values are looks, not measurements",
+  "detail_relief_status": "(W) after the user's review of the final look (2026-12-11: 'too smooth, no realism'): pores about 2.5x deeper, the surface net deeper on the face, a micro relief between the pores (0.35 and 1.6 mm noise), wrinkles 1.6-2x deeper, normal strength 2 (the first try at 1.25 left the normal map's spread at a third of a scanned skin's); stronger uneven pigment, darker pores and creases; the face glossier and its gloss broken up (T-zone 0.34, cheeks 0.44, oily/dry patches, rougher pores) so the highlight shows the skin's texture instead of a waxy sheen"
  },
  "hide": [
   [
