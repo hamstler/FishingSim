@@ -94,6 +94,7 @@ class Track:
     so its first and last values stay exactly what was keyed."""
     SMOOTH_S = 0.0
     TAPS = 9
+    MONOTONE = ("theta", "slip")    # channels that only run one way (the crank's turns, the spool's slip)
 
     def __init__(self):
         self.keys = {}          # channel -> list of (t, value)
@@ -125,7 +126,11 @@ class Track:
                 return vs[-1]
             return PchipInterpolator(ts, vs, axis=0)(t)
         f = PchipInterpolator(ts, vs, axis=0)
-        if self.period and ts[0] <= 1e-6 and ts[-1] >= self.period - 1e-6 and len(ts) > 2:
+        # (only a channel with no held stretch, two equal neighbouring keys, and that may run both ways: a C2 spline
+        # overshoots a hold, and the crank turned back in fight_pump, v06 round 34)
+        held = len(ts) > 1 and bool(np.any(np.all(np.isclose(np.diff(vs, axis=0).reshape(len(ts) - 1, -1), 0.0), axis=1)))
+        if (self.period and ts[0] <= 1e-6 and ts[-1] >= self.period - 1e-6 and len(ts) > 2 and not held
+                and ch not in Track.MONOTONE):
             # a loop's keys continued a period either way before the cubic is fitted: its slopes at the seam come
             # from the keys on both sides of it (fitted on [0, P] alone, the one-sided end slopes broke the hold's
             # rod sway at the seam: 3.4 -> 1.9 mm a frame within two frames, the hands' jerk 6-20x the median)
@@ -727,7 +732,7 @@ class Builder:
                                     W[rig.index["hand_l"]][:3, :3], sp["forearm_twist"], twist_ref=self._phi.get("tw_l"))
             self._phi["tw_l"] = arms["l"]["twist"]
         # also while the hand rides the bail (it turns with the wire, past the drag knob and the spool's lip)
-        if cl and (moving or left_w[2] > 1e-4 or carry is not None):
+        if cl and (moving or left_w[2] > 1e-4 or carry is not None) and not getattr(self, "_push_final", False):
             # the hand moved off the gear as a whole along the transit's way out (left_away, the rod's frame), by
             # the least distance that clears every vertex of it (the skin taken as rigid for the search: the IK
             # keeps the hand's turn); the surface's normal at the deepest point only where that way does not clear
@@ -1886,7 +1891,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 13          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 14          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
         "free": [0, 0, 0, 0, 1]}
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}
@@ -1960,7 +1965,12 @@ def plan_swivel(b, G, loop, bs, log=print):
         pad = np.r_[np.full(k_, path[0]), path, np.full(k_, path[-1])]
         path = np.convolve(pad, wv, mode="valid")
     if loop:
-        path = path[n:2 * n] - hol
+        # the middle round's end meets the next round's start (in the same turned frame): the plan is not periodic by
+        # itself, and the step from its last frame to its first was a different one (the elbows' jerk 4.4-17.7x the
+        # median at frames 147-149 of every loop, v06 round 34); the mismatch is spread over the round as a ramp
+        d_ = (path[2 * n] - 2.0 * hol) - (path[n] - hol) if len(path) > 2 * n else 0.0
+        d_ = (d_ + 180.0) % 360.0 - 180.0
+        path = path[n:2 * n] - hol - d_ * np.arange(n) / n
     out = []
     for f in range(n):
         g = G[f]
@@ -2054,6 +2064,21 @@ def bake(b, name, log=print):
             # neighbour's larger move bent the knee more, 28 deg); where a limit sets in, the move is convex in time
             # and the average lies above it, and the limiter adds what a peak's average misses
             b._force_pelvis = smooth(np.asarray(pel, float), bs["pelvis_s"])
+        if bs.get("push_s") and bs.get("push_final", False):
+            # a third pass: the second's whole pushes (the smoothed first ones plus what its own search still added)
+            # smoothed again and taken as they are, no search on top (the second pass's search added its own steps
+            # where the smoothed push fell short: the left hand jumped 42 mm in a frame in cast_side and cast_prep,
+            # jerk 21-61x the median, v06 round 34)
+            b._rec = b._rec_push = None
+            fresh()
+            b._rec_push = []
+            preroll()
+            b._rec_push = []
+            for i_, t in enumerate(ts):
+                b._frame = i_
+                b.evaluate(tr, t, base_of(t))
+            b._force_push = smooth(np.asarray(b._rec_push, float), bs["push_s"], closing=True)
+            b._push_final = True
         b._rec = b._rec_push = None
         fresh()
     preroll()
@@ -2073,6 +2098,7 @@ def bake(b, name, log=print):
         out["left_w"].append(np.asarray(e["left_w"], float))
         out["right_w"].append(np.asarray(e["right_shape"], float))
     b._force = b._force_push = b._force_pelvis = None
+    b._push_final = False
     b._frame = None
     out = {k: np.asarray(v) for k, v in out.items()}
     meta["frames"] = len(ts)
