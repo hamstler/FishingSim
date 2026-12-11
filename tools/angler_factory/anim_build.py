@@ -1541,7 +1541,7 @@ def bake_parallel(a, names, parts):
                     os.remove(os.path.join(parts, n + ext))
             log = open(os.path.join(parts, n + ".log"), "w", encoding="utf-8")
             pr = subprocess.Popen([sys.executable, "-I", "-u", os.path.abspath(__file__), a.spec, a.out, "--clips", n,
-                                   "--part"], stdout=log, stderr=subprocess.STDOUT, env=env)
+                                   "--part", "--device", a.device], stdout=log, stderr=subprocess.STDOUT, env=env)
             running.append((n, pr, log))
         for item in list(running):
             n, pr, log = item
@@ -1570,10 +1570,17 @@ def main():
     ap.add_argument("--jobs", type=int, default=1,
                     help="bake the clips in parallel, one process each (OUT/bake_parts), then join them here")
     ap.add_argument("--part", action="store_true", help=argparse.SUPPRESS)  # a --jobs worker: OUT/bake_parts/<clip>.*
+    ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
+                    help="cuda: the elbow swivel and butt roll searches batched on the GPU (anim_gpu.py; falls back to "
+                         "cpu with a warning when CUDA is missing)")
     a = ap.parse_args()
     spec = json.load(open(resolve(a.spec)))
     os.makedirs(a.out, exist_ok=True)
-    b = Builder(spec, a.out, a.regrip)
+    B = Builder
+    if a.device != "cpu":
+        import anim_gpu
+        B = anim_gpu.builder_class(Builder, a.device)
+    b = B(spec, a.out, a.regrip)
     names = [n for n in (a.clips.split(",") if a.clips else spec["clips"].keys())]
     if a.solve_only:
         for n in names:
