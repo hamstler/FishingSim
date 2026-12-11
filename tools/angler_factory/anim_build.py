@@ -36,7 +36,7 @@ import time
 
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.interpolate import PchipInterpolator
+from scipy.interpolate import PchipInterpolator, CubicSpline
 from scipy.spatial.transform import Rotation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -129,9 +129,17 @@ class Track:
             # a loop's keys continued a period either way before the cubic is fitted: its slopes at the seam come
             # from the keys on both sides of it (fitted on [0, P] alone, the one-sided end slopes broke the hold's
             # rod sway at the seam: 3.4 -> 1.9 mm a frame within two frames, the hands' jerk 6-20x the median)
+            # A periodic cubic spline (continuous acceleration through every key and the seam; its gain per period,
+            # e.g. the crank's turns, taken out as a ramp first): the monotone cubic's acceleration still jumped at the
+            # keys, and an idle loop's short last segment held a third difference of 0.77 mm a frame against 0.07 in
+            # its first (v06 round 33: hold_idle, reel_loop, fight_pump 5-12x their median at frames 138-149)
             P_, g_ = self.period, vs[-1] - vs[0]
-            f = PchipInterpolator(np.concatenate([ts[:-1] - P_, ts, ts[1:] + P_]),
-                                  np.concatenate([vs[:-1] - g_, vs, vs[1:] + g_]), axis=0)
+            ramp = (ts / P_).reshape((-1,) + (1,) * (vs.ndim - 1)) * g_
+            cs_ = CubicSpline(ts, vs - ramp, axis=0, bc_type="periodic")
+
+            def f(x, cs_=cs_, g_=g_, P_=P_):
+                x = np.asarray(x, float)
+                return cs_(x) + (x / P_).reshape(x.shape + (1,) * (np.ndim(g_))) * g_
         off = np.linspace(-0.5 * w, 0.5 * w, Track.TAPS + 2)[1:-1]
         k = np.cos(np.pi * off / w) ** 2
         k /= k.sum()
@@ -196,6 +204,7 @@ class Builder:
         self._torso = None
         self._lat = None
         self._thor = None               # the thorax's up and forward (the anatomy QA's frame for the humerus's rotation)
+        self._static_share = 1.0        # the QA's share of the ranges for this clip (qa.motion.static_share or 1)
         self._swivel_over = {}          # the clip's own swivel settings (its spec entry's "swivel"), over the global ones
         self._body_cache = {}
         self._body_delta = {}
@@ -407,7 +416,19 @@ class Builder:
         # pelvis moves the least way that meets both (alternate projections: straight up for a knee too bent,
         # towards the foot for a leg too straight; round 29: 33-39 deg in the fight's low pump, the cast's
         # preparation and the hand on the bail; round 30's lift alone straightened the other leg to 0.998)
-        if kmax is not None:
+        if kmax is not None and fd is not None:
+            # the second pass: the first pass's limiter moves smoothed, taken as they are. Running the limiter again
+            # from them added its own corrections where the smoothing left a knee a little past its soft edge, and
+            # the least-norm fallback switched on and off at its 0.2 mm threshold: the calves jerked 0.6-4.9 mm
+            # (third difference) at single frames, 25-310x the clip's median (v06 round 32: cast_prep, bail_close_hand,
+            # drag_*, strike, land_hand, the overhead casts)
+            self._last_delta = fd.copy()
+            if np.linalg.norm(fd) > 1e-5:
+                Wp = W[pi].copy()
+                Wp[:3, 3] += fd
+                local[pi] = np.linalg.inv(W[rig.parent[pi]]) @ Wp
+                W = rig.world(local)
+        elif kmax is not None:
             rmax = float(sp.get("stance", {}).get("leg_reach_max", 0.975))
             lim_ = {}
             for s_ in "lr":
@@ -966,11 +987,9 @@ class Builder:
         Rh_rest = rig.rest[rig.index[f"hand_{side}"]][:3, :3]
         share = self.spec["forearm_twist"]
         pn = -1.0 if side == "r" else 1.0
-        wl = self.spec["swivel"]
+        wl = self.swivel_settings()
         prev = self._phi.get(side)
         tw_ref = self._phi.get(f"tw_{side}")
-        if self._swivel_over:
-            wl = {**wl, **self._swivel_over}
         prev, ms_rule = self.carried_prev(side, prev, u, e1, e2, T, h)
 
         def cost(phi):
@@ -1439,10 +1458,30 @@ class Builder:
         json.dump(self._solved, open(os.path.join(d, clip + ".json"), "w"), indent=0)
 
     # ---------------- clips
+    def swivel_settings(self):
+        """The swivel's settings for the clip being built: spec.swivel, the clip's own over them, and, in a clip the QA
+        judges within static_share of the ranges (outside qa.motion.fast_clips), the humerus's rotation and the wrist's
+        radial deviation held to that share (v06 round 32: the cost let the humerus 62 deg internal where the QA failed
+        it from 59.5, reel_loop 64, bail_close_hand 65/72, cast_prep 64/79; wrists 17.2-21.9 radial against 17). The
+        CPU's and the card's searches (anim_gpu) both read it."""
+        wl = self.spec["swivel"]
+        if self._swivel_over:
+            wl = {**wl, **self._swivel_over}
+        if self._static_share < 1.0:
+            wl = dict(wl)
+            if wl.get("shoulder_rot"):
+                sr_ = list(wl["shoulder_rot"])
+                sr_[0], sr_[1] = sr_[0] * self._static_share, sr_[1] * self._static_share
+                wl["shoulder_rot"] = sr_
+            wl["radial"] = wl["radial"] * self._static_share
+        return wl
+
     def clip(self, name):
         c = self.spec["clips"][name]
         # a clip may override swivel settings (e.g. no elbow pushed out in the casts, where the elbow goes up)
         self._swivel_over = c.get("swivel") or {}
+        qm_ = self.spec.get("qa", {}).get("motion", {})
+        self._static_share = 1.0 if (not qm_ or name in qm_.get("fast_clips", [])) else float(qm_.get("static_share", 1.0))
         fn = getattr(self, "clip_" + c.get("kind", name))
         tr, meta = fn(c)
         if meta.get("loop"):
@@ -1847,7 +1886,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 11          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 13          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
         "free": [0, 0, 0, 0, 1]}
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}
@@ -2143,62 +2182,109 @@ def write_glb(b, baked, path, log=print):
     log(f"[build] {path}: {len(g.animations)} clips, {os.path.getsize(path) / 1e6:.1f} MB")
 
 
-def bake_parallel(a, names, parts):
-    """Each clip baked by its own process (this script with --part --clips NAME), at most a.jobs at once; the solver's
-    cache and the grips are read, never solved again here (a clip that misses its cache solves in its worker)."""
+def bake_parallel(a, names, parts, solve=False):
+    """Each clip baked (or, solve=True, solved: --solve-only) by its own process (this script with --clips NAME), at
+    most a.jobs at once; the solver's cache and the grips are read, never solved again here (a clip that misses its
+    cache solves in its worker). With --device cuda the card takes workers while its memory lasts and the CPU the
+    rest (ANIM_CPU_WORKERS, 16: the user's 2026-12-11 "all the PC on the animations": the card was the bottleneck
+    at 23 % of 32 threads); a CPU worker takes the clips from the end of the list, and only while more than
+    ANIM_CPU_MIN_TODO (2) wait and the CPU is under ANIM_CPU_BUSY (80 %) busy."""
     import subprocess
+    import psutil
     os.makedirs(parts, exist_ok=True)
     env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
     running, todo, failed = [], list(names), []
-    if getattr(a, "resume", False):
+    if getattr(a, "resume", False) and not solve:
         # clips whose part a stopped run left complete are kept
         todo = [n for n in todo if not (os.path.exists(os.path.join(parts, n + ".npz")) and
                                         os.path.exists(os.path.join(parts, n + ".json")))]
         print(f"[build] resume: {len(names) - len(todo)} clips already baked, {len(todo)} to bake")
     started = {}
+    wgb = float(os.environ.get("ANIM_WORKER_GB", "3"))
+    ggb = float(os.environ.get("ANIM_GPU_MEM_GB", "2.5"))
+    cpu_max = int(os.environ.get("ANIM_CPU_WORKERS", "16"))
+    cpu_min_todo = int(os.environ.get("ANIM_CPU_MIN_TODO", "2"))
+    cpu_busy = float(os.environ.get("ANIM_CPU_BUSY", "80"))
+    psutil.cpu_percent(None)
+    t0 = time.time()
+    gpu_done = []
+    moved = set()
     while todo or running:
-        while todo and len(running) < a.jobs:
+        while todo and len(running) < a.jobs + (cpu_max if a.device == "cuda" else 0):
             # start one only while the RAM it will take (ANIM_WORKER_GB, 3: a worker's working set 2.3-2.9 GB) for
             # it and for each worker still growing (started in the last 90 s), plus a reserve (ANIM_RAM_RESERVE_GB,
             # 4), stays available; always at least one (v06 round 32: six started within 12 s while each still read
             # ~1 GB, the PC then had 0.3 GB left)
+            live = {r[0]: r[3] for r in running}
+            young = [n_ for n_ in live if time.time() - started[n_] < 90]
             fr = ac.free_ram_gb()
-            young = sum(1 for n_ in started if n_ in {r[0] for r in running} and time.time() - started[n_] < 90)
-            wgb = float(os.environ.get("ANIM_WORKER_GB", "3"))
-            if running and fr is not None and fr - wgb * young < wgb + float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
+            if running and fr is not None and fr - wgb * len(young) < wgb + float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
                 break
-            # and the card: each worker may hold ANIM_GPU_MEM_GB; past the card's memory the driver spills into the
-            # host's RAM and every worker crawls (v06 round 32: six workers beside a Blender render, 9.4 of 10 GB,
-            # pass 1 of a clip not done in 40 min that takes 3 alone)
+            dev = a.device
             if running and a.device == "cuda":
+                # the card: each worker may hold ANIM_GPU_MEM_GB; past the card's memory the driver spills into the
+                # host's RAM and every worker crawls (v06 round 32: six workers beside a Blender render, 9.4 of 10 GB,
+                # pass 1 of a clip not done in 40 min that takes 3 alone)
                 gf = ac.free_gpu_gb()
-                if gf is not None and gf - float(os.environ.get("ANIM_GPU_MEM_GB", "2.5")) * young < \
-                        float(os.environ.get("ANIM_GPU_MEM_GB", "2.5")) + 1.0:
-                    break
-            n = todo.pop(0)
+                ngpu = sum(1 for d_ in live.values() if d_ == "cuda")
+                yg = sum(1 for n_ in young if live[n_] == "cuda")
+                if ngpu >= a.jobs or (gf is not None and gf - ggb * yg < ggb + 1.0):
+                    ncpu = sum(1 for d_ in live.values() if d_ == "cpu")
+                    if ncpu >= cpu_max or len(todo) <= cpu_min_todo or psutil.cpu_percent(None) > cpu_busy:
+                        break
+                    dev = "cpu"
+            # a clip moved back from the cpu is not given to the cpu again
+            if dev == "cpu" and todo[-1] in moved:
+                break
+            n = todo.pop(-1 if dev == "cpu" and a.device == "cuda" else 0)
             started[n] = time.time()
-            for ext in (".npz", ".json"):
-                if os.path.exists(os.path.join(parts, n + ext)):
-                    os.remove(os.path.join(parts, n + ext))
+            if not solve:
+                for ext in (".npz", ".json"):
+                    if os.path.exists(os.path.join(parts, n + ext)):
+                        os.remove(os.path.join(parts, n + ext))
             log = open(os.path.join(parts, n + ".log"), "w", encoding="utf-8")
             pr = subprocess.Popen([sys.executable, "-I", "-u", os.path.abspath(__file__), a.spec, a.out, "--clips", n,
-                                   "--part", "--device", a.device], stdout=log, stderr=subprocess.STDOUT, env=env)
-            running.append((n, pr, log))
+                                   "--solve-only" if solve else "--part", "--device", dev],
+                                  stdout=log, stderr=subprocess.STDOUT, env=env)
+            running.append((n, pr, log, dev))
+            print(f"[build] {'solving' if solve else 'baking'} {n} on {dev} ({time.time() - t0:.0f} s)", flush=True)
             time.sleep(2.0)  # let it grow before the next free-RAM reading
+        # nothing left to start and the card has room: a CPU worker goes back to the card (a bake on the CPU took
+        # 2400 s where the card takes 80-100 s, v06 round 33: drag_*; restarted there while it has run less than
+        # ten times the card's median clip)
+        if not todo and a.device == "cuda" and gpu_done:
+            live = {r[0]: r[3] for r in running}
+            ngpu = sum(1 for d_ in live.values() if d_ == "cuda")
+            cpus = sorted((time.time() - started[r[0]], r) for r in running if r[3] == "cpu")
+            gf = ac.free_gpu_gb()
+            if cpus and ngpu < a.jobs and (gf is None or gf >= ggb + 1.0) and \
+                    cpus[0][0] < 10.0 * float(np.median(gpu_done)):
+                el, item = cpus[0]
+                item[1].kill()
+                item[1].wait()
+                item[2].close()
+                running.remove(item)
+                todo.insert(0, item[0])
+                moved.add(item[0])
+                print(f"[build] {item[0]}: moved from the cpu ({el:.0f} s in) to the card", flush=True)
+                continue
         for item in list(running):
-            n, pr, log = item
+            n, pr, log, dev = item
             if pr.poll() is not None:
                 running.remove(item)
                 log.close()
                 if pr.returncode:
                     failed.append(n)
+                elif dev == "cuda":
+                    gpu_done.append(time.time() - started[n])
+                print(f"[build] {n} on {dev} rc={pr.returncode} in {time.time() - started[n]:.0f} s", flush=True)
                 for line in open(os.path.join(parts, n + ".log"), encoding="utf-8"):
-                    if line.startswith(f"[build] {n}:"):
+                    if line.startswith(f"[build] {n}:") or line.startswith("[mem]"):
                         print(line.rstrip())
         if running:
             time.sleep(0.5)
     if failed:
-        raise SystemExit(f"[build] baking failed: {', '.join(failed)} (see {parts}/<clip>.log)")
+        raise SystemExit(f"[build] {'solving' if solve else 'baking'} failed: {', '.join(failed)} (see {parts}/<clip>.log)")
 
 
 def main():
@@ -2227,6 +2313,10 @@ def main():
     b = B(spec, a.out, a.regrip)
     names = [n for n in (a.clips.split(",") if a.clips else spec["clips"].keys())]
     if a.solve_only:
+        if a.jobs > 1 and len(names) > 1:
+            # each clip solved by its own process (the grips were made above, by this one)
+            bake_parallel(a, names, os.path.join(a.out, "solve_parts"), solve=True)
+            return
         for n in names:
             b.clip(n)
         return

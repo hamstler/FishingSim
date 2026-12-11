@@ -91,6 +91,9 @@ def M4(R=None, t=None):
 
 
 # ------------------------------------------------------------------ the skeleton
+SIGNED_CHUNK = 40_000       # points per signed-distance call on the CPU (as anim_gpu.CHUNK on the card)
+
+
 class Rig:
     def __init__(self, glb):
         self.path = glb
@@ -329,8 +332,13 @@ class Surface:
 
     def signed(self, P, reach=0.05, k=10):
         """Signed distance of points P (n,3; same frame) and the closest points; points farther than `reach` from
-        the bounding box get +inf."""
+        the bounding box get +inf. Asked in parts of SIGNED_CHUNK points: the batched clearance search sends up to
+        2.2 M at once, and the (n, 80, 3) readings of one call took a CPU bake worker past 6 GB in 30 s (v06 round 33,
+        land_hand), as they had the card's memory in round 32."""
         P = np.asarray(P, np.float64)
+        if len(P) > SIGNED_CHUNK:
+            parts = [self.signed(P[i:i + SIGNED_CHUNK], reach, k) for i in range(0, len(P), SIGNED_CHUNK)]
+            return np.concatenate([q[0] for q in parts]), np.concatenate([q[1] for q in parts])
         d = np.full(len(P), np.inf)
         Qout = np.zeros_like(P)
         near = np.all((P > self.lo - reach) & (P < self.hi + reach), axis=1)

@@ -669,9 +669,7 @@ def builder_class(Builder, device="cuda", log=print):
 
         def _search(self, side, S, Hs, hint, chest, dense=DENSE):
             """The swivel with the least cost for each hand frame of Hs (B,4,4): (phi (B,), cost (B,), setup)."""
-            wl = self.spec["swivel"]
-            if self._swivel_over:
-                wl = {**wl, **self._swivel_over}
+            wl = self.swivel_settings()
             prev = self._phi.get(side)
             tw_ref = self._phi.get(f"tw_{side}")
             g = self._setup(side, S, Hs, hint)

@@ -152,6 +152,10 @@ namespace FishingSim.Game
         /// palm on top, the forearm up over the rod; 22 cm holds it to -25 deg).</summary>
         private static float MaxStep = Tune("FISHSIM_FP_STEP", 0.22f);
 
+        /// <summary>How fast the first-person body's step towards the handle eases in and out (m/s).</summary>
+        private const float StepRate = 0.3f;
+        private Vector3 _stepDir = Vector3.forward;
+
         /// <summary>
         /// The share of the right arm's length the first-person shoulder keeps from the hand on the handle: the body steps
         /// towards a rod held further. At 0.97 the arm hung straight out from the shoulder under the camera and came up
@@ -1435,13 +1439,18 @@ namespace FishingSim.Game
                 var gap = target - _right.Upper.position;
                 float excess = gap.magnitude - FirstPersonReach * length;
                 var level = new Vector3(gap.x, 0f, gap.z);
+                // the step eases at StepRate (m/s; a frame's time capped at 50 ms): taken whole each frame it switched
+                // between none and 10 cm in one frame as the reach crossed its limit, and both hands jumped 6-7 cm against
+                // the shoulders (the anatomy rules' D, game round 48: 2092 m/s^3 in the hold)
+                float want = 0f;
                 if (excess > 0f && level.sqrMagnitude > 1e-6f)
                 {
-                    _step = Mathf.Min(excess / Mathf.Max(level.magnitude / gap.magnitude, 0.3f), MaxStep);
-                    _model.position += level.normalized * _step;
+                    want = Mathf.Min(excess / Mathf.Max(level.magnitude / gap.magnitude, 0.3f), MaxStep);
+                    _stepDir = level.normalized;
                 }
-                else
-                    _step = 0f;
+                _step = Mathf.MoveTowards(_step, want, StepRate * Mathf.Clamp(Time.deltaTime, 0f, 0.05f));
+                if (_step > 0f)
+                    _model.position += _stepDir * _step;
             }
             if (_right != null)
             {
@@ -1780,6 +1789,13 @@ namespace FishingSim.Game
         private bool _hReady, _gripSolved;
         // the grip's roll about the handle, its slant across the palm, the elbow's swivel (deg), and how it came out
         private float _l1, _l2;
+        private float _rhoGoal, _gamGoal, _swGoal;
+        private bool _seeking;
+
+        /// <summary>The grip search's turns per second (deg): the handle roll, the slant across the palm and the elbow's
+        /// swivel; the swivel's 90 deg/s stays under the anatomy rules' C2 (4 deg in a 1/30 s frame = 120 deg/s).</summary>
+        private const float GripRollRate = 150f, GripSlantRate = 75f, GripSwivelRate = 90f;
+
         private float _rho, _gam, _sw, _gripCost, _flex, _dev, _elbowDrop, _elbowIn, _nextFull, _reachOver, _wristFromClip, _axisRise;
         private Vector3 _wristRel, _axisBody, _downBody, _elbowRel;
         // the grip's cost by term: wrist flexion, its sideways bend, the elbow, the thumb's side, out of reach, off the clip
@@ -1897,20 +1913,42 @@ namespace FishingSim.Game
             float fl, dv;
             if (_gripSolved)
                 _gripCost = GripCost(c, _rho, _gam, _sw, out _, out _, out _, out _, out _, out _);
+            // the grip's turns are limited per second, not per frame (the anatomy rules' C2: a game frame of 7 ms took the
+            // whole 7.5 deg swivel step, and a full search's new answer was taken at once: the first-person right elbow
+            // jumped 5 cm up in one frame while holding, game round 47); a frame's time is capped at 50 ms (a hitch)
+            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            float stepRho = Mathf.Min(5f, GripRollRate * dt), stepGam = Mathf.Min(2.5f, GripSlantRate * dt), stepSw = Mathf.Min(7.5f, GripSwivelRate * dt);
             if (!_gripSolved || (_gripCost > 40f && Time.unscaledTime >= _nextFull))
             {
-                float best = float.MaxValue;
+                float best = float.MaxValue, gr = _rho, gg = _gam, gs = _sw;
                 for (float rho = rhoMin; rho <= rhoMax; rho += 10f)
                     for (float gam = 15f; gam <= slantMax; gam += 5f)
                         for (float sw = 0f; sw < 360f; sw += 15f)
                         {
                             float cost = GripCost(c, rho, gam, sw, out _, out _, out _, out _, out _, out _);
                             if (cost < best)
-                                (best, _rho, _gam, _sw) = (cost, rho, gam, sw);
+                                (best, gr, gg, gs) = (cost, rho, gam, sw);
                         }
-                _gripCost = best;
+                if (_gripSolved)
+                {
+                    // a grip already held turns towards the new answer at the rates above
+                    (_rhoGoal, _gamGoal, _swGoal, _seeking) = (gr, gg, gs, true);
+                }
+                else
+                {
+                    (_rho, _gam, _sw) = (gr, gg, gs);
+                    _gripCost = best;
+                    _seeking = false;
+                }
                 _gripSolved = true;
                 _nextFull = Time.unscaledTime + 1f;
+            }
+            if (_seeking)
+            {
+                _rho = Mathf.MoveTowards(_rho, _rhoGoal, stepRho);
+                _gam = Mathf.MoveTowards(_gam, _gamGoal, stepGam);
+                _sw = Mathf.Repeat(_sw + Mathf.Clamp(Mathf.DeltaAngle(_sw, _swGoal), -stepSw, stepSw), 360f);
+                _seeking = Mathf.Abs(_rho - _rhoGoal) > 0.01f || Mathf.Abs(_gam - _gamGoal) > 0.01f || Mathf.Abs(Mathf.DeltaAngle(_sw, _swGoal)) > 0.01f;
             }
             else
             {
@@ -1921,7 +1959,7 @@ namespace FishingSim.Game
                         {
                             if (i == 0 && j == 0 && k == 0)
                                 continue;
-                            float rho = Mathf.Clamp(_rho + 5f * i, rhoMin, rhoMax), gam = Mathf.Clamp(_gam + 2.5f * j, 10f, slantMax + 2.5f), sw = Mathf.Repeat(_sw + 7.5f * k, 360f);
+                            float rho = Mathf.Clamp(_rho + stepRho * i, rhoMin, rhoMax), gam = Mathf.Clamp(_gam + stepGam * j, 10f, slantMax + 2.5f), sw = Mathf.Repeat(_sw + stepSw * k, 360f);
                             float cost = GripCost(c, rho, gam, sw, out _, out _, out _, out _, out _, out _);
                             if (cost < best)
                                 (best, br, bg, bs) = (cost, rho, gam, sw);
