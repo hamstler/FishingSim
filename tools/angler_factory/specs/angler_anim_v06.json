@@ -771,7 +771,142 @@
    -5.0,
    20.0
   ],
-  "rod_body_mm": 10.0
+  "rod_body_mm": 10.0,
+  "motion": {
+   "status": "(W, 2026-12-11, written before any clip was measured against it) the anatomy of motion: docs/FishingEquipmentFactory/ANATOMIA_REGULY_RUCHU.md (the coordinator's rules A-H with sources). Numbers are the table's; where one differs or a threshold the table does not give was needed, its *_status says why",
+   "fast_clips": [
+    "cast_overhead_p35",
+    "cast_overhead_p70",
+    "cast_overhead_p100",
+    "cast_side_p70",
+    "strike"
+   ],
+   "static_share": 0.85,
+   "fast_status": "rule A: a joint's full range only in fast moves (the casts, the strike); every other clip (holding, waiting, reeling, the fight, the drag, the bail, the landing) keeps it within static_share of the range",
+   "rom": {
+    "elbow_flex": [
+     -5,
+     145
+    ],
+    "elbow_off_hinge": 3,
+    "forearm_twist": [
+     80,
+     80
+    ],
+    "forearm_twist_status": "rule B wants the forearm's twist in lowerarm_twist bones, none in the elbow; the angler's 65-bone skeleton (the game's avatar, shared with the villagers) has no twist bones: its lowerarm carries forearm_twist (0.5) of the hand's roll as the forearm's pronation/supination, so the lowerarm's twist is held to the forearm's range (80/80 deg) and only its swing must stay in the hinge plane (elbow_off_hinge)",
+    "wrist": [
+     70,
+     65,
+     20,
+     35
+    ],
+    "wrist_cast_ulnar": 40,
+    "shoulder_elev": 165,
+    "shoulder_ext": 50,
+    "shoulder_rot": [
+     90,
+     70
+    ],
+    "shoulder_hadd": 130,
+    "shoulder_hadd_from_elev": 60,
+    "shoulder_status": "elevation = the humerus from the thorax's down axis (flexion and abduction share 165); extension = its sagittal angle behind the trunk while below horizontal; horizontal adduction = its horizontal angle from the lateral side (0) through forward (90) across the body, judged only from 60 deg of elevation (it is defined with the arm raised: a hanging arm in front of the belly does not load it); rotation = the forearm's angle round the humerus from the neutral direction (forward carried by the least rotation from the trunk's down axis to the humerus: forward with the arm down or out to the side, up with it raised forward), external +, judged with the elbow bent at least 30 deg (rotation is invisible on a straight arm)",
+    "rot_min_flex": 30,
+    "mcp": [
+     -20,
+     90
+    ],
+    "mcp_abd": 20,
+    "pip": [
+     0,
+     105
+    ],
+    "dip": [
+     0,
+     80
+    ],
+    "finger_off_hinge": 5,
+    "thumb_cmc": [
+     50,
+     70
+    ],
+    "thumb_mcp": 55,
+    "thumb_ip": 80,
+    "thumb_status": "the thumb's joints are judged by size only (|flexion|, CMC also |abduction|): its rest frame in the skeleton is turned against the palm, so the sign of 'towards the palm' is not one axis",
+    "knee_stand": [
+     5,
+     25
+    ],
+    "knee_deep": 60,
+    "knee_hyper": 5,
+    "knee_off_hinge": 3,
+    "knee_deep_clips": [
+     "cast_overhead_p35",
+     "cast_overhead_p70",
+     "cast_overhead_p100",
+     "cast_side_p70",
+     "land_hand"
+    ],
+    "knee_status": "standing 5-25 deg in every clip but the casts (their follow-through) and the landing, which may bend to 60; the knee is a pure hinge: off its plane and twist both <= knee_off_hinge"
+   },
+   "elbow": {
+    "above_line": 0.17,
+    "inward": 0.17,
+    "line_min_m": 0.03,
+    "swivel_slow_deg": 4,
+    "swivel_fast_deg": 12,
+    "fast_hand_ms": 0.5,
+    "flip_out": 0.3,
+    "flip_frames": 3,
+    "speed_ratio": 1.2,
+    "speed_add_ms": 0.1,
+    "flex_rate_fast": 1200,
+    "flex_rate": 250,
+    "shoulder_rot_rate_fast": 1500,
+    "status": "rule C. The elbow's direction off the shoulder-wrist line (unit vector): its upward part at most above_line (sin 10 deg: with the line near level, an elbow out to the side is level with it) while the wrist is under the shoulder; its part towards the body's middle at most inward (sin 10 deg); the elbow never past the sternum (spine_03) to the other side. Swivel = the elbow's turn round the shoulder-wrist axis from one frame to the next (the last frame's direction carried onto this frame's axis), judged where the elbow is line_min_m off the line (closer, the arm is nearly straight, flexion under ~15 deg, and the direction is not visible): <= swivel_slow_deg a frame while the wrist moves under fast_hand_ms, else swivel_fast_deg. A flip = the elbow's side (its outward part) from >= flip_out to <= -flip_out within flip_frames frames: always FAIL. Elbow speed <= speed_ratio x wrist speed + speed_add_ms. Elbow flexion rate <= flex_rate (deg/s), flex_rate_fast in the fast clips; there the humerus's rotation rate <= shoulder_rot_rate_fast"
+   },
+   "jerk": {
+    "ratio": 4,
+    "floor_mm": 0.5,
+    "event_frames": 2,
+    "stop_go_peak_ms": 0.25,
+    "stop_go_dip": 0.3,
+    "stop_go_window_s": 0.5,
+    "status": "rule D. Jerk of each wrist, elbow and knee = the third difference of its position x fps^3; FAIL where it exceeds ratio x the clip's median and its third difference is over floor_mm (0.5 mm at 30 fps = 13.5 m/s^3: the table has no floor, but a still hold's median is near 0, so any breath would be 4x it; under half a millimetre the path's kink is below the skinned mesh's and the game's resolution), not within event_frames of an event (clips.json events; the casts also their back stroke's end and the forward stroke's start from cast.back_seconds and pause). Stop-go: a wrist's speed dipping to stop_go_dip of the lower of the peaks either side (within stop_go_window_s, both >= stop_go_peak_ms: a deliberate move) away from events = a step, stop, step between keys. Loop clips wrap round"
+   },
+   "cast_order": {
+    "after_release_s": 0.25,
+    "onset": 0.2,
+    "status": "rule E, the right arm in the cast_* clips between the forward stroke's start and release + after_release_s: the peak of the humerus's internal rotation speed, then the elbow's extension speed, then the wrist's ulnar deviation speed (the wrist's never before the elbow's); the pelvis's onset (its speed first over onset x its peak) not after the humerus's"
+   },
+   "clavicle": {
+    "from_deg": 30,
+    "judge_from_deg": 50,
+    "share": [
+     0.1,
+     0.4
+    ],
+    "status": "rule F: the clavicle's rise (its elevation over the trunk's horizontal against the rest pose) / (arm elevation - from_deg) within share; judged from judge_from_deg (with less than 20 deg over 30 the band is 2-8 deg, within the rest pose's own tilt)"
+   },
+   "free_fingers": {
+    "mcp": [
+     10,
+     50
+    ],
+    "pip": [
+     20,
+     60
+    ],
+    "dip": [
+     5,
+     45
+    ],
+    "abd": 15,
+    "dip_pip": 15,
+    "status": "rule G, a free hand (left_w free >= 0.99): each long finger's MCP, PIP, DIP within these bands round the table's rest 30/40/25 (a relaxed hand's curl changes by ~20 deg with the wrist: tenodesis), MCP abduction against the rest pose <= abd (not spread), and DIP within dip_pip of 2/3 PIP (the joints' coupling without load). The order MCP -> PIP -> DIP while closing is not checked: the factory blends whole grip shapes, so a finger's three joints move together in one blend"
+   },
+   "thumb_on_gear_mm": 1.5,
+   "thumb_on_gear_status": "rule G: while the right seat grip holds (seat >= 0.99) the right thumb's last segment lies on the gear (signed distance <= the QA's contact_mm), not in the air"
+  }
  },
  "grips": {
   "from_rod": true,
