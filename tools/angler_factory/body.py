@@ -67,10 +67,11 @@ def vertex_groups(src):
 _targets = {}
 
 
-def target(src, rel, n):
-    if rel in _targets:
-        return _targets[rel]
-    path = os.path.join(src, "targets", "macrodetails", rel + ".target.gz")
+def target(src, rel, n, folder="macrodetails"):
+    key = folder + "/" + rel
+    if key in _targets:
+        return _targets[key]
+    path = os.path.join(src, "targets", folder, rel + ".target.gz") if folder else         os.path.join(src, "targets", rel + ".target.gz")
     d = np.zeros((n, 3))
     if os.path.exists(path):
         for line in gzip.open(path, "rt"):
@@ -79,7 +80,7 @@ def target(src, rel, n):
                 d[int(p[0])] = (float(p[1]), float(p[2]), float(p[3]))
     else:
         d = None
-    _targets[rel] = d
+    _targets[key] = d
     return d
 
 
@@ -198,6 +199,16 @@ def make_body(spec, src):
             raise SystemExit(f"missing target {rel}")
         V += w * d
         used.append([rel, round(w, 4)])
+    # MakeHuman's detail targets (CC0, e.g. "eyes/l-eye-bag-incr": the face's forms), after the macros as MakeHuman
+    # applies them; keys are paths under targets/, values the slider weights; "status" and "*_status" skipped
+    for rel, w in spec.get("detail_targets", {}).items():
+        if rel.endswith("status"):
+            continue
+        d = target(src, rel, n, folder="")
+        if d is None:
+            raise SystemExit(f"missing target {rel}")
+        V += float(w) * d
+        used.append([rel, round(float(w), 4)])
     body_idx = groups["body"]
     nbody = int(body_idx.max()) + 1
 

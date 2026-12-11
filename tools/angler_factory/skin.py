@@ -733,12 +733,18 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         cx, cy = e[0] + s * (lm["eye_radius"] * 0.95), e[1] - 0.002
         dx, dy = s * (qx - cx), qy - cy
         r = np.hypot(dx, dy)
-        ang = np.arctan2(dy, np.maximum(dx, 1e-6))
+        # each ray wavers and breaks, and runs its own length; the window is measured in 3D from the corner (measured
+        # in the face's plane only, the rays ran on straight back along the side of the head over the temple)
+        ang = np.arctan2(dy, np.maximum(dx, 1e-6)) + (fbm(Pt, 0.005, 57) - 0.5) * 0.35
         fan = np.zeros(n)
-        for a0 in np.radians([-38, -18, 2, 20, 36]):
-            fan += np.exp(-(((ang - a0) * r) / 0.00055) ** 2)
-        fan = np.minimum(fan, 1)
-        win = smooth_mask(r, 0.02, 0.026) * (1 - smooth_mask(r, 0.002, 0.005)) * (dx > 0)
+        reach = wr.get("crows_reach_m", 0.026)
+        for k, a0 in enumerate(np.radians([-38, -18, 2, 20, 36])):
+            lk = reach * (0.55 + 0.45 * ((k * 0.618 + (s > 0) * 0.31) % 1))
+            fan += np.exp(-(((ang - a0) * r) / 0.00055) ** 2) * smooth_mask(r, 0.6 * lk, lk)
+        fan = np.minimum(fan, 1) * np.clip((fbm(Pt, 0.004, 58) - 0.25) * 2.5, 0, 1)
+        corner = np.array([cx, cy, e[2] - 0.004])
+        d3 = np.linalg.norm(q - corner, axis=1)
+        win = (1 - smooth_mask(r, 0.002, 0.005)) * (dx > 0) * smooth_mask(d3, 0.6 * reach, reach)
         Hw -= wr.get("crows_m", 0.00005) * fan * win * front * bw(0.0006)
         # under the eye: two arcs parallel to the lower lid
         ry = np.hypot((qx - e[0]) / 1.4, qy - e[1])                 # ellipses round the lower lid (~0.6 eye radius)

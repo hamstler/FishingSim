@@ -5,8 +5,8 @@
 Uczciwie: to nadal człowiek z danych CC0 MakeHumana i własnego kodu, nie skan. Z bliska widać to głównie po kształcie twarzy i brwiach z kart. W plenerze i w portrecie wygląda jednak jak zdjęcie, a nie jak postać z gry.
 
 ```
-python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v6 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
-python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v6/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final6 --res 2560 --samples 192
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v8 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v8/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final8 --res 2560 --samples 192
 ```
 
 (Python z `X:/Gra/FishingSim/build/venv`; oba przez `bash /x/Gra/heavy-queue/run.sh`.)
@@ -121,3 +121,45 @@ Uwaga użytkownika do v4: „skóra, tekstury to wszystko jest za gładkie, nie 
   - jaśniejsze nitki kraty są lekko „kropkowane”.
 
   Dalszy krok realizmu wymagałby rzeźby twarzy (geometria) albo skanu, którego nie mamy na licencji CC0.
+
+## Rzeźba twarzy (v8)
+
+Decyzja użytkownika 2026-12-11: „Rzeźba twarzy”, czyli starsza, zmęczona, ogorzała twarz w bryle, a nie tylko w teksturze.
+
+**Skąd kształty.** Użyte są własne celowniki twarzy MakeHumana (CC0, ten sam pakiet MPFB co baza; nic nie pobierano), nałożone w `body.py` po makrach, tak jak robi to MakeHuman.
+
+- **Nowy klucz specyfikacji:** `detail_targets` (ścieżka pod `targets/` → waga), w `angler_v03.json` w `body_override`, więc specyfikacja V0.1 zostaje bez zmian.
+- **Siatka i rig:** te same wierzchołki ciała, a szkielet, wagi i kości bez zmian. Rogówka ma o 1 030 trójkątów mniej (174 362 zamiast 175 392), bo przy cięższych powiekach więcej jej trójkątów leży w całości pod skórą i odpada.
+- **Przesunięcia:** do ~4–9 mm na celownik, głównie na twarzy.
+
+| celownik | waga | co daje |
+|---|---|---|
+| `head/head-age-incr` | 1,0 | formy wieku twarzy |
+| `eyes/*-eye-bag-incr`, `*-eye-bag-height-incr` | 1,0 / 0,5 | pełniejsze i niższe worki pod oczami |
+| `eyes/*-eye-eyefold-down` | 0,5 | cięższe górne powieki |
+| `mouth/mouth-laugh-lines-out` | 1,0 | głębsze bruzdy nosowo-wargowe |
+| `mouth/mouth-angles-down` | 0,35 | kąciki ust lekko w dół |
+| `cheek/*-cheek-volume-decr`, `*-cheek-bones-incr` | 0,4 / 0,4 | szczuplejsze policzki na mocniejszych kościach |
+| `forehead/forehead-temple-decr` | 0,5 | zapadnięte skronie |
+| `head/head-square` | 0,35 | kanciastsza żuchwa |
+| `nose/nose-hump-incr` | 0,3 | lekki garb nosa |
+
+**Kurze łapki** (`skin.py`): na v7 widać było długie proste kreski przez skronie. Promienie liczone tylko w płaszczyźnie twarzy biegły dalej po boku głowy. Teraz:
+- okno jest mierzone w 3D od kącika oka;
+- każdy promień ma inną długość, faluje i się rwie;
+- zasięg to `wrinkles.crows_reach_m` 0,02.
+
+**QA** (`final_v7`, ta sama geometria co v8):
+- `see_qa`: 0 dziur;
+- `cloth_qa`: PASS;
+- `qa.py`: rozciągnięcie w granicach 0,01–0,03 punktu procentowego od v4;
+- `rig_qa`: te same FAIL-e co v4 (alignment, weights; znane z V0.3).
+
+**Pliki:**
+- build: `X:/Gra/angler-factory-builds/final_v8`;
+- rendery: `X:/Gra/angler-factory-builds/final_look/final8`.
+
+**W grze:**
+- glb i tekstury trzeba podmienić; import należy do sesji angler-game;
+- twarz jest częścią siatki `Body`, więc animacje i klipy działają bez zmian;
+- klipy fabryki animacji liczone na starej siatce warto przepuścić jeszcze raz przez ich QA, choć głowa porusza się sztywno z kośćmi.

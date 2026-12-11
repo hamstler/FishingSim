@@ -8,6 +8,25 @@
    "scale": 0.9,
    "finger_across": 0.93,
    "finger_depth": 0.86
+  },
+  "detail_targets": {
+   "head/head-age-incr": 1.0,
+   "eyes/l-eye-bag-incr": 1.0,
+   "eyes/l-eye-bag-height-incr": 0.5,
+   "eyes/l-eye-eyefold-down": 0.5,
+   "cheek/l-cheek-volume-decr": 0.4,
+   "cheek/l-cheek-bones-incr": 0.4,
+   "eyes/r-eye-bag-incr": 1.0,
+   "eyes/r-eye-bag-height-incr": 0.5,
+   "eyes/r-eye-eyefold-down": 0.5,
+   "cheek/r-cheek-volume-decr": 0.4,
+   "cheek/r-cheek-bones-incr": 0.4,
+   "mouth/mouth-laugh-lines-out": 1.0,
+   "mouth/mouth-angles-down": 0.35,
+   "forehead/forehead-temple-decr": 0.5,
+   "head/head-square": 0.35,
+   "nose/nose-hump-incr": 0.3,
+   "status": "(W) the user's choice 2026-12-11 ('Rzeźba twarzy'): an older, weathered, tired face from MakeHuman's own CC0 detail targets on the same base mesh (no new vertices, the skeleton and weights as before): the head's age forms, bags under the eyes (fuller and lower), heavier upper lids, deeper nasolabial folds (laugh lines out), the mouth's corners a little down, leaner cheeks over stronger cheekbones, hollow temples, a squarer jaw, a slight hump on the nose"
   }
  },
  "body_override_status": "(W) the user's decision 2026-12-10 ('1A'): smaller hands. In the game (build 25, v03l, 1691 mm) the hand measured 196 mm wrist joint to the middle fingertip, the palm 100 mm at the knuckles, the middle finger 21x27 mm; target ~180, ~85, ~18x17, nails and joints unchanged. hand_measure.py on v03l: 200 mm, 94.8 mm, 21.5x22 mm. body.resize_hands: the whole hand x0.9 about the wrist joint (weight-blended, the wrist stays), then each finger thinner about its bones (across x0.93, depth x0.86; the thumb evenly x0.895); the hand's joints move with it, the skeleton keeps its bones, names and hierarchy",
@@ -538,7 +557,8 @@
     "crease_m": 0.00014,
     "neck_m": 0.00012,
     "knuckle_m": 8e-05,
-    "lips_m": 4e-05
+    "lips_m": 4e-05,
+    "crows_reach_m": 0.02
    }
   },
   "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here",
