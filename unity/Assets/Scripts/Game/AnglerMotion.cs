@@ -1442,13 +1442,13 @@ namespace FishingSim.Game
                 // the step eases at StepRate (m/s; a frame's time capped at 50 ms): taken whole each frame it switched
                 // between none and 10 cm in one frame as the reach crossed its limit, and both hands jumped 6-7 cm against
                 // the shoulders (the anatomy rules' D, game round 48: 2092 m/s^3 in the hold)
-                float want = 0f;
+                float stepWant = 0f;
                 if (excess > 0f && level.sqrMagnitude > 1e-6f)
                 {
-                    want = Mathf.Min(excess / Mathf.Max(level.magnitude / gap.magnitude, 0.3f), MaxStep);
+                    stepWant = Mathf.Min(excess / Mathf.Max(level.magnitude / gap.magnitude, 0.3f), MaxStep);
                     _stepDir = level.normalized;
                 }
-                _step = Mathf.MoveTowards(_step, want, StepRate * Mathf.Clamp(Time.deltaTime, 0f, 0.05f));
+                _step = Mathf.MoveTowards(_step, stepWant, StepRate * Mathf.Clamp(Time.deltaTime, 0f, 0.05f));
                 if (_step > 0f)
                     _model.position += _stepDir * _step;
             }
