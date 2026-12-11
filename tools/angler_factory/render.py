@@ -28,6 +28,18 @@ CLOTH_SHEEN = {"Shirt": (0.18, 0.5), "Trousers": (0.1, 0.5), "Vest": (0.08, 0.5)
 def material_factory(bpy, tex_dir):
     """The textured materials of a build (MODEL's textures/ folder), as render.py and final_look.py draw them."""
     mats = {}
+    # per-material render hints the build wrote into <id>.json (spec items' material.render), e.g. a hair shell's
+    # roughness and anisotropy: MakeHuman's ponytail cap is no strand-card set, its UVs do not run along the strands
+    looks = {}
+    import glob as _glob
+    import json as _json
+    for jf in _glob.glob(os.path.join(os.path.dirname(os.path.abspath(tex_dir)), "*.json")):
+        try:
+            jd = _json.load(open(jf, encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(jd, dict) and isinstance(jd.get("materials"), dict) and "meshes" in jd:
+            looks = {k.lower(): v for k, v in jd["materials"].items()}
 
     def textured(name):
         """Principled material from <tex_dir>/<name>_a.png (+ _n.png normal map); cut-out alpha for hair-like parts."""
@@ -76,6 +88,19 @@ def material_factory(bpy, tex_dir):
                     # the hat read grey against a rim light
                     bs.inputs["Specular IOR Level"].default_value = 0.3
                     nt.links.new(im.outputs["Color"], bs.inputs["Specular Tint"])
+                    lk = looks.get(name.lower(), {})
+                    for key, sock in (("roughness", "Roughness"), ("anisotropic", "Anisotropic"),
+                                      ("anisotropic_rotation", "Anisotropic Rotation"), ("specular", "Specular IOR Level")):
+                        if key in lk:
+                            bs.inputs[sock].default_value = float(lk[key])
+                    if lk.get("bump"):
+                        # strand relief from the picture's brightness: a shell's painted strands catch the light as
+                        # strands, not as one smooth plate
+                        bump = nt.nodes.new("ShaderNodeBump")
+                        bump.inputs["Strength"].default_value = float(lk["bump"])
+                        bump.inputs["Distance"].default_value = 0.002
+                        nt.links.new(im.outputs["Color"], bump.inputs["Height"])
+                        nt.links.new(bump.outputs["Normal"], bs.inputs["Normal"])
                 try:
                     mat.blend_method = "CLIP"
                 except Exception:

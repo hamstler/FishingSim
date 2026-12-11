@@ -13,20 +13,24 @@
    "head/head-age-incr": 1.0,
    "eyes/l-eye-bag-incr": 1.0,
    "eyes/l-eye-bag-height-incr": 0.5,
-   "eyes/l-eye-eyefold-down": 0.5,
+   "eyes/l-eye-eyefold-down": 0.25,
    "cheek/l-cheek-volume-decr": 0.4,
    "cheek/l-cheek-bones-incr": 0.4,
    "eyes/r-eye-bag-incr": 1.0,
    "eyes/r-eye-bag-height-incr": 0.5,
-   "eyes/r-eye-eyefold-down": 0.5,
+   "eyes/r-eye-eyefold-down": 0.25,
    "cheek/r-cheek-volume-decr": 0.4,
    "cheek/r-cheek-bones-incr": 0.4,
    "mouth/mouth-laugh-lines-out": 1.0,
-   "mouth/mouth-angles-down": 0.35,
    "forehead/forehead-temple-decr": 0.5,
    "head/head-square": 0.35,
    "nose/nose-hump-incr": 0.3,
-   "status": "(W) the user's choice 2026-12-11 ('Rzeźba twarzy'): an older, weathered, tired face from MakeHuman's own CC0 detail targets on the same base mesh (no new vertices, the skeleton and weights as before): the head's age forms, bags under the eyes (fuller and lower), heavier upper lids, deeper nasolabial folds (laugh lines out), the mouth's corners a little down, leaner cheeks over stronger cheekbones, hollow temples, a squarer jaw, a slight hump on the nose"
+   "status": "(W) the user's choice 2026-12-11 ('Rzeźba twarzy'): an older, weathered, tired face from MakeHuman's own CC0 detail targets on the same base mesh (no new vertices, the skeleton and weights as before): the head's age forms, bags under the eyes (fuller and lower), heavier upper lids, deeper nasolabial folds (laugh lines out), the mouth's corners a little down, leaner cheeks over stronger cheekbones, hollow temples, a squarer jaw, a slight hump on the nose",
+   "expression/units/caucasian/mouth-corner-puller": 0.3,
+   "expression_status": "(W) 2026-12-11, the user: a light, natural smile, a moment of rest. MakeHuman's CC0 expression units (MPFB2 data, LICENSE.ASSETS.md CC0): the zygomatic pull (mouth-corner-puller, whose full weight is a wide grin, ~13 mm at the corners) at about a third, and the lids a touch narrowed (eye-*-slit 0.1) as in a felt smile; the angler's frowning mouth-angles-down dropped",
+   "expression/units/caucasian/eye-left-opened-up": 0.35,
+   "expression/units/caucasian/eye-right-opened-up": 0.35,
+   "eyes_open_status": "(W) 2026-12-11, the user: the iris and pupil whole in view, not looking at the ceiling. The lids' slit narrowing dropped, the upper lids raised a little (eye-*-opened-up 0.35, ~1.3 mm), the angler's hooding halved"
   }
  },
  "body_override_status": "(W) the user's decision 2026-12-10 ('1A'): smaller hands. In the game (build 25, v03l, 1691 mm) the hand measured 196 mm wrist joint to the middle fingertip, the palm 100 mm at the knuckles, the middle finger 21x27 mm; target ~180, ~85, ~18x17, nails and joints unchanged. hand_measure.py on v03l: 200 mm, 94.8 mm, 21.5x22 mm. body.resize_hands: the whole hand x0.9 about the wrist joint (weight-blended, the wrist stays), then each finger thinner about its bones (across x0.93, depth x0.86; the thumb evenly x0.895); the hand's joints move with it, the skeleton keeps its bones, names and hierarchy",
@@ -92,7 +96,11 @@
     "tuck_status": "(W) the final look: ball and cornea vertices that stand out through the lids (a ray from the eye's centre meets the skin first) are pulled 0.4 mm under it; the fitted ball is larger than the one MakeHuman's lids hug, and its top showed through the upper lid as a white sliver in close-ups",
     "radius_scale": 0.8,
     "keep_front": true,
-    "depth_status": "(W) the user's review 2026-12-11 ('the eyes have no good depth'): the ball fitted to MakeHuman's eye was 15.65 mm in radius (a real eye ~12): its visible sclera hardly curved away under the lids. x0.8 (12.5 mm) with the front kept in place (the centre moved forward along the gaze), so the sclera turns back into the socket at the corners"
+    "depth_status": "(W) the user's review 2026-12-11 ('the eyes have no good depth'): the ball fitted to MakeHuman's eye was 15.65 mm in radius (a real eye ~12): its visible sclera hardly curved away under the lids. x0.8 (12.5 mm) with the front kept in place (the centre moved forward along the gaze), so the sclera turns back into the socket at the corners",
+    "converge_m": 1.2,
+    "converge_status": "(W) both gazes on one point 1.2 m straight ahead: parallel gazes read as a squint in close portraits (the user: 'niech nie mają zeza')",
+    "aperture_pitch": 1.0,
+    "aperture_status": "(W) the gaze pitched onto the middle of the lids' opening (it lies a few mm below the fitted ball's axis: the iris sat high under the upper lid)"
    },
    "procedural_status": "(W) eyes.py: MakeHuman's fitted low-poly eye gives only the place and the size; the ball (iris set 0.45 mm back under a 3.4 mm anterior chamber), the clear cornea (radius 7.8 mm, IOR 1.376, KHR_materials_transmission) and the painted hazel iris and sclera are built here; anatomy from textbook averages, colours chosen, not measured"
   },

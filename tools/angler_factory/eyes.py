@@ -347,6 +347,48 @@ def build(item, g_eyes, ctx, lm, out_tex, image_base, material_base, body=None):
     fr = frames(g_eyes, lm)
     R_fit = float(np.mean([fr[s]["R"] for s in fr]))
     R = R_fit * o.get("radius_scale", 1.0)
+    conv = o.get("converge_m")
+    if conv:
+        # both eyes on one point straight ahead (a person looking at someone ~1.2 m away): parallel gazes, seen by a
+        # camera at portrait distance, read as the eyes wandering apart (the user: "niech nie mają zeza")
+        z_head = lm["R"][2] / np.linalg.norm(lm["R"][2])
+        y_head = lm["R"][1] / np.linalg.norm(lm["R"][1])
+        target = 0.5 * (fr["l"]["c"] + fr["r"]["c"]) + z_head * float(conv)
+        for s_ in fr:
+            z = target - fr[s_]["c"]
+            z /= np.linalg.norm(z)
+            y = y_head - (y_head @ z) * z
+            y /= np.linalg.norm(y)
+            fr[s_]["M"] = np.stack([np.cross(y, z), y, z])
+    ap = o.get("aperture_pitch")
+    if ap and body is not None:
+        # the gaze pitched onto the lids' opening: MakeHuman's opening lies a few mm below the fitted ball's axis, so
+        # an eye looking along the head's forward axis carried its iris high under the upper lid ("looks at the
+        # ceiling", the user). The opening's middle row: the body's vertices hugging the ball in front, the upper lid's
+        # lowest and the lower lid's highest point in the middle third across the eye
+        Pbody = np.asarray(body["P"], np.float64)
+        for s_ in fr:
+            f_ = fr[s_]
+            L = (Pbody - f_["c"]) @ f_["M"].T
+            r = np.linalg.norm(L, axis=1)
+            hug = (r > R_fit - 0.002) & (r < R_fit + 0.004) & (L[:, 2] > 0.3 * R_fit)
+            Q = L[hug]
+            if len(Q) < 20:
+                continue
+            x0, x1 = np.percentile(Q[:, 0], [2, 98])
+            mid = np.abs(Q[:, 0] - 0.5 * (x0 + x1)) < (x1 - x0) / 6
+            up_, lo_ = Q[mid & (Q[:, 1] > 0)], Q[mid & (Q[:, 1] < 0)]
+            if not len(up_) or not len(lo_):
+                continue
+            yc = 0.5 * (up_[:, 1].min() + lo_[:, 1].max())
+            ang = float(np.arctan2(yc, R_fit)) * float(ap)
+            ca, sa = np.cos(ang), np.sin(ang)
+            x, y, z = f_["M"]
+            z2 = ca * z + sa * y
+            y2 = ca * y - sa * z
+            f_["M"] = np.stack([x, y2, z2])
+            f_["pitch_deg"] = round(float(np.degrees(ang)), 2)
+            f_["opening_mm"] = round(float((up_[:, 1].min() - lo_[:, 1].max()) * 1000), 1)
     if o.get("keep_front", False):
         # a smaller ball with its front where the fitted one had it (the centre moved forward along the gaze):
         # MakeHuman's ball is ~15.7 mm in radius against a real eye's ~12, and over so large a sphere the visible
@@ -445,6 +487,8 @@ def build(item, g_eyes, ctx, lm, out_tex, image_base, material_base, body=None):
         out["Cornea"] = (P_all, np.concatenate(Ts), UV_all, mat_c)
     rep = dict(rep_b, **rep_c, eyeball_radius_mm=round(R * 1000, 2), picture=size, lid_occlusion=ao_rep,
                mh_front_vs_head_deg={s: round(fr[s]["mh_front_deg"], 1) for s in fr},
+               gaze_pitch_deg={s: fr[s].get("pitch_deg") for s in fr},
+               lid_opening_mm={s: fr[s].get("opening_mm") for s in fr},
                centres_mm={s: np.round(fr[s]["c"] * 1000, 1).tolist() for s in fr}, tear_line=tear_rep,
                tucked_vertices=tucked)
     return out, images, materials, rep

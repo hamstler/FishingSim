@@ -5,8 +5,10 @@
 Uczciwie: to nadal człowiek z danych CC0 MakeHumana i własnego kodu, nie skan. Z bliska widać to głównie po kształcie twarzy i brwiach z kart. W plenerze i w portrecie wygląda jednak jak zdjęcie, a nie jak postać z gry.
 
 ```
-python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v9 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
-python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v9/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final9 --res 2560 --samples 192
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/angler_v03.json X:/Gra/angler-factory-builds/final_v11 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/final_v11/angler_v03.glb X:/Gra/angler-factory-builds/final_look/final11 --res 2560 --samples 192
+python -I tools/angler_factory/outfit.py tools/angler_factory/specs/anglerka_v01.json X:/Gra/angler-factory-builds/anglerka_v05 --size 2048 --folds X:/Gra/angler-factory-builds/v03g/folds
+python -I tools/angler_factory/final_look.py X:/Gra/angler-factory-builds/anglerka_v05/anglerka_v01.glb X:/Gra/angler-factory-builds/final_look/anglerka5 --res 2560 --samples 192
 ```
 
 (Python z `X:/Gra/FishingSim/build/venv`; oba przez `bash /x/Gra/heavy-queue/run.sh`.)
@@ -181,3 +183,74 @@ Uwaga użytkownika do v8: „oczy itp. nie mają dobrej głębi”. Przyczyny:
 
 **Pliki:** build `X:/Gra/angler-factory-builds/final_v9`, rendery `final_look/final9` (porównania: `jpg/przed_po_oko.jpg`, `przed_po_oczy.jpg`).
 
+## Uśmiech, wzrok bez zeza i otwarte oczy (v10–v11)
+
+Uwagi użytkownika:
+- „lekki, nieprzesadzony uśmiech … chwila odprężenia … naturalność … niech nie mają zeza”;
+- potem do v10: „tęczówka i źrenica powinna być widoczna w pełni, a nie jak teraz gdzie oczy wyglądają jakby patrzył w sufit”.
+
+Zmiany (obie postaci, w `body_override.detail_targets` i w pozycji `Eyes`):
+1. **Uśmiech:** celownik CC0 MakeHumana `expression/units/caucasian/mouth-corner-puller` 0,3 (pełna wartość to szeroki uśmiech, ~12,8 mm w kącikach). Usunięte `mouth-angles-down`.
+2. **Bez zeza:** `eye.converge_m` 1,2 (nowe w `eyes.py`). Obie gałki patrzą na jeden punkt 1,2 m przed twarzą. Wcześniej patrzyły równolegle, a z bliskiej, ukośnej kamery wyglądało to jak zez rozbieżny.
+3. **Otwarte oczy:**
+   - **Przyczyna sufitu:** szpara powiek MakeHumana leży 1,2–2,5 mm poniżej osi gałki. Gałka patrząca po osi głowy chowała tęczówkę i źrenicę pod górną powieką. Dokładało się do tego przymrużenie z v10 (`eye-*-slit` 0,1) i opadające fałdy powiek.
+   - **Poprawka:**
+     - `eye.aperture_pitch` 1,0 (nowe w `eyes.py`): kierunek patrzenia każdej gałki obniżony na środek szpary powiek, zmierzony na skórze, która przylega do gałki;
+     - usunięte `eye-*-slit`;
+     - `eye-left/right-opened-up` 0,35 (górna powieka ~1,3 mm wyżej);
+     - u wędkarza `eyefold-down` 0,5 → 0,25.
+   - **Zmierzone** (raport `eyes` w `outfit_report.json`):
+
+     | | obniżenie wzroku | szpara powiek |
+     |---|---|---|
+     | wędkarz | 9,3° | 6,7 mm |
+     | wędkarka | 2,0° | 9,4 mm |
+
+**Efekt:** cała źrenica i prawie cała tęczówka są widoczne (górna powieka nachodzi na nią tylko odrobinę, jak u człowieka), wzrok idzie na wprost, a uśmiech został. Porównanie: [renders/angler_eyes_open_v11.jpg](renders/angler_eyes_open_v11.jpg).
+
+**Nowe ujęcie** `studio_front` w `final_look.py`: twarz z przodu, obiektyw na wysokości oczu (15 ujęć).
+
+**QA** `final_v11`: `see_qa` 0 dziur, `cloth_qa` PASS (Body>Shirt 0/276).
+
+**Pliki:** build `X:/Gra/angler-factory-builds/final_v11`, rendery `final_look/final11`, arkusz [renders/angler_final_look.jpg](renders/angler_final_look.jpg).
+
+## Wędkarka (v01 spec, build anglerka_v05)
+
+Spec: `specs/anglerka_v01.json`, ciało: `specs/anglerka_body_v01.json`. Ta sama fabryka, szkielet, animacje i krój ubrań co u wędkarza.
+
+**Ciało:** makra MakeHumana:
+- płeć 0, wiek 0,6, mięśnie 0,55, waga 0,5, proporcje 0,6;
+- wzrost 1,67 m;
+- twarz: `head-age-incr` 0,4, bruzdy śmiechu 0,45, worki pod oczami 0,35, kości policzkowe 0,3.
+
+**Bez kapelusza.** Włosy:
+- MakeHumanowy kucyk `ponytail01`, przebarwiony z luminancji obrazka na kasztan (`tint_colour`, nowe w `outfit.py`);
+- matowy, bez anizotropii (render hints w `<id>.json`, czytane przez `render.py`): na skorupie z kartami pasm anizotropia dawała szare, lśniące płaty;
+- uczciwie: to skorupa, nie pasma, więc z bliska widać „kask” i twardą linię włosów.
+
+**Brwi:** karty pasm jak u wędkarza (533 karty). Nowa gałąź w `outfit.py` buduje brwi z kart także bez proceduralnych włosów.
+
+**Rzęsy:** `eyelashes02`.
+
+**Oczy:**
+- szaroniebieska tęczówka;
+- gałka 12,5 mm;
+- wzrok na środek szpary powiek, zbieżność 1,2 m, lekki uśmiech (jak wyżej).
+
+**Skóra:** `middleage_lightskinned_female_diffuse`, bez zarostu, płytsze pory i zmarszczki.
+
+**Ubranie:** te same części (koszula w kratę granat/rdza/brąz/krem, kamizelka, spodnie, buty) w innych kolorach.
+
+**QA** `anglerka_v05`:
+- `see_qa`: 0 dziur.
+- `qa.py --fit-pelvis --reference mh_female_casual`:
+  - `stretch` FAIL w 8 animacjach z rękami daleko od pozy modelowanej (Interact, PickUp_Table, Consume, Farm_Watering, FoldArms, Lantern, TreeChopping, Walk_Carry), tak samo jak u wędkarza;
+  - `ground_vs_reference` FAIL w siedzeniu;
+  - `thrown` i `ground` ok.
+- `cloth_qa`: **FAIL**, jedno miejsce:
+  - **gdzie:** skóra pod prawą pachą (wierzchołek 8739) wychodzi do 2,64 mm przez koszulę w 44 z 276 klatek, gdy ręka idzie do przodu i w górę (Farm_*, FoldArms, Rail_Call, TreeChopping);
+  - **przyczyna:** w tych klatkach trójkąt koszuli nad nią składa się sam na siebie (jego normalna odwraca się względem skóry);
+  - **co nie pomogło:** głębsze osadzenie (`settle` 3 mm), `weight_fit` ani przesunięcie wierzchołka w głąb (próba: w 153 ze 161 klatek przesunięcie działało w złą stronę, cofnięta);
+  - **otwarte:** wagi koszuli pod pachą.
+
+**Pliki:** build `X:/Gra/angler-factory-builds/anglerka_v05`, rendery `final_look/anglerka5`, arkusz [renders/anglerka_final_look.jpg](renders/anglerka_final_look.jpg).

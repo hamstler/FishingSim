@@ -713,6 +713,16 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
         im = Image.open(os.path.join(assets, alb["path"]))
         im = im.convert("RGBA" if m.get("alpha") else "RGB")
         rgb = np.asarray(im)
+        if alb.get("tint_colour"):
+            # a picture's brightness (its strands, shading) in another colour, the alpha kept: MakeHuman's hair in the
+            # spec's colour (sRGB 0..255; the brightness scaled so its 95th percentile gives the colour x lift)
+            rgb = rgb.copy()
+            lum = rgb[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+            on = rgb[..., 3] > 32 if rgb.shape[2] == 4 else np.ones(lum.shape, bool)
+            ref = max(float(np.percentile(lum[on], 95)), 1.0)
+            k = np.clip(lum / ref, 0, 1.4) ** alb.get("tint_gamma", 1.0) * alb.get("tint_lift", 1.0)
+            rgb[..., :3] = np.clip(np.asarray(alb["tint_colour"], np.float32)[None, None, :] * k[..., None], 0, 255
+                                   ).astype(np.uint8)
         if alb.get("recolour") or alb.get("alpha_scale"):
             # e.g. MakeHuman's jet-black lashes in a dark brown, a little thinner
             rgb = rgb.copy()
@@ -1302,6 +1312,22 @@ def build(spec_path, out_dir, size, folds=None):
                                                     hdata["cells"], hdata["kinds"])
             print("[outfit] brows:", report["brows"], flush=True)
         hair_cards = (hdata, bdata, hair_item, brow_item)
+    elif any(it.get("procedural") == "brows" for it in spec["items"]):
+        # brows as strand cards under a MakeHuman hairstyle (the anglerka's ponytail): the strand atlas made for the
+        # brows alone, in the brows' own colour (brows.colour, else hair.py's default)
+        import hair as hr
+        brow_item = next(it for it in spec["items"] if it.get("procedural") == "brows")
+        bo = brow_item.get("brows", {})
+        tb = np.array([t for i, f in enumerate(ctx["faces"]) if max(f) < nbody for t in fan(f)], np.int64)
+        body_d = {"P": np.asarray(P_body0, np.float64), "T": tb, "W": body_g["W"]}
+        rgba, cells, kinds = hr.atlas(bo.get("atlas_size", 2048), {k: bo[k] for k in ("colour", "grey", "grey_share")
+                                                                     if k in bo})
+        gb = dict(garments[brow_item["id"]], texture=os.path.join(assets, brow_item["material"]["albedo"]["path"]))
+        bp_, ba_ = hr.brow_samples(gb)
+        lm["brow_pts"], lm["brow_a"] = (bp_ - lm["mid"]) @ lm["R"].T, ba_
+        bdata, report["brows"] = hr.build_brows(brow_item, gb, body_d, ctx, lm, bo, cells, kinds)
+        print("[outfit] brows:", report["brows"], flush=True)
+        hair_cards = ({"atlas": rgba}, bdata, None, brow_item)
     if skin.get("layout"):
         # V0.3 skin (skin.py): the body's UVs packed anew (head and hands bigger), colour, normal and roughness maps
         # computed per texel from its point on the modelled body
@@ -1338,14 +1364,16 @@ def build(spec_path, out_dir, size, folds=None):
     cards = {}
     if hair_cards:
         hdata, bdata, hair_item, brow_item = hair_cards
-        Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, hair_item["id"] + "_a.png"))
+        card_item = hair_item if hair_item is not None else brow_item
+        Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, card_item["id"] + "_a.png"))
         mat_hair = len(materials)
-        materials.append({"name": "hair", "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
+        materials.append({"name": card_item["id"].lower(), "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
                                                                    "metallicFactor": 0,
-                                                                   "roughnessFactor": hair_item["material"].get("roughness", 0.45)},
+                                                                   "roughnessFactor": card_item["material"].get("roughness", 0.45)},
                           "alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True})
         images.append((hr.png(hdata["atlas"]), "image/png"))
-        cards[hair_item["id"]] = (hdata, mat_hair)
+        if hair_item is not None:
+            cards[hair_item["id"]] = (hdata, mat_hair)
         if bdata is not None:
             Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, brow_item["id"] + "_a.png"))
             cards[brow_item["id"]] = (bdata, mat_hair)
@@ -1447,10 +1475,11 @@ def build(spec_path, out_dir, size, folds=None):
         cin[gid + "/VT"] = np.asarray(ctx["VT"] if gid == "Body" else g.get("VT_src", g["VT"]), np.float32)
     np.savez_compressed(os.path.join(out_dir, "cloth_input.npz"), **cin)
     tgt, jpos = ctx["tgt"], ctx["jpos"]
-    info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
+    looks = {it["id"].lower(): it["material"]["render"] for it in spec["items"] if it.get("material", {}).get("render")}
+    info = {"id": spec["id"], "sex": spec.get("sex", "M"), "generator": spec["generator"], "generator_version": spec["generator_version"],
             "pelvis_scale": round(float(jpos["pelvis"][1] / tgt["pelvis"]["pos"][1]), 4),
             "meshes": [m["name"] for m in meshes],
-            "materials": {m["name"]: {"alpha": m.get("alphaMode") == "MASK"} for m in materials}}
+            "materials": {m["name"]: {"alpha": m.get("alphaMode") == "MASK", **looks.get(m["name"], {})} for m in materials}}
     json.dump(info, open(os.path.join(out_dir, spec["id"] + ".json"), "w"), indent=1)
     if spec.get("weight_fit"):
         # the skin's weights refitted where the blend brings it out through the shirt in the animations (weight_fit.py:
