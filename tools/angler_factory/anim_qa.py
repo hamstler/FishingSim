@@ -69,7 +69,7 @@ def parallel(a, out):
     while todo or running:
         while todo and len(running) < a.jobs:
             fr = ac.free_ram_gb()
-            if running and fr is not None and fr < float(os.environ.get("ANIM_MEM_LIMIT_GB", "6")) + \
+            if running and fr is not None and fr < float(os.environ.get("ANIM_QA_WORKER_GB", "1.5")) + \
                     float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
                 break
             n = todo.pop(0)

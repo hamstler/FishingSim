@@ -684,3 +684,38 @@ Reguły: [ANATOMIA_REGULY_RUCHU.md](ANATOMIA_REGULY_RUCHU.md), sekcje A–H. Lim
   - dłoń przy wyrzucie 12 cm dalej z przodu, łokieć prostuje się w zamachu;
   - kolana w rzucie ≤ 38°, przy lądowaniu ≤ 40° (Dostęp, ujęcia 05 i 11: za głęboki przysiad); biodra w wymachu 1 cm za kostką przedniej stopy.
     Przy stopach 40 cm od siebie przednie kolano 38° i tylna noga < 0,975 długości spotykają się tylko tam.
+
+### Runda 32: wypiek dwuprzebiegowy i pamięć (2026-12-11)
+
+- **Runda 31 (wynik):** 150 FAIL (runda 30: 218). Zniknęły: palce MCP/PIP (27 → 1), zasięg nóg, łokciowe zgięcie
+  prawego nadgarstka, wędka w postaci. Zostały: D szarpnięcia (64 + 12 „krok–stop–krok”), C2 obrót łokcia na klatkę 16,
+  C3 prędkość łokcia 14, A rotacja wewnętrzna barku 10, nowe: lewa dłoń obok gałki 6, zasięg ręki 4.
+- **Kod (runda 32, `anim_build.bake`, spec `bake_smooth`):**
+  - przebieg 1 jak dotąd, klatka po klatce. Zapisuje:
+    - koszt obrotu każdego łokcia wokół osi bark–nadgarstek (siatka co 2°, w układzie przenoszonym z klatki na klatkę jak w QA);
+    - odsunięcia lewej dłoni od sprzętu;
+    - przesunięcia miednicy z limitu kolan.
+  - `plan_swivel`: obrót łokcia planowany na cały klip programowaniem dynamicznym (siatka 1°):
+    - najmniejszy koszt przy obrocie w klatce ≤ 0,85 limitu QA (z prędkości nadgarstka i reguły C3);
+    - `straight_deg` 12 przy prawie prostej ręce;
+    - `turn_weight` 0,05 za °²;
+    - pętla planowana na trzech okrążeniach, bierze środkowe;
+    - na koniec okno Hanna `swivel_s` 0,1 s.
+  - przebieg 2 z tymi przebiegami:
+    - odsunięcia dłoni wygładzone z „największym w oknie” (`push_s` 0,15);
+    - miednica zwykłym oknem (`pelvis_s` 0,15).
+  - `stance.knee_shift_max_m` 0,02: gdzie samo uniesienie bioder nie mieści obu kolan, najmniejsze dalsze przesunięcie bioder, poziomo najwyżej 2 cm. Swobodny rzut na obie nogi cofał biodra o 3–5 cm, a lewa ręka sięgała wtedy 1,04 długości.
+  - Szukanie wyjścia lewej dłoni ze sprzętu zbiorczo: wszystkie kierunki i kroki w jednym zapytaniu. Wcześniej trzy zapytania na krok, 140 z 160 s wypieku klipu.
+- **Wyciek pamięci (zatrzymał komputer o 16:50):**
+  - Przyczyna: zbiorcze zapytanie wysyłało do GPU do 2,2 mln punktów naraz. Tablice pośrednie (N, 10..80, 3) float64 przerosły 10 GB karty, a sterownik Windows przelał je do RAM-u hosta: 21–23 GB na proces.
+  - Poprawka:
+    - `anim_gpu` dzieli zapytania na porcje po 40 tys. punktów;
+    - pamięć podręczna alokatora PyTorch ma limit `ANIM_GPU_MEM_GB` 2,5 GB na proces (bez niego trzymała 5 GB);
+    - `anim_core.memory_guard` w `anim_build`, `anim_qa` i `anim_stills` przerywa proces z błędem powyżej 6 GB zbioru roboczego (`ANIM_MEM_LIMIT_GB`) albo 12 GB pamięci prywatnej (`ANIM_COMMIT_LIMIT_GB`), a na końcu wypisuje szczyty.
+  - Szczyt procesu wypieku po poprawce: 2,3 GB zbioru roboczego, 5,0 GB prywatnej. PyTorch z CUDA zajmuje ok. 4,5 GB prywatnej pamięci, której prawie nie dotyka.
+  - Uruchamianie procesów (`anim_build --jobs`, `anim_qa --jobs`):
+    - kolejny proces startuje tylko wtedy, gdy wolny RAM po odjęciu 3 GB na każdy proces młodszy niż 90 s wynosi co najmniej 3 + 4 GB;
+    - w wypieku dodatkowo, gdy wolna pamięć GPU starczy na limit nowego procesu i rosnących;
+    - starty co 2 s.
+    Wcześniej sześć procesów ruszyło w 12 s, każdy jeszcze z ok. 1 GB, i zostało 0,3 GB RAM-u.
+  - `anim_build --resume` zachowuje już upieczone klipy. Etapy rundy (solver, wypiek, QA) idą osobno przez heavy-queue.

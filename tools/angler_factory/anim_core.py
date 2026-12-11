@@ -968,3 +968,14 @@ def free_ram_gb():
         return psutil.virtual_memory().available / 2 ** 30
     except ImportError:
         return None
+
+
+def free_gpu_gb():
+    """Free memory of the first NVIDIA card (GB, from nvidia-smi), None without it."""
+    import subprocess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10).stdout
+        return float(out.split()[0]) / 1024.0
+    except Exception:
+        return None

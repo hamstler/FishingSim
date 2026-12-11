@@ -2143,15 +2143,33 @@ def bake_parallel(a, names, parts):
     os.makedirs(parts, exist_ok=True)
     env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
     running, todo, failed = [], list(names), []
+    if getattr(a, "resume", False):
+        # clips whose part a stopped run left complete are kept
+        todo = [n for n in todo if not (os.path.exists(os.path.join(parts, n + ".npz")) and
+                                        os.path.exists(os.path.join(parts, n + ".json")))]
+        print(f"[build] resume: {len(names) - len(todo)} clips already baked, {len(todo)} to bake")
+    started = {}
     while todo or running:
         while todo and len(running) < a.jobs:
-            # a worker may take up to its limit (ANIM_MEM_LIMIT_GB): start one only while that much and a reserve
-            # (ANIM_RAM_RESERVE_GB, 4) stay free, and always at least one
+            # start one only while the RAM it will take (ANIM_WORKER_GB, 3: a worker's working set 2.3-2.9 GB) for
+            # it and for each worker still growing (started in the last 90 s), plus a reserve (ANIM_RAM_RESERVE_GB,
+            # 4), stays available; always at least one (v06 round 32: six started within 12 s while each still read
+            # ~1 GB, the PC then had 0.3 GB left)
             fr = ac.free_ram_gb()
-            if running and fr is not None and fr < float(os.environ.get("ANIM_MEM_LIMIT_GB", "6")) + \
-                    float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
+            young = sum(1 for n_ in started if n_ in {r[0] for r in running} and time.time() - started[n_] < 90)
+            wgb = float(os.environ.get("ANIM_WORKER_GB", "3"))
+            if running and fr is not None and fr - wgb * young < wgb + float(os.environ.get("ANIM_RAM_RESERVE_GB", "4")):
                 break
+            # and the card: each worker may hold ANIM_GPU_MEM_GB; past the card's memory the driver spills into the
+            # host's RAM and every worker crawls (v06 round 32: six workers beside a Blender render, 9.4 of 10 GB,
+            # pass 1 of a clip not done in 40 min that takes 3 alone)
+            if running and a.device == "cuda":
+                gf = ac.free_gpu_gb()
+                if gf is not None and gf - float(os.environ.get("ANIM_GPU_MEM_GB", "2.5")) * young < \
+                        float(os.environ.get("ANIM_GPU_MEM_GB", "2.5")) + 1.0:
+                    break
             n = todo.pop(0)
+            started[n] = time.time()
             for ext in (".npz", ".json"):
                 if os.path.exists(os.path.join(parts, n + ext)):
                     os.remove(os.path.join(parts, n + ext))
@@ -2186,7 +2204,8 @@ def main():
     ap.add_argument("--solve-only", action="store_true", help="solve the clips' poses into OUT/pose_solve and stop")
     ap.add_argument("--jobs", type=int, default=1,
                     help="bake the clips in parallel, one process each (OUT/bake_parts), then join them here")
-    ap.add_argument("--part", action="store_true", help=argparse.SUPPRESS)  # a --jobs worker: OUT/bake_parts/<clip>.*
+    ap.add_argument("--part", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--resume", action="store_true", help="with --jobs: keep the clips OUT/bake_parts already holds")  # a --jobs worker: OUT/bake_parts/<clip>.*
     ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
                     help="cuda: the elbow swivel and butt roll searches batched on the GPU (anim_gpu.py; falls back to "
                          "cpu with a warning when CUDA is missing)")
