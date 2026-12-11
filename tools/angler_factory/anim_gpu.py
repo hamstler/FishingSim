@@ -33,7 +33,12 @@ searches for dense samples (DENSE, then a parabola's vertex; the roll ROLL_DENSE
 steps, but near-tied swivels and rolls then come out differently and Nelder-Mead may end in another basin (v06:
 fight_hold and land_hand took another pose, four QA measures past their limits by 0.2-1.7); its answers are cached
 under "+gpu1".
-Switches: ANIM_GPU_EXACT=0 (above), ANIM_GPU_GRAPHS=0 (no CUDA graphs), ANIM_GPU_SURFACES=0 (the surfaces on the CPU).
+With Triton (triton-windows on Windows, matching the PyTorch version) the exact search runs as anim_triton's fused
+kernels: the grid, each round of the tree (FUSED_TREE angles per batch: 8 + 8 steps for one frame, 4 x 4 for the
+butt roll's batches) and its selection are five to nine kernels per search instead of ~900; without Triton the PyTorch
+kernels below run.
+Switches: ANIM_GPU_EXACT=0 (above), ANIM_GPU_FUSED=0 (the PyTorch kernels even with Triton), ANIM_GPU_GRAPHS=0 (no
+CUDA graphs), ANIM_GPU_SURFACES=0 (the surfaces on the CPU).
 
 These mirror anim_build.Builder.best_pole / butt_roll and anim_core.Obstacles.signed / Surface.signed as of 34240c4
 (spec v06): when those change, change these too and run --selftest (it compares the swivel, the cost and the roll
@@ -64,6 +69,17 @@ INNER_DENSE = 33        # sampled: swivel samples inside the roll search (only i
 CHUNK = 4096            # nearest-point queries per matrix product (memory: CHUNK x points x 4 bytes)
 KNN_BYTES = 64 << 20    # the surfaces' k-nearest-centroid and winding passes in chunks of about this size
 EXACT = os.environ.get("ANIM_GPU_EXACT", "1") != "0"
+FUSED = os.environ.get("ANIM_GPU_FUSED", "1") != "0"        # the exact search as fused Triton kernels (anim_triton)
+FUSED_TREE = int(os.environ.get("ANIM_GPU_FUSED_TREE", 2048))  # their angles per batch (frames x tree points)
+
+
+def triton_ok():
+    """anim_triton when Triton (triton-windows on Windows) imports, else None."""
+    try:
+        import anim_triton
+        return anim_triton
+    except Exception:       # noqa: BLE001  (ImportError, or a Triton without a working backend)
+        return None
 
 
 def cuda_ok():
@@ -123,6 +139,10 @@ def builder_class(Builder, device="cuda", log=print):
             log(f"[gpu] CUDA unavailable ({why}): falling back to the CPU solver")
             return Builder
         log(f"[gpu] solver on {why}")
+    fused = triton_ok() if (FUSED and EXACT and device == "cuda") else None
+    if FUSED and EXACT and device == "cuda":
+        log("[gpu] swivel search: fused Triton kernels" if fused else
+            "[gpu] Triton not available: the swivel search as PyTorch kernels")
     import torch
     torch.backends.cuda.matmul.allow_tf32 = False       # the nearest-point search's products in full float32
     dev = torch.device(device)
@@ -492,6 +512,8 @@ def builder_class(Builder, device="cuda", log=print):
         def _search_dev(self, cf, pk, grid, sc):
             """The whole search on the device: the grid's costs, the best grid angle's interval (+-st, within the
             window), DENSE samples of it, their least cost. Returns (B, 2): the angle and its cost."""
+            if cf.get("exact") and fused is not None:
+                return self._search_fused(cf, pk, grid, sc)
             c1 = self._cost_dev(cf, pk, grid, sc)
             k = c1.argmin(1, keepdim=True)
             p0 = grid.gather(1, k)
@@ -530,6 +552,19 @@ def builder_class(Builder, device="cuda", log=print):
             cv = self._cost_dev(cf, pk, pv, sc)
             better = cv < v
             return torch.cat([torch.where(better, pv, pj), torch.where(better, cv, v)], 1)
+
+        def _search_fused(self, cf, pk, grid, sc):
+            """_search_dev's exact search in anim_triton's kernels (five launches instead of ~900)."""
+            side, wl = cf["side"], cf["wl"]
+            prm = self._const(("prm", json.dumps([side, cf["eo"], wl], sort_keys=True, default=str)),
+                              fused.params(wl, side, self.spec["forearm_twist"],
+                                           self.rig.rest[self.rig.index[f"hand_{side}"]][:3, :3], cf["eo"]))
+
+            def geo(name):
+                st = self._statics[name]
+                return st[0], st[1], st[2], st[3], st[0].shape[0]
+            return fused.search(pk, grid, sc, prm, geo("torso") if cf["torso"] else None,
+                                geo("rod") if cf["rod"] else None, cf, FUSED_TREE)
 
         def _run(self, cf, row, grid, sc):
             """_search_dev through a CUDA graph per configuration (captured on first use; ~150 small kernels become

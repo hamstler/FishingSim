@@ -1,12 +1,14 @@
 # Project Precision: solver fabryki klipów wędkarza na GPU
 
-Stan na 2026-12-10, spec `tools/angler_factory/specs/angler_anim_v06.json` (15 klipów), kod jak w 34240c4 plus
-`tools/angler_factory/anim_gpu.py`. Karta RTX 3080 (10 GB), PyTorch 2.x cu128 w `build/venv`.
+Stan na 2026-12-11, spec `tools/angler_factory/specs/angler_anim_v06.json` (15 klipów), kod jak w 34240c4 plus
+`tools/angler_factory/anim_gpu.py` i `anim_triton.py`. Karta RTX 3080 (10 GB), PyTorch 2.11 cu128 i triton-windows
+3.7.1 w `build/venv`.
 
 **Wynik: tryb `--device cuda` daje te same klipy co CPU (QA: 0 FAIL, wszystkie 1138 liczb `anim_qa.json` identyczne,
-wędka 0,0 mm, stawy 0,02° = rozdzielczość zapisu float32) i liczy 15 klipów 3,1× szybciej (suma czasów klipów
-12 152 s -> 3 957 s; cały przebieg przy 5 procesach naraz 2 782 s -> 822 s, 3,4×).** Rzuty, które dominują czas,
-przyspieszają 2,9-3,8×; krótkie klipy 1,0-2,0×.
+wędka 0,0 mm, stawy 0,02° = rozdzielczość zapisu float32) i z jądrami Triton liczy 15 klipów 6,9× szybciej (suma
+czasów klipów 12 152 s -> 1 760 s; cały przebieg przy 5 procesach naraz 2 782 s -> 371 s, 7,5×).** Rzuty, które
+dominują czas, przyspieszają 6,8-11,7×; krótkie klipy 1,7-2,7×. Bez Tritona (same jądra PyTorch, wersja z 9ffb701)
+było 3,1× (3 957 s) i 3,4× (822 s).
 
 ## Jak uruchomić
 
@@ -14,6 +16,11 @@ przyspieszają 2,9-3,8×; krótkie klipy 1,0-2,0×.
     python -I tools/angler_factory/anim_gpu.py SPEC OUT --selftest CLIP --frames N       # GPU kontra CPU, klatka po klatce
     python -I tools/angler_factory/anim_bench.py SPEC OUT --device cpu|cuda --par 5      # pomiar 15 klipów + QA
     python -I tools/angler_factory/anim_bench.py --compare OUT_CPU OUT_CUDA --md plik.md  # tabela porównania
+
+Jądra Triton wymagają pakietu `triton-windows` w wersji pasującej do PyTorch (torch 2.11 -> `triton-windows<3.8`,
+zainstalowany 2026-12-11 za zgodą użytkownika). Pierwsze użycie każdego wariantu jądra kompiluje go (kilka do
+kilkudziesięciu sekund na wariant, razem kilka minut na całą spec); skompilowane jądra leżą w `~/.triton/cache`
+i kolejne przebiegi biorą je stamtąd. Bez Tritona `anim_gpu` wypisuje to w logu i liczy jądrami PyTorch.
 
 `--device cpu` zostaje domyślne i jest wzorcem. Bez CUDA (`torch.cuda.is_available()` fałszywe albo brak PyTorch)
 `--device cuda` wypisuje ostrzeżenie i liczy na CPU. Zmiany w `anim_build.py`: flaga `--device` i podmiana klasy
@@ -37,6 +44,17 @@ Buildera (9 linii); `bake_parallel` przekazuje flagę procesom wypieku.
   sekwencyjnych to 2 partie. Koszt liczony wyraz po wyrazie jak na CPU, w float64. Najbliższy punkt tułowia/wędki to
   iloczyn macierzy float32 (współrzędne od środka zbioru) dla dwóch kandydatów, bliższy w float64. Całe
   wyszukiwanie to jedno odtworzenie grafu CUDA z jedną kopią na kartę.
+- **Jądra Triton (`anim_triton.py`, domyślnie, gdy Triton jest zainstalowany).** To samo dokładne wyszukiwanie co
+  wyżej, ale całe w 5-9 jądrach zamiast ~900: siatka kątów (jedno jądro), każda runda drzewa (punkty drzewa liczone
+  w jądrze z przedziału, ich koszty) i wybór ścieżki porównań (drugie jądro), na końcu kąt i jego koszt. Koszt jest
+  wyraz po wyrazie ten sam, jeden wątek liczy jeden kąt w float64; dzielenia poprawnie zaokrąglane (`div_rn`, jak
+  numpy; PyTorch dzieli przez skalar mnożąc przez odwrotność), bez łączenia mnożeń z dodawaniem (FMA), stałe
+  z bufora float64 (Triton przekazuje liczby z Pythona jako float32). Najbliższy punkt tułowia (2 401 punktów)
+  i wędki (1 601) to dwa najbliższe kandydaty w float32 (trzymane na kolumnę, bez redukcji w pętli), bliższy
+  w float64, jak wcześniej. Głębokość drzewa zależy od liczby klatek w partii (`ANIM_GPU_FUSED_TREE` = 2048 kątów):
+  jedna klatka 8 + 8 kroków, 19-62 obrotów dłoni 4 × 4 kroki (przy 8 krokach partia 62 obrotów liczyłaby 40× więcej
+  kątów i była 7× wolniejsza). Na jedno wyszukiwanie łokcia ~0,6-0,8 ms (jądra PyTorch 2,3 ms), na `butt_roll`
+  ~4 ms (15,6 ms).
 - `butt_roll`: siatka obrotów co 10° jako partia (każdy obrót z własnym wyszukiwaniem łokcia), potem 10 kroków
   trójdzielnych po obrocie, po 5 na partię (62 obroty).
 - Powierzchnie wędki i kołowrotka (`GpuObstacles` + `TriStore`): wszystkie trójkąty w jednym magazynie, k
@@ -44,7 +62,8 @@ Buildera (9 linii); `bake_parallel` przekazuje flagę procesom wypieku.
   k=80 i odwrócenie przez liczbę uzwojenia na tych samych punktach co CPU. Ta sama odległość ze znakiem z dokładnością
   1e-14 m i ten sam najbliższy element. Wypiek `drag_tighten` (rozwiązania z pamięci): 268 s -> 43 s.
 
-Selftest (`fight_hold`, `cast_overhead_p70`): obrót łokcia 0,0000°, koszt różni się o 1e-13, obrót dłoni 0,000°.
+Selftest (`fight_hold`, `cast_overhead_p70`), jądra PyTorch i Triton: obrót łokcia 0,0000°, koszt różni się
+o 1e-13, obrót dłoni 0,000°.
 Pozy z Neldera-Meada są równe CPU do zapisanych cyfr, więc pamięć póz (`pose_solve`) jest wspólna z CPU.
 
 ## Pomiar: 15 klipów, CPU kontra CUDA
@@ -55,32 +74,36 @@ podobnie dla obu trybów (czas procesora jest bliski czasowi ściennemu: każdy 
 (`grips.npz`) wzięte z `v06r8` w obu przebiegach. Odchylenie: największa różnica obrotu stawu (°, ze `frames.npz`,
 liczona przez arccos z danych float32, więc 0,02° to szum zapisu) i położenia wędki (mm) w całym klipie.
 
-| klip | CPU s | CUDA s | × | odchyl. ° / mm | CUDA próbkowane s | × | odchyl. ° / mm |
-|---|---|---|---|---|---|---|---|
-| hold_idle | 94 | 74 | 1,3 | 0,02 / 0,0 | 41 | 2,3 | 0,18 / 0,2 |
-| reel_loop | 81 | 64 | 1,3 | 0,02 / 0,0 | 35 | 2,3 | 0,18 / 0,3 |
-| cast_prep | 2 228 | 763 | 2,9 | 0,02 / 0,0 | 383 | 5,8 | 13,33 / 7,1 |
-| cast_overhead_p35 | 1 999 | 523 | 3,8 | 0,02 / 0,0 | 221 | 9,0 | 6,45 / 4,2 |
-| cast_overhead_p70 | 1 986 | 531 | 3,7 | 0,02 / 0,0 | 240 | 8,3 | 8,87 / 4,8 |
-| cast_overhead_p100 | 1 934 | 504 | 3,8 | 0,02 / 0,0 | 213 | 9,1 | 1,76 / 4,8 |
-| cast_side_p70 | 2 686 | 699 | 3,8 | 0,02 / 0,0 | 342 | 7,8 | 18,18 / 34,1 |
-| bail_close_hand | 194 | 155 | 1,3 | 0,02 / 0,0 | 116 | 1,7 | 0,09 / 0,2 |
-| bail_close_crank | 30 | 26 | 1,1 | 0,02 / 0,0 | 15 | 2,0 | 0,05 / 0,1 |
-| drag_tighten | 277 | 193 | 1,4 | 0,02 / 0,0 | 155 | 1,8 | 0,15 / 0,2 |
-| drag_loosen | 311 | 209 | 1,5 | 0,02 / 0,0 | 160 | 1,9 | 0,15 / 0,2 |
-| strike | 54 | 52 | 1,0 | 0,02 / 0,0 | 32 | 1,7 | 0,10 / 0,2 |
-| fight_hold | 104 | 67 | 1,6 | 0,02 / 0,0 | 46 | 2,2 | 179,86 / 98,8 |
-| fight_pump | 128 | 65 | 2,0 | 0,02 / 0,0 | 49 | 2,6 | 0,78 / 0,6 |
-| land_hand | 45 | 32 | 1,4 | 0,02 / 0,0 | 29 | 1,6 | 177,48 / 98,8 |
-| **suma** | **12 152** | **3 957** | **3,1** | | 2 078 | 5,8 | |
-| przebieg (ścienny) | 2 782 | 822 | 3,4 | | 435 | 6,4 | |
-| QA | 0 FAIL | 0 FAIL | | | 4 FAIL | | |
+| klip | CPU s | CUDA Triton s | × | odchyl. ° / mm | CUDA PyTorch s | × | odchyl. ° / mm | CUDA próbkowane s | × | odchyl. ° / mm |
+|---|---|---|---|---|---|---|---|---|---|---|
+| hold_idle | 94 | 34 | 2,7 | 0,02 / 0,0 | 74 | 1,3 | 0,02 / 0,0 | 41 | 2,3 | 0,18 / 0,2 |
+| reel_loop | 81 | 30 | 2,7 | 0,02 / 0,0 | 64 | 1,3 | 0,02 / 0,0 | 35 | 2,3 | 0,18 / 0,3 |
+| cast_prep | 2 228 | 328 | 6,8 | 0,02 / 0,0 | 763 | 2,9 | 0,02 / 0,0 | 383 | 5,8 | 13,33 / 7,1 |
+| cast_overhead_p35 | 1 999 | 177 | 11,3 | 0,02 / 0,0 | 523 | 3,8 | 0,02 / 0,0 | 221 | 9,0 | 6,45 / 4,2 |
+| cast_overhead_p70 | 1 986 | 184 | 10,8 | 0,02 / 0,0 | 531 | 3,7 | 0,02 / 0,0 | 240 | 8,3 | 8,87 / 4,8 |
+| cast_overhead_p100 | 1 934 | 166 | 11,7 | 0,02 / 0,0 | 504 | 3,8 | 0,02 / 0,0 | 213 | 9,1 | 1,76 / 4,8 |
+| cast_side_p70 | 2 686 | 277 | 9,7 | 0,02 / 0,0 | 699 | 3,8 | 0,02 / 0,0 | 342 | 7,8 | 18,18 / 34,1 |
+| bail_close_hand | 194 | 112 | 1,7 | 0,02 / 0,0 | 155 | 1,3 | 0,02 / 0,0 | 116 | 1,7 | 0,09 / 0,2 |
+| bail_close_crank | 30 | 15 | 2,0 | 0,02 / 0,0 | 26 | 1,1 | 0,02 / 0,0 | 15 | 2,0 | 0,05 / 0,1 |
+| drag_tighten | 277 | 146 | 1,9 | 0,02 / 0,0 | 193 | 1,4 | 0,02 / 0,0 | 155 | 1,8 | 0,15 / 0,2 |
+| drag_loosen | 311 | 151 | 2,1 | 0,02 / 0,0 | 209 | 1,5 | 0,02 / 0,0 | 160 | 1,9 | 0,15 / 0,2 |
+| strike | 54 | 27 | 2,0 | 0,02 / 0,0 | 52 | 1,0 | 0,02 / 0,0 | 32 | 1,7 | 0,10 / 0,2 |
+| fight_hold | 104 | 41 | 2,6 | 0,02 / 0,0 | 67 | 1,6 | 0,02 / 0,0 | 46 | 2,2 | 179,86 / 98,8 |
+| fight_pump | 128 | 48 | 2,7 | 0,02 / 0,0 | 65 | 2,0 | 0,02 / 0,0 | 49 | 2,6 | 0,78 / 0,6 |
+| land_hand | 45 | 24 | 1,9 | 0,02 / 0,0 | 32 | 1,4 | 0,02 / 0,0 | 29 | 1,6 | 177,48 / 98,8 |
+| **suma** | **12 152** | **1 760** | **6,9** | | 3 957 | 3,1 | | 2 078 | 5,8 | |
+| przebieg (ścienny) | 2 782 | 371 | 7,5 | | 822 | 3,4 | | 435 | 6,4 | |
+| QA | 0 FAIL | 0 FAIL | | | 0 FAIL | | | 4 FAIL | | |
+
+Kolumna Triton jest z przebiegu z gotowymi jądrami w `~/.triton/cache`. W pierwszym przebiegu po instalacji
+(`gpu_cuda4`: suma 1 894 s, QA też 0 FAIL i te same liczby) `hold_idle` i `reel_loop` trwały 105 i 102 s, bo
+kompilowały jądra, które pozostałe procesy potem wzięły z pamięci podręcznej.
 
 Czas procesora (CPU time) każdego klipu jest w `timing/<klip>.json` i `compare.json` buildów; różni się od czasu
 ściennego o 0-3 %.
 
-Buildy: `X:/Gra/angler-factory-builds/gpu_cpu` (CPU), `gpu_cuda3` (CUDA, tryb domyślny), `gpu_cuda` (CUDA
-próbkowane), w każdym `bench.log`, `anim_qa.md`, `timing/`, tabela `compare.md` w buildach CUDA.
+Buildy: `X:/Gra/angler-factory-builds/gpu_cpu` (CPU), `gpu_cuda5` (CUDA z Tritonem, tryb domyślny), `gpu_cuda3`
+(CUDA, jądra PyTorch, `ANIM_GPU_FUSED=0`), `gpu_cuda` (CUDA próbkowane), w każdym `bench.log`, `anim_qa.md`, `timing/`, tabela `compare.md` w buildach CUDA.
 
 ## Tryb próbkowany (`ANIM_GPU_EXACT=0`) i dlaczego nie jest domyślny
 
@@ -95,24 +118,28 @@ mają w pamięci póz osobny klucz (`+gpu1`).
 
 ## Co dalej przyspieszy najbardziej
 
-1. **Fuzja jąder kosztu.** Jedno wywołanie `best_pole` to ~900 małych jąder (~180 na ocenę kosztu) i ~2,3 ms na karcie;
-   ograniczeniem jest ich liczba, nie obliczenia. Jedno jądro na ocenę (Triton przez `torch.compile` albo własne
-   jądro CUDA) dałoby szacunkowo ~0,3-0,5 ms, czyli rzuty 10-15× szybsze niż CPU. Wymaga to jednak pobrania
-   `triton-windows` albo nvcc (CUDA Toolkit), a tego nie ma w środowisku: **trzeba zgody użytkownika na pobranie**.
-2. **Mniej procesów na jednej karcie.** 5 procesów CUDA dzieli kartę przez przełączanie kontekstów (na Windows nie ma
-   MPS); karta jest wąskim gardłem rzutów. Jeden proces z wątkami na klipy (wspólny kontekst, strumienie)
-   przyspieszyłby przebieg bez zmiany wyników. Każdy proces zajmuje ~0,7 GB VRAM plus kontekst.
-3. **Obie ręce w jednej partii.** `evaluate` woła `best_pole` dla prawej i lewej ręki po kolei; jedna partia na obie
-   połowiłaby liczbę odtworzeń grafu. To zmiana w `anim_build.evaluate`, który teraz zmienia sesja angler-game, więc
+Profil rzutu z Tritonem (`cast_overhead_p70`, 120 s pod cProfile): ~42 s to czekanie na kartę (`.cpu()` po
+wyszukiwaniach), reszta to Python: przygotowanie partii w numpy, Nelder-Mead, `evaluate`, wypiek.
+
+1. **Krótsze jądra przy jednej klatce.** Wyszukiwanie dla jednej klatki zajmuje tylko ~32 z 68 multiprocesorów,
+   a każdy wątek sam przechodzi po wszystkich punktach tułowia i wędki dla swoich 10 punktów przedramienia. Rozdzielenie
+   tych punktów między więcej wątków (albo wstępne odrzucenie punktów dalszych niż 0,12 m od łuku łokcia) skróciłoby
+   każde jądro kilkukrotnie. Strojenie rozmiarów bloków było niemiarodajne, bo kartę dzieliła sesja angler-game
+   (ten sam pomiar dawał 2,4 albo 3,4 ms).
+2. **Obie ręce w jednej partii.** `evaluate` woła `best_pole` dla prawej i lewej ręki po kolei; jedna partia na obie
+   połowiłaby liczbę synchronizacji z kartą. To zmiana w `anim_build.evaluate`, który zmienia sesja angler-game, więc
    lepiej zrobić ją po scaleniu.
-4. **Krótkie klipy (1,0-2,0×).** Ograniczają je kroki, których GPU nie liczy: wypiek (skinning, kontakty prawej
+3. **Mniej procesów na jednej karcie.** 5 procesów CUDA dzieli kartę przez przełączanie kontekstów (na Windows nie ma
+   MPS). Jeden proces z wątkami na klipy przyspieszyłby przebieg bez zmiany wyników.
+4. **Krótkie klipy (1,7-2,7×).** Ograniczają je kroki, których GPU nie liczy: wypiek (skinning, kontakty prawej
    dłoni, Python w `evaluate`), wczytanie siatek i uchwytów. Ponowne liczenie uchwytów (`--regrip`, ~200 s) nie jest
    przeniesione na GPU; w pomiarze uchwyty były wczytane z pliku.
 
 ## Utrzymanie
 
-`anim_gpu.py` odwzorowuje `Builder.best_pole`, `Builder.butt_roll`, `Obstacles.signed` i `Surface.signed` z 34240c4.
+`anim_gpu.py` (jądra PyTorch) i `anim_triton.py` (jądra Triton, ten sam koszt drugi raz) odwzorowują `Builder.best_pole`, `Builder.butt_roll`, `Obstacles.signed` i `Surface.signed` z 34240c4.
 Gdy te funkcje się zmienią (np. inne wyrazy kosztu, inne okno), trzeba zmienić GPU tak samo i puścić `--selftest`
 na klipie z trzymaniem dolnika i na klipie walki: obrót łokcia i obrót dłoni mają wyjść 0,0000°.
-Przełączniki: `ANIM_GPU_EXACT=0` (próbkowane), `ANIM_GPU_TREE` (kątów na partię, 512), `ANIM_GPU_ROLL_DEPTH` (5),
+Przełączniki: `ANIM_GPU_FUSED=0` (jądra PyTorch mimo Tritona), `ANIM_GPU_FUSED_TREE` (kątów na rundę drzewa w jądrach
+Triton, 2048), `ANIM_TRITON_BLOCK` / `ANIM_TRITON_PB` / `ANIM_TRITON_WARPS` (16 / 64 / 4), `ANIM_GPU_EXACT=0` (próbkowane), `ANIM_GPU_TREE` (kątów na partię, 512), `ANIM_GPU_ROLL_DEPTH` (5),
 `ANIM_GPU_GRAPHS=0` (bez grafów CUDA), `ANIM_GPU_SURFACES=0` (powierzchnie na CPU).
