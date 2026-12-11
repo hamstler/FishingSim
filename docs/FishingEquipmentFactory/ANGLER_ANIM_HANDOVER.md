@@ -306,3 +306,92 @@ Wyniki próby nie są finalne: po nowych rękojeściach raiden_270 i dłoni v03m
   | zacięcie | `pre_move` + `steady_m` [0,004, 0,3] |
 
   Klucze cache solvera zależą od wejść klipu, więc rozwiązania wariantów (`v06r7w` rzuty, `v06r7r` cast_prep, `v06r7s` zacięcie) skopiowane do scalonego katalogu dały ten sam wynik bez ponownego solvera.
+
+## 11. Rundy 9–11 (angler-game, 2026-12-10)
+
+- **Prawa dłoń owija gniazdo (runda 9):** `right_seat` `cross_deg` 40 i `lateral` 0,010 (dłoń 10 mm dalej po drodze palców wokół rękojeści). Przy 60° kostki szły prawie w poprzek rękojeści, a palce leżały wzdłuż niej (wskazujący 0/21/43°). Przy 40° wskazujący zgina się 58/66/46°, środkowy, serdeczny i mały zamykają się do końca, kciuk leży na górze. Przegląd: `g1` (cross 30–60 × lateral 0/10 mm).
+  - Co nie działa (rundy 11, `e1`/`e2`/`g2`):
+    - Dłoń bardziej z boku (`palm_roll_deg` 0–10) obniża łokieć o 15 cm, ale serdeczny i mały zostają proste wzdłuż nóżki (0°).
+    - `palm_roll_deg` 35 podnosi łokieć o 4 cm.
+    - `lateral` ujemny (dłoń wyżej) prostuje knykieć wskazującego (0°).
+    - `lateral` ≥ 15 mm zaciska palce w pięść pod rękojeścią, a kciuk odchodzi od góry o 12–59 mm.
+- **Szersza postawa (runda 9):** `stance.foot_r` [0,12, 0,02] (prawa stopa 10 cm dalej w tył) i `pelvis_drop` [0, −0,025, 0,04]. Bez obniżenia miednicy nogi przekraczały zasięg 0,98 (1,004–1,015).
+- **Solver, ruch zerowy:** po starcie z poprzedniego klucza i innych punktów startowych solver sprawdza też ruch zerowy. Gdy jest tańszy, szuka od niego. Przykład: cast_side_p70, klucz 0,2 s: 398 bez ruchu wobec 544 ze startu ciepłego (lewe przedramię 93 mm w klatce). To zmiana samego szukania, więc `SOLVER_VERSION` zostaje 8.
+- **Rzut (runda 10):**
+  - `cast.index_back` 0,5: wskazujący po wypuszczeniu wraca w połowie na gniazdo. `index_back_after` 0,25 s.
+  - Zamykanie kabłąka zaczyna od tej samej mieszanki (`right_after_cast`).
+  - Miednica po wypuszczeniu jest 1,5 cm niżej: wymach trafiał w zasięg nóg 0,981–0,986.
+- **Lądowanie:** `land_hand.pre_grab` [przy sięgnięciu, przy chwycie] układa lewą dłoń w chwyt już w drodze (było 0, a dłoń zaciskała się dopiero po chwycie).
+- **Łokieć w dół (runda 11, Codex do rundy 38: „łokieć na wysokości barku, przedramię stromo w dół”):** obniżenie gniazda chwytu działa, a zmiana chwytu nie.
+
+  | Wariant (`e3`) | Łokieć pod barkiem | Nadgarstek prawy |
+  |---|---|---|
+  | hold 1,15 m (przed) | +5 mm (nad barkiem) | wyprost 35°, łokciowo 23° |
+  | hold 1,08 m | 136 mm | wyprost 31°, łokciowo 23° |
+  | hold 1,03 m, z 0,42 | 158 mm | wyprost 20°, łokciowo 22° |
+
+  - Wzięte: hold [−0,29, 1,08, 0,38], wait [−0,29, 1,05, 0,39], reach_drag [−0,18, 1,08, 0,38].
+  - Kara za łokieć nad progiem pod barkiem (`e1`, w kodzie tylko na próbę) ruszała łokieć o 1 cm, bo nadgarstek był już na granicy zakresu.
+- **Klucze cache bez opisów (runda 13):** pola `status` i `*_status` nie wchodzą do kluczy cache (solver: klucz globalny i wejścia klucza; chwyty: `grips.npz`). Do rundy 12 każda dopisana notatka w `grips`, `swivel` albo `pose_solver` po cichu wymuszała pełny ponowny solver: przy scaleniu rundy 13 przez sam `tuck_status` wszystkie 324 klucze policzyły się od nowa. Przez tę zmianę stare cache (do v06r13) nie pasują już do nowych kluczy.
+- **Palce bez ponownego solvera:** `left_knob.tuck` (podwinięcie wolnych palców lewej dłoni) też nie wchodzi do klucza solvera (`FINGER_ONLY` w `anim_build.py`). Solver nie widzi palców, a ramka dłoni zostaje ta sama. Zmiana palców przelicza same chwyty (~5 min) i wypiek, nie pozy.
+- **Runda 13 (`v06r13`): 14 z 15 klipów przechodzi QA.**
+
+  | Element | Wartość |
+  |---|---|
+  | rzuty znad głowy | zamach z rundy 10, dłoń 4 cm dalej w tył (`seat_back` z 0,08), `back_pitch` [107, 125] |
+  | przeniesienie ciężaru | miednica 9 cm w tył w zamachu, 9 i 13 cm w przód przy wypuszczeniu i wymachu |
+  | `knob_early` | 0,15 s: lewa dłoń na gałce przed końcem rzutu |
+  | `index_back` | 0,75 |
+  | drag_tighten | klucze co 0,08 s, waga nadgarstka 200 |
+  | lądowanie | dłoń 11 cm niżej i 7 cm dalej niż w rundzie 8, tułów 24° w przód |
+  | `left_knob.tuck` | 8° luźniej |
+
+  - Nie przeszło w rundzie 11:
+    - dłoń przy uchu w zamachu: prawy nadgarstek trzyma wyprost 60° przez cały zamach, a solver i tak przesuwa dłoń 6 cm w górę i 5 cm w przód;
+    - miednica 15 cm w przód w wymachu: wolne lewe ramię wchodzi w kamizelkę na 11 mm;
+    - `pelvis_drop` 2 cm w przód: lewy nadgarstek przy dolniku w cast_prep dochodzi do wyprostu 79°.
+  - p35: dolnik 10,3 mm w rękawie w 8. klatce zamachu, czyli 0,3 mm ponad limit. Większy `rod_radius` przedramienia i waga nadgarstka 200 nie zmieniają wyniku. Warianty z obrotem wędki ±3° i ±6° w zamachu są w `v06r14rp/rm/rp6/rm6`.
+- **Gra, runda 39 (klipy `v06r13`), Codex:**
+
+  | Poza | Runda 38 | Runda 39 |
+  |---|---|---|
+  | 01 trzymanie | 6 | 8 |
+  | 02 przygotowanie rzutu | 7 | 6 |
+  | 03 zamach | 6 | 8 |
+  | 04 wypuszczenie | 8 | 7 |
+  | 05 wymach | 8 | 8 |
+  | 05b koniec rzutu | 7 | 7 |
+  | 06 zamknięcie kabłąka | 6 | 6 |
+  | 07 zwijanie | 6 | 7 |
+  | 08 zacięcie | 7 | 7 |
+  | 09 hol | 8 | 7 |
+  | 10 pompowanie | 7 | 6 |
+  | 11 lądowanie | 8 | 8 |
+  | 12 dokręcanie hamulca | 7 | 8 |
+  | 13 luzowanie hamulca | 7 | 7 |
+
+  - Dłonie: prawa 6–7 we wszystkich pozach (kciuk wzdłuż rękojeści, ale nad jej górą; środkowy i serdeczny nie domykają chwytu). Lewa 3–8: przygotowanie rzutu 3 (dłoń pod kołowrotkiem, szpula na mankiecie), przy gałce 5–7.
+- **Lewa dłoń na gałce (przyczyna, runda 14):** palce leżały wzdłuż osi gałki. Gałka to łopatka: 28 mm wzdłuż osi (`x`, wolny koniec przy −14,5 mm), 20 mm szerokości, 9 mm grubości, ścianki ±Y. Opuszki mogły dojść do ścianek tylko 4 mm w głębi gałki, więc solver chwytu zsuwał je na zaokrąglony koniec (oba 0,7–1 mm od końca, na czole, nie na ściankach). Codex widział to jako chwyt obok gałki, przy jej końcu.
+  - Przegląd (`scratchpad/knob/try.py`, obrót dłoni wokół normalnej dłoni −60…60°, cele na ściankach, `index_gap`): przy −45° kciuk leży na ściance +Y, a wskazujący na −Y, 4–6 mm od końca. Opuszki 0,8 mm od celów, dłoń 1° od zadanego kierunku.
+  - W specu: `finger_dir` [0,531, −0,051, −0,846], nowe pary `at_search` (cele na ściankach, z = 0) i `pad_x_min` [−0,0115, 2]: wybór pary kosztuje 2 punkty za każdy mm, o który opuszka dotyka bliżej niż 3 mm od końca gałki. Log chwytu podaje `x` styku obu opuszek.
+- **Kciuk prawej dłoni (runda 14):** `right_seat.thumb_height` i `thumb_ahead` są w `FINGER_ONLY`. Cel kciuka liczony jest po tym, jak `wrap()` wybrał ramkę dłoni, a podniesienie dłoni po nim czyta tylko dłoń, więc zmiana kciuka nie wymaga solvera póz.
+  - Przy 15 mm (było 18) koniuszek kciuka wchodził 1,3 mm w obwiednię gniazda, a w rzutach 1,55 mm (QA 1,5), stąd 16,5 mm.
+  - Nie działa:
+    - Zluzowanie kciuka ku pozie spoczynkowej wbija go głębiej (8,8 mm).
+    - Cel kciuka podniesiony o 0,25 mm daje zupełnie inne rozwiązanie `thumb_to`: 12,8 mm od celu, kciuk z dala od rękojeści.
+- **drag_tighten z nowym chwytem gałki:** w ostatnich 0,15 s lewy łokieć przy prowadzeniu 3°/klatkę wciąż wracał od pokrętła hamulca, gdy dłoń brała gałkę, więc nadgarstek szedł 21,8° promieniowo. `swivel_guide` 4,5°/klatkę daje 16,1°. To ustawienie wypieku, nie solvera: nie wchodzi do klucza.
+- **Łokieć pod barkiem (`swivel.elbow_low_r`, runda 14):** nowy człon kosztu łokcia: [metry pod stawem barkowym, tolerancja]. Tylko jako ustawienie klipu. W bail_close_crank przy tej samej pozycji dłoni co w hold_idle łokieć szedł w połowie klipu z 14 do 6 cm pod barkiem (Codex: „łokieć na wysokości barku, przedramię stromo w dół”).
+- **Runda 14 (`X:/Gra/angler-factory-builds/v06r14a4`): QA 0 FAIL we wszystkich 15 klipach** (limity bez zmian).
+  - Zmiany:
+    - chwyt gałki obrócony o 45°;
+    - kciuk 16,5 mm;
+    - `elbow_low_r` w bail_close_* (0,13 m) i cast_prep (0,14 m);
+    - cast_prep `lift` 0,08;
+    - hold i wait [−0,29, 1,10, 0,33] (5 cm bliżej klatki, 2 cm wyżej);
+    - fight, pump_high i strike_top bliżej klatki, miednica dalej w tył;
+    - wzrok w pompowaniu i zacięciu bliżej żyłki;
+    - drag_tighten: `swivel_guide` 4,5°.
+  - p35: wiersze `pre_move` z obrotem wędki −6° w zamachu (wariant `rm6`; dolnik w rękawie 8,8 mm, bez obrotu 10,5 mm).
+  - Zapasy QA: prawa dłoń w rękojeści 1,24–1,30 mm w klipach spokojnych i 1,46–1,47 mm w rzutach (limit 1,5). Dolnik w rękawie 7,8–8,8 mm (limit 10).
+  - Wariant b (trzymanie jak w rundzie 13) nie przechodzi zacięcia: lewy nadgarstek 22,6° promieniowo.
+

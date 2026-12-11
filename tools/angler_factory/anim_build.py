@@ -26,6 +26,7 @@
    rod placement, reel state per frame: what anim_qa.py and the renders read).
 """
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -196,8 +197,8 @@ class Builder:
     # ---------------- grips
     def load_grips(self, regrip):
         gs = self.spec["grips"]
-        key = hashlib.sha1(json.dumps([gs, self.spec["skeleton"], self.spec["rod"], self.spec["reel"], self.gear_sig],
-                                      sort_keys=True).encode()).hexdigest()[:12]
+        key = hashlib.sha1(json.dumps(self.no_status([gs, self.spec["skeleton"], self.spec["rod"], self.spec["reel"],
+                                                      self.gear_sig]), sort_keys=True).encode()).hexdigest()[:12]
         path = os.path.join(self.out, "grips.npz")
         if os.path.exists(path) and not regrip:
             d = np.load(path, allow_pickle=True)
@@ -591,6 +592,12 @@ class Builder:
                 # measured across the chest (the clavicles' line), so a turned torso or an overhead cast keeps its sense
                 out = float(np.dot(E - S, self._lat)) * (1.0 if side == "r" else -1.0)
                 c += max(0.0, (eo[0] - out) / eo[1]) ** 2
+            # the elbow under the shoulder (swivel.elbow_low_<side>: [metres under the shoulder joint, tolerance m],
+            # a clip's own setting): with the hand low and the elbow held out, the least wrist bend lifted the elbow
+            # to the shoulder's height and the forearm hung steeply down to the handle (Codex on bail_close_crank)
+            el = wl.get(f"elbow_low_{side}")
+            if el:
+                c += max(0.0, (el[0] - float(S[1] - E[1])) / el[1]) ** 2
             if self._torso is not None and wl.get("forearm_radius"):
                 tree, Pt, Nt = self._torso
                 ts = np.array([0.0, 0.33, 0.66, 0.9])
@@ -806,11 +813,11 @@ class Builder:
                    [np.round(prev, 4).tolist(), round(tk - t_prev, 4),
                     {k_: round(float(v_), 3) for k_, v_ in sorted(phi_prev.items())}]]
             if uses_bail:
-                kin.append(self.spec.get("bail_hand"))      # the bail grip's own settings (clips that use it)
+                kin.append(self.no_status(self.spec.get("bail_hand")))      # the bail grip's own settings (clips that use it)
             if ps_own:
-                kin.append(ps_own)
+                kin.append(self.no_status(ps_own))
             if self._swivel_over:
-                kin.append(self._swivel_over)
+                kin.append(self.no_status(self._swivel_over))
             key = hashlib.sha1(json.dumps(kin, sort_keys=True).encode()).hexdigest()[:16]
             hit = self._solved.get(key)
             if hit is not None:
@@ -856,6 +863,15 @@ class Builder:
                                  options=dict(initial_simplex=sm, xatol=0.002, fatol=0.005, maxfev=ps["maxfev"]))
                     if best is None or r.fun < best.fun:
                         best = r
+                # the warm start (the last key's answer) can sit in a worse elbow branch than no move at all (v06
+                # round 9, cast_side_p70 at 0.2 s: 398 without a move, 544 from the warm start, the left forearm
+                # 93 mm in the chest): then solve again from no move
+                if prev is not None and cost(np.zeros(4)) < best.fun:
+                    sm = simplex.copy()
+                    r = minimize(cost, sm[0], method="Nelder-Mead",
+                                 options=dict(initial_simplex=sm, xatol=0.002, fatol=0.005, maxfev=ps["maxfev"]))
+                    if r.fun < best.fun:
+                        best = r
                 x = np.round(best.x, 5)             # as cached
                 c0, i0 = cost(np.zeros(4), True)
                 c1, i1 = cost(x, True)
@@ -897,14 +913,34 @@ class Builder:
         self.save_solved(name)
         return tr
 
+    # grip settings that only bend fingers after the hand's frame is chosen (the solver never sees fingers: it reads
+    # the hand frames, the arms and the body), left out of the solver's cache key so a finger change keeps the solves
+    # (the right thumb's target: after wrap() has chosen the hand's frame; the palm's lift after it reads the palm only)
+    FINGER_ONLY = (("left_knob", "tuck"), ("right_seat", "thumb_height"), ("right_seat", "thumb_ahead"))
+
+    @staticmethod
+    def no_status(v):
+        """v without its *_status / status notes (text for people: a reworded note must not throw the solves away)."""
+        if isinstance(v, dict):
+            return {k: Builder.no_status(x) for k, x in v.items() if not (k == "status" or k.endswith("_status"))}
+        if isinstance(v, list):
+            return [Builder.no_status(x) for x in v]
+        return v
+
+    def grips_for_solver(self):
+        gs = copy.deepcopy(self.spec["grips"])
+        for g, k in self.FINGER_ONLY:
+            if isinstance(gs.get(g), dict):
+                gs[g].pop(k, None)
+        return gs
+
     def load_solved(self, clip=None):
         ps = self.spec.get("pose_solver")
-        self._solver_key = hashlib.sha1(json.dumps([ps, self.spec.get("swivel"), self.spec.get("butt_roll"),
-                                                    self.spec.get("rod_clearance"), self.spec.get("wrist_carry"),
-                                                    self.spec["qa"], self.spec["grips"], self.spec["skeleton"],
-                                                    self.spec.get("torso_share"), self.spec.get("clavicle"),
-                                                    self.spec.get("stance"), SOLVER_VERSION, self.gear_sig],
-                                                   sort_keys=True).encode()).hexdigest()[:12]
+        self._solver_key = hashlib.sha1(json.dumps(self.no_status(
+            [ps, self.spec.get("swivel"), self.spec.get("butt_roll"), self.spec.get("rod_clearance"),
+             self.spec.get("wrist_carry"), self.spec["qa"], self.grips_for_solver(), self.spec["skeleton"],
+             self.spec.get("torso_share"), self.spec.get("clavicle"), self.spec.get("stance"), SOLVER_VERSION,
+             self.gear_sig]), sort_keys=True).encode()).hexdigest()[:12]
         self._solved = {}
         if clip:
             path = os.path.join(self.out, "pose_solve", clip + ".json")
@@ -1114,6 +1150,9 @@ class Builder:
                right=RIGHT["hold"], left_lift=0.0)
         tr.key(t_rel, right=RIGHT["hold"])
         tr.key(t_rel + cs["index_open"], right=RIGHT["release"])
+        # the left hand is on the knob knob_early seconds before the clip ends (v06 round 12: at 97 % of the clip it
+        # was still a hand's width short of the knob, read as a hand that never arrives)
+        t_knob = t_end - float(cs.get("knob_early", 0.0))
         if sc.get("left_follow"):
             # the left hand lets the butt go after the release and drops by the hip (a free hand, world target),
             # then takes the knob in the settle
@@ -1123,8 +1162,16 @@ class Builder:
             tr.key(0.5 * (t_rel + t_follow), left_lift=cs["lift"])
         else:
             tr.key(t_follow, left=LEFT["butt"], left_lift=0.0)
-        tr.key(t_end, right=RIGHT["release"], left=LEFT["knob"], bail=1.0, left_lift=0.0)
-        tr.key(0.5 * (t_follow + t_end), left_lift=cs["lift"])
+        if t_knob < t_end:
+            tr.key(t_knob, left=LEFT["knob"], left_lift=0.0)
+        # the index, straight off the line at the release, folds part way back round the seat through the settle
+        # (index_back: the seat's share at the clip's end; a finger left pointing along the blank after the cast read
+        # as stiff in the v06 review); bail_close_* start from the same blend
+        ib = float(cs.get("index_back", 0.0))
+        if ib > 0.0:
+            tr.key(t_rel + cs["index_open"] + cs.get("index_back_after", 0.25), right=RIGHT["release"])
+        tr.key(t_end, right=self.right_after_cast(), left=LEFT["knob"], bail=1.0, left_lift=0.0)
+        tr.key(0.5 * (t_follow + t_knob), left_lift=cs["lift"])
         gc = pl["gc"]
         meta = dict(length=t_end, events=dict(release=round(t_rel, 4)),
                     physics=dict(power=c["power"], lure_g=self.spec["lure_g"], distance_m=gc["distance_m"],
@@ -1142,7 +1189,8 @@ class Builder:
         tr = Track()
         self.pose(tr, 0.0, "wait")
         self.pose(tr, T["end"], "hold")
-        tr.key(0.0, left=LEFT["knob"], right=RIGHT["release"], bail=1.0, theta=pick, load=0.0, drag=0.0, left_lift=0.0)
+        tr.key(0.0, left=LEFT["knob"], right=self.right_after_cast(), bail=1.0, theta=pick, load=0.0, drag=0.0,
+               left_lift=0.0)
         tr.key(T["right"], right=RIGHT["seat"])
         if c["by"] == "hand":
             self.pose(tr, T["reach"], c.get("reach_pose", "reach_front"))
@@ -1246,6 +1294,12 @@ class Builder:
         return tr, dict(length=T["end"], loop=True, base_cycles=round(T["end"] / self.idle_len), crank_turns=c["turns"],
                         line_m=round(line, 3), lift_deg=hi["rod_ypr"][1] - lo["rod_ypr"][1])
 
+    def right_after_cast(self):
+        """The right fingers' blend at a cast's end (and a bail close's start): the released index, folded back by
+        the cast's index_back share of the seat grip."""
+        ib = float(self.spec["cast"].get("index_back", 0.0))
+        return RIGHT["release"] if ib <= 0.0 else [ib, 0.0, 0.0, 1.0 - ib]
+
     def clip_land(self, c):
         """Landing by hand: the rod up and back to bring the fish in, the left hand off the knob to the fish's
         place under the tip, the fingers closing on it."""
@@ -1261,7 +1315,12 @@ class Builder:
         tr.key(T["up"], left_free=fr["reach"])
         tr.key(T["reach"], left=LEFT["free"], left_free=fr["reach"], left_lift=0.0)
         tr.key(0.5 * (T["up"] + T["reach"]), left_lift=c["lift"])
-        tr.key(T["grab"], left_free=fr["grab"], left_grab=0.0)
+        # the fingers shaped for the fish on the way (a flat open hand at the grab read as a wave, not a catch: v06
+        # review): a share of grab_flex by the reach and the grab, closed by the end
+        pre = c.get("pre_grab", [0.0, 0.0])
+        tr.key(T["up"], left_grab=0.0)
+        tr.key(T["reach"], left_grab=pre[0])
+        tr.key(T["grab"], left_free=fr["grab"], left_grab=pre[1])
         tr.key(T["end"], left=LEFT["free"], left_free=fr["grab"], load=c["load_end"], left_grab=1.0)
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 

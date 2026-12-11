@@ -696,8 +696,18 @@ def solve_all(rig, rod, reel, spec, log=print):
                 for f_ in ("index", "thumb")]
         c = hl.contacts(local, Gk, obk_all)
         score = sum(max(0.0, abs(p_[2]) * 1000 - k.get("pad_ok_mm", 1.2)) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - k.get("deepest_allow_mm", 0.9)) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
+        # where the pads touch along the knob (its frame's x; the free end at -x): pads squeezing the knob's end cap
+        # instead of its faces read as a pinch beside the knob (Codex on game round 39); pad_x_min [m, weight per mm]
+        on_x = []
+        for f_ in ("thumb", "index"):
+            P_, _ = hl.skin(local, Gk, hl.hand.seg_verts[f"{f_}_03_l"])
+            dd_, _ = obk.signed(P_, 0.03, ["reel_Knob"])
+            on_x.append(float(P_[int(np.argmin(dd_))][0]))
+        if k.get("pad_x_min"):
+            score += sum(max(0.0, k["pad_x_min"][0] - x_) * 1000 for x_ in on_x) * k["pad_x_min"][1]
         log(f"[grip] left knob at thumb ({tx}, {tz}) index ({ix}, {iz}): pads "
-            f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, deepest {c['deepest']}, score {score:.2f}")
+            f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, on the knob at x {[round(x_ * 1000, 1) for x_ in on_x]} mm, "
+            f"deepest {c['deepest']}, score {score:.2f}")
         if best is None or score < best[0]:
             best = (score, [m.copy() for m in local], Gk, pk, curls, c, t_t, i_t)
     _, local, Gk, pk, curls, c, t_t, i_t = best
