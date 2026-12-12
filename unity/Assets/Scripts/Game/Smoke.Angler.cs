@@ -72,8 +72,14 @@ namespace FishingSim.Game
             side.depthTextureMode |= DepthTextureMode.Depth;
             side.gameObject.AddComponent<PostFx>();
             side.enabled = false;
+            // FISHSIM_GEAR_ONLY=1: only the gear's close-ups (no side/around shots); FISHSIM_GEAR_BEFORE=1: the game's rod
+            // drawn in every camera as before game round 56 (the before/after of the reel off its rod)
+            bool gearOnly = System.Environment.GetEnvironmentVariable("FISHSIM_GEAR_ONLY") == "1";
+            AnglerMotion.GameRodEverywhere = System.Environment.GetEnvironmentVariable("FISHSIM_GEAR_BEFORE") == "1";
             IEnumerator Side(string name, float distance = 3.2f)
             {
+                if (gearOnly)
+                    yield break;
                 var p = Player.transform;
                 var chest = p.position + Vector3.up * 1.15f;
                 var from = chest + p.right * distance + p.forward * 0.8f + Vector3.up * 0.2f;
@@ -88,7 +94,106 @@ namespace FishingSim.Game
                 side.enabled = false;
                 AnglerMotion.HideHead = true;
             }
+            // the extended control (2026-12-12): the player's body round about (front, 3/4 front right, right side, back)
+            // for the review of the posture against the user's reference; NAME_000/045/090/180
+            IEnumerator Around(string name, float distance = 3.2f)
+            {
+                if (gearOnly)
+                    yield break;
+                var p = Player.transform;
+                var chest = p.position + Vector3.up * 1.15f;
+                AnglerMotion.HideHead = false;
+                side.enabled = true;
+                foreach (int deg in new[] { 0, 45, 90, 180 })
+                {
+                    var dir = Quaternion.AngleAxis(deg, Vector3.up) * p.forward;
+                    var from = chest + dir * distance + Vector3.up * 0.2f;
+                    side.transform.SetPositionAndRotation(from, Quaternion.LookRotation(chest + p.forward * 0.3f - from, Vector3.up));
+                    // a few frames still: the camera's jump between the angles blurred the first frame (game round 55)
+                    for (int k = 0; k < 4; k++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var t = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(t, $"{name}_{deg:000}");
+                    Destroy(t);
+                }
+                side.enabled = false;
+                AnglerMotion.HideHead = true;
+            }
+            // the gear's close-ups (game round 56, the coordinator: the user saw the reel off its rod): from the crank's side,
+            // square to the rod, the seat in the middle, close (0.55 m) and wide (1.4 m: a second rod nearby shows), the
+            // world's body (what every other camera sees) and the first-person body with the game's rod (as the player
+            // sees it); NAME_<body>_<close|wide>.png and .json with the drawing's points on the screen, labelled by
+            // tools/angler_factory/gear_points.py
+            var gearCam = new GameObject("AnglerGearCam").AddComponent<Camera>();
+            gearCam.depth = Player.Camera.depth + 3f;
+            gearCam.cullingMask = Player.Camera.cullingMask;
+            gearCam.nearClipPlane = 0.02f;
+            gearCam.fieldOfView = 40f;
+            gearCam.allowHDR = true;
+            gearCam.depthTextureMode |= DepthTextureMode.Depth;
+            gearCam.gameObject.AddComponent<PostFx>();
+            gearCam.enabled = false;
+            IEnumerator GearClose(string name)
+            {
+                foreach (var who in new[] { AnglerMotion.PlayerWorld, body })
+                {
+                    if (who == null || who.GearRod is not { } rodT)
+                    {
+                        Debug.Log($"SMOKE angler mount {name}: {(who == null ? "no body" : "no factory gear")}");
+                        continue;
+                    }
+                    string tag = who == body ? "fp" : "world";
+                    AnglerMotion.AlsoOwnCamera = who == body ? gearCam : null;
+                    AnglerMotion.HideHead = false;
+                    foreach (var (view, dist) in new[] { ("close", 0.55f), ("wide", 1.4f), ("bare", 0.55f) })
+                    {
+                        // bare: the gear alone (both player bodies' skin and clothes off for the shot)
+                        bool bare = view == "bare";
+                        body.ShowBody(!bare);
+                        AnglerMotion.PlayerWorld?.ShowBody(!bare);
+                        // a few frames still before each shot (no motion blur from the camera's jump)
+                        for (int k = 0; k < 4; k++)
+                        {
+                            var pts0 = who.GearPoints();
+                            var seat = pts0.Count > 0 ? pts0.Find(x => x.Name == "ReelMount").At : rodT.position;
+                            var from = seat + rodT.right * dist;
+                            gearCam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(seat - from, rodT.forward));
+                            gearCam.enabled = true;
+                            yield return null;
+                        }
+                        yield return new WaitForEndOfFrame();
+                        var t = ScreenCapture.CaptureScreenshotAsTexture();
+                        string file = $"{name}_{tag}_{view}";
+                        SaveFull(t, file);
+                        var sb = new System.Text.StringBuilder("{\"size\": [").Append(t.width).Append(", ").Append(t.height).Append("], \"points\": {");
+                        var ci = System.Globalization.CultureInfo.InvariantCulture;
+                        bool first = true;
+                        foreach (var (n, at) in who.GearPoints())
+                        {
+                            var sp = gearCam.WorldToScreenPoint(at);
+                            float sx = sp.x * t.width / gearCam.pixelWidth, sy = t.height - sp.y * t.height / gearCam.pixelHeight;
+                            sb.Append(first ? "" : ", ").Append('"').Append(n).Append("\": [").Append(sx.ToString("0.0", ci)).Append(", ")
+                              .Append(sy.ToString("0.0", ci)).Append(", ").Append(sp.z.ToString("0.000", ci)).Append(']');
+                            first = false;
+                        }
+                        sb.Append("}, \"report\": \"").Append(who.MountReport()).Append("\"}");
+                        string? dir = System.Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
+                        if (!string.IsNullOrEmpty(dir))
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + ".json"), sb.ToString());
+                        Destroy(t);
+                    }
+                    gearCam.enabled = false;
+                    body.ShowBody(true);
+                    AnglerMotion.PlayerWorld?.ShowBody(true);
+                    AnglerMotion.AlsoOwnCamera = null;
+                    AnglerMotion.HideHead = true;
+                    Debug.Log($"SMOKE angler mount {name} {tag}: {who.MountReport()}");
+                }
+            }
             yield return Side("angler_side_hold");
+            yield return Around("angler_around_hold");
+            yield return GearClose("gear_hold");
 
             // FISHSIM_NPC_LIVE=<json>: an angler by the water held at any moment of any clip, seen from anywhere (NpcLive);
             // the rest of the smoke is skipped
@@ -110,6 +215,8 @@ namespace FishingSim.Game
             yield return AnglerShot("angler_cast_0_charge");
             while (held < 0.8f) { held += Time.deltaTime; yield return null; }
             yield return Side("angler_cast_1_back_side");
+            yield return Around("angler_around_cast_back");
+            yield return GearClose("gear_cast_back");
             Debug.Log($"SMOKE angler cast back: power {Rod.CastPower:0.00}, {body.Report()}");
             Rod.SmokeCharge = false;
             float w = 0f;
@@ -171,6 +278,14 @@ namespace FishingSim.Game
             }
             Debug.Log($"SMOKE angler reel: {body.Report()}, crank {Rod.CrankTurns:0.00} turns/s, {Rod.MetresPerTurn:0.000} m a turn");
             yield return Side("angler_reel_side");
+            yield return Around("angler_around_reel");
+            Rod.SmokeReel = true;
+            for (int k = 0; k < 3; k++)
+            {
+                float step = 0f;
+                while (step < 0.11f) { step += Time.deltaTime; yield return null; }
+                yield return GearClose($"gear_reel_{k}");
+            }
 
             // the strike and the fight
             Rod.SmokeReel = false;
@@ -197,6 +312,8 @@ namespace FishingSim.Game
                 while (w < 1f && Rod.State == RodState.Fight) { w += Time.deltaTime; yield return null; }
                 yield return AnglerShot("angler_fight_2_reel");
                 yield return Side("angler_fight_side");
+                yield return Around("angler_around_fight");
+                yield return GearClose("gear_fight");
                 Debug.Log($"SMOKE angler fight: pose {body.Current}, {body.Report()}");
                 Rod.SmokeReel = false;
             }
@@ -560,7 +677,28 @@ namespace FishingSim.Game
                             yield return null;
                         string name = $"live_{n:000}";
                         yield return AnglerShot(name);
-                        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + ".txt"), $"yaw {yaw} pitch {pitch} {set}\n{body.Report()}\n");
+                        // "side": the same moment from the angler's right (the head shown), like the smoke's side shots
+                        if (j.Value<bool?>("side") == true)
+                        {
+                            var cam = new GameObject("AnglerLiveSide").AddComponent<Camera>();
+                            cam.depth = Player.Camera.depth + 1f;
+                            cam.cullingMask = Player.Camera.cullingMask;
+                            cam.nearClipPlane = 0.05f;
+                            cam.fieldOfView = 45f;
+                            cam.allowHDR = true;
+                            cam.depthTextureMode |= DepthTextureMode.Depth;
+                            cam.gameObject.AddComponent<PostFx>();
+                            var p = Player.transform;
+                            var chest = p.position + Vector3.up * 1.15f;
+                            var from = chest + p.right * 3.2f + p.forward * 0.8f + Vector3.up * 0.2f;
+                            cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(chest + p.forward * 0.4f - from, Vector3.up));
+                            AnglerMotion.HideHead = false;
+                            yield return null;
+                            yield return AnglerShot(name + "_side");
+                            AnglerMotion.HideHead = true;
+                            Destroy(cam.gameObject);
+                        }
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + ".txt"), $"yaw {yaw} pitch {pitch} {set}\n{body.HeightReport()}\n{body.Report()}\n");
                         Debug.Log($"SMOKE angler live {name}: yaw {yaw} pitch {pitch} {set}");
                         n++;
                     }

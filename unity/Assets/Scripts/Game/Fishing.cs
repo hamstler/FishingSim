@@ -338,6 +338,12 @@ namespace FishingSim.Game
 
         /// <summary>The reel model's root under the seat (FactoryReelPreview hangs the factory reel here).</summary>
         internal Transform ReelModelRoot => _reelModel;
+
+        /// <summary>The factory gear in the hands for the assembly check (AnglerMotion.GearError): the rod model's root, its
+        /// id, the reel's Body, Rotor, Crank and Bail and the reel's id; nulls when the gear is not Project Precision's.</summary>
+        internal (Transform? Rod, string RodId, Transform? Body, Transform? Rotor, Transform? Crank, Transform? Bail, string ReelId) GearParts =>
+            (_rodHandle != null ? _rodHandle.parent : null, _shownRod, _modelledReel ? ModelLibrary.Find(_reelModel, "Body") : null,
+             _rotor, _crank, _bail, _shownReel);
         public HookData? HookItem => Hook;
         public BaitData? BaitItem => Bait;
 
@@ -434,6 +440,9 @@ namespace FishingSim.Game
         public Transform GripRight { get; private set; } = null!;
         public Transform GripLeft { get; private set; } = null!;
         public bool RodVisible => _rodRoot != null && _rodRoot.gameObject.activeInHierarchy;
+
+        /// <summary>The rod in the hands (its models and the built parts; the line is drawn apart).</summary>
+        public Transform? RodRoot => _rodRoot;
 
         /// <summary>The rod's own frame (RodRig's: the rod's and reel's models hang here) and the reel's crank pivot.</summary>
         public Transform? Frame => _frame;
@@ -1833,6 +1842,11 @@ namespace FishingSim.Game
         }
 
         private float _visualDt;
+
+        /// <summary>The crank turns this frame's LateUpdate will add (the reeling of the last frame kept): the angler's
+        /// clip is posed in Update, before the crank turns, and read last frame's knob (one frame behind: on uneven
+        /// frames the reel clip stepped by the frame before's time, its elbows 745 deg/s, game round 55).</summary>
+        public float CrankLeadTurns => Reeling ? _visualDt * CrankTurns : 0f;
 
         /// <summary>For the smoke test: the crank at an angle (the spool where it puts it) and the bail held open or shut.</summary>
         internal void SmokeReelPose(float crank, bool bailOpen)

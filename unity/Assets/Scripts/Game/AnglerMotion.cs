@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace FishingSim.Game
 {
@@ -172,7 +173,12 @@ namespace FishingSim.Game
         /// point on the screen as the older arms' (0.197 m down at 0.45 m ahead), nearer the eyes, so the right arm can
         /// bend (0.45 m ahead the seat lay 0.58 m from the shoulder, beyond the arm's 0.52 m).
         /// </summary>
-        public static Vector3 FirstPersonSeat => new(0f, -0.197f * SeatZ / 0.45f, SeatZ);
+        public static Vector3 FirstPersonSeat => new(0f, -0.197f * SeatZ / 0.45f - SeatDrop, SeatZ);
+
+        /// <summary>How much lower than the screen point above the seat sits (m; FISHSIM_FP_SEAT_DROP, live seat_drop):
+        /// the first-person seat 0.18 m under the eyes put the reel at the chest and lifted both elbows towards the
+        /// shoulders, seen from the side (the user on game round 54); the factory's clips hold it at the hip.</summary>
+        private static float SeatDrop = Tune("FISHSIM_FP_SEAT_DROP", 0f);
 
         /// <summary>The seat's depth ahead of the camera (m; tuned live 2026-12-10 against the user's drawing: 0.37-0.42 all
         /// bring the forearm in from the right, 0.42 with the elbow weight 0.8 runs it down to the lower right corner).</summary>
@@ -191,6 +197,7 @@ namespace FishingSim.Game
                     field = v;
             }
             Set(j, "seat_z", ref SeatZ);
+            Set(j, "seat_drop", ref SeatDrop);
             Set(j, "eye_back", ref EyeBack);
             Set(j, "reach", ref FirstPersonReach);
             Set(j, "step", ref MaxStep);
@@ -200,7 +207,7 @@ namespace FishingSim.Game
             Set(j, "slant_max", ref FirstPersonSlantMax);
             Set(j, "rho_min", ref FirstPersonRoll.x);
             Set(j, "rho_max", ref FirstPersonRoll.y);
-            return $"seat_z {SeatZ:0.000} eye_back {EyeBack:0.000} reach {FirstPersonReach:0.00} step {MaxStep:0.00} elbow_w {FirstPersonElbow:0.00} " +
+            return $"seat_z {SeatZ:0.000} seat_drop {SeatDrop:0.000} eye_back {EyeBack:0.000} reach {FirstPersonReach:0.00} step {MaxStep:0.00} elbow_w {FirstPersonElbow:0.00} " +
                 $"out {FirstPersonElbowOut.x:0.00}..{FirstPersonElbowOut.y:0.00} slant_max {FirstPersonSlantMax:0} rho {FirstPersonRoll.x:0}..{FirstPersonRoll.y:0}";
         }
 
@@ -229,9 +236,89 @@ namespace FishingSim.Game
             if (motion == null)
                 return null;
             motion._camera = camera;
+            motion._viewCamera = camera;
             motion.Rod = rod;
             motion.Measure();
             return motion;
+        }
+
+        /// <summary>
+        /// The player's body as the world sees it (its shadow in the player's own view, every other camera: the float's
+        /// view, the smoke's photos): the clips 1:1 on their own rod and reel like an angler by the water, driven by the
+        /// player's rod (<see cref="Follow"/>). The first-person body (<see cref="CreatePlayer"/>) holds the game's rod
+        /// where the view frames it, which a real hold cannot (the clips' reel seat is 0.45 m under the eyes, 48 deg under
+        /// the view's middle with a 35 deg half height): it draws only in the player's camera and casts no shadow, and
+        /// this one draws everywhere else and only its shadow there (the user on game round 54: the elbows lifted to the
+        /// shoulders, seen from the side; the extended control's G1: the pose seen is the clip's).
+        /// </summary>
+        public static AnglerMotion? CreatePlayerWorld(Camera camera, Fishing rod)
+        {
+            if (!Ready || camera.transform.parent == null)
+                return null;
+            var motion = Make(camera.transform.parent, "AnglerWorldBody", firstPerson: false);
+            if (motion == null)
+                return null;
+            motion.Rod = rod;
+            motion._viewCamera = camera;
+            motion.Measure();
+            motion.DressTackle();
+            motion.FitKnob();
+            motion.Ground();
+            PlayerWorld = motion;
+            return motion;
+        }
+
+        /// <summary>The player's body as the world sees it (null: none made).</summary>
+        public static AnglerMotion? PlayerWorld { get; private set; }
+
+        /// <summary>The player's camera for the two player bodies' split (null: an angler by the water, drawn as usual).</summary>
+        private Camera? _viewCamera;
+
+        private Renderer[]? _allRenderers;
+        private Renderer[]? _gameRodRenderers;
+        private int _gameRodCount = -1;
+
+        private void OnEnable() => RenderPipelineManager.beginCameraRendering += OnCameraRendering;
+
+        private void OnDisable() => RenderPipelineManager.beginCameraRendering -= OnCameraRendering;
+
+        /// <summary>Per camera: the first-person body only in the player's camera; the world's body there as a shadow only.</summary>
+        private void OnCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (_viewCamera == null)
+                return;
+            _allRenderers ??= GetComponentsInChildren<Renderer>(true);
+            bool own = camera == _viewCamera || (AlsoOwnCamera != null && camera == AlsoOwnCamera);
+            foreach (var r in _allRenderers)
+            {
+                if (r == null)
+                    continue;
+                if (FirstPerson)
+                {
+                    r.enabled = own;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                }
+                else
+                    r.shadowCastingMode = own ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            }
+            // the head stays hidden in the player's own view (the camera is inside it)
+            if (FirstPerson && own && HideHead)
+                foreach (var r in _headParts)
+                    r.enabled = false;
+            // the game's rod, held where the view frames it, belongs to the first-person body: the other cameras see the
+            // world's body with its own rod (game round 55: two rods crossed in the side views)
+            if (FirstPerson && PlayerWorld != null && Rod?.RodRoot is { } rodRoot)
+            {
+                int count = rodRoot.childCount;
+                if (_gameRodRenderers == null || count != _gameRodCount)
+                {
+                    _gameRodRenderers = rodRoot.GetComponentsInChildren<Renderer>(true);
+                    _gameRodCount = count;
+                }
+                foreach (var r in _gameRodRenderers)
+                    if (r != null)
+                        r.forceRenderingOff = !own && !GameRodEverywhere;
+            }
         }
 
         /// <summary>An angler by the water at <paramref name="root"/> (feet on the ground, facing +Z), with the game's rod
@@ -787,9 +874,11 @@ namespace FishingSim.Game
                     Debug.Log($"ANGLER reel {ReelId}: its foot on the seat at {Mm(seat)} mm, the reel moved " +
                         $"{Mm(_clipReel.localPosition - was)} mm from the clips' reel {_clipReelId}");
                 }
+                var placed = new Dictionary<string, Transform>();
                 foreach (var part in new[] { "Body", "Spool", "Rotor", "Bail", "Crank" })
                     if (ModelLibrary.Find(reel.transform, part) is { } p && ModelLibrary.Find(_clipRod, "Reel_" + part) is { } node)
                     {
+                        placed[part] = p;
                         var off = frame != null && bench != null && other
                             ? M(Pivot(frame, part)) - M(Pivot(bench, part)) : Vector3.zero;
                         p.SetParent(node, false);
@@ -802,6 +891,8 @@ namespace FishingSim.Game
                                 _knobGrip += off;
                         }
                     }
+                _gear = MakeGear(_npcRod, FactoryRod.ReelMount(NpcRodId), placed.GetValueOrDefault("Body"), placed.GetValueOrDefault("Rotor"),
+                    placed.GetValueOrDefault("Crank"), placed.GetValueOrDefault("Bail"), frame, NpcRodId);
                 if (ModelLibrary.Find(reel.transform, "DragKnob") is { } knob && ModelLibrary.Find(_clipRod, "Reel_DragKnob") is { } dragNode)
                 {
                     knob.SetParent(dragNode, false);
@@ -813,6 +904,168 @@ namespace FishingSim.Game
                         r.sharedMaterial = m;
                 Destroy(reel);
             }
+        }
+
+        // ------------------------------------------------------------------ the gear's assembly (the trace)
+
+        /// <summary>
+        /// The reel against the rod and its moving parts against their pivots, by the factory's points (the coordinator,
+        /// 2026-12-12, after the user saw a reel off its rod: docs/montaz_3_wedki_3_kolowrotki.jpg): the reel's foot
+        /// (ReelFoot) on the rod's ReelMount and the reel turned as the rod (the mount is a translation:
+        /// anim_core.place_on), the crank on its HandlePivot turning only about the crank's axis, the knob (KnobPivot) at
+        /// its radius and offset along that axis, the bail on its BailPivot turning only about its axis on the rotor.
+        /// The rendered parts are measured, not the drive nodes: a part that left its node shows.
+        /// </summary>
+        internal sealed class GearRig
+        {
+            public Transform Rod = null!, Body = null!;
+            public Transform? Rotor, Crank, Bail, Knob;
+            public Vector3 Seat, Foot, Hub, BailAt, BailAxis;
+            public Vector3? Grip, RearGrip;
+            public float KnobRadius, KnobAlong;
+        }
+
+        private GearRig? _gear;
+
+        internal static GearRig? MakeGear(Transform? rod, Vector3? seat, Transform? body, Transform? rotor, Transform? crank,
+            Transform? bail, FactoryReel.Frame? f, string rodId = "")
+        {
+            if (rod == null || seat == null || body == null || f == null || f.foot is not { Length: 3 })
+                return null;
+            static Vector3 M(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : Vector3.zero;
+            var pb = M(f.pivots?.Body);
+            var g = new GearRig
+            {
+                Rod = rod, Body = body, Rotor = rotor, Crank = crank, Bail = bail, Seat = seat.Value,
+                Foot = M(f.foot) - pb, Hub = M(f.pivots?.Crank) - pb,
+                BailAt = M(f.pivots?.Bail) - M(f.pivots?.Rotor),
+                BailAxis = M(f.bail_axis is { Length: 3 } ? f.bail_axis : new[] { 1f, 0f, 0f }).normalized,
+                Grip = FactoryRod.GripPoint(rodId), RearGrip = FactoryRod.RearGripPoint(rodId),
+            };
+            if (crank != null && ModelLibrary.Find(crank, "KnobPivot") is { } knob && f.knob is { Length: 3 })
+            {
+                g.Knob = knob;
+                var v = M(f.knob) - M(f.pivots?.Crank);
+                g.KnobAlong = v.x;
+                g.KnobRadius = new Vector2(v.y, v.z).magnitude;
+            }
+            return g;
+        }
+
+        /// <summary>The assembly's errors this frame: foot from the seat (mm), the reel's turn against the rod (deg), the
+        /// crank from its pivot (mm) and off its axis (deg), the knob from its circle (mm), the bail from its pivot (mm) and
+        /// off its axis (deg); NaN where the part is missing.</summary>
+        internal static (float Mount, float MountDeg, float Crank, float CrankDeg, float Knob, float Bail, float BailDeg) GearError(GearRig g)
+        {
+            float nan = float.NaN;
+            float mount = Vector3.Distance(g.Body.TransformPoint(g.Foot), g.Rod.TransformPoint(g.Seat)) * 1000f;
+            float mountDeg = Quaternion.Angle(g.Rod.rotation, g.Body.rotation);
+            float crank = nan, crankDeg = nan, knob = nan, bail = nan, bailDeg = nan;
+            var hub = g.Body.TransformPoint(g.Hub);
+            var axis = g.Body.TransformDirection(Vector3.right).normalized;
+            if (g.Crank != null)
+            {
+                crank = Vector3.Distance(g.Crank.position, hub) * 1000f;
+                crankDeg = Vector3.Angle(g.Crank.TransformDirection(Vector3.right), axis);
+            }
+            if (g.Knob != null)
+            {
+                var v = g.Knob.position - hub;
+                float along = Vector3.Dot(v, axis), radius = (v - along * axis).magnitude;
+                knob = new Vector2(radius - g.KnobRadius, along - g.KnobAlong).magnitude * 1000f;
+            }
+            if (g.Bail != null && g.Rotor != null)
+            {
+                bail = Vector3.Distance(g.Bail.position, g.Rotor.TransformPoint(g.BailAt)) * 1000f;
+                bailDeg = Vector3.Angle(g.Bail.TransformDirection(g.BailAxis), g.Rotor.TransformDirection(g.BailAxis));
+            }
+            return (mount, mountDeg, crank, crankDeg, knob, bail, bailDeg);
+        }
+
+        /// <summary>The gear this body shows: its own (an angler by the water, the world's body) or the game's rod in the
+        /// hands (first person, when it is the factory gear).</summary>
+        private GearRig? GearNow()
+        {
+            if (!FirstPerson)
+                return _gear;
+            if (Rod == null)
+                return null;
+            var (rod, rodId, body, rotor, crank, bail, reelId) = Rod.GearParts;
+            if (_fpGear != null && _fpGear.Rod == rod && _fpGear.Body == body && _fpGear.Crank == crank)
+                return _fpGear;
+            _fpGear = FactoryRod.Is(rodId) && FactoryReel.Is(reelId)
+                ? MakeGear(rod, FactoryRod.ReelMount(rodId), body, rotor, crank, bail, FactoryReel.FrameOf(reelId), rodId) : null;
+            return _fpGear;
+        }
+
+        private GearRig? _fpGear;
+
+        /// <summary>
+        /// The bail kept on the rotor: the clips key the bail's node in the reel's frame (the rotor's turn and the bail's
+        /// own swing together), so a crossfade or the frames' interpolation blends the two separately and the bail tipped off
+        /// its axis (game round 56, rule M0: 12.8 deg in a hold-to-cast crossfade, 4.9 deg closing in bail_close_crank). The
+        /// rendered bail takes only the swing about its axis from the animated node, carried by the rendered rotor, on its
+        /// BailPivot. Read from the node each frame (never from the part), so nothing builds up.
+        /// </summary>
+        private void HoldBail()
+        {
+            if (_gear is not { Bail: { } bail, Rotor: { } rotor } g || bail.parent == null)
+                return;
+            var rel = Quaternion.Inverse(rotor.rotation) * bail.parent.rotation;
+            var a = g.BailAxis;
+            var v = new Vector3(rel.x, rel.y, rel.z);
+            var proj = Vector3.Dot(v, a) * a;
+            var twist = new Quaternion(proj.x, proj.y, proj.z, rel.w);
+            float n = Mathf.Sqrt(twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w);
+            twist = n > 1e-6f ? new Quaternion(twist.x / n, twist.y / n, twist.z / n, twist.w / n) : Quaternion.identity;
+            bail.SetPositionAndRotation(rotor.TransformPoint(g.BailAt), rotor.rotation * twist);
+        }
+
+        /// <summary>The drawing's points (docs/montaz_3_wedki_3_kolowrotki.jpg) where this body's gear stands now, in
+        /// world space: the rod's GripPoint, RearGripPoint and ReelMount, the reel's own foot (ReelFoot: on ReelMount when
+        /// mounted), the knob (KnobPivot), the crank's axis (HandlePivot) and the bail's (BailPivot); for the smoke's
+        /// close-ups, labelled by tools/angler_factory/gear_points.py.</summary>
+        public List<(string Name, Vector3 At)> GearPoints()
+        {
+            var list = new List<(string, Vector3)>();
+            if (GearNow() is not { } g)
+                return list;
+            if (g.Grip is { } grip) list.Add(("GripPoint", g.Rod.TransformPoint(grip)));
+            if (g.RearGrip is { } rear) list.Add(("RearGripPoint", g.Rod.TransformPoint(rear)));
+            list.Add(("ReelMount", g.Rod.TransformPoint(g.Seat)));
+            list.Add(("ReelFoot", g.Body.TransformPoint(g.Foot)));
+            if (g.Knob != null) list.Add(("KnobPivot", g.Knob.position));
+            if (g.Crank != null) list.Add(("HandlePivot", g.Crank.position));
+            if (g.Bail != null) list.Add(("BailPivot", g.Bail.position));
+            return list;
+        }
+
+        /// <summary>The body's skin and clothes drawn or not (the smoke's close-ups of the gear alone: the arm on the crank's
+        /// side hid the points).</summary>
+        public void ShowBody(bool show)
+        {
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                r.forceRenderingOff = !show;
+        }
+
+        /// <summary>The rod model's frame of this body's gear (the close-ups' camera), null without the factory gear.</summary>
+        public Transform? GearRod => GearNow()?.Rod;
+
+        /// <summary>A camera that sees the player's bodies as the player does (the first-person body and the game's rod),
+        /// for the smoke's close-ups of the gear in the hands.</summary>
+        public static Camera? AlsoOwnCamera;
+
+        /// <summary>The smoke's before/after: the game's rod drawn in every camera again, as before game round 56.</summary>
+        public static bool GameRodEverywhere;
+
+        /// <summary>The gear's errors in a log line (the smoke).</summary>
+        public string MountReport()
+        {
+            if (GearNow() is not { } g)
+                return "gear: not the factory gear";
+            var e = GearError(g);
+            return $"gear: foot {e.Mount:0.00} mm from the rod's ReelMount, turned {e.MountDeg:0.00} deg; crank {e.Crank:0.00} mm " +
+                   $"{e.CrankDeg:0.00} deg off its axis; knob {e.Knob:0.00} mm off its circle; bail {e.Bail:0.00} mm {e.BailDeg:0.00} deg";
         }
 
         /// <summary>A point in mm for the logs.</summary>
@@ -1333,7 +1586,7 @@ namespace FishingSim.Game
             {
                 var v = g.InverseTransformPoint(Rod.GripLeft.position) - g.InverseTransformPoint(hub.position);
                 float a = Mathf.Atan2(v.z, v.y);
-                float turn = Mathf.Repeat((a - _clipKnobAngle0) * _clipKnobSign / (2f * Mathf.PI), 1f);
+                float turn = Mathf.Repeat((a - _clipKnobAngle0) * _clipKnobSign / (2f * Mathf.PI) + Rod.CrankLeadTurns, 1f);
                 float t = (Mathf.Floor(_reelT * tps) + turn) / tps;
                 if (t < _reelT - 0.5f / tps) t += 1f / tps;
                 if (t > _reelT + 0.5f / tps) t -= 1f / tps;
@@ -1401,6 +1654,21 @@ namespace FishingSim.Game
         {
             if (!FirstPerson)
             {
+                if (this == PlayerWorld && Rod != null && _viewCamera != null)
+                {
+                    // the player's world body: shown with the game's rod (not while a tool or empty hands are out), its eyes
+                    // under the camera as the first-person body's (level, the feet stay on the ground)
+                    bool showWorld = Rod.RodVisible && GripArms.ShowAngler;
+                    if (_model.gameObject.activeSelf != showWorld)
+                        _model.gameObject.SetActive(showWorld);
+                    if (!showWorld)
+                        return;
+                    var eyesW = _neck.position + transform.rotation * new Vector3(0f, 0.12f, 0.09f);
+                    var shiftW = _viewCamera.transform.position - transform.forward * EyeBack - eyesW;
+                    shiftW.y = 0f;
+                    _model.position += shiftW;
+                }
+                HoldBail();
                 GripNpc();
                 Trace();
                 return;
@@ -1529,7 +1797,7 @@ namespace FishingSim.Game
 
         private void Trace()
         {
-            if (FirstPerson ? !TraceFirstPerson : TraceNpc != this)
+            if (FirstPerson || this == PlayerWorld ? !TraceFirstPerson : TraceNpc != this)
                 return;
             if (_traceBones == null)
             {
@@ -1545,7 +1813,12 @@ namespace FishingSim.Game
                 _trace = new System.Text.StringBuilder("t,frame,pose,clips");
                 foreach (var n in TraceNames)
                     _trace.Append($",{n}_x,{n}_y,{n}_z");
-                _trace.Append(",spine_03_qx,spine_03_qy,spine_03_qz,spine_03_qw\n");
+                // the extended control (2026-12-12): the rod's frame (its origin and its axis towards the tip: the game's
+                // rod in first person, the clip's rod node for an angler by the water), the camera and where the hands fall
+                // on its screen (first person; 0..1 from the left and the bottom)
+                _trace.Append(",spine_03_qx,spine_03_qy,spine_03_qz,spine_03_qw,rod_x,rod_y,rod_z,rodup_x,rodup_y,rodup_z,cam_x,cam_y,cam_z,hr_vx,hr_vy,hl_vx,hl_vy");
+                // the gear's assembly (GearError): the reel on the rod, the crank, the knob and the bail on their pivots
+                _trace.Append(",mount_mm,mount_deg,crank_mm,crank_deg,knob_mm,bail_mm,bail_deg\n");
             }
             var sb = _trace!;
             var ci = System.Globalization.CultureInfo.InvariantCulture;
@@ -1554,7 +1827,8 @@ namespace FishingSim.Game
             foreach (var c in _all)
                 if (c.State.enabled && c.State.weight > 0.005f)
                 {
-                    sb.Append(first ? "" : "|").Append(c.Name).Append(':').Append(c.State.weight.ToString("0.000", ci));
+                    sb.Append(first ? "" : "|").Append(c.Name).Append(':').Append(c.State.weight.ToString("0.000", ci))
+                      .Append('@').Append(c.State.time.ToString("0.0000", ci));
                     first = false;
                 }
             foreach (var b in _traceBones)
@@ -1564,7 +1838,35 @@ namespace FishingSim.Game
             }
             var q = _traceBones[1].rotation;
             sb.Append(',').Append(q.x.ToString("0.00000", ci)).Append(',').Append(q.y.ToString("0.00000", ci)).Append(',')
-              .Append(q.z.ToString("0.00000", ci)).Append(',').Append(q.w.ToString("0.00000", ci)).Append('\n');
+              .Append(q.z.ToString("0.00000", ci)).Append(',').Append(q.w.ToString("0.00000", ci));
+            var rodT = FirstPerson ? Rod?.Frame : _clipRod;
+            void V3(Vector3 v) => sb.Append(',').Append(v.x.ToString("0.00000", ci)).Append(',').Append(v.y.ToString("0.00000", ci)).Append(',').Append(v.z.ToString("0.00000", ci));
+            if (rodT != null)
+            {
+                V3(rodT.position);
+                V3(rodT.up);
+            }
+            else
+                sb.Append(",nan,nan,nan,nan,nan,nan");
+            if (FirstPerson && _camera != null)
+            {
+                V3(_camera.transform.position);
+                var vr = _camera.WorldToViewportPoint(_traceBones[10].position);
+                var vl = _camera.WorldToViewportPoint(_traceBones[6].position);
+                sb.Append(',').Append(vr.z > 0f ? vr.x.ToString("0.0000", ci) : "nan").Append(',').Append(vr.z > 0f ? vr.y.ToString("0.0000", ci) : "nan")
+                  .Append(',').Append(vl.z > 0f ? vl.x.ToString("0.0000", ci) : "nan").Append(',').Append(vl.z > 0f ? vl.y.ToString("0.0000", ci) : "nan");
+            }
+            else
+                sb.Append(",nan,nan,nan,nan,nan,nan,nan");
+            if (GearNow() is { } gear)
+            {
+                var e = GearError(gear);
+                foreach (var x in new[] { e.Mount, e.MountDeg, e.Crank, e.CrankDeg, e.Knob, e.Bail, e.BailDeg })
+                    sb.Append(',').Append(float.IsNaN(x) ? "nan" : x.ToString("0.0000", ci));
+            }
+            else
+                sb.Append(",nan,nan,nan,nan,nan,nan,nan");
+            sb.Append('\n');
         }
 
         /// <summary>Writes every traced body's frames into dir (elbow_trace_fp.csv, elbow_trace_npc.csv).</summary>
@@ -1574,7 +1876,7 @@ namespace FishingSim.Game
             foreach (var m in FindObjectsByType<AnglerMotion>(FindObjectsSortMode.None))
                 if (m._trace != null && m._trace.Length > 0)
                 {
-                    var path = Path.Combine(dir, $"elbow_trace_{(m.FirstPerson ? "fp" : "npc")}.csv");
+                    var path = Path.Combine(dir, $"elbow_trace_{(m.FirstPerson ? "fp" : m == PlayerWorld ? "world" : "npc")}.csv");
                     File.WriteAllText(path, m._trace.ToString());
                     Debug.Log($"SMOKE angler elbow trace: {path}");
                 }
@@ -2598,6 +2900,23 @@ namespace FishingSim.Game
             $"IK right {_right?.Residual ?? -1f:0} (max {_right?.ResidualMax ?? -1f:0}) mm, left {_left?.Residual ?? -1f:0} (max {_left?.ResidualMax ?? -1f:0}) mm, " +
             $"right wrist to GripRight {_rightToGrip:0} mm, reel clip t {_reelT:0.00}; body stepped {_step * 1000f:0} mm, shoulder to target right {_right?.Distance ?? -1f:0} / arm {_right?.Length ?? -1f:0} mm, left {_left?.Distance ?? -1f:0} / {_left?.Length ?? -1f:0} mm; " +
             $"left index to the game knob {_indexKnob:0} mm (clip {_clipIndexKnob:0}), thumb {_thumbKnob:0} mm (clip {_clipThumbKnob:0}); " + GripReport() + ViewReport();
+
+        /// <summary>
+        /// The heights of the held rod (the anatomy rules' I, cm): each elbow under its shoulder, the right hand and the
+        /// game reel's foot over the pelvis, the reel's foot ahead of the pelvis.
+        /// </summary>
+        public string HeightReport()
+        {
+            var pelvis = ModelLibrary.Find(_model, "pelvis");
+            if (pelvis == null || _right == null || _left == null || Rod is not { } rod)
+                return "heights -";
+            static float Under(Arm a) => (a.Upper.position.y - a.Lower.position.y) * 100f;
+            var foot = rod.ReelFootPoint;
+            float ahead = Vector3.Dot(foot - pelvis.position, transform.forward) * 100f;
+            return $"heights: elbow under shoulder l {Under(_left):0.0} r {Under(_right):0.0} cm, right hand over pelvis " +
+                $"{(_right.Hand.position.y - pelvis.position.y) * 100f:0.0} cm, reel foot over pelvis {(foot.y - pelvis.position.y) * 100f:0.0} cm, " +
+                $"{ahead:0.0} cm ahead";
+        }
 
         /// <summary>First person: the right shoulder, elbow and wrist in the camera's space (mm; x right, y up, z ahead)
         /// and where the elbow and wrist fall on the screen (0..1 from the left and the bottom; outside: off the view).</summary>

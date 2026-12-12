@@ -52,6 +52,17 @@ internal sealed class ReelMount
             return;
         _handle = handle;
         _fitted = fitted;
+        // a factory rod's ReelMount is the seat itself (Project Precision's drawing, docs/montaz_3_wedki_3_kolowrotki.jpg):
+        // the foot goes exactly there and square to the rod; the surface search below set it 5.7 mm off on the Raiden
+        // (game round 56, rule M0: <= 1 mm), measuring the hoods' underside instead of the seat's
+        if (mount is { } exact)
+        {
+            // the json's point is in the rod model's frame (the handle's parent), which may stand off the rod's frame
+            var model = handle.parent != null ? handle.parent : Socket.parent;
+            Socket.localPosition = Socket.parent.InverseTransformPoint(model.TransformPoint(exact));
+            Socket.localRotation = Quaternion.Inverse(Socket.parent.rotation) * model.rotation;
+            return;
+        }
         // Centres of the existing hardware, measured along the imported handles in rod metres.
         float seatY = mount is { } m ? m.y : rodId switch
         {

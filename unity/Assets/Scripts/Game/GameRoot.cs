@@ -356,6 +356,9 @@ namespace FishingSim.Game
                     GripArms.SeatOnScreen = AnglerMotion.FirstPersonSeat;
                     GripArms.FrameOnly(_player.Camera, _rod);
                     body = AnglerMotion.CreatePlayer(_player.Camera, _rod);
+                    // the same body as the world sees it: the clips 1:1 (shadow, other cameras)
+                    if (body != null)
+                        AnglerMotion.CreatePlayerWorld(_player.Camera, _rod);
                 }
                 catch (Exception e)
                 {
