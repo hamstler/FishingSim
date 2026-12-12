@@ -581,10 +581,17 @@ def settle(hs, local, G, obst, cfg):
         ids = hs.hand.seg_verts[f"{f}_01_{hs.side}"]
         lim = (CURL_MAX or {}).get(f) or ac.LIMITS_DEG[f]
 
-        def ok():
+        def clear():
             P, _ = hs.skin(local, G, ids)
             d, _ = obst.signed(P, 0.03)
-            return float(np.nanmin(d)) >= gap
+            return float(np.nanmin(d))
+
+        # a finger already touching (the grasp closes to contact, up to CONTACT in) keeps at most its own depth: the
+        # knuckle may still close while the touching tip goes no deeper (round 45: settle skipped every finger in contact)
+        floor_ = min(gap, clear())
+
+        def ok():
+            return clear() >= floor_ - 1e-5
 
         def angs():
             return [joint_flex(hs, local, f, k) for k in (1, 2, 3)]
@@ -593,7 +600,7 @@ def settle(hs, local, G, obst, cfg):
             # past CURL_MAX counts nothing (pack opens it back to the limit)
             return 1.5 * min(a[0], lim[0]) + min(a[1], lim[1]) + min(a[2], lim[2])
         before = [round(a, 1) for a in angs()]
-        if not ok():
+        if floor_ < -0.0009:
             continue
         moves = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, -1, 0), (1, 0, -1), (0, 1, -1), (1, -1, -1)]
         for _ in range(int(cfg.get("iters", 40))):
