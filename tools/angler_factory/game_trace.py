@@ -11,6 +11,7 @@ rules that joint positions decide (docs/FishingEquipmentFactory/ANATOMIA_REGULY_
   C3 the elbow no faster than 1.2 x the wrist + 0.1 m/s
   C4 the elbow's flexion rate (1200 deg/s in a cast, 250 elsewhere)
   D  jerk of the hand and the forearm (third differences) against the median of the same pose, outside pose changes
+  I  the heights of a held rod: the elbows under the shoulders, the right hand by the hip (holding, reeling, fighting)
 
 Frames are split into runs where the frame time jumps (a screenshot's capture) or the body is moved (the smoke's
 placements); speeds use each frame's own time. Hyperextension, the hinge plane and the forearm's twist need the bones'
@@ -142,6 +143,23 @@ def measure(path, lim):
                 j3 = np.linalg.norm(X[i] - 3 * X[i - 1] + 3 * X[i - 2] - X[i - 3]) / dd ** 3
                 vals.append((j3, i - 1))
             j3all[name_] = vals
+    # I: the heights of a held rod (qa.motion.height): the elbows at least elbow_below_shoulder_m under the shoulders and
+    # the right hand no higher than hand_r_above_pelvis_m over the pelvis in the frames a holding, reeling or fighting
+    # clip carries alone (the user on game round 54: elbows lifted towards the shoulders, the reel at the chest)
+    hl = lim.get("height")
+    if hl:
+        for i in range(n):
+            top = clips[i].split("|")[0].split(":")
+            if len(clips[i].split("|")) > 1 or top[0] not in hl["clips"] or pose[i] in FAST_POSES:
+                continue
+            for s in "lr":
+                below = P[f"upperarm_{s}"][i, 1] - P[f"lowerarm_{s}"][i, 1]
+                put(f"I {s} elbow at least {hl['elbow_below_shoulder_m']} m under the shoulder", hl["elbow_below_shoulder_m"] - below,
+                    i, f"{below * 100:.1f} cm under it")
+            hr = P["hand_r"][i, 1] - P["pelvis"][i, 1]
+            lim_h = hl["hand_r_above_pelvis_m"].get(top[0], hl["hand_r_above_pelvis_m"]["default"])
+            put("I right hand no higher over the pelvis than its clip's limit", hr - lim_h, i,
+                f"{hr * 100:.1f} cm over the pelvis (limit {lim_h * 100:.0f})")
     pose_change = set()
     for i in range(1, n):
         if pose[i] != pose[i - 1]:

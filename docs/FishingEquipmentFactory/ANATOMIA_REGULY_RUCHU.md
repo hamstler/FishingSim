@@ -98,6 +98,29 @@ Codex dostaje:
 
 Ocena „ruch łokcia” musi wynosić co najmniej 8/10.
 
+## I. Wysokość trzymanej wędki
+
+Dopisane 2026-12-12 po pytaniu użytkownika o zdjęcia z gry 54: „czemu nadal te łokcie są tak wysoko?”. Wzorzec
+użytkownika (wędkarz obracany co 15° i reguła z 11.12):
+- kołowrotek i prawa dłoń przy prawym biodrze lub pasie, wędka skierowana przed siebie, dolnik pod przedramieniem;
+- prawy łokieć przy boku;
+- lewy łokieć nisko przy ciele, lewa dłoń sięga gałki od dołu.
+
+Reguły C1 i H tego nie łapały. C1 mierzy łokieć względem linii bark–nadgarstek, więc przy dłoniach na wysokości
+klatki piersiowej łokieć „przechodzi”, choć jest wysoko. Codex oceniał ruch łokcia, a nie jego wysokość.
+
+Obowiązuje w klipach trzymania, zwijania i holu (`hold_idle`, `reel_loop`, `bail_close_crank`, `drag_tighten`,
+`drag_loosen`, `fight_hold`, `fight_pump`). Nie dotyczy rzutów, przygotowania rzutu, zacięcia ani lądowania ryby.
+- **Łokcie:** co najmniej **15 cm poniżej barku**, oba.
+- **Kołowrotek** (jego stopka na uchwycie):
+  - przy trzymaniu i zwijaniu najwyżej **15 cm nad miednicą**, czyli na wysokości pasa;
+  - w holu najwyżej **30 cm nad miednicą**: wędka uniesiona do ryby, kołowrotek przy brzuchu.
+- **Prawa dłoń w grze:** gra zapisuje stawy, a nie kołowrotek, więc mierzy się prawą dłoń. Dłoń leży ok. 13 cm nad
+  stopką kołowrotka, stąd limity **28 cm** (trzymanie i zwijanie) i **43 cm** (hol) nad miednicą.
+
+Te same limity sprawdza `anim_qa.py` w klipach i `game_trace.py` w śladzie z gry: pierwsza osoba i wędkarz NPC,
+klatki, w których klip gra sam.
+
 ## Źródła
 
 - [CDC: Joint Range of Motion Study (Soucie i in., Haemophilia 2011)](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html)

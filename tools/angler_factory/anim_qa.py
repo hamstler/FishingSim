@@ -456,6 +456,33 @@ def main():
                      f"G r thumb on the gear {g_:.2f} <= {mlim['thumb_on_gear_mm']} mm (frame {gf_}, "
                      f"{float(fr['t'][gf_]):.2f} s)")
             r["motion"] = mres
+            # I: the heights of a held rod (qa.motion.height; the user on game round 54: "why are the elbows still so
+            # high?"): in the holding, reeling and fighting clips the elbows at least elbow_below_shoulder_m under the
+            # shoulders and the reel (its mount on the seat) no higher over the pelvis than the clip's limit
+            hl = mlim.get("height")
+            if hl and name in hl["clips"]:
+                ix_ = base_rig.index
+                worst_el = {s_: (9.0, 0) for s_ in "lr"}
+                worst_reel = (-9.0, 0)
+                for f in range(len(fr["local"])):
+                    Wf = base_rig.world([np.asarray(m, np.float64) for m in fr["local"][f]])
+                    for s_ in "lr":
+                        d_ = Wf[ix_[f"upperarm_{s_}"]][1, 3] - Wf[ix_[f"lowerarm_{s_}"]][1, 3]
+                        if d_ < worst_el[s_][0]:
+                            worst_el[s_] = (d_, f)
+                    ry = (fr["Mrod"][f].astype(np.float64) @ reel_in_rod)[1, 3] - Wf[ix_["pelvis"]][1, 3]
+                    if ry > worst_reel[0]:
+                        worst_reel = (ry, f)
+                for s_ in "lr":
+                    d_, f_ = worst_el[s_]
+                    need(d_ >= hl["elbow_below_shoulder_m"],
+                         f"I {s_} elbow {d_ * 100:.1f} cm under the shoulder >= {hl['elbow_below_shoulder_m'] * 100:.0f} "
+                         f"(frame {f_}, {float(fr['t'][f_]):.2f} s)")
+                lim_r = hl["reel_above_pelvis_m"].get(name, hl["reel_above_pelvis_m"]["default"])
+                need(worst_reel[0] <= lim_r, f"I reel {worst_reel[0] * 100:.1f} cm over the pelvis <= {lim_r * 100:.0f} "
+                                             f"(frame {worst_reel[1]}, {float(fr['t'][worst_reel[1]]):.2f} s)")
+                r["height"] = dict(elbow_below_shoulder_cm={s_: round(worst_el[s_][0] * 100, 1) for s_ in "lr"},
+                                   reel_above_pelvis_cm=round(worst_reel[0] * 100, 1))
         r["cloth_idle_mm"] = round(cloth_idle, 1)
         chk.append((f"(info) cloth layers arm in torso {r['cloth_arm_torso_mm']} mm (the game's Idle_Loop: {cloth_idle:.1f} mm)", True))
         r["checks"] = chk
