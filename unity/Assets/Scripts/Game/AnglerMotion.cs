@@ -1899,16 +1899,20 @@ namespace FishingSim.Game
 
         private Transform? _tipShown;
 
-        /// <summary>The rod tip this body shows: the tip ring (LineRingTip, else TipTop) of the game rod's model in first
-        /// person, of its own rod (the clip's rod node with its model) otherwise; null without one.</summary>
+        /// <summary>The rod tip this body shows: a factory rod's RodTip, else the dressed tip ring (LineRingTip, else
+        /// TipTop) of the game rod in first person (its frame: the model's sections hang on the game's joints), of its own
+        /// rod (the clip's rod node with its model) otherwise; null without one.</summary>
         private Vector3? VisibleTip()
         {
-            Transform? root = FirstPerson ? Rod?.RodModelRoot : _clipRod;
+            Transform? root = FirstPerson ? Rod?.Frame : _clipRod;
             if (root == null)
                 return null;
             if (_tipShown == null || !_tipShown.IsChildOf(root) || !_tipShown.gameObject.activeInHierarchy)
-                _tipShown = ModelLibrary.Find(root, "LineRingTip") ?? ModelLibrary.Find(root, "TipTop");
+                _tipShown = Shown(ModelLibrary.Find(root, "RodTip")) ?? Shown(ModelLibrary.Find(root, "LineRingTip"))
+                    ?? Shown(ModelLibrary.Find(root, "TipTop"));
             return _tipShown != null ? _tipShown.position : null;
+
+            static Transform? Shown(Transform? t) => t != null && t.gameObject.activeInHierarchy ? t : null;
         }
 
         /// <summary>Writes every traced body's frames into dir (elbow_trace_fp.csv, elbow_trace_npc.csv).</summary>
