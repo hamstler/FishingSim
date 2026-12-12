@@ -2003,10 +2003,15 @@ class Builder:
         if sc.get("left_follow"):
             # the left hand lets the butt go after the release and drops by the hip (a free hand, world target),
             # then takes the knob in the settle
+            # (cast.left_free_share < 1: the hand is by the hip that share of the way from the release to the
+            # follow-through's end; Codex on game 59's 05: at the right hand's furthest reach the left still held the butt)
+            t_free = t_rel + float(cs.get("left_free_share", 1.0)) * (t_follow - t_rel)
             tr.key(t_rel, left=LEFT["butt"], left_lift=0.0)
-            tr.key(t_follow, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
+            tr.key(t_free, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
+            if t_free < t_follow - 1e-6:
+                tr.key(t_follow, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
             tr.key(t_rel, left_free=sc["left_follow"])
-            tr.key(0.5 * (t_rel + t_follow), left_lift=cs["lift"])
+            tr.key(0.5 * (t_rel + t_free), left_lift=cs["lift"])
         else:
             tr.key(t_follow, left=LEFT["butt"], left_lift=0.0)
         if t_knob < t_end:
