@@ -1511,19 +1511,24 @@ class Builder:
         if loop_ and len(out_at) > 1 and abs(out_at[-1][0] - L_) < 1e-6 and abs(out_at[0][0]) < 1e-6:
             # a loop's last key is its first (solved apart, they differed by a few mm and degrees: a jump at the seam)
             if aim_on:
-                # with the rod's direction solved too the two ends differ by degrees (hold_idle preview: yaw -9.6 at
-                # 0 s, -14.4 at 4.6 s; the hands jerked 4.8x at the seam): the difference is spread over the whole loop
-                # instead, so the last key meets the first without a step
-                d_at = np.asarray(out_at[0][1]) - np.asarray(out_at[-1][1])
-                d_ypr = np.asarray(out_ypr[0][1]) - np.asarray(out_ypr[-1][1])
-                out_at = [(t_, np.asarray(v_) + d_at * (t_ / L_)) for t_, v_ in out_at]
-                out_ypr = [(t_, np.asarray(v_) + d_ypr * (t_ / L_)) for t_, v_ in out_ypr]
-            out_at[-1] = (out_at[-1][0], out_at[0][1])
-            out_ypr[-1] = (out_ypr[-1][0], out_ypr[0][1])
-            for s_ in "rl":
-                if len(swiv[s_]) > 1:
-                    a0, a1 = float(swiv[s_][0][1]), float(swiv[s_][-1][1])
-                    swiv[s_][-1] = (swiv[s_][-1][0], np.asarray(a0 + 2.0 * np.pi * np.round((a1 - a0) / (2.0 * np.pi))))
+                # with the rod's direction solved too the first key (solved cold, no key before it) can sit in another
+                # branch than the chain (reel_loop, round 41: roll -16 deg at 0 s, +2..9 from 0.4 s on); spreading the
+                # ends' difference over the loop (round 41) turned the keys the solver had judged by up to 18 deg and
+                # 4 cm (the left arm 49 deg at 4.2 s against 32 at the key): the loop starts from its last key instead
+                # (the same pose: a loop's inputs at 0 s are its inputs at its end), which the chain reached steadily
+                out_at[0] = (out_at[0][0], out_at[-1][1])
+                out_ypr[0] = (out_ypr[0][0], out_ypr[-1][1])
+                for s_ in "rl":
+                    if len(swiv[s_]) > 1:
+                        a0, a1 = float(swiv[s_][0][1]), float(swiv[s_][-1][1])
+                        swiv[s_][0] = (swiv[s_][0][0], np.asarray(a1 - 2.0 * np.pi * np.round((a1 - a0) / (2.0 * np.pi))))
+            else:
+                out_at[-1] = (out_at[-1][0], out_at[0][1])
+                out_ypr[-1] = (out_ypr[-1][0], out_ypr[0][1])
+                for s_ in "rl":
+                    if len(swiv[s_]) > 1:
+                        a0, a1 = float(swiv[s_][0][1]), float(swiv[s_][-1][1])
+                        swiv[s_][-1] = (swiv[s_][-1][0], np.asarray(a0 + 2.0 * np.pi * np.round((a1 - a0) / (2.0 * np.pi))))
         tr.keys["rod_at"] = out_at
         tr.keys["rod_ypr"] = out_ypr
         for s_ in "rl":
@@ -1579,6 +1584,15 @@ class Builder:
         if "yaw" in lim:
             c += w * (max(0.0, abs(yaw) - lim["yaw"]) / dt_) ** 2
         info = {"d_deg": round(ang, 1), "pitch": round(pitch, 1), "yaw": round(yaw, 1)}
+        if aim.get("gaze_weight"):
+            # the rod along the gaze (anim_posture's P6 measure, sideways only): Codex on game 59 asked for the rod 5-10
+            # deg nearer the view's axis after round 41 turned it to the pelvis's forward (the gaze 20 deg off it)
+            hf = W[ix["Head"]][:3, :3] @ (self._rule_rest[ix["Head"]][:3, :3].T @ np.array([0.0, 0.0, 1.0]))
+            hh = np.array([hf[0], 0.0, hf[2]])
+            rh = np.array([rod_y[0], 0.0, rod_y[2]])
+            g = float(np.degrees(np.arccos(np.clip(hh @ rh / max(np.linalg.norm(hh) * np.linalg.norm(rh), 1e-9), -1, 1))))
+            c += float(aim["gaze_weight"]) * (max(0.0, g - float(aim.get("gaze_max_deg", 10.0))) / dt_) ** 2
+            info["gaze"] = round(g, 1)
         if "butt_m" in lim:
             root = e["Mrod"][:3, :3] @ np.asarray(self.rod.points["RodRoot"], float) + e["Mrod"][:3, 3]
             a_, b_ = W[ix["lowerarm_r"]][:3, 3], W[ix["hand_r"]][:3, 3]

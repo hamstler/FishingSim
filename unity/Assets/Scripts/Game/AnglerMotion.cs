@@ -333,6 +333,14 @@ namespace FishingSim.Game
                     if (r != null)
                         r.forceRenderingOff = !own && !GameRodEverywhere;
             }
+            // the line: from the rod each camera sees (game round 59: from the hidden game rod's tip it hung 1-4 m off the
+            // world body's rod in the side views)
+            if (FirstPerson && Rod != null)
+            {
+                var world = PlayerWorld;
+                bool other = !own && !GameRodEverywhere && world != null && world._model.gameObject.activeSelf;
+                Rod.ShowLineFor(other ? world!._clipRod : null, other ? world!.VisibleTip() : null);
+            }
         }
 
         /// <summary>An angler by the water at <paramref name="root"/> (feet on the ground, facing +Z), with the game's rod
@@ -1883,8 +1891,11 @@ namespace FishingSim.Game
             }
             else
                 sb.Append(",nan,nan,nan,nan,nan,nan,nan");
-            var tipP = (FirstPerson || this == PlayerWorld) && Rod != null ? Rod.TipPoint : (Vector3?)null;
+            // the line's start as this body's cameras draw it: the game rod's tip in first person, the line carried onto
+            // the world body's own tip for the other cameras (Fishing.ShowLineFor)
             var tipV = VisibleTip();
+            var tipP = Rod == null ? (Vector3?)null : FirstPerson ? Rod.TipPoint
+                : this == PlayerWorld && tipV is { } shown ? Rod.LineStartFor(shown) : null;
             if (tipP is { } tp)
                 V3(tp);
             else

@@ -449,6 +449,31 @@ namespace FishingSim.Game
 
         /// <summary>Where the line leaves the rod (the bent tip the line physics and the float start from).</summary>
         public Vector3? TipPoint => _tip != null ? _tip.position : null;
+
+        /// <summary>
+        /// The line for a camera that sees another body hold this rod (the player's world body: its own rod where the clip
+        /// holds it, while this rod stays where the first-person view frames it): the line inside the rod carried onto that
+        /// body's rod frame <paramref name="frame"/>, ending at its tip <paramref name="tip"/>, and the line out from the
+        /// tip moved onto that tip, the move fading to nothing at the float. Null: the line as this rod holds it.
+        /// </summary>
+        public void ShowLineFor(Transform? frame, Vector3? tip)
+        {
+            if (frame == null || tip is not { } t || _frame == null || _tip == null)
+            {
+                _line?.Unwarp();
+                _inRodLine?.Unwarp();
+                return;
+            }
+            var map = frame.localToWorldMatrix * _frame.worldToLocalMatrix;
+            if (_line != null && _line.gameObject.activeSelf)
+                _line.Warp(Matrix4x4.identity, t - _tip.position, true);
+            if (_inRodLine != null && _inRodLine.gameObject.activeSelf)
+                _inRodLine.Warp(map, t - map.MultiplyPoint3x4(_tip.position), false);
+        }
+
+        /// <summary>Where <see cref="ShowLineFor"/> starts the line out of the tip for that body (the trace's T0).</summary>
+        public Vector3? LineStartFor(Vector3 tip) => _line != null && _tip != null && _line.Count >= 2
+            ? _line.WarpedPoint(0, Matrix4x4.identity, tip - _tip.position, true) : null;
         public Transform? CrankPivot => _crank;
 
         /// <summary>The rod model's holder in the rig frame (the angler's fingers measure the handle's thickness on it).</summary>

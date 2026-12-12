@@ -11,7 +11,7 @@ namespace FishingSim.Game
     {
         private Mesh _mesh = null!;
         private Material _material = null!;
-        private Vector3[] _verts = null!, _normals = null!;
+        private Vector3[] _verts = null!, _normals = null!, _pts = null!, _warped = null!;
         private Vector2[] _uv = null!;
         private Color[] _colors = null!;
         private int _capacity, _count;
@@ -31,6 +31,8 @@ namespace FishingSim.Game
         private void Init(int capacity)
         {
             _capacity = capacity;
+            _pts = new Vector3[capacity];
+            _warped = new Vector3[capacity];
             _verts = new Vector3[capacity * 2];
             _normals = new Vector3[capacity * 2];
             _uv = new Vector2[capacity * 2];
@@ -79,6 +81,55 @@ namespace FishingSim.Game
         public void SetPositions(Vector3[] pts, int count)
         {
             count = Mathf.Clamp(count, 2, _capacity);
+            System.Array.Copy(pts, _pts, count);
+            _isWarped = false;
+            Build(pts, count);
+        }
+
+        private bool _isWarped;
+
+        /// <summary>
+        /// The line as another camera shows it (drawn until <see cref="Unwarp"/> or the next <see cref="SetPositions"/>):
+        /// every point carried by <paramref name="map"/> (the rod's frame as that camera's body holds it against the
+        /// game's) and moved by <paramref name="shift"/> weighted by its share of the length, 1 at the start fading to 0 at
+        /// the end (<paramref name="atStart"/>) or 0 at the start rising to 1 at the end, so the line meets that body's tip.
+        /// </summary>
+        public void Warp(Matrix4x4 map, Vector3 shift, bool atStart)
+        {
+            int count = Mathf.Clamp(_count, 2, _capacity);
+            for (int i = 0; i < count; i++)
+                _warped[i] = WarpedPoint(i, map, shift, atStart);
+            _isWarped = true;
+            Build(_warped, count);
+        }
+
+        /// <summary>Point <paramref name="i"/> as <see cref="Warp"/> draws it.</summary>
+        public Vector3 WarpedPoint(int i, Matrix4x4 map, Vector3 shift, bool atStart)
+        {
+            int count = Mathf.Clamp(_count, 2, _capacity);
+            float total = 0f, upTo = 0f;
+            for (int k = 1; k < count; k++)
+            {
+                float d = Vector3.Distance(_pts[k], _pts[k - 1]);
+                total += d;
+                if (k <= i)
+                    upTo += d;
+            }
+            float share = total > 1e-6f ? upTo / total : (atStart ? 0f : 1f);
+            return map.MultiplyPoint3x4(_pts[i]) + shift * (atStart ? 1f - share : share);
+        }
+
+        /// <summary>The line through its own points again after <see cref="Warp"/>.</summary>
+        public void Unwarp()
+        {
+            if (!_isWarped)
+                return;
+            _isWarped = false;
+            Build(_pts, Mathf.Clamp(_count, 2, _capacity));
+        }
+
+        private void Build(Vector3[] pts, int count)
+        {
             float along = 0f;
             for (int i = 0; i < _capacity; i++)
             {
