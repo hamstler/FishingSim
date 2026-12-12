@@ -119,6 +119,8 @@ def game_checks(paths, lim, build):
         n = len(t)
         tag = os.path.basename(path)
         fp = "_fp" in tag
+        who = "fp" if fp else "world" if "_world" in tag else "npc"
+        view_only = fp and any("_world" in os.path.basename(q) for q in paths)
         seen.update(pose)
 
         def at(i):
@@ -133,7 +135,7 @@ def game_checks(paths, lim, build):
                 continue
             top = max(parts, key=lambda x: x[1])
             ok = top[0].startswith(POSE_CLIPS[pose[i]])
-            put(f"G3 every pose plays its own clip ({'fp' if fp else 'npc'})", 0.0 if ok else 1.0, f"{pose[i]} plays {top[0]}", at(i))
+            put(f"G3 every pose plays its own clip ({who})", 0.0 if ok else 1.0, f"{pose[i]} plays {top[0]}", at(i))
         # G2: transitions
         J = ("hand_l", "hand_r", "lowerarm_l", "lowerarm_r")
         dt = np.diff(t)
@@ -150,7 +152,7 @@ def game_checks(paths, lim, build):
             if not ref:
                 continue
             cap = gl["transition_ratio"] * max(ref) + gl["transition_add_ms"]
-            put(f"G2 no jump at a pose change ({'fp' if fp else 'npc'})", sp[i] - cap,
+            put(f"G2 no jump at a pose change ({who})", sp[i] - cap,
                 f"{pose[i - 1]} -> {pose[i]}: {sp[i]:.2f} m/s against {max(ref):.2f} round it", at(i))
         # G5: first person framing
         if fp and "hr_vx" in P:
@@ -165,7 +167,7 @@ def game_checks(paths, lim, build):
                 d = min(np.linalg.norm(P[j][i] - P["cam"][i]) for j in ("hand_l", "hand_r", "lowerarm_l", "lowerarm_r"))
                 put("G5 first person: the camera clear of the arms", gl["camera_clear_m"] - d, f"{d * 100:.0f} cm to the nearest arm joint", at(i))
         # G6: the rod's pitch
-        if "rodup" in P:
+        if "rodup" in P and not view_only:
             for i in range(n):
                 g = GROUP.get(pose[i])
                 if g is None or since[i] < gl["settle_s"] or g not in lim["posture_pitch"]:
@@ -175,10 +177,10 @@ def game_checks(paths, lim, build):
                     continue
                 pitch = np.degrees(np.arcsin(np.clip(u[1] / max(np.linalg.norm(u), 1e-9), -1, 1)))
                 lo, hi = lim["posture_pitch"][g]
-                put(f"G6 rod pitch in the game within [{lo}, {hi}] deg of the {g} clips ({'fp' if fp else 'npc'})",
+                put(f"G6 rod pitch in the game within [{lo}, {hi}] deg of the {g} clips ({who})",
                     max(lo - pitch, pitch - hi), f"pitch {pitch:.0f} deg", at(i))
         # G1: the pose against the factory clip at the same time
-        if fac is not None:
+        if fac is not None and not view_only:
             import anim_build as ab_
             if "rig" not in fac["cache"]:
                 fac["cache"]["rig"] = ab_.Builder(fac["spec"], build, False).rig if fac["spec"] else None
@@ -208,7 +210,7 @@ def game_checks(paths, lim, build):
                     d = float(np.linalg.norm(a_ - b_))
                     if d > dev:
                         dev, wj = d, j
-                put(f"G1 the pose = the clip: hands and elbows against the pelvis within {gl['pose_m'] * 100:.0f} cm ({'fp' if fp else 'npc'})",
+                put(f"G1 the pose = the clip: hands and elbows against the pelvis within {gl['pose_m'] * 100:.0f} cm ({who})",
                     dev - gl["pose_m"], f"{wj} {dev * 100:.1f} cm off {nm} at {tt:.2f} s", at(i))
     missing = [p for p in POSE_CLIPS if p not in seen]
     put("G4 every game pose shows up in the traces", float(len(missing)), "missing: " + (", ".join(missing) or "none"),
@@ -356,8 +358,15 @@ def main():
     full = json.load(open(resolve(a.spec), encoding="utf-8"))
     lim = full["qa"]["motion"]
     res, fails = [], 0
+    # with the player's world body traced (elbow_trace_world.csv: the clips 1:1, what every camera but the player's
+    # own sees), the first-person body draws only in the player's view: the posture rules (I, G1, G6) judge the world
+    # body, the first person's framing G5
+    world = any("_world" in os.path.basename(p) for p in a.traces)
     for p in a.traces:
-        r = measure(p, lim)
+        view_only = world and "_fp" in os.path.basename(p)
+        r = measure(p, dict(lim, height=None) if view_only else lim)
+        if view_only:
+            r["note"] = "the first-person body (drawn only in the player's view): rule I left to the world body"
         res.append(r)
         print(f"== {os.path.basename(p)}: {r['frames']} frames in {r['runs']} runs, {r['frame_ms']} ms a frame, poses {r['poses']}")
         for c in r["checks"]:

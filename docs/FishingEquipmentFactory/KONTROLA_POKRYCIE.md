@@ -92,9 +92,11 @@ Codexa, bo nikt nie mierzył wysokości. Ta macierz pilnuje, żeby nie było wi�
 
 ## Gra a fabryka
 
+Gracz ma dwa ciała (od 2026-12-12). Ciało „dla świata” (`AnglerMotion.CreatePlayerWorld`) gra klipy 1:1 na własnej wędce, jak wędkarz NPC. Rysuje się w każdej kamerze poza kamerą gracza, a w niej zostaje tylko jego cień. Ciało FPP (`CreatePlayer`) trzyma wędkę gry tam, gdzie kadruje ją widok, rysuje się tylko w kamerze gracza i nie rzuca cienia. Przyczyna: w klipie kołowrotek siedzi 0,45 m pod oczami, czyli 48° pod środkiem kadru, a połowa wysokości kadru to 35°. Postawę (I, G1, G6) ocenia się więc na ciele „dla świata”, a ciało FPP sprawdza się pod kątem kadru (G5) i anatomii (A, C, D).
+
 | aspekt | fabryka (automat) | gra (automat) | Codex | nie sprawdzane |
 |---|---|---|---|---|
-| poza w grze = klip (bez offsetów IK, bez podnoszenia wędki) | – | G1 (dłonie i łokcie ≤ 5 cm), G6, I | Q1–Q4 (zdjęcia gry) | |
+| poza w grze = klip (bez offsetów IK, bez podnoszenia wędki) | – | G1 (dłonie i łokcie ≤ 5 cm), G6, I na ciele gracza „dla świata” (`elbow_trace_world.csv`) i NPC | Q1–Q4 (zdjęcia gry) | |
 | widok FPP (kadr, ręce w kadrze, kamera nie w ciele) | – | G5 | Q14 | |
 | przejścia między klipami bez skoków | – | G2 | – | |
 | każdy stan gry przez swój klip | – | G3, G4 (każda poza w śladach) | – | |
