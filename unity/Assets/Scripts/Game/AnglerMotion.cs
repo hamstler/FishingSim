@@ -32,7 +32,21 @@ namespace FishingSim.Game
     [DefaultExecutionOrder(1000)]
     public sealed class AnglerMotion : MonoBehaviour
     {
-        public const string BodyId = "angler/angler_v03", ClipsId = "angler/angler_anim_v05";
+        public const string MaleBodyId = "angler/angler_v03", MaleClipsId = "angler/angler_anim_v05";
+        public const string FemaleBodyId = "angler/anglerka_v01", FemaleClipsId = "angler/anglerka_v01_anim";
+
+        /// <summary>
+        /// The female angler (anglerka_v05: her own skeleton, 11 cm shorter, and her own clips solved on it) in place of the
+        /// man for every factory angler: FISHSIM_ANGLER_BODY=anglerka, else PlayerPrefs "angler_body" = "anglerka"; the man
+        /// when her files are missing. Read once.
+        /// </summary>
+        public static bool Female => _female ??=
+            (System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_BODY") ?? PlayerPrefs.GetString("angler_body", "")) == "anglerka"
+            && File.Exists(ModelLibrary.FileOf(FemaleBodyId)) && File.Exists(ModelLibrary.FileOf(FemaleClipsId));
+        private static bool? _female;
+
+        public static string BodyId => Female ? FemaleBodyId : MaleBodyId;
+        public static string ClipsId => Female ? FemaleClipsId : MaleClipsId;
         public const string FactoryRodId = "factory/rod_raiden_270", FactoryReelId = "factory/reel_r001_hokuto_szczyt_c2500s";
         public const string MeshyRodId = "rods/spin_kaminari", BenchReelId = "factory/reel_spin_3000";
 
