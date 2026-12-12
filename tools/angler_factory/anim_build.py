@@ -2008,7 +2008,9 @@ class Builder:
             t_free = t_rel + float(cs.get("left_free_share", 1.0)) * (t_follow - t_rel)
             tr.key(t_rel, left=LEFT["butt"], left_lift=0.0)
             tr.key(t_free, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
-            if t_free < t_follow - 1e-6:
+            # (cast.left_follow_hold false: no second key at the follow-through's end, the hand passes the hip on its
+            # way to the knob without stopping; round 39's stop there made a step-stop-step jerk)
+            if t_free < t_follow - 1e-6 and cs.get("left_follow_hold", True):
                 tr.key(t_follow, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
             tr.key(t_rel, left_free=sc["left_follow"])
             tr.key(0.5 * (t_rel + t_free), left_lift=cs["lift"])
