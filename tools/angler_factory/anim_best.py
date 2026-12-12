@@ -5,7 +5,7 @@ highest score, a tie broken by fewer QA FAIL, then the newer round (the coordina
 best stays in the candidate even when its round is worse elsewhere). Without a game review: least QA FAIL, a tie
 broken by Codex's elbow-motion score.
 Usage: best.py OUT.md OUT.json round[:gNN] [round[:gNN] ...]   (round = v06rNN under X:/Gra/angler-factory-builds)"""
-import json, re, sys, os, collections
+import json, re, sys, os, collections, glob
 B = 'X:/Gra/angler-factory-builds'
 out_md, out_js, args = sys.argv[1], sys.argv[2], sys.argv[3:]
 rounds = [a.split(':')[0] for a in args]
@@ -16,29 +16,44 @@ STILLS = {'01': 'hold_idle', '02': 'cast_prep', '03': 'cast_overhead_p70', '04':
           '13': 'drag_loosen'}
 
 
+def answer_scores(a):
+    """{(still, item): score} of one Codex answer; item = pose, Prawa or Lewa."""
+    out, cur = {}, None
+    for line in open(a, encoding='utf-8'):
+        h = re.match(r'#+ +(\d\d[b]?)\b.*?(?:(\d+)/10)?\s*$', line)
+        if h and h.group(1) in STILLS:
+            cur = h.group(1)
+            if h.group(2):
+                out[(cur, 'pose')] = int(h.group(2))
+            continue
+        if line.startswith('#'):
+            cur = None
+        m = re.search(r'\*\*(Prawa|Lewa)\s*·?\s*(\d+)/10', line)
+        if m and cur:
+            out[(cur, m.group(1))] = int(m.group(2))
+    return out
+
+
 def game_scores(g):
-    """{clip: lowest score over its stills} from Codex's answers on game g (e.g. g62)."""
+    """{clip: lowest score over its stills' items} from Codex's answers on game g (e.g. g62); a group asked several
+    times (codex_answer_<k>.md, the same pictures) gives each item its median over the runs (Codex's scores of one
+    picture wander by up to 3 points: the coordinator, 2026-12-12)."""
+    import statistics
     t = os.path.join(B, 'check_' + g, 'turn')
-    sc = collections.defaultdict(list)
     if not os.path.isdir(t):
         return {}
+    items = {}
     for d in os.listdir(t):
-        a = os.path.join(t, d, 'codex_answer.md')
-        if not os.path.exists(a):
-            continue
-        cur = None
-        for line in open(a, encoding='utf-8'):
-            h = re.match(r'#+ +(\d\d[b]?)\b.*?(?:(\d+)/10)?\s*$', line)
-            if h and h.group(1) in STILLS:
-                cur = h.group(1)
-                if h.group(2):
-                    sc[STILLS[cur]].append(int(h.group(2)))
-                continue
-            if line.startswith('#'):
-                cur = None
-            m = re.search(r'\*\*(Prawa|Lewa)\s*·?\s*(\d+)/10', line)
-            if m and cur:
-                sc[STILLS[cur]].append(int(m.group(2)))
+        runs = sorted(glob.glob(os.path.join(t, d, 'codex_answer_*.md'))) or glob.glob(os.path.join(t, d, 'codex_answer.md'))
+        per = collections.defaultdict(list)
+        for a in runs:
+            for k, v in answer_scores(a).items():
+                per[k].append(v)
+        for k, v in per.items():
+            items[k] = statistics.median(v)
+    sc = collections.defaultdict(list)
+    for (st, _), v in items.items():
+        sc[STILLS[st]].append(v)
     return {k: min(v) for k, v in sc.items()}
 
 
