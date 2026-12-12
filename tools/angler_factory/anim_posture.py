@@ -266,18 +266,20 @@ def measure(b, c, lim):
         need("M2", v <= 0.01, f"M2 the bail closed throughout: {v:.2f}")
     if kind == "cast_prep":
         f = fr_at(ev["bail_open"])
-        cross = int(np.argmax(c.bail >= 0.5)) if (c.bail >= 0.5).any() else -1
+        # the event names the state reached (the builder keys bail = 1 at bail_open, 0 at bail_closed): the frame the
+        # bail is fully open (closed) lies within event_frames of it
+        cross = int(np.argmax(c.bail >= 0.99)) if (c.bail >= 0.99).any() else -1
         need("M2", cross >= 0 and abs(cross - f) <= M["event_frames"] and c.bail[-1] >= 0.99,
-             f"M2 the bail opens at bail_open (frame {f}): crosses half at {cross}, {c.bail[-1]:.2f} at the end")
+             f"M2 the bail fully open at bail_open (frame {f}): open from frame {cross}, {c.bail[-1]:.2f} at the end")
     if kind == "cast":
         f = fr_at(ev["release"])
         v = float(c.bail[:f + 1].min())
         need("M2", v >= 0.99, f"M2 the bail open until the release: lowest {v:.2f}")
     if kind == "bail_close":
         f = fr_at(ev["bail_closed"])
-        cross = int(np.argmax(c.bail <= 0.5)) if (c.bail <= 0.5).any() else -1
+        cross = int(np.argmax(c.bail <= 0.01)) if (c.bail <= 0.01).any() else -1
         need("M2", c.bail[0] >= 0.99 and cross >= 0 and abs(cross - f) <= M["event_frames"] and c.bail[-1] <= 0.01,
-             f"M2 the bail open at the start ({c.bail[0]:.2f}), closing at bail_closed (frame {f}, crosses half at {cross}), closed at the end ({c.bail[-1]:.2f})")
+             f"M2 the bail open at the start ({c.bail[0]:.2f}), closed at bail_closed (frame {f}, closed from frame {cross}), closed at the end ({c.bail[-1]:.2f})")
     dd = np.diff(c.drag)
     if name == "drag_tighten":
         need("M3", (dd >= -1e-6).all() and np.degrees(c.drag[-1] - c.drag[0]) > 1.0, f"M3 the drag knob tightened (clockwise from the front) only: {np.degrees(c.drag[0]):.0f} -> {np.degrees(c.drag[-1]):.0f} deg")
@@ -352,10 +354,16 @@ def measure(b, c, lim):
     else:
         js = [c.ix[j] for j in T["joints"]]
         P_ = c.W[:, js][:, :, :3, 3]
-        sp = np.linalg.norm(np.diff(P_, axis=0), axis=2).max(axis=1) * c.fps
+        spj = np.linalg.norm(np.diff(P_, axis=0), axis=2) * c.fps
+        sp = spj.max(axis=1)
+        # the speed across the clip's boundary: its first and last frame step (rest_frames steps; a minimum-jerk reach
+        # of 0.45 s that starts at rest is at 0.05 m/s after one frame but 0.22 after three, so three frames failed a
+        # correct start)
         k = T["rest_frames"]
         v0, v1 = float(sp[:k].max()), float(sp[-k:].max())
-        need("T3", v0 <= T["rest_ms"] and v1 <= T["rest_ms"], f"T3 starts and ends at rest: the fastest joint {v0:.2f} / {v1:.2f} <= {T['rest_ms']} m/s over the first and last {k} frames")
+        j0 = T["joints"][int(np.argmax(spj[:k].max(axis=0)))]
+        j1 = T["joints"][int(np.argmax(spj[-k:].max(axis=0)))]
+        need("T3", v0 <= T["rest_ms"] and v1 <= T["rest_ms"], f"T3 starts and ends at rest: the fastest joint {v0:.2f} ({j0}) / {v1:.2f} ({j1}) <= {T['rest_ms']} m/s over the first and last {k} frame steps")
     return out, ms
 
 
