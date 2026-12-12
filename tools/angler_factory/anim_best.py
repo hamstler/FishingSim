@@ -36,7 +36,7 @@ def game_scores(g):
                 continue
             if line.startswith('#'):
                 cur = None
-            m = re.match(r'\*\*(Prawa|Lewa)\s*·\s*(\d+)/10', line)
+            m = re.search(r'\*\*(Prawa|Lewa)\s*·?\s*(\d+)/10', line)
             if m and cur:
                 sc[STILLS[cur]].append(int(m.group(2)))
     return {k: min(v) for k, v in sc.items()}
