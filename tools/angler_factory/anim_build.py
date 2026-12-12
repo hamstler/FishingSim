@@ -95,12 +95,40 @@ class Track:
     SMOOTH_S = 0.0
     TAPS = 9
     REST_ENDS = False               # spec track_rest_ends
+    REST_TAPER = False              # spec track_rest_taper
     WRAP_PCHIP = False              # spec track_loop_wrap_pchip
     MONOTONE = ("theta", "slip")    # channels that only run one way (the crank's turns, the spool's slip)
 
     def __init__(self):
         self.keys = {}          # channel -> list of (t, value)
         self.period = None
+
+    @staticmethod
+    def quintic_ends(f, ts, vs, d_):
+        """f with its first and last segments replaced by quintic Hermite pieces: at the clip's end key no speed and no
+        acceleration, at the inner key the cubic's slope and no acceleration."""
+        def q(x):
+            x = np.asarray(x, float)
+            y = np.asarray(f(x), float)
+            sh = (-1,) + (1,) * (vs.ndim - 1)
+            m0 = x < ts[1]
+            if np.any(m0):
+                h = ts[1] - ts[0]
+                u = np.clip((x[m0] - ts[0]) / h, 0.0, 1.0).reshape(sh)
+                H0 = 1 - 10 * u ** 3 + 15 * u ** 4 - 6 * u ** 5
+                H4 = -4 * u ** 3 + 7 * u ** 4 - 3 * u ** 5
+                H5 = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5
+                y[m0] = H0 * vs[0] + H4 * h * d_[1] + H5 * vs[1]
+            m1 = x > ts[-2]
+            if np.any(m1):
+                h = ts[-1] - ts[-2]
+                u = np.clip((x[m1] - ts[-2]) / h, 0.0, 1.0).reshape(sh)
+                H0 = 1 - 10 * u ** 3 + 15 * u ** 4 - 6 * u ** 5
+                H1 = u - 6 * u ** 3 + 8 * u ** 4 - 3 * u ** 5
+                H5 = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5
+                y[m1] = H0 * vs[-2] + H1 * h * d_[-2] + H5 * vs[-1]
+            return y
+        return q
 
     def key(self, t, **vals):
         for k, v in vals.items():
@@ -137,6 +165,11 @@ class Track:
             d_[0] = 0.0
             d_[-1] = 0.0
             f = CubicHermiteSpline(ts, vs, d_, axis=0)
+            if Track.REST_TAPER:
+                # (spec track_rest_taper) the first and last segments quintic: no acceleration at the clip's ends
+                # either (the cubic's speed grows linearly from rest: a cast's rod 8.6 mm in its first frame, 0.26 m/s,
+                # against a minimum-jerk start's 0.08; the extended control's T3, v06 round 40)
+                f = Track.quintic_ends(f, ts, vs, d_)
         # (only a channel with no held stretch, two equal neighbouring keys, and that may run both ways: a C2 spline
         # overshoots a hold, and the crank turned back in fight_pump, v06 round 34)
         held = len(ts) > 1 and bool(np.any(np.all(np.isclose(np.diff(vs, axis=0).reshape(len(ts) - 1, -1), 0.0), axis=1)))
@@ -180,6 +213,13 @@ class Track:
                 v = v + n.reshape((-1,) + (1,) * (v.ndim - 1)) * (vs[-1] - vs[0])
             return np.tensordot(k, v, axes=1)
         lo, hi = ts[0], ts[-1]
+        if Track.REST_ENDS and Track.REST_TAPER and len(ts) > 2:
+            # (spec track_rest_taper) the window narrows to nothing at the clip's ends: the odd reflection kept the end
+            # values but made the slope even about the end, so the average of the cubic's slopes over the half window
+            # set the hands off at speed in the first frame although the cubic itself starts at rest (the extended
+            # control's T3, v06 round 40: the casts' right hand 0.3-0.7 m/s at frame 0)
+            h = min(0.5 * w, max(t - lo, 0.0), max(hi - t, 0.0))
+            tt = t + off * (h / (0.5 * w))
         v = f(np.clip(tt, lo, hi))
         below, above = tt < lo, tt > hi
         if below.any():
@@ -198,6 +238,7 @@ class Builder:
         self.rig = ac.Rig(resolve(spec["skeleton"]))
         Track.SMOOTH_S = float(spec.get("track_smooth_s", 0.0))
         Track.REST_ENDS = bool(spec.get("track_rest_ends", False))
+        Track.REST_TAPER = bool(spec.get("track_rest_taper", False))
         Track.WRAP_PCHIP = bool(spec.get("track_loop_wrap_pchip", False))
         rw_ = self.rig.rest_world
         k_ = [rw_[self.rig.index[f"{b}_l"]][:3, 3] for b in ("thigh", "calf", "foot")]
@@ -1849,7 +1890,8 @@ class Builder:
         tr.key(T["cock"], load=0.0, theta=0.0)
         tr.key(T["top"], load=c["load_peak"])
         tr.key(T["end"], load=c["load_end"], theta=c["turns"])
-        return tr, dict(length=T["end"], events=dict(hook_set=T["top"]))
+        # hook_set_s: the event at the fastest lift (the extended control's T1: the top 0.13 s after it, v06 round 40)
+        return tr, dict(length=T["end"], events=dict(hook_set=c.get("hook_set_s", T["top"])))
 
     def clip_fight_hold(self, c):
         """The fight with the rod high: the fish takes line off the slipping spool (the crank still), the rod nods
@@ -2254,6 +2296,13 @@ def bake_parallel(a, names, parts, solve=False):
     cpu_max = int(os.environ.get("ANIM_CPU_WORKERS", "16"))
     cpu_min_todo = int(os.environ.get("ANIM_CPU_MIN_TODO", "2"))
     cpu_busy = float(os.environ.get("ANIM_CPU_BUSY", "80"))
+    # the casts grow on the card after their start (the start's check sees a young worker's 2.5 GB): at most
+    # ANIM_GPU_HEAVY (2) of them on the card at once, and a worker is put back in the queue when the card's free memory
+    # falls under ANIM_GPU_SPILL_GB (0.6) with more than one on it (v06 round 40: four casts filled 9.75 of 10 GB, the
+    # driver spilled into the host's RAM and each took 6900 s where one takes 200-830 s; two sat at 0 s of CPU)
+    heavy_max = int(os.environ.get("ANIM_GPU_HEAVY", "2"))
+    spill_gb = float(os.environ.get("ANIM_GPU_SPILL_GB", "0.6"))
+    last_spill_check = 0.0
     psutil.cpu_percent(None)
     t0 = time.time()
     gpu_done = []
@@ -2277,7 +2326,9 @@ def bake_parallel(a, names, parts, solve=False):
                 gf = ac.free_gpu_gb()
                 ngpu = sum(1 for d_ in live.values() if d_ == "cuda")
                 yg = sum(1 for n_ in young if live[n_] == "cuda")
-                if ngpu >= a.jobs or (gf is not None and gf - ggb * yg < ggb + 1.0):
+                nheavy = sum(1 for n_, d_ in live.items() if d_ == "cuda" and n_.startswith("cast"))
+                if ngpu >= a.jobs or (gf is not None and gf - ggb * yg < ggb + 1.0) or \
+                        (todo[0].startswith("cast") and nheavy >= heavy_max):
                     ncpu = sum(1 for d_ in live.values() if d_ == "cpu")
                     if ncpu >= cpu_max or len(todo) <= cpu_min_todo or psutil.cpu_percent(None) > cpu_busy:
                         break
@@ -2316,6 +2367,20 @@ def bake_parallel(a, names, parts, solve=False):
                 todo.insert(0, item[0])
                 moved.add(item[0])
                 print(f"[build] {item[0]}: moved from the cpu ({el:.0f} s in) to the card", flush=True)
+                continue
+        if a.device == "cuda" and time.time() - last_spill_check > 10.0:
+            last_spill_check = time.time()
+            on_card = sorted((started[r[0]], r) for r in running if r[3] == "cuda" and r[1].poll() is None)
+            gf = ac.free_gpu_gb() if len(on_card) > 1 else None
+            if gf is not None and gf < spill_gb:
+                item = on_card[-1][1]
+                item[1].kill()
+                item[1].wait()
+                item[2].close()
+                running.remove(item)
+                todo.insert(0, item[0])
+                print(f"[build] {item[0]}: back to the queue, the card's memory full ({gf:.2f} GB free, "
+                      f"{time.time() - started[item[0]]:.0f} s in)", flush=True)
                 continue
         for item in list(running):
             n, pr, log, dev = item
