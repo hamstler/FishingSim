@@ -519,16 +519,45 @@ def main():
                 ix_ = base_rig.index
                 worst_el = {s_: (9.0, 0) for s_ in "lr"}
                 worst_reel = (-9.0, 0)
+                # the angle rule (v06 round 41): the upper arm within upperarm_vertical_max_deg of the vertical and the
+                # elbow within elbow_side_max_m of the torso's side; a clip may hold only up to hold_until_s (the strike)
+                angle_rule = "upperarm_vertical_max_deg" in hl
+                worst_ang = {s_: (-1.0, 0, 0.0, 0.0, 0.0) for s_ in "lr"}
+                worst_side = {s_: (-1.0, 0, 0.0, 0.0) for s_ in "lr"}
+                until_ = hl.get("hold_until_s", {}).get(name)
                 for f in range(len(fr["local"])):
                     Wf = base_rig.world([np.asarray(m, np.float64) for m in fr["local"][f]])
                     for s_ in "lr":
                         d_ = Wf[ix_[f"upperarm_{s_}"]][1, 3] - Wf[ix_[f"lowerarm_{s_}"]][1, 3]
-                        if d_ < worst_el[s_][0]:
+                        if d_ < worst_el[s_][0] and (until_ is None or float(fr["t"][f]) <= until_):
                             worst_el[s_] = (d_, f)
+                    if angle_rule and (until_ is None or float(fr["t"][f]) <= until_):
+                        J_ = {k_: Wf[ix_[k_]][:3, 3] for k_ in ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r",
+                                                                  "hand_l", "hand_r", "pelvis")}
+                        hint_ = 0.5 * (J_["hand_l"] + J_["hand_r"]) - J_["pelvis"]
+                        hint_[1] = 0.0
+                        for s_ in "lr":
+                            a_, dd_, o_, fw_ = am.arm_hang(J_["upperarm_l"], J_["upperarm_r"], J_[f"lowerarm_{s_}"], s_,
+                                                           hint_, hl["chest_half_depth_m"])
+                            if a_ > worst_ang[s_][0]:
+                                worst_ang[s_] = (a_, f, dd_, o_, fw_)
+                            if dd_ > worst_side[s_][0]:
+                                worst_side[s_] = (dd_, f, o_, fw_)
                     ry = (fr["Mrod"][f].astype(np.float64) @ reel_in_rod)[1, 3] - Wf[ix_["pelvis"]][1, 3]
-                    if ry > worst_reel[0]:
+                    if ry > worst_reel[0] and (until_ is None or float(fr["t"][f]) <= until_):
                         worst_reel = (ry, f)
                 for s_ in "lr":
+                    if angle_rule:
+                        a_, f_, dd_, o_, fw_ = worst_ang[s_]
+                        need(a_ <= hl["upperarm_vertical_max_deg"],
+                             f"I {s_} upper arm {a_:.0f} deg from the vertical <= {hl['upperarm_vertical_max_deg']:.0f} "
+                             f"(frame {f_}, {float(fr['t'][f_]):.2f} s; elbow {o_ * 100:.1f} cm out, {fw_ * 100:.1f} cm ahead of the shoulder)")
+                        dd_, f_, o_, fw_ = worst_side[s_]
+                        need(dd_ <= hl["elbow_side_max_m"],
+                             f"I {s_} elbow {dd_ * 100:.1f} cm from the torso's side <= {hl['elbow_side_max_m'] * 100:.0f} "
+                             f"(frame {f_}, {float(fr['t'][f_]):.2f} s; {o_ * 100:.1f} cm out, {fw_ * 100:.1f} cm ahead of the shoulder, "
+                             f"half the chest {hl['chest_half_depth_m'] * 100:.0f} cm)")
+                        continue
                     d_, f_ = worst_el[s_]
                     need(d_ >= hl["elbow_below_shoulder_m"],
                          f"I {s_} elbow {d_ * 100:.1f} cm under the shoulder >= {hl['elbow_below_shoulder_m'] * 100:.0f} "
@@ -537,6 +566,8 @@ def main():
                 need(worst_reel[0] <= lim_r, f"I reel {worst_reel[0] * 100:.1f} cm over the pelvis <= {lim_r * 100:.0f} "
                                              f"(frame {worst_reel[1]}, {float(fr['t'][worst_reel[1]]):.2f} s)")
                 r["height"] = dict(elbow_below_shoulder_cm={s_: round(worst_el[s_][0] * 100, 1) for s_ in "lr"},
+                                   upperarm_vertical_deg={s_: round(worst_ang[s_][0], 1) for s_ in "lr"},
+                                   elbow_side_cm={s_: round(worst_side[s_][0] * 100, 1) for s_ in "lr"},
                                    reel_above_pelvis_cm=round(worst_reel[0] * 100, 1))
         r["cloth_idle_mm"] = round(cloth_idle, 1)
         chk.append((f"(info) cloth layers arm in torso {r['cloth_arm_torso_mm']} mm (the game's Idle_Loop: {cloth_idle:.1f} mm)", True))

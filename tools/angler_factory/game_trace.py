@@ -38,6 +38,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from anim_build import resolve  # noqa: E402
+import anim_motion as am  # noqa: E402
 
 FAST_POSES = ("Cast", "Strike")
 JOINTS = ("pelvis", "spine_03", "neck_01", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r",
@@ -319,6 +320,17 @@ def measure(path, lim):
             if len(clips[i].split("|")) > 1 or top[0] not in hl["clips"] or pose[i] in FAST_POSES:
                 continue
             for s in "lr":
+                if "upperarm_vertical_max_deg" in hl:
+                    # the angle rule (v06 round 41): the upper arm from the vertical and the elbow at the torso's side
+                    hint = 0.5 * (P["hand_l"][i] + P["hand_r"][i]) - P["pelvis"][i]
+                    hint[1] = 0.0
+                    a_, dd_, o_, fw_ = am.arm_hang(P["upperarm_l"][i], P["upperarm_r"][i], P[f"lowerarm_{s}"][i], s, hint,
+                                                   hl["chest_half_depth_m"])
+                    put(f"I {s} upper arm within {hl['upperarm_vertical_max_deg']:.0f} deg of the vertical",
+                        a_ - hl["upperarm_vertical_max_deg"], i, f"{a_:.0f} deg; elbow {o_ * 100:.1f} cm out, {fw_ * 100:.1f} cm ahead")
+                    put(f"I {s} elbow within {hl['elbow_side_max_m'] * 100:.0f} cm of the torso's side", dd_ - hl["elbow_side_max_m"],
+                        i, f"{dd_ * 100:.1f} cm ({o_ * 100:.1f} out, {fw_ * 100:.1f} ahead)")
+                    continue
                 below = P[f"upperarm_{s}"][i, 1] - P[f"lowerarm_{s}"][i, 1]
                 put(f"I {s} elbow at least {hl['elbow_below_shoulder_m']} m under the shoulder", hl["elbow_below_shoulder_m"] - below,
                     i, f"{below * 100:.1f} cm under it")

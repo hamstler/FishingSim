@@ -27,7 +27,7 @@ Codexa, bo nikt nie mierzył wysokości. Ta macierz pilnuje, żeby nie było wi�
 
 | aspekt | fabryka (automat) | gra (automat) | Codex | nie sprawdzane |
 |---|---|---|---|---|
-| wysokość łokci L/P względem barków | I (≥ 15 cm pod barkiem: trzymanie, zwijanie, hol) | I | Q1 | |
+| łokcie L/P: ramię od pionu i łokieć przy boku tułowia (od 2026-12-12 zamiast „≥ 15 cm pod barkiem”, które przepuszczało ramię odwiedzione o 41–51°) | I (ramię ≤ 35° od pionu, łokieć ≤ 12 cm od boku tułowia: trzymanie, zwijanie, hol, pompowanie, hamulec, `bail_close_crank`, zacięcie do 0,12 s; `anim_motion.arm_hang`) | I (to samo na ciele „dla świata” i NPC) | Q1 (ujęcia 0° i 90° obok wzorca, z tabelą zmierzonych kątów) | |
 | dłoń i kołowrotek względem biodra, pasa i mostka | I (kołowrotek ≤ 15 / 30 cm nad miednicą), P9 (kołowrotek 20–55 cm przed miednicą) | I (prawa dłoń ≤ 28 / 43 cm), G1 | Q2 | |
 | kąt i kierunek wędki | P1 (pochylenie: trzymanie 0–35°, hol 20–80°), P2 (odchylenie w bok ≤ 30°) | G6 (pochylenie w grze) | Q3 | |
 | dolnik pod przedramieniem | P3 (dolnik ≤ 8 cm od przedramienia) | G1 (poza = klip) | Q4 | |

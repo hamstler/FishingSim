@@ -25,6 +25,28 @@ Y = np.array([0.0, 1.0, 0.0])
 FINGERS = ("index", "middle", "ring", "pinky")
 
 
+def arm_hang(sh_l, sh_r, elbow, side, hint, half_depth):
+    """The held rod's arm (rule I, v06 round 41, the coordinator: an arm by the side hangs 15-35 deg from the
+    vertical, the elbow at the torso's side): the upper arm's angle from the vertical (deg; world Y up), and the
+    elbow's horizontal distance from the torso's side (m): outward of the shoulder joint across the body, and
+    forward or back of it beyond half the chest's depth (half_depth). sh_l/sh_r the shoulder joints (upperarm_l/r),
+    elbow the side's lowerarm joint, hint a horizontal direction ahead of the body (the hands from the pelvis).
+    Returns (angle, distance, outward, forward)."""
+    sh = sh_r if side == "r" else sh_l
+    v = np.asarray(elbow, np.float64) - sh
+    ang = float(np.degrees(np.arccos(np.clip(-v[1] / max(np.linalg.norm(v), 1e-9), -1.0, 1.0))))
+    right = np.asarray(sh_r, np.float64) - sh_l
+    right[1] = 0.0
+    right /= max(np.linalg.norm(right), 1e-9)
+    fwd = np.cross(right, [0.0, 1.0, 0.0])
+    if fwd @ np.asarray(hint, np.float64) < 0:
+        fwd = -fwd
+    out = float(v @ (right if side == "r" else -right))
+    ahead = float(v @ fwd)
+    dist = float(np.hypot(max(0.0, out), max(0.0, abs(ahead) - half_depth)))
+    return ang, dist, out, ahead
+
+
 def _hinge(Rrel):
     """A joint's rotation against its rest: (flexion about local X, deg; the swing off the hinge plane, deg;
     the twist about the bone, deg)."""

@@ -31,8 +31,9 @@ SIDE_NAMES = {0: "0° przód", 45: "45° prawy przód", 90: "90° prawy bok", 18
 
 # the coverage matrix's rows marked "Codex" (KONTROLA_POKRYCIE.md): one mandatory question each
 QUESTIONS = [
-    ("Q1", "Wysokość łokci: czy prawy łokieć jest przy boku, a lewy nisko przy ciele, oba wyraźnie (≥ ~15 cm) pod barkami? "
-           "Czy któryś łokieć jest uniesiony w bok („skrzydełko”) albo do wysokości barku? Porównaj z wzorcem w tych samych kątach."),
+    ("Q1", "Łokcie (ujęcia 0° przód i 90° bok obok wzorca w tych samych kątach): czy ramiona wiszą prawie pionowo (≤ ~35° od pionu), "
+           "z prawym łokciem przy boku tułowia, a lewym nisko przy ciele? Czy któryś łokieć jest odwiedziony w bok („skrzydełko”), "
+           "wysunięty w przód przed tułów albo uniesiony ku barkowi? Odnieś się do zmierzonych kątów podanych niżej."),
     ("Q2", "Dłonie i kołowrotek względem ciała: czy kołowrotek i prawa dłoń są przy prawym biodrze/pasie (wzorzec: dłoń ~1,15 m nad "
            "ziemią, ~0,24 m pod barkiem, ~0,3 m przed klatką), a nie przy klatce piersiowej czy barku?"),
     ("Q3", "Wędka: kąt nad poziomem i kierunek (wzorzec przy trzymaniu ~14° nad poziomem, przed siebie; w zamachu ~35° od pionu w tył "
@@ -71,6 +72,7 @@ Wzorzec (pomiary z widoku 90°, figura ~1,8 m):
 
 Arkusze:
 {sheets}
+{angles}
 
 Dla KAŻDEGO arkusza odpowiedz na WSZYSTKIE pytania obowiązkowe, każde w osobnej linii w formacie
 `Qn: N/10 — uzasadnienie (kąt, część ciała, kierunek i wielkość poprawki)`. Ocena 8/10 i więcej tylko wtedy, gdy w tym punkcie
@@ -113,7 +115,7 @@ def crop_ref(path, w, h):
     return im
 
 
-def make(shots, ref, out, runs):
+def make(shots, ref, out, runs, angles=""):
     font = ImageFont.truetype("C:/Windows/Fonts/segoeui.ttf", 24)
     bold = ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", 30)
     sheets = []
@@ -166,8 +168,27 @@ def make(shots, ref, out, runs):
             os.remove(f)
         for p, _ in sheets:
             shutil.copy2(p, d)
-        open(os.path.join(d, "prompt.md"), "w", encoding="utf-8").write(PROMPT.replace("{sheets}", listing).replace("{questions}", qs))
+        open(os.path.join(d, "prompt.md"), "w", encoding="utf-8").write(
+            PROMPT.replace("{sheets}", listing).replace("{questions}", qs).replace("{angles}", angle_text(angles)))
     print(f"[game_codex] {len(sheets)} sheets x {runs} runs -> {out}")
+
+
+def angle_text(path):
+    """The measured arm angles for Q1 (anim_qa.json of the angle rule, v06 round 41), or nothing."""
+    if not path or not os.path.exists(path):
+        return ""
+    q = json.load(open(path, encoding="utf-8"))
+    rows = []
+    for k, v in q.get("clips", q).items():
+        h = v.get("height") if isinstance(v, dict) else None
+        if h and "upperarm_vertical_deg" in h:
+            a, d = h["upperarm_vertical_deg"], h["elbow_side_cm"]
+            rows.append(f"| {k} | {a['l']:.0f}° | {a['r']:.0f}° | {d['l']:.1f} cm | {d['r']:.1f} cm |")
+    if not rows:
+        return ""
+    return ("\nZmierzone w klipach, najgorsza klatka (reguła: ramię ≤ 35° od pionu, łokieć ≤ 12 cm od boku tułowia):\n\n"
+            "| klip | ramię L od pionu | ramię P od pionu | łokieć L od boku | łokieć P od boku |\n|---|---|---|---|---|\n"
+            + "\n".join(rows) + "\n")
 
 
 def scores(out):
@@ -208,11 +229,12 @@ def main():
     ap.add_argument("paths", nargs="*")
     ap.add_argument("--runs", type=int, default=2)
     ap.add_argument("--scores", default="")
+    ap.add_argument("--angles", default="", help="anim_qa.json with the angle rule's measures, quoted for Q1")
     a = ap.parse_args()
     if a.scores:
         scores(a.scores)
     else:
-        make(a.paths[0], a.paths[1], a.paths[2], a.runs)
+        make(a.paths[0], a.paths[1], a.paths[2], a.runs, a.angles)
 
 
 if __name__ == "__main__":
