@@ -199,11 +199,12 @@ def measure(b, c, lim):
         return np.einsum("nij,nj->ni", inv[:, :3, :3], pts) + inv[:, :3, 3]
     seat = c.right_w[:, 0] >= 0.99 if c.right_w.shape[1] else np.zeros(n, bool)
     if seat.any():
-        th = in_rod(c.p("thumb_04_leaf_r"))
+        # the thumb's pad (its distal phalanx's middle: what lies on the handle; the tip curls on past it)
+        th = in_rod(0.5 * (c.p("thumb_03_r") + c.p("thumb_04_leaf_r")))
         ang = np.degrees(np.arctan2(np.abs(th[:, 0]), th[:, 2]))
         v, f = worst(np.where(seat, ang, -1.0))
         ms["thumb_from_top_deg"] = round(v, 1)
-        need("K1", v <= K["thumb_top_max_deg"], f"K1 right thumb on top of the handle: {v:.0f} <= {K['thumb_top_max_deg']} deg round the axis from the top ({c.at(f)})")
+        need("K1", v <= K["thumb_top_max_deg"], f"K1 right thumb's pad on top of the handle: {v:.0f} <= {K['thumb_top_max_deg']} deg round the axis from the top ({c.at(f)})")
         legy = lim["_leg_y"]
         mid = 0.5 * (in_rod(c.p("middle_01_r")) + in_rod(c.p("middle_02_r")))
         ring = 0.5 * (in_rod(c.p("ring_01_r")) + in_rod(c.p("ring_02_r")))
@@ -218,12 +219,19 @@ def measure(b, c, lim):
     knob = c.left_w[:, 0] >= 0.99
     if knob.any():
         kc = np.array([(c.Mrod[f] @ b.reel_in_rod @ b.reel.knob_frame(float(c.theta[f])))[:3, 3] for f in range(n)])
-        a = unit(c.p("thumb_04_leaf_l") - kc)
-        i_ = unit(c.p("index_04_leaf_l") - kc)
+        # the pads (the distal phalanges' middles) round the knob's axis, in its cross-section: the tips curl on past
+        # the pads (reel_loop: the pads 101 deg apart, the tips 56)
+        kx = np.array([(c.Mrod[f] @ b.reel_in_rod)[:3, 0] for f in range(n)])
+
+        def across(p_):
+            v_ = p_ - kc
+            return unit(v_ - np.einsum("ni,ni->n", v_, kx)[:, None] * kx)
+        a = across(0.5 * (c.p("thumb_03_l") + c.p("thumb_04_leaf_l")))
+        i_ = across(0.5 * (c.p("index_03_l") + c.p("index_04_leaf_l")))
         opp = np.degrees(np.arccos(np.clip(np.einsum("ni,ni->n", a, i_), -1, 1)))
         v, f = worst(np.where(knob, opp, 999.0), False)
         ms["knob_opposition_deg"] = round(v, 1)
-        need("K3", v >= K["knob_opposition_min_deg"], f"K3 thumb against the index finger round the knob: {v:.0f} >= {K['knob_opposition_min_deg']} deg ({c.at(f)})")
+        need("K3", v >= K["knob_opposition_min_deg"], f"K3 the thumb's pad against the index finger's round the knob: {v:.0f} >= {K['knob_opposition_min_deg']} deg ({c.at(f)})")
     # the line from the tip: to the water ahead (or hanging under the tip before the cast) clear of the body
     if kind not in ("cast",):
         caps = [(a_, b_, r_) for a_, b_, r_ in K["body_capsules"]]
