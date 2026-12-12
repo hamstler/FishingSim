@@ -1344,6 +1344,13 @@ class Builder:
         lim = np.array(self.spec["qa"]["wrist_deg"], float) * ps["margin"]
         L_, loop_, cyc_ = meta["length"], meta.get("loop", False), meta.get("base_cycles", 0)
         rules_all = self.rule_limits(name) if ps.get("rules") else None
+        # pose_solver.aim (the coordinator, 2026-12-12): in the static clips it names, the rod's direction joins the
+        # search (yaw, pitch within max_deg of the clip's own), held inside the posture's P1 (pitch) and P2 (yaw off the
+        # body's forward) x margin, with P3 (the butt under the right forearm) as a cost: the handle follows the forearm
+        aim = ps.get("aim") or None
+        aim_on = bool(aim) and name in aim.get("clips", [])
+        dim = 6 if aim_on else 4
+        aim_lim = self.aim_limits(name, aim) if aim_on else None
 
         def base_of(t_):
             # the base body's time as bake() gives it
@@ -1387,6 +1394,8 @@ class Builder:
             rules_on = rules_all if (rules_all and (rules_all["until"] is None or tk <= rules_all["until"] + 1e-6)) else None
             if rules_on:
                 kin.append(["rules", self.no_status(ps["rules"]), round(self.fps, 3)])
+            if aim_on:
+                kin.append(["aim", self.no_status(aim), aim_lim])
             key = hashlib.sha1(json.dumps(kin, sort_keys=True).encode()).hexdigest()[:16]
             hit = self._solved.get(key)
             if hit is not None:
@@ -1398,7 +1407,7 @@ class Builder:
 
                 def cost(x, terms=False):
                     tt.keys["rod_at"] = [(tk, base_at + x[:3])]
-                    tt.keys["rod_ypr"] = [(tk, base_ypr + np.array([0.0, 0.0, x[3]]))]
+                    tt.keys["rod_ypr"] = [(tk, base_ypr + self.aim_delta(x))]
                     # the elbow's swivel from the last key's, as far as the frames between can swing it
                     self._phi = dict(phi_prev)
                     self._step_scale = max(1.0, (tk - t_prev) * self.fps) if t_prev is not None else 1.0
@@ -1431,37 +1440,48 @@ class Builder:
                         c += ps["swivel_weight"] * sum(self.terms["swivel"].values())
                         if terms:
                             info["swivel"] = {k_: round(v_, 2) for k_, v_ in self.terms["swivel"].items()}
+                    if aim_on:
+                        ac_, ai_ = self.aim_cost(e, x, aim, aim_lim)
+                        c += ac_
+                        if terms:
+                            info["aim"] = ai_
                     c += float(((x[:3] / ps["scale_m"]) ** 2).sum()) + (x[3] / ps["scale_roll_deg"]) ** 2
                     if cont is not None:
                         c += float((((x[:3] - cont[0][:3]) / cont[1]) ** 2).sum()) + ((x[3] - cont[0][3]) / cont[2]) ** 2
+                        if aim_on:
+                            c += float((((x[4:6] - cont[0][4:6]) / cont[2]) ** 2).sum())
                     if terms:
                         info["push_mm"] = round(self.terms["push"] * 1000, 1)
                         return c, info
                     return c
-                x0 = np.zeros(4) if prev is None else prev.copy()
-                simplex = np.vstack([np.zeros(4), np.diag([0.03, 0.03, 0.03, 8.0])])
+                x0 = np.zeros(dim) if prev is None else prev.copy()
+                simplex = np.vstack([np.zeros(dim), np.diag([0.03, 0.03, 0.03, 8.0, 5.0, 5.0][:dim])])
+                fev = int(aim.get("maxfev", 2 * ps["maxfev"])) if aim_on else ps["maxfev"]
                 best = None
                 for start in ps.get("starts", [[0, 0, 0, 0]]):
-                    sm = simplex + x0 + np.asarray(start, float)
+                    st_ = np.zeros(dim)
+                    st_[:min(dim, len(start))] = np.asarray(start, float)[:dim]
+                    sm = simplex + x0 + st_
                     r = minimize(cost, sm[0], method="Nelder-Mead",
-                                 options=dict(initial_simplex=sm, xatol=0.002, fatol=0.005, maxfev=ps["maxfev"]))
+                                 options=dict(initial_simplex=sm, xatol=0.002, fatol=0.005, maxfev=fev))
                     if best is None or r.fun < best.fun:
                         best = r
                 # the warm start (the last key's answer) can sit in a worse elbow branch than no move at all (v06
                 # round 9, cast_side_p70 at 0.2 s: 398 without a move, 544 from the warm start, the left forearm
                 # 93 mm in the chest): then solve again from no move
-                if prev is not None and cost(np.zeros(4)) < best.fun:
+                if prev is not None and cost(np.zeros(dim)) < best.fun:
                     sm = simplex.copy()
                     r = minimize(cost, sm[0], method="Nelder-Mead",
-                                 options=dict(initial_simplex=sm, xatol=0.002, fatol=0.005, maxfev=ps["maxfev"]))
+                                 options=dict(initial_simplex=sm, xatol=0.002, fatol=0.005, maxfev=fev))
                     if r.fun < best.fun:
                         best = r
                 x = np.round(best.x, 5)             # as cached
-                c0, i0 = cost(np.zeros(4), True)
+                c0, i0 = cost(np.zeros(dim), True)
                 c1, i1 = cost(x, True)
                 self._solved[key] = dict(x=[round(float(v), 5) for v in x], clip=name, t=round(tk, 4),
                                          cost=[round(c0, 3), round(c1, 3)], before=i0, after=i1)
-                self.log(f"[solve] {name} t {tk:.2f}: move {np.round(x[:3] * 1000).tolist()} mm roll {x[3]:.1f}, "
+                self.log(f"[solve] {name} t {tk:.2f}: move {np.round(x[:3] * 1000).tolist()} mm roll {x[3]:.1f}"
+                         + (f" yaw {x[4]:+.1f} pitch {x[5]:+.1f}" if aim_on else "") + ", "
                          f"cost {c0:.2f} -> {c1:.2f}  {i0} -> {i1}")
             # the swivel the answer leaves (the next key starts from it; cached with the answer, so a rebuild meets
             # the very keys the solver wrote)
@@ -1470,13 +1490,13 @@ class Builder:
                 note_swivel(tk, phi_prev)
                 prev, t_prev = x.copy(), tk
                 out_at.append((tk, base_at + x[:3]))
-                out_ypr.append((tk, base_ypr + np.array([0.0, 0.0, x[3]])))
+                out_ypr.append((tk, base_ypr + self.aim_delta(x)))
                 continue
             tt = Track()
             tt.period = tr.period
             tt.keys = {c: list(v) for c, v in tr.keys.items()}
             tt.keys["rod_at"] = [(tk, base_at + x[:3])]
-            tt.keys["rod_ypr"] = [(tk, base_ypr + np.array([0.0, 0.0, x[3]]))]
+            tt.keys["rod_ypr"] = [(tk, base_ypr + self.aim_delta(x))]
             self._phi = dict(phi_prev)
             self._step_scale = max(1.0, (tk - t_prev) * self.fps) if t_prev is not None else 1.0
             self._roll = 0.0
@@ -1487,7 +1507,7 @@ class Builder:
             self._step_scale = 1.0
             prev, t_prev = x.copy(), tk
             out_at.append((tk, base_at + x[:3]))
-            out_ypr.append((tk, base_ypr + np.array([0.0, 0.0, x[3]])))
+            out_ypr.append((tk, base_ypr + self.aim_delta(x)))
         if loop_ and len(out_at) > 1 and abs(out_at[-1][0] - L_) < 1e-6 and abs(out_at[0][0]) < 1e-6:
             # a loop's last key is its first (solved apart, they differed by a few mm and degrees: a jump at the seam)
             out_at[-1] = (out_at[-1][0], out_at[0][1])
@@ -1505,6 +1525,61 @@ class Builder:
         self._roll = 0.0
         self.save_solved(name)
         return tr
+
+    @staticmethod
+    def aim_delta(x):
+        """The solver's change of rod_ypr (yaw, pitch, roll) from its answer x: (dx, dy, dz, roll[, yaw, pitch])."""
+        return np.array([x[4], x[5], x[3]]) if len(x) > 4 else np.array([0.0, 0.0, x[3]])
+
+    def aim_limits(self, name, aim):
+        """pose_solver.aim's limits for clip `name`: the posture's P1 pitch range of its group and P2's yaw cap, both
+        narrowed by aim.margin (the QA's own thresholds unchanged), and P3's butt distance x margin."""
+        P = ((self.spec.get("qa") or {}).get("posture") or {})
+        grp = next((g for g, ns in (P.get("groups") or {}).items() if name in ns), "other")
+        pp = P.get("P") or {}
+        m = float(aim.get("margin", 0.85))
+        out = {"group": grp}
+        if grp in pp.get("rod_pitch_deg", {}):
+            lo, hi = pp["rod_pitch_deg"][grp]
+            out["pitch"] = [lo + (1.0 - m) * (hi - lo) * 0.5, hi - (1.0 - m) * (hi - lo) * 0.5]
+        if "rod_yaw_max_deg" in pp:
+            out["yaw"] = pp["rod_yaw_max_deg"] * m
+        if "butt_forearm_max_m" in pp:
+            out["butt_m"] = pp["butt_forearm_max_m"] * m
+        return out
+
+    def aim_cost(self, e, x, aim, lim):
+        """pose_solver.aim's cost on one dry frame: the direction's change past max_deg (steep), its size (scale_deg),
+        P1/P2 past their narrowed limits (deg_tol) and P3 past its distance (m_tol, x p3_weight). Returns (cost, info)."""
+        rig, W = self.rig, e["W"]
+        ix = rig.index
+        dt_, mt_ = float(aim.get("deg_tol", 1.0)), float(aim.get("m_tol", 0.01))
+        ang = float(np.hypot(x[4], x[5]))
+        c = 100.0 * (max(0.0, ang - float(aim["max_deg"])) / dt_) ** 2 + (ang / float(aim.get("scale_deg", 20.0))) ** 2
+        rod_y = e["Mrod"][:3, 1] / max(np.linalg.norm(e["Mrod"][:3, 1]), 1e-9)
+        pitch = float(np.degrees(np.arcsin(np.clip(rod_y[1], -1, 1))))
+        if getattr(self, "_rule_rest", None) is None:
+            self._rule_rest = rig.world(rig.pose())
+        fz = W[ix["pelvis"]][:3, :3] @ (self._rule_rest[ix["pelvis"]][:3, :3].T @ np.array([0.0, 0.0, 1.0]))
+        fz[1] = 0.0
+        fz /= max(np.linalg.norm(fz), 1e-9)
+        fl = np.cross([0.0, 1.0, 0.0], fz)
+        yaw = float(np.degrees(np.arctan2(rod_y @ fl, rod_y @ fz)))
+        w = float(aim.get("posture_weight", 10.0))
+        if "pitch" in lim:
+            c += w * ((max(0.0, lim["pitch"][0] - pitch) / dt_) ** 2 + (max(0.0, pitch - lim["pitch"][1]) / dt_) ** 2)
+        if "yaw" in lim:
+            c += w * (max(0.0, abs(yaw) - lim["yaw"]) / dt_) ** 2
+        info = {"d_deg": round(ang, 1), "pitch": round(pitch, 1), "yaw": round(yaw, 1)}
+        if "butt_m" in lim:
+            root = e["Mrod"][:3, :3] @ np.asarray(self.rod.points["RodRoot"], float) + e["Mrod"][:3, 3]
+            a_, b_ = W[ix["lowerarm_r"]][:3, 3], W[ix["hand_r"]][:3, 3]
+            ab = b_ - a_
+            t_ = float(np.clip(np.dot(root - a_, ab) / max(np.dot(ab, ab), 1e-12), 0.0, 1.0))
+            d = float(np.linalg.norm(root - (a_ + t_ * ab)))
+            c += float(aim.get("p3_weight", 5.0)) * (max(0.0, d - lim["butt_m"]) / mt_) ** 2
+            info["butt_cm"] = round(d * 100, 1)
+        return c, info
 
     def rule_limits(self, name):
         """The QA's limits that a seat point can meet, for clip `name` (None where none applies): rule I of

@@ -446,6 +446,9 @@ namespace FishingSim.Game
 
         /// <summary>The rod's own frame (RodRig's: the rod's and reel's models hang here) and the reel's crank pivot.</summary>
         public Transform? Frame => _frame;
+
+        /// <summary>Where the line leaves the rod (the bent tip the line physics and the float start from).</summary>
+        public Vector3? TipPoint => _tip != null ? _tip.position : null;
         public Transform? CrankPivot => _crank;
 
         /// <summary>The rod model's holder in the rig frame (the angler's fingers measure the handle's thickness on it).</summary>

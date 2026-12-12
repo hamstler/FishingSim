@@ -72,7 +72,7 @@ def load(path):
     for j in ("rod", "rodup", "cam"):
         if rows and f"{j}_x" in rows[0]:
             P[j] = np.array([[-float(r[f"{j}_x"]), float(r[f"{j}_y"]), float(r[f"{j}_z"])] for r in rows])
-    for j in ("hr_vx", "hr_vy", "hl_vx", "hl_vy") + GEAR_COLS:
+    for j in ("hr_vx", "hr_vy", "hl_vx", "hl_vy", "tip_mm") + GEAR_COLS:
         if rows and j in rows[0]:
             P[j] = np.array([float(r[j]) for r in rows])
     return t, frame, pose, clips, P
@@ -240,6 +240,20 @@ def game_checks(paths, lim, build):
                     continue
                 i = int(np.nanargmax(v))
                 put(key, float(v[i]) - cap, f"{v[i]:.2f} {unit_}", at(i))
+        # T0: the line's tip (the physics') = the tip this body shows, in every frame (the coordinator, 2026-12-12: a
+        # rod turned by the pose solver must not leave the line and the float hanging off another tip); the player's
+        # bodies only (an angler by the water has no line physics); a trace without the column fails
+        if who in ("fp", "world"):
+            cap = float(gl.get("tip_mm", 10.0))
+            key = f"T0 the line's tip on the shown rod tip within {cap:g} mm ({who})"
+            if "tip_mm" not in P:
+                put(key, 1e3, "not measured: the trace has no tip columns", at(0))
+            elif np.isnan(P["tip_mm"]).all():
+                put(key, 1e3, "not measured: no tip on this body", at(0))
+            else:
+                v = P["tip_mm"]
+                i = int(np.nanargmax(v))
+                put(key, float(v[i]) - cap, f"{v[i]:.1f} mm", at(i))
     missing = [p for p in POSE_CLIPS if p not in seen]
     put("G4 every game pose shows up in the traces", float(len(missing)), "missing: " + (", ".join(missing) or "none"),
         dict(trace="all", frame=-1, t=0.0, pose="", clips=""))

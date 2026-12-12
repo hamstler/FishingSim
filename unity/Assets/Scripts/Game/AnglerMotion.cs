@@ -1832,7 +1832,10 @@ namespace FishingSim.Game
                 // on its screen (first person; 0..1 from the left and the bottom)
                 _trace.Append(",spine_03_qx,spine_03_qy,spine_03_qz,spine_03_qw,rod_x,rod_y,rod_z,rodup_x,rodup_y,rodup_z,cam_x,cam_y,cam_z,hr_vx,hr_vy,hl_vx,hl_vy");
                 // the gear's assembly (GearError): the reel on the rod, the crank, the knob and the bail on their pivots
-                _trace.Append(",mount_mm,mount_deg,crank_mm,crank_deg,knob_mm,bail_mm,bail_deg\n");
+                _trace.Append(",mount_mm,mount_deg,crank_mm,crank_deg,knob_mm,bail_mm,bail_deg");
+                // the line's tip (the physics': Fishing's Tip, where the line leaves the rod) and the tip this body shows
+                // (first person: the game rod model's tip ring; the world body: its own rod's), and the gap between (mm)
+                _trace.Append(",tipp_x,tipp_y,tipp_z,tipv_x,tipv_y,tipv_z,tip_mm\n");
             }
             var sb = _trace!;
             var ci = System.Globalization.CultureInfo.InvariantCulture;
@@ -1880,7 +1883,32 @@ namespace FishingSim.Game
             }
             else
                 sb.Append(",nan,nan,nan,nan,nan,nan,nan");
+            var tipP = (FirstPerson || this == PlayerWorld) && Rod != null ? Rod.TipPoint : (Vector3?)null;
+            var tipV = VisibleTip();
+            if (tipP is { } tp)
+                V3(tp);
+            else
+                sb.Append(",nan,nan,nan");
+            if (tipV is { } tv)
+                V3(tv);
+            else
+                sb.Append(",nan,nan,nan");
+            sb.Append(',').Append(tipP is { } a && tipV is { } b2 ? (Vector3.Distance(a, b2) * 1000f).ToString("0.00", ci) : "nan");
             sb.Append('\n');
+        }
+
+        private Transform? _tipShown;
+
+        /// <summary>The rod tip this body shows: the tip ring (LineRingTip, else TipTop) of the game rod's model in first
+        /// person, of its own rod (the clip's rod node with its model) otherwise; null without one.</summary>
+        private Vector3? VisibleTip()
+        {
+            Transform? root = FirstPerson ? Rod?.RodModelRoot : _clipRod;
+            if (root == null)
+                return null;
+            if (_tipShown == null || !_tipShown.IsChildOf(root) || !_tipShown.gameObject.activeInHierarchy)
+                _tipShown = ModelLibrary.Find(root, "LineRingTip") ?? ModelLibrary.Find(root, "TipTop");
+            return _tipShown != null ? _tipShown.position : null;
         }
 
         /// <summary>Writes every traced body's frames into dir (elbow_trace_fp.csv, elbow_trace_npc.csv).</summary>
