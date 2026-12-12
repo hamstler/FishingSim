@@ -1329,7 +1329,8 @@ class Builder:
             return tr
         # a clip may override solver settings (pose_solver in its spec entry, e.g. a longer search): part of its keys
         ps_own = self.spec["clips"].get(name, {}).get("pose_solver") or {}
-        ps = {**ps, **ps_own}
+        ps = {**ps, **ps_own, **{k: {**(ps.get(k) or {}), **ps_own[k]} for k in ("rules", "aim")
+                                 if isinstance(ps_own.get(k), dict) and isinstance(ps.get(k), dict)}}
         from scipy.optimize import minimize
         ts = sorted({k[0] for k in tr.keys.get("rod_at", [])} | {k[0] for k in tr.keys.get("rod_ypr", [])})
         # keys in between where the clip's keys are far apart (the wrists between two good keys can still bend past
