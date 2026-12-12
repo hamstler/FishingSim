@@ -1561,6 +1561,10 @@ class Builder:
         if "butt_forearm_max_m" in pp:
             import anim_posture as ap_
             out["butt_m"] = ap_.butt_limit(pp, name) * m
+            bt_ = (pp.get("butt_torso_max_m") or {}).get(name)
+            if bt_ is not None:
+                out["butt_torso_m"] = bt_ * m
+                out["torso_r"] = float(pp.get("torso_radius_m", 0.12))
         return out
 
     def aim_cost(self, e, x, aim, lim):
@@ -1601,7 +1605,13 @@ class Builder:
             ab = b_ - a_
             t_ = float(np.clip(np.dot(root - a_, ab) / max(np.dot(ab, ab), 1e-12), 0.0, 1.0))
             d = float(np.linalg.norm(root - (a_ + t_ * ab)))
-            c += float(aim.get("p3_weight", 5.0)) * (max(0.0, d - lim["butt_m"]) / mt_) ** 2
+            ex_ = d - lim["butt_m"]
+            if "butt_torso_m" in lim:
+                a2, b2 = W[ix["pelvis"]][:3, 3], W[ix["spine_02"]][:3, 3]
+                ab2 = b2 - a2
+                t2 = float(np.clip(np.dot(root - a2, ab2) / max(np.dot(ab2, ab2), 1e-12), 0.0, 1.0))
+                ex_ = min(ex_, float(np.linalg.norm(root - (a2 + t2 * ab2))) - lim["torso_r"] - lim["butt_torso_m"])
+            c += float(aim.get("p3_weight", 5.0)) * (max(0.0, ex_) / mt_) ** 2
             info["butt_cm"] = round(d * 100, 1)
         return c, info
 
@@ -1631,6 +1641,10 @@ class Builder:
         if grp in ("hold", "fight") and P.get("P"):
             import anim_posture as ap_
             out["butt_m"] = ap_.butt_limit(P["P"], name) * m
+            bt_ = (P["P"].get("butt_torso_max_m") or {}).get(name)
+            if bt_ is not None:
+                out["butt_torso_m"] = bt_ * m
+                out["torso_r"] = float(P["P"].get("torso_radius_m", 0.12))
             out["shrug_m"] = P["P"]["shrug_max_m"][grp] * m
         if P.get("P") and grp in P["P"].get("reel_ahead_m", {}):
             lo_, hi_ = P["P"]["reel_ahead_m"][grp]
@@ -1648,7 +1662,7 @@ class Builder:
         rig, W = self.rig, e["W"]
         ix = rig.index
         P = {k: W[ix[k]][:3, 3] for k in ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r",
-                                           "pelvis", "neck_01")}
+                                           "pelvis", "neck_01", "spine_02")}
         c, info = 0.0, {}
         if "arm_deg" in lim:
             hint = 0.5 * (P["hand_l"] + P["hand_r"]) - P["pelvis"]
@@ -1669,7 +1683,16 @@ class Builder:
             d = float(np.linalg.norm(root - (a_ + t_ * ab)))
             # rules.butt_weight scales P3 against the other rules and the wrist (the coordinator, 2026-12-12: rule A
             # of the wrist is hard, P3 gives way; with P3 at full weight a cm of it cost more than 5 deg of wrist)
-            c += float(rs.get("butt_weight", 1.0)) * (max(0.0, d - lim["butt_m"]) / mt_) ** 2
+            ex_ = d - lim["butt_m"]
+            if "butt_torso_m" in lim:
+                # the fight's second anchor: the butt on the belly/hip (a capsule pelvis-spine_02) counts as well
+                a2, b2 = P["pelvis"], P["spine_02"]
+                ab2 = b2 - a2
+                t2 = float(np.clip(np.dot(root - a2, ab2) / max(np.dot(ab2, ab2), 1e-12), 0.0, 1.0))
+                dt2 = float(np.linalg.norm(root - (a2 + t2 * ab2))) - lim["torso_r"]
+                ex_ = min(ex_, dt2 - lim["butt_torso_m"])
+                info["butt_torso_cm"] = round(dt2 * 100, 1)
+            c += float(rs.get("butt_weight", 1.0)) * (max(0.0, ex_) / mt_) ** 2
             info["butt_cm"] = round(d * 100, 1)
         if "ahead_m" in lim:
             # anim_posture's P9: the reel's mount ahead of the pelvis along the pelvis's horizontal forward

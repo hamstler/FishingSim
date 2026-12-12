@@ -1164,7 +1164,13 @@
     ],
     "free_hand_thigh_m": 0.25,
     "head_pitch_status": "(W, round 41) while turning the drag knob (drag_*) the angler looks down at the knob on the reel's front (~50-60 deg under the eyes), so those clips take [-65, 10]; the free-hand rule P10 leaves out land_hand (its free channel is the reach for the fish)",
-    "butt_forearm_status": "(the user, 2026-12-12, relayed by the coordinator: \"18 cm, w holu 13\") P3 18 cm in hold_idle, reel_loop, drag_tighten/loosen and bail_close_crank, 13 cm in fight_hold/fight_pump (replaces the same day's 13/10: the A/B of the P3 weight showed 15-17 cm is what the grip with the knuckle line 45 deg off the handle reaches with the wrist in rule A); rule A unchanged; the solver aims at 95 %"
+    "butt_forearm_status": "(the user, 2026-12-12, relayed by the coordinator: \"18 cm, w holu 13\") P3 18 cm in hold_idle, reel_loop, drag_tighten/loosen and bail_close_crank, 13 cm in fight_hold/fight_pump (replaces the same day's 13/10: the A/B of the P3 weight showed 15-17 cm is what the grip with the knuckle line 45 deg off the handle reaches with the wrist in rule A); rule A unchanged; the solver aims at 95 %",
+    "butt_torso_max_m": {
+     "fight_hold": 0.08,
+     "fight_pump": 0.08
+    },
+    "torso_radius_m": 0.12,
+    "butt_torso_status": "(the coordinator standing in for the user, 2026-12-12/13, to be confirmed in the morning) in fight_hold/fight_pump P3 passes with the butt <= 13 cm from the right forearm OR <= 8 cm from the belly/hip (a capsule pelvis-spine_02, radius torso_radius_m): in the pump anglers rest the butt on the forearm or on the hip/belly"
    },
    "K": {
     "thumb_top_max_deg": 60,
@@ -2652,7 +2658,16 @@
    "yaw_swing": 4.0,
    "nod_deg": 2.0,
    "slip_turns": 1.5,
-   "status": "(W) the fish takes 1.5 spool turns of line (0.22 m) in 5 s off the slipping drag"
+   "status": "(W) the fish takes 1.5 spool turns of line (0.22 m) in 5 s off the slipping drag",
+   "pose_solver": {
+    "rules": {
+     "butt_weight": 0.5
+    },
+    "aim": {
+     "p3_weight": 1.0
+    },
+    "p3_status": "(the coordinator, 2026-12-12/13: A/B F5 6 FAIL vs 9 at 0.1, the wrist <= 27.3 deg) P3 weight 0.5 in the fight"
+   }
   },
   "fight_pump": {
    "max_gap_s": 0.2,
@@ -2663,6 +2678,15 @@
    "times": {
     "top": 2.5,
     "end": 5.0
+   },
+   "pose_solver": {
+    "rules": {
+     "butt_weight": 0.5
+    },
+    "aim": {
+     "p3_weight": 1.0
+    },
+    "p3_status": "(the coordinator, 2026-12-12/13: A/B F5 6 FAIL vs 9 at 0.1, the wrist <= 27.3 deg) P3 weight 0.5 in the fight"
    }
   },
   "land_hand": {

@@ -79,6 +79,13 @@ class Clip:
         return f"frame {int(f)}, {float(self.t[int(f)]):.2f} s"
 
 
+def torso_dist(c, root, P):
+    """Per frame: the rod's butt from the belly/hip, a capsule pelvis-spine_02 of radius P.torso_radius_m."""
+    r = float(P.get("torso_radius_m", 0.12))
+    a, b_ = c.p("pelvis"), c.p("spine_02")
+    return np.array([seg_dist(root[f:f + 1], a[f], b_[f])[0] for f in range(len(root))]) - r
+
+
 def butt_limit(P, name):
     """P3's limit for clip `name` (m): butt_forearm_max_m is one number, or {clip: m, ..., "default": m} (the user,
     2026-12-12: "Dolnik obok, 13 cm": 13 cm in the hold, the reel and the drag, 10 cm in the fight, the butt pressed to
@@ -128,7 +135,18 @@ def measure(b, c, lim):
         v, f = worst(d)
         ms["butt_from_forearm_cm"] = round(v * 100, 1)
         bl = butt_limit(P, name)
-        need("P3", v <= bl, f"P3 the butt under the right forearm: {v * 100:.1f} <= {bl * 100:.0f} cm ({c.at(f)})")
+        bt = (P.get("butt_torso_max_m") or {}).get(name)
+        if bt is None:
+            need("P3", v <= bl, f"P3 the butt under the right forearm: {v * 100:.1f} <= {bl * 100:.0f} cm ({c.at(f)})")
+        else:
+            # the second anchor (the coordinator standing in for the user, 2026-12-12/13, to be confirmed in the
+            # morning): in the fight the butt rests on the forearm OR on the belly/hip; a frame passes on either
+            dt_ = torso_dist(c, root, P)
+            ex = np.minimum(d - bl, dt_ - bt)
+            f = int(np.argmax(ex))
+            ms["butt_from_torso_cm"] = round(float(dt_[f]) * 100, 1)
+            need("P3", ex[f] <= 0.0, f"P3 the butt at the right forearm or the belly/hip: {d[f] * 100:.1f} <= {bl * 100:.0f} cm "
+                 f"or {dt_[f] * 100:.1f} <= {bt * 100:.0f} cm ({c.at(f)})")
         for s in "lr":
             rise = (c.p(f"upperarm_{s}")[:, 1] - c.p("neck_01")[:, 1]) - (c.rest[c.ix[f"upperarm_{s}"]][1, 3] - c.rest[c.ix["neck_01"]][1, 3])
             cap = P["shrug_max_m"][grp]
