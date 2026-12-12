@@ -1442,13 +1442,17 @@
    "elbow_status": "(W, v06 round 14, Codex on game round 39: the right upper arm almost level, the left hand passing under the reel with the spool over the cuff) the right elbow 14 cm under the shoulder, the left hand lifted 8 cm (was 5) off the rod on its way from the bail to the butt",
    "r16b_status": "(W, v06 round 16b) the elbow may swing 14 deg a frame and the wrist weighs 160 in the solver: with the knob grip under a low elbow (round 16) the left arm came off the knob on the low branch and the swivel (6 deg a frame) could not reach the branch the bail and the butt want in time (cast_prep t 2.25: wrist 76 deg back, round 14 50 deg forward; bail_close_hand t 0.4: ulnar 39.6)",
    "away_butt": [
-    -0.3,
-    0.15,
-    -0.95
+    -0.7,
+    0.1,
+    -0.7
    ],
-   "lift_butt": 0.07,
+   "lift_butt": 0.1,
    "away_butt_status": "(W, v06 round 21, game round 42: the open bail round the left wrist like a bracelet in 02) from the open bail to the butt the hand drops 10 cm under the bail first (away_butt, the rod's frame, mostly down): out along `away` the wrist passed 2-3 mm over the open wire's end with the fingers under it",
-   "times_status": "; round 32: from the open bail to the butt in 0.65 s (was 0.55) with a 7 cm lift (was 10): round 31's hand dropped 13 cm and swung out to 0.974 of the arm's reach and back in 0.2 s (elbow flexion 317-495 deg/s, QA C4 250; jerk of the left hand 50-56 mm a frame^3)"
+   "times_status": "; round 32: from the open bail to the butt in 0.65 s (was 0.55) with a 7 cm lift (was 10): round 31's hand dropped 13 cm and swung out to 0.974 of the arm's reach and back in 0.2 s (elbow flexion 317-495 deg/s, QA C4 250; jerk of the left hand 50-56 mm a frame^3)",
+   "transit_status": "(W, v06 round 38) from the open bail to the butt the hand 10 cm out (lift_butt, was 7) and further out to the side (away_butt [-0.7, 0.1, -0.7], was [-0.3, 0.15, -0.95]): the open bail's wire ran through the forearm (up to 12 mm) and the clearance search threw the hand 123 mm in a frame",
+   "knee_max_deg": 22.0,
+   "leg_reach_max": 0.972,
+   "legs_status": "(W, v06 round 38) knees to 22 deg and the legs to 0.972 of their length in this clip: the knee reached 25 deg (QA 25) as the body leaned to the reel; A/B: cast_prep 15 -> 12, bail_close_hand 10 -> 7 (globally it cost cast_side and strike 3)"
   },
   "cast_overhead_p35": {
    "swivel": {
@@ -2170,7 +2174,10 @@
     "wrist_weight": 160.0
    },
    "r16b_status": "(W, v06 round 16b) the elbow may swing 14 deg a frame and the wrist weighs 160 in the solver: with the knob grip under a low elbow (round 16) the left arm came off the knob on the low branch and the swivel (6 deg a frame) could not reach the branch the bail and the butt want in time (cast_prep t 2.25: wrist 76 deg back, round 14 50 deg forward; bail_close_hand t 0.4: ulnar 39.6)",
-   "gap_status": "(W, v06 round 21) the knob reached at 1.25 s (was 1.1) and solver keys every 0.05 s: with the hold 4 cm higher the left wrist went 61-62 deg back at 1.07 s on its way to the knob (QA 60); 1.2/1.25 s brought it to 58/55.7"
+   "gap_status": "(W, v06 round 21) the knob reached at 1.25 s (was 1.1) and solver keys every 0.05 s: with the hold 4 cm higher the left wrist went 61-62 deg back at 1.07 s on its way to the knob (QA 60); 1.2/1.25 s brought it to 58/55.7",
+   "knee_max_deg": 22.0,
+   "leg_reach_max": 0.972,
+   "legs_status": "(W, v06 round 38) knees to 22 deg and the legs to 0.972 of their length in this clip: the knee reached 25 deg (QA 25) as the body leaned to the reel; A/B: cast_prep 15 -> 12, bail_close_hand 10 -> 7 (globally it cost cast_side and strike 3)"
   },
   "bail_close_crank": {
    "kind": "bail_close",
@@ -2416,5 +2423,5 @@
  },
  "track_rest_ends": true,
  "track_rest_ends_status": "(W, v06 round 36) clips that are not loops start and end at rest: no slope at their first and last keys (bail_close_hand's left hand left the knob at full speed in frame 0, jerk 11x the median)",
- "v06_round37_status": "(W, v06 round 37) the spec of the V0.6 candidate X:/Gra/angler-factory-builds/v06r37 (QA 84 FAIL): rounds 21-37 worked from session copies; the candidate joins each clip at its best round (assembled_from in its clips.json)"
+ "v06_round37_status": "(W, v06 round 38) the spec of the V0.6 candidate X:/Gra/angler-factory-builds/v06r38 (QA 77 FAIL): the candidate joins each clip at its best round (assembled_from in its clips.json; tools/angler_factory/anim_best.py, anim_assemble.py)"
 }
