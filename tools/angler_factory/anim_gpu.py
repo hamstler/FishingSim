@@ -538,6 +538,21 @@ def builder_class(Builder, device="cuda", log=print):
                 on = ((flexd >= shr[3]) & (c_ > -0.999)).to(pv.dtype)
                 c = c + on * (torch.clamp((-rr - shr[0]) / shr[2], min=0.0) ** 2 +
                               torch.clamp((rr - shr[1]) / shr[2], min=0.0) ** 2)
+            if cf.get("arm"):
+                # rule I (anim_build's swivel arm_rule, from pose_solver.rules): the upper arm from the vertical, the
+                # elbow off the torso's side
+                ar = wl["arm_rule"]
+                v_ = E - S
+                ang_ = torch.rad2deg(torch.acos(torch.clamp(-v_[..., 1] / torch.clamp(torch.linalg.norm(v_, dim=-1),
+                                                                                        min=1e-9), -1.0, 1.0)))
+                lx, lz = lat_t[0], lat_t[2]
+                ln = torch.clamp(torch.sqrt(lx * lx + lz * lz), min=1e-9)
+                lx, lz = lx / ln, lz / ln
+                out_ = (v_[..., 0] * lx + v_[..., 2] * lz) * (1.0 if side == "r" else -1.0)
+                ah = (v_[..., 0] * lz - v_[..., 2] * lx).abs()
+                dd = torch.hypot(torch.clamp(out_, min=0.0), torch.clamp(ah - ar[2], min=0.0))
+                c = c + ar[5] * ((torch.clamp(ang_ - ar[0], min=0.0) / ar[3]) ** 2 +
+                                 (torch.clamp(dd - ar[1], min=0.0) / ar[4]) ** 2)
             n = ph.shape[1]
             if cf["torso"]:
                 tst = self._statics["torso"]
@@ -565,7 +580,8 @@ def builder_class(Builder, device="cuda", log=print):
         def _search_dev(self, cf, pk, grid, sc):
             """The whole search on the device: the grid's costs, the best grid angle's interval (+-st, within the
             window), DENSE samples of it, their least cost. Returns (B, 2): the angle and its cost."""
-            if cf.get("exact") and fused is not None and not cf.get("el") and not cf.get("eln") and not cf.get("rot"):
+            if cf.get("exact") and fused is not None and not cf.get("el") and not cf.get("eln") and not cf.get("rot") \
+                    and not cf.get("arm"):
                 # (the fused kernels have no elbow_low or elbow_line term: such a search runs on the exact PyTorch path)
                 return self._search_fused(cf, pk, grid, sc)
             c1 = self._cost_dev(cf, pk, grid, sc)
@@ -691,6 +707,7 @@ def builder_class(Builder, device="cuda", log=print):
                       el=bool(wl.get(f"elbow_low_{side}")),
                       eln=bool(wl.get(f"elbow_line_{side}")) and self._lat is not None,
                       rot=bool(wl.get("shoulder_rot")) and self._thor is not None,
+                      arm=bool(wl.get("arm_rule")) and self._lat is not None,
                       prev=prev is not None, win=prev_w is not None)
             lat = self._lat if self._lat is not None else np.zeros(3)
             row = np.concatenate([g["u"], g["e1"], g["e2"], g["Tc"], g["T"], g["a"][:, None], g["h"][:, None],

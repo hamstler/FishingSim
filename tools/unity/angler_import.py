@@ -575,6 +575,10 @@ def anim_glb(folder):
     for name in ("angler_anim_v06.glb", "angler_anim_v05.glb"):
         if os.path.exists(os.path.join(folder, name)):
             return os.path.join(folder, name)
+    # a build named by its spec's id (the female angler's round: anglerka_anim_r40.glb): the folder's only *_anim_*.glb
+    own = sorted(f for f in os.listdir(folder) if f.endswith(".glb") and "_anim_" in f) if os.path.isdir(folder) else []
+    if len(own) == 1:
+        return os.path.join(folder, own[0])
     return os.path.join(folder, "angler_anim_v05.glb")
 
 

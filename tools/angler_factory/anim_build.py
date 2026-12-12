@@ -591,6 +591,8 @@ class Builder:
         which reads self.terms (the rod's push out of the figure, the forearms' depth in the torso)."""
         rig = self.rig
         sp = self.spec
+        rl_ = getattr(self, "_rule_lim", None)
+        self._rule_now = rl_ if (rl_ and (rl_["until"] is None or t <= rl_["until"] + 1e-6)) else None
         theta = float(tr("theta", t, 0.0)) * 2.0 * np.pi
         bail = float(tr("bail", t, 0.0))
         drag = float(tr("drag", t, 0.0)) * DEG
@@ -1132,6 +1134,17 @@ class Builder:
                     fp = fo - np.dot(fo, uh) * uh
                     rr = np.degrees(np.arctan2(np.dot(np.cross(nrp, fp), uh), np.dot(nrp, fp))) * (1.0 if side == "r" else -1.0)
                     c += max(0.0, (-rr - shr[0]) / shr[2]) ** 2 + max(0.0, (rr - shr[1]) / shr[2]) ** 2
+            ar = wl.get("arm_rule")
+            if ar and self._lat is not None:
+                # rule I (anim_motion.arm_hang): the upper arm from the vertical, the elbow off the torso's side
+                v_ = E - S
+                ang_ = np.degrees(np.arccos(np.clip(-v_[1] / max(np.linalg.norm(v_), 1e-9), -1.0, 1.0)))
+                lh = np.array([self._lat[0], 0.0, self._lat[2]])
+                lh = lh / max(np.linalg.norm(lh), 1e-9)
+                out_ = float(v_ @ lh) * (1.0 if side == "r" else -1.0)
+                ah = abs(float(v_ @ np.array([lh[2], 0.0, -lh[0]])))
+                dd = np.hypot(max(0.0, out_), max(0.0, ah - ar[2]))
+                c += ar[5] * ((max(0.0, ang_ - ar[0]) / ar[3]) ** 2 + (max(0.0, dd - ar[1]) / ar[4]) ** 2)
             if self._torso is not None and wl.get("forearm_radius"):
                 tree, Pt, Nt = self._torso
                 ts = np.array([0.0, 0.33, 0.66, 0.9])
@@ -1330,6 +1343,7 @@ class Builder:
         self.load_solved(name)
         lim = np.array(self.spec["qa"]["wrist_deg"], float) * ps["margin"]
         L_, loop_, cyc_ = meta["length"], meta.get("loop", False), meta.get("base_cycles", 0)
+        rules_all = self.rule_limits(name) if ps.get("rules") else None
 
         def base_of(t_):
             # the base body's time as bake() gives it
@@ -1369,6 +1383,10 @@ class Builder:
                 kin.append(self.no_status(ps_own))
             if self._swivel_over:
                 kin.append(self.no_status(self._swivel_over))
+            # the rules hold up to a clip's hold_until_s (the strike: only before the blow)
+            rules_on = rules_all if (rules_all and (rules_all["until"] is None or tk <= rules_all["until"] + 1e-6)) else None
+            if rules_on:
+                kin.append(["rules", self.no_status(ps["rules"]), round(self.fps, 3)])
             key = hashlib.sha1(json.dumps(kin, sort_keys=True).encode()).hexdigest()[:16]
             hit = self._solved.get(key)
             if hit is not None:
@@ -1399,6 +1417,13 @@ class Builder:
                         c += (self.terms["fore"][s_] / ps["fore_m"]) ** 2
                         info[s_] = (round(fl, 1), round(dv, 1), round(reach, 3), round(self.terms["fore"][s_] * 1000, 1))
                     c += (self.terms["push"] / ps["push_m"]) ** 2
+                    # the QA's pose rules as costs (pose_solver.rules): the solver meets them itself instead of rounds
+                    # of A/B variants looking for a seat point that does
+                    if rules_on:
+                        rc_, ri_ = self.rule_cost(e, name, rules_on)
+                        c += ps["rules"]["weight"] * rc_
+                        if terms:
+                            info["rules"] = ri_
                     # the elbows' own cost at the swivel they took (pose_solver.swivel_weight): a rod move that eases
                     # one wrist must not buy it with the other arm's elbow (round 30's reel: rolling the rod 4-5 deg
                     # for the left wrist on the crank lifted the right elbow from 134 to 16-45 mm under the shoulder)
@@ -1481,6 +1506,88 @@ class Builder:
         self.save_solved(name)
         return tr
 
+    def rule_limits(self, name):
+        """The QA's limits that a seat point can meet, for clip `name` (None where none applies): rule I of
+        anim_qa (the upper arm from the vertical, the elbow from the torso's side, the reel over the pelvis) in the
+        clips of qa.motion.height, and anim_posture's P3 (the butt under the right forearm) and P4 (the shoulders
+        not shrugged) in its hold and fight groups. The very thresholds the QA uses, times pose_solver.rules.margin
+        (<= 1: aims inside them, so the bake's smoothing between keys keeps the frames within; the QA's own
+        thresholds are never changed)."""
+        qa = self.spec.get("qa", {})
+        rs = self.spec["pose_solver"]["rules"]
+        m = float(rs.get("margin", 1.0))
+        out = dict(until=None, margin=m)
+        hl = (qa.get("motion") or {}).get("height")
+        if hl and name in hl.get("clips", []):
+            out["until"] = (hl.get("hold_until_s") or {}).get(name)
+            if "upperarm_vertical_max_deg" in hl:
+                out["arm_deg"] = hl["upperarm_vertical_max_deg"] * m
+                out["side_m"] = hl["elbow_side_max_m"] * m
+                out["half_depth"] = hl["chest_half_depth_m"]
+            rl = hl.get("reel_above_pelvis_m")
+            if rl:
+                out["reel_m"] = rl.get(name, rl["default"]) * m
+        P = (qa.get("posture") or {})
+        grp = next((g for g, ns in (P.get("groups") or {}).items() if name in ns), "other")
+        if grp in ("hold", "fight") and P.get("P"):
+            out["butt_m"] = P["P"]["butt_forearm_max_m"] * m
+            out["shrug_m"] = P["P"]["shrug_max_m"][grp] * m
+        if P.get("P") and grp in P["P"].get("reel_ahead_m", {}):
+            lo_, hi_ = P["P"]["reel_ahead_m"][grp]
+            out["ahead_m"] = [lo_ + (1.0 - m) * (hi_ - lo_), hi_ - (1.0 - m) * (hi_ - lo_)]
+        return out if len(out) > 2 else None
+
+    def rule_cost(self, e, name, lim):
+        """The rules of rule_limits as a cost on one dry frame e: each excess over its limit squared over its
+        tolerance (pose_solver.rules: deg_tol, m_tol). Returns (cost, {rule: measured value})."""
+        import anim_motion as am
+        rs = self.spec["pose_solver"]["rules"]
+        dt_, mt_ = float(rs.get("deg_tol", 2.0)), float(rs.get("m_tol", 0.01))
+        rig, W = self.rig, e["W"]
+        ix = rig.index
+        P = {k: W[ix[k]][:3, 3] for k in ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r",
+                                           "pelvis", "neck_01")}
+        c, info = 0.0, {}
+        if "arm_deg" in lim:
+            hint = 0.5 * (P["hand_l"] + P["hand_r"]) - P["pelvis"]
+            hint[1] = 0.0
+            for s in "lr":
+                a, dd, _, _ = am.arm_hang(P["upperarm_l"], P["upperarm_r"], P[f"lowerarm_{s}"], s, hint, lim["half_depth"])
+                c += (max(0.0, a - lim["arm_deg"]) / dt_) ** 2 + (max(0.0, dd - lim["side_m"]) / mt_) ** 2
+                info[f"arm_{s}"] = (round(a, 1), round(dd * 100, 1))
+        if "reel_m" in lim:
+            ry = float((e["Mrod"] @ self.reel_in_rod)[1, 3] - P["pelvis"][1])
+            c += (max(0.0, ry - lim["reel_m"]) / mt_) ** 2
+            info["reel_cm"] = round(ry * 100, 1)
+        if "butt_m" in lim:
+            root = e["Mrod"][:3, :3] @ np.asarray(self.rod.points["RodRoot"], float) + e["Mrod"][:3, 3]
+            a_, b_ = P["lowerarm_r"], P["hand_r"]
+            ab = b_ - a_
+            t_ = float(np.clip(np.dot(root - a_, ab) / max(np.dot(ab, ab), 1e-12), 0.0, 1.0))
+            d = float(np.linalg.norm(root - (a_ + t_ * ab)))
+            c += (max(0.0, d - lim["butt_m"]) / mt_) ** 2
+            info["butt_cm"] = round(d * 100, 1)
+        if "ahead_m" in lim:
+            # anim_posture's P9: the reel's mount ahead of the pelvis along the pelvis's horizontal forward
+            if getattr(self, "_rule_rest", None) is None:
+                self._rule_rest = rig.world(rig.pose())
+            fz = W[ix["pelvis"]][:3, :3] @ (self._rule_rest[ix["pelvis"]][:3, :3].T @ np.array([0.0, 0.0, 1.0]))
+            fz[1] = 0.0
+            fz /= max(np.linalg.norm(fz), 1e-9)
+            reel = e["Mrod"][:3, :3] @ self.reel_in_rod[:3, 3] + e["Mrod"][:3, 3]
+            ah = float((reel - P["pelvis"]) @ fz)
+            c += (max(0.0, lim["ahead_m"][0] - ah) / mt_) ** 2 + (max(0.0, ah - lim["ahead_m"][1]) / mt_) ** 2
+            info["ahead_cm"] = round(ah * 100, 1)
+        if "shrug_m" in lim:
+            if getattr(self, "_rule_rest", None) is None:
+                self._rule_rest = rig.world(rig.pose())      # as anim_posture measures the rise
+            R = self._rule_rest
+            for s in "lr":
+                rise = (P[f"upperarm_{s}"][1] - P["neck_01"][1]) - (R[ix[f"upperarm_{s}"]][1, 3] - R[ix["neck_01"]][1, 3])
+                c += (max(0.0, rise - lim["shrug_m"]) / mt_) ** 2
+                info[f"shrug_{s}_cm"] = round(float(rise) * 100, 1)
+        return c, info
+
     # grip settings that only bend fingers after the hand's frame is chosen (the solver never sees fingers: it reads
     # the hand frames, the arms and the body), left out of the solver's cache key so a finger change keeps the solves
     # (the right thumb's target: after wrap() has chosen the hand's frame; the palm's lift after it reads the palm only)
@@ -1543,12 +1650,21 @@ class Builder:
                 sr_[0], sr_[1] = sr_[0] * self._static_share, sr_[1] * self._static_share
                 wl["shoulder_rot"] = sr_
             wl["radial"] = wl["radial"] * self._static_share
+        # rule I's arm angle and elbow at the side as the swivel's own cost (pose_solver.rules, where and while the
+        # QA judges it: evaluate() sets _rule_now): [deg, m, half the chest's depth, deg tol, m tol, weight]
+        rn = getattr(self, "_rule_now", None)
+        if rn and "arm_deg" in rn:
+            rs = self.spec["pose_solver"]["rules"]
+            wl = dict(wl)
+            wl["arm_rule"] = [rn["arm_deg"], rn["side_m"], rn["half_depth"], float(rs.get("deg_tol", 2.0)),
+                              float(rs.get("m_tol", 0.01)), float(rs.get("swivel_weight", rs.get("weight", 1.0)))]
         return wl
 
     def clip(self, name):
         c = self.spec["clips"][name]
         # a clip may override swivel settings (e.g. no elbow pushed out in the casts, where the elbow goes up)
         self._swivel_over = c.get("swivel") or {}
+        self._rule_lim = self.rule_limits(name) if (self.spec.get("pose_solver") or {}).get("rules") else None
         qm_ = self.spec.get("qa", {}).get("motion", {})
         self._static_share = 1.0 if (not qm_ or name in qm_.get("fast_clips", [])) else float(qm_.get("static_share", 1.0))
         fn = getattr(self, "clip_" + c.get("kind", name))
@@ -2416,10 +2532,20 @@ def main():
     ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
                     help="cuda: the elbow swivel and butt roll searches batched on the GPU (anim_gpu.py; falls back to "
                          "cpu with a warning when CUDA is missing)")
+    ap.add_argument("--preview", type=float, default=0.0, metavar="FPS",
+                    help="a quick A/B: the clips baked at FPS (e.g. 10) instead of the spec's fps, the spec written to "
+                         "OUT/preview_spec.json (its workers read it). The poses (and the pose rules: angles, heights, "
+                         "grips) read as at full rate; the rates (jerk, swivel speed) do not: judge those only on the "
+                         "full-rate build of the chosen variant")
     a = ap.parse_args()
     ac.memory_guard(what=f"anim_build {a.clips or 'all'}{' part' if a.part else ''}")
     spec = json.load(open(resolve(a.spec)))
     os.makedirs(a.out, exist_ok=True)
+    if a.preview > 0 and not a.part:
+        spec["fps"] = a.preview
+        spec["preview"] = dict(fps=a.preview, of=os.path.abspath(resolve(a.spec)))
+        a.spec = os.path.join(os.path.abspath(a.out), "preview_spec.json")
+        json.dump(spec, open(a.spec, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     B = Builder
     if a.device != "cpu":
         import anim_gpu
