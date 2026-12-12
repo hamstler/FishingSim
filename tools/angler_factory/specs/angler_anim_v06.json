@@ -666,9 +666,9 @@
   "settle_seconds": 0.7,
   "index_open": 0.04,
   "seat_back": [
-   -0.205,
-   1.61,
-   0.02
+   -0.2,
+   1.7,
+   -0.05
   ],
   "seat_release": [
    -0.195,
@@ -709,17 +709,6 @@
    0.0,
    -0.06,
    0.07
-  ],
-  "left_follow": [
-   0.17,
-   0.8,
-   0.33,
-   0.0,
-   -1.0,
-   0.15,
-   -1.0,
-   0.0,
-   0.0
   ],
   "wrist_status": "(W, v06 round 2) the palm on top of the seat (grips.right_seat) cocks the right wrist back when the rod is high: round 1 extension 62-67 deg (QA 60) at the backswing of p70/p100 and the side cast, 61 at the strike's top. The backswing at full power 34 deg past the vertical (back_pitch 124, was 130: the reference shows ~35 at its 50 %), the strike's top 70 deg (was 75), and the casts and the strike solve the rod's roll about its blank on a 40 deg scale (pose_solver.scale_roll_deg; 15 elsewhere)",
   "codex_status": "(W, Codex's review of the v05 poses in the game, build 29: reviews/angler_v05_pozycje_codex_build29) the backswing's grip by the right ear, the weight back then over the front foot, the strike's own peak (strike_top), the fight's pelvis back, the pump with the legs, the landing's reach low and forwards, the drag's head less bowed, the left elbow nearer the ribs",
@@ -812,7 +801,8 @@
    "pelvis_lead": 0.2
   },
   "sequence_status": "(W, v06 round 31, the anatomy rules' E: proximal to distal) the weight shift leads (a fifth of it done in the pause, smoothstep to the release), the trunk's speed peaks at 54 % of the stroke, the hand's at 61 % (still at 40 % of a u^2 profile's speed at the release), the rod's swing u^2 (its speed at the release unchanged, so the stroke's time too). Round 29: everything at full speed at the release, the shoulder outran the hand, the elbow bent 62 -> 94 deg through the stroke and straightened only after the release (its peak 7-10 frames after the wrist's flick), the pelvis started 3-4 frames after the shoulder",
-  "seat_status": "(W, v06 round 37, the anatomy rules' A and E) the reel seat at the release 50 cm out (was 59) and through the follow-through at [-0.17, 1.30, 0.46] (was 1.41 high, 66 cm out): pushed 48-49 cm in front of the shoulder the nearly straight arm aimed forwards and down, the humerus turned 88-93 deg inwards (QA 70); seat_mix 1 (was 0.6): the elbow's extension peaks earlier in the stroke. A/B on the three overhead casts: 33 -> 26 FAIL"
+  "seat_status": "(W, v06 round 37, the anatomy rules' A and E) the reel seat at the release 50 cm out (was 59) and through the follow-through at [-0.17, 1.30, 0.46] (was 1.41 high, 66 cm out): pushed 48-49 cm in front of the shoulder the nearly straight arm aimed forwards and down, the humerus turned 88-93 deg inwards (QA 70); seat_mix 1 (was 0.6): the elbow's extension peaks earlier in the stroke. A/B on the three overhead casts: 33 -> 26 FAIL",
+  "backswing_status": "(W, v06 round 39) overhead casts: the backswing's reel seat higher and behind the head (seat_back [-0.20, 1.70, -0.05]) and the left hand going straight from the butt to the knob (no left_follow stop by the hip: the hand stopped there and set off again, D step-stop-step and a 3 cm jerk in every overhead cast); A/B 26 -> 21 FAIL on p35/p70/p100 (the higher backswing alone 29, no stop alone 28); the side cast keeps its own"
  },
  "qa": {
   "status": "(W) limits set before the clips were measured (2026-12-09)",
@@ -2423,5 +2413,5 @@
  },
  "track_rest_ends": true,
  "track_rest_ends_status": "(W, v06 round 36) clips that are not loops start and end at rest: no slope at their first and last keys (bail_close_hand's left hand left the knob at full speed in frame 0, jerk 11x the median)",
- "v06_round37_status": "(W, v06 round 38) the spec of the V0.6 candidate X:/Gra/angler-factory-builds/v06r38 (QA 77 FAIL): the candidate joins each clip at its best round (assembled_from in its clips.json; tools/angler_factory/anim_best.py, anim_assemble.py)"
+ "v06_round37_status": "(W, v06 round 39) the spec of the V0.6 candidate X:/Gra/angler-factory-builds/v06r39 (QA 73 FAIL, Codex elbow motion 8-9/10 in every clip): the candidate joins each clip at its best round (assembled_from in its clips.json; tools/angler_factory/anim_best.py, anim_assemble.py)"
 }

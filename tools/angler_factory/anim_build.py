@@ -95,6 +95,7 @@ class Track:
     SMOOTH_S = 0.0
     TAPS = 9
     REST_ENDS = False               # spec track_rest_ends
+    WRAP_PCHIP = False              # spec track_loop_wrap_pchip
     MONOTONE = ("theta", "slip")    # channels that only run one way (the crank's turns, the spool's slip)
 
     def __init__(self):
@@ -155,6 +156,16 @@ class Track:
             def f(x, cs_=cs_, g_=g_, P_=P_):
                 x = np.asarray(x, float)
                 return cs_(x) + (x / P_).reshape(x.shape + (1,) * (np.ndim(g_))) * g_
+        elif (self.period and Track.WRAP_PCHIP and ts[0] <= 1e-6 and ts[-1] >= self.period - 1e-6
+              and len(ts) > 2):
+            # a loop's channel with a hold or one that runs one way: the monotone cubic fitted on its keys continued a
+            # period either way (each period shifted by its gain), so the seam's slopes come from both sides and the
+            # holds stay flat (fitted on [0, P] alone, the one-sided end slopes jerked the hands at the seam:
+            # fight_pump 13-23x the median at frames 148-149, v06 round 39) (spec track_loop_wrap_pchip)
+            P_, g_ = self.period, vs[-1] - vs[0]
+            t3 = np.concatenate([ts[:-1] - P_, ts[:-1], ts + P_])
+            v3 = np.concatenate([vs[:-1] - g_, vs[:-1], vs + g_])
+            f = PchipInterpolator(t3, v3, axis=0)
         off = np.linspace(-0.5 * w, 0.5 * w, Track.TAPS + 2)[1:-1]
         k = np.cos(np.pi * off / w) ** 2
         k /= k.sum()
@@ -187,6 +198,7 @@ class Builder:
         self.rig = ac.Rig(resolve(spec["skeleton"]))
         Track.SMOOTH_S = float(spec.get("track_smooth_s", 0.0))
         Track.REST_ENDS = bool(spec.get("track_rest_ends", False))
+        Track.WRAP_PCHIP = bool(spec.get("track_loop_wrap_pchip", False))
         rw_ = self.rig.rest_world
         k_ = [rw_[self.rig.index[f"{b}_l"]][:3, 3] for b in ("thigh", "calf", "foot")]
         # the knee's bend in the rest pose (the QA measures its hinge from there): 6.4 deg on the v03 skeleton
