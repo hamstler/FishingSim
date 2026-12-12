@@ -222,7 +222,12 @@ def thin_cards(attrs, tris, share):
     np.add.at(centre, inv, pos[tris[:, 0]])
     centre /= counts[:, None]
     h = np.mod(np.sin(centre @ np.array([1298.98, 7823.3, 3771.9])) * 43758.5453, 1.0)
-    t = tris[(h < share)[inv]]
+    keep = h < share
+    if len(ids) < 20:
+        # a few big cards (v11's lashes: 4 strips, one per lid): a hash picks none or all of them, and the lid goes bald;
+        # keep every card whole
+        keep[:] = True
+    t = tris[keep[inv]]
     used = np.unique(t)
     remap = -np.ones(len(pos), dtype=np.int64)
     remap[used] = np.arange(len(used))
@@ -337,14 +342,14 @@ def find_irises(js, binary):
     return [round(float(x), 4) for x in (u0, v0, u1, v1)], round(radius, 4)
 
 
-def body(src_glb, src_json, out_dir, max_side):
+def body(src_glb, src_json, out_dir, max_side, name="angler_v03"):
     js, binary = read_glb(src_glb)
     js["scenes"][0]["name"] = SCENE
     iris = find_irises(js, binary)
     binary = recode_pictures(js, binary, max_side)
     w, report = add_lods(js, binary)
     js["buffers"] = [{"byteLength": len(w.bin)}]
-    out = os.path.join(out_dir, "angler_v03.glb")
+    out = os.path.join(out_dir, name + ".glb")
     write_glb(out, js, w.bin)
     meta = json.load(open(src_json, encoding="utf-8")) if os.path.exists(src_json) else {}
     meta["lods"] = {str(k): v for k, v in report.items()}
@@ -353,7 +358,7 @@ def body(src_glb, src_json, out_dir, max_side):
     if iris is not None:
         meta["iris"], meta["iris_radius"] = iris
         print(f"irises at {iris[0]} (Unity UV), radius {iris[1]}")
-    json.dump(meta, open(os.path.join(out_dir, "angler_v03.json"), "w", encoding="utf-8"), indent=1)
+    json.dump(meta, open(os.path.join(out_dir, name + ".json"), "w", encoding="utf-8"), indent=1)
     print(f"body: {out} ({os.path.getsize(out) / 1e6:.1f} MB), triangles per level {meta['lod_triangles']}")
 
 
@@ -460,7 +465,7 @@ def clip_facts(fk, anim, info):
     return facts
 
 
-def clips(src_glb, clips_json, out_dir):
+def clips(src_glb, clips_json, out_dir, name="angler_anim_v05"):
     js, binary = read_glb(src_glb)
     info = json.load(open(clips_json, encoding="utf-8")) if os.path.exists(clips_json) else {"clips": {}}
     fk = Fk(js, binary)
@@ -481,12 +486,12 @@ def clips(src_glb, clips_json, out_dir):
            "animations": [{"name": a["name"], "channels": a["channels"],
                            "samplers": [dict(s, input=remap[s["input"]], output=remap[s["output"]]) for s in a["samplers"]]} for a in js["animations"]],
            "bufferViews": w.js["bufferViews"], "accessors": w.js["accessors"], "buffers": [{"byteLength": len(w.bin)}]}
-    path = os.path.join(out_dir, "angler_anim_v05.glb")
+    path = os.path.join(out_dir, name + ".glb")
     write_glb(path, out, w.bin)
     meta = {"id": info.get("id", "angler_anim"), "fps": info.get("fps", 30), "gear_ratio": info.get("gear_ratio"),
             "reel": info.get("reel"), "rod": info.get("rod"), "conventions": info.get("conventions"),
             "source": os.path.abspath(src_glb).replace("\\", "/"), "clips": facts}
-    json.dump(meta, open(os.path.join(out_dir, "angler_anim_v05.json"), "w", encoding="utf-8"), indent=1)
+    json.dump(meta, open(os.path.join(out_dir, name + ".json"), "w", encoding="utf-8"), indent=1)
     print(f"clips: {path} ({os.path.getsize(path) / 1e6:.1f} MB), {len(facts)} clips")
     for name, f in facts.items():
         extra = f" back {f['back_s']} s at {f['back_pitch_deg']} deg" if "back_s" in f else ""
@@ -541,23 +546,27 @@ def main():
     ap.add_argument("--reel", default="reel_r001_hokuto_szczyt_c2500s", help="the angler's factory reel (family/game/<id>)")
     ap.add_argument("--gear-only", action="store_true", help="only the rod and the reel")
     ap.add_argument("--clips-only", action="store_true", help="only the V0.5 clips (the body as it is)")
+    ap.add_argument("--body-glb", default="", help="the body's glb when it is not angler_v03.glb (anglerka_v01.glb)")
+    ap.add_argument("--as", dest="as_name", default="", help="write the body and the clips as <name>.glb/.json and "
+                    "<name>_anim.glb/.json (the female angler: --as anglerka_v01; default angler_v03, angler_anim_v05)")
     a = ap.parse_args()
     if a.clips_only:
         v05 = a.v05 or os.path.join(BUILDS, "v05")
         print("clips from " + v05 + " into " + a.out)
-        clips(anim_glb(v05), os.path.join(v05, "clips.json"), a.out)
+        clips(anim_glb(v05), os.path.join(v05, "clips.json"), a.out, *([a.as_name + "_anim"] if a.as_name else []))
         return
     gear(a.rod, a.reel, os.path.dirname(a.out))
     if a.gear_only:
         return
-    v03 = a.v03 or newest(os.path.join(BUILDS, "v03*"), "angler_v03.glb")
+    v03 = a.v03 or (os.path.dirname(a.body_glb) if a.body_glb else newest(os.path.join(BUILDS, "v03*"), "angler_v03.glb"))
     v05 = a.v05 or os.path.join(BUILDS, "v05")
     if v03.endswith(".glb"):
         v03 = os.path.dirname(v03)
     os.makedirs(a.out, exist_ok=True)
     print(f"V0.3 from {v03}\nV0.5 from {v05}\ninto {a.out}")
-    body(os.path.join(v03, "angler_v03.glb"), os.path.join(v03, "angler_v03.json"), a.out, a.max)
-    clips(anim_glb(v05), os.path.join(v05, "clips.json"), a.out)
+    src = a.body_glb or os.path.join(v03, "angler_v03.glb")
+    body(src, os.path.splitext(src)[0] + ".json", a.out, a.max, *([a.as_name] if a.as_name else []))
+    clips(anim_glb(v05), os.path.join(v05, "clips.json"), a.out, *([a.as_name + "_anim"] if a.as_name else []))
 
 
 def anim_glb(folder):
