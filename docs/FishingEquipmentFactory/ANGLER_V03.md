@@ -272,12 +272,138 @@ Do szukania takich rzeczy `render.py` ma teraz zmienne środowiska: `FACTORY_HID
 - Dłonie: brak żył i włosków na grzbiecie; siatka MakeHumana na palcach widocznie kanciasta na zbliżeniach (zagęszczenie w V0.4).
 - W grze (HDRP) włosy będą potrzebowały alpha-to-coverage albo dithera: do V0.4.
 
+## Bark i tkaniny ze zdjęć (2026-12-10, build `v03l`)
+
+### Skóra na przodzie barku (`weight_fit.py`)
+
+Ostatnia znana wada siatki. W v03h skóra wychodziła przez koszulę w 19 z 276 klatek, najwyżej o 2,49 mm, na przodzie barku (Fixing_Kneeling, Yes, Idle_Rail_Call, Farm_Harvest).
+
+**Przyczyna.** Skóra pod koszulą ma dokładnie wagi koszuli w punkcie nad sobą (`hide_under`, barycentrycznie). Jeden trójkąt koszuli na przodzie barku ma w narożnikach wagę `upperarm` 0,13, 0,5 i 0,13. Gdy ręka idzie do przodu i w górę, zmieszana macierz w tym miejscu zapada się: jej wyznacznik spada do 0,49. Płaski trójkąt koszuli i zmieszana transformacja skóry rozchodzą się wtedy o 2–3 mm. Tak działa mieszanie liniowe (LBS), które gra też stosuje, więc nie jest to błąd QA.
+
+**Próby odrzucone:**
+
+| próba | cloth_qa (skóra przez koszulę) | see_qa |
+|---|---|---|
+| skóra zatopiona o 5 mm (`under_sink`, build v03i) | 8 / 276 klatek, 2,93 mm | 6 pikseli dziur |
+| wycięcie 12–26 trójkątów skóry w tym miejscu | PASS | 5–15 pikseli dziur: to miejsce widać w szparze pod kołnierzem |
+| waga ramienia przeniesiona na obojczyk | 124 / 276, 12,5 mm | – |
+
+Zatopienie nie pomaga, bo zapadnięcie spłaszcza odstęp właśnie wzdłuż normalnej.
+
+**Rozwiązanie.** Głębokość punktu skóry pod jego punktem na koszuli jest w każdej klatce liniową funkcją jego wag: d_f(w) = Σ w_j ((G_f[j] p − q_f) · n_f). `weight_fit.py` (uruchamiany przez `outfit.py` po zapisaniu glb, opcja `weight_fit` w specyfikacji) działa tak:
+
+1. Bierze każdy wierzchołek skóry, który w którejkolwiek z 552 klatek (23 animacje × 24 klatki; 12 klatek `cloth_qa` jest wśród nich) podchodzi bliżej niż 0,5 mm pod koszulę.
+2. Szuka programem liniowym wag najbliższych jego własnym (najmniejsza suma zmian). Do wyboru są kości jego własne i narożników trójkąta nad nim. Warunek: wierzchołek zostaje ≥ 1 mm pod koszulą we wszystkich tych klatkach.
+3. Zostawia najwyżej 4 kości.
+
+Pozycje, ściany i szkielet zostają bez zmian. W glb zmieniają się tylko JOINTS_0 i WEIGHTS_0 siatki Body.
+
+W v03h dotyczyło to 14 wierzchołków na obu barkach. Najgorszy z nich był 5,8 mm na zewnątrz w mierze śledzonej, która jest surowsza od cloth_qa, bo nie przyjmuje innej warstwy koszuli jako osłony. Po dopasowaniu wszystkie są 1,0 mm pod koszulą. Zmiana wag wynosi najwyżej 0,44, a ta skóra jest i tak zakryta.
+
+| | v03h | **v03j–v03l** (z `weight_fit`) |
+|---|---|---|
+| `cloth_qa`: skóra przez koszulę | 19 / 276 klatek, 2,49 mm | **0 / 276, 0,0 mm** (cały raport PASS) |
+| `cloth_qa`: koszula przez kamizelkę | 0 > 1 mm (najwięcej 0,82 mm) | to samo |
+| `see_qa`: piksele dziur | 0 | **0** |
+| `rig_qa`: najwięcej rozdartych trójkątów | skóra 0,18 %, koszula 1,15 %, spodnie 8,34 %, kamizelka 3,41 %, buty 0,65 % | identycznie (nowe wagi niczego nie rozdzierają) |
+| `qa.py` | stretch: PickUp_Table, Consume; ground: TreeChopping_Loop, Yes | identycznie |
+
+Znane FAIL-e `rig_qa` i `qa.py` są stare: spodnie i kamizelka w pozach dalekich od modelowej oraz stopy w animacjach wieśniaków. Wpisy są w tabelach wyżej.
+
+`cloth_qa.py`: wierzchołek, którego nie używa żaden trójkąt, nie jest już liczony. Parowanie warstw jest teraz funkcją `pair_setup`, wspólną z `weight_fit.py`.
+
+### Tkaniny ze zdjęć (`fabric.py`)
+
+Zdjęcia tkanin to zestawy Poly Haven (CC0), pobrane wcześniej do `X:/Gra/angler-factory-src/polyhaven`. Tej sesji nic nowego nie pobierano. Każda część ubrania ma w specyfikacji wpis `material.photo`:
+
+| część | zestaw | kafel |
+|---|---|---|
+| koszula | rough_linen | 271 mm |
+| spodnie | denim_fabric_05 | 270 mm |
+| kamizelka, kapelusz | book_pattern (płótno introligatorskie) | 300 mm |
+| buty | brown_leather | 400 mm |
+
+Zdjęcie dzieli się na dwie warstwy:
+
+- **Obrazek części (2048 px, ok. 0,8 mm/px na koszuli):** zmienność zdjęcia grubsza niż 3 mm (zgrubienia nici, nierówny barwnik, relief w tej skali) na własnym kolorze części. Do tego mapa szorstkości (`<id>_mr.png`, kanał G).
+- **Mapa detalu (1024 px na kafel, ok. 0,27 mm/px na lnie):** reszta, czyli same nitki. Jest upakowana jak mapa detalu HDRP:
+  - R: albedo, 0,5 neutralne;
+  - G: normalna Y;
+  - B: gładkość, 0,5 neutralne;
+  - A: normalna X;
+  - normalna w konwencji OpenGL.
+
+  Leży na drugim zestawie UV (TEXCOORD_1), gdzie jeden kafel tkaniny to jedna jednostka UV. Każdy kawałek ma tam swoją skalę metrów na UV, więc nitka ma ten sam rozmiar na każdym kawałku. TEXCOORD_1 to zwykłe przeskalowanie UV0, więc układ stycznych jest wspólny. Mapa jest przefiltrowana górnoprzepustowo, więc jej mniejsze mipy same uśredniają się do neutralnych.
+
+W glb każdy materiał ubrania ma w `extras.detail_map` te pola:
+
+- `texture`;
+- `texCoord: 1`;
+- `tile_m`;
+- `source`, `licence`;
+- `packing` (opis kanałów);
+- `albedo_scale`, `normal_scale`, `smoothness_scale` = 1, bo siły są już wypalone w mapie.
+
+**Koszula:** kawałki obrócone pionowo (`upright`). Rękawy leżały w obrazku MakeHumana pod kątem 38–128°, więc splot szedłby po skosie wokół przedramienia. Kawałki są obrócone tak, że nitka wzdłuż ręki i wzdłuż ciała idzie pionowo, a potem spakowane od nowa bez obracania. Mapy z układu MakeHumana (jego normalna i AO, fałdy z `folds.py`, obrazek koloru) są przepróbkowane do nowego układu, z normalnymi obróconymi razem z kawałkiem.
+
+Spodnie i kamizelka leżą pionowo już u MakeHumana. Kapelusz i buty nie mają kierunku nitki.
+
+Układ, drugi zestaw UV i przepróbkowanie biorą tylko zachowane ściany. Pierwszy build z tkaninami (v03j) brał wszystkie ściany koszuli, także usunięte pod kamizelką i w spodniach. Poły koszuli zajęły wtedy ok. 1/3 obrazka i gęstość tekseli spadła do 0,908 układu MakeHumana; obszary usuniętych ścian spodni, kamizelki i butów dostały kolor. Po poprawce (v03k) koszula ma 9 kawałków w skali 1,224 układu MakeHumana, czyli o 22 % więcej tekseli na metr, a atlasy pozostałych części są czyste.
+
+Zbliżenia v03k pokazały dwie rzeczy, poprawione w v03l:
+
+- **Schodki kraty na barkach** (błąd sprzed tego kroku, widoczny od v03g). Malarz kraty wybierał kierunek, czyli tułów albo rękaw, osobno dla każdego teksela: część ciała z wag ramienia była interpolowana i zaokrąglana. Szczyt rękawa przy barku był przez to malowany częściowo jak tułów, a krata skręcała schodkami po przekątnej. Teraz kierunek należy do kawałka wykroju: każda wyspa UV ma jedną część ciała, czyli najczęstszą wśród jej wierzchołków (`fabric.island_parts`). Tę samą zasadę stosuje kierunek nitki przy obracaniu kawałków.
+- **Płótno kamizelki i kapelusza wyglądało jak juta.** Jasne nitki zdjęcia book_pattern (R detalu 0,16–0,89) przy pełnej sile ciągnęły do bieli na ciemnej oliwce. `detail_albedo` 0,45 zamiast 1.
+
+Zmienia się tylko UV0 koszuli: rozcięcia na szwach są te same, więc liczba i kolejność wierzchołków też. Dochodzą TEXCOORD_1 i nowe tekstury.
+
+`render.py` czyta TEXCOORD_1 i składa mapę detalu tak jak HDRP Lit:
+
+- albedo przesuwane w stronę czerni albo bieli o (2R − 1)², w przestrzeni pierwiastka;
+- normalna detalu nakładana na bazową przez RNM;
+- gładkość przesuwana w stronę 0 albo 1.
+
+Dzięki temu render w Cycles pokazuje to, co pokaże gra.
+
 ## Dalej (kolejność robocza)
 
 1. ~~Fałdy z symulacji tkaniny, sztywny kołnierz~~ (zrobione, wyżej).
-2. Gęstsze ubranie, gdzie gruba siatka tnie cięciwy (zagęszczanie podziałem siatki odrzucone, wyżej). Przy okazji: skóra na przodzie barku (19 klatek, 2,49 mm).
-3. Tkaniny ze zdjęć: splot jako mapa detalu, krata koszuli na splocie lnu, skóra butów.
+2. Gęstsze ubranie, gdzie gruba siatka tnie cięciwy (zagęszczanie podziałem siatki odrzucone, wyżej). ~~Skóra na przodzie barku~~ (zrobione: `weight_fit.py`, wyżej).
+3. ~~Tkaniny ze zdjęć: splot jako mapa detalu, krata koszuli na splocie lnu, skóra butów~~ (zrobione: `fabric.py`, wyżej).
 4. ~~Skóra: pory, zmarszczki, zarost; szorstkość strefowa~~ (zrobione, wyżej).
 5. ~~Włosy, brwi, rzęsy~~ (karty pasm z własnego kodu zamiast krzywych Blendera; zrobione, wyżej).
 6. ~~Oczy: rogówka z refrakcją, cień powieki~~ (zrobione; linia łez jeszcze nie).
 7. Rendery z HDRI (dzień, złota godzina), zbliżenia, QA, raport do akceptacji.
+
+## Mniejsza dłoń (2026-12-10, build `v03m`)
+
+Decyzja użytkownika („1A”): dłoń wędkarza ma być mniejsza. Pomiar w grze (angler-game, build 25, v03l, wzrost 1691 mm) dał 196 mm od stawu nadgarstka do czubka środkowego palca, dłoń szeroką na 100 mm w kostkach i środkowy palec 21×27 mm. Cel: ~180 mm, ~85 mm, ~18×17 mm; paznokcie i stawy bez zmian.
+
+`body.resize_hands` (spec V0.3: `body_override.hands`, więc wcześniejsze wersje się nie zmieniają):
+
+1. Cała dłoń ×0,9 wokół stawu nadgarstka, mieszane wagą kości dłoni i palców. Nadgarstek, gdzie przejmuje przedramię, zostaje na miejscu, a paznokcie i stawy zmniejszają się w tej samej proporcji.
+2. Każdy palec pocieniony wokół swoich kości: w poprzek dłoni ×0,93, w głąb ×0,86; kciuk równo ×0,895.
+
+Stawy dłoni przesuwają się z tą samą skalą, więc kości są tylko krótsze. Liczba, nazwy i hierarchia kości są bez zmian.
+
+Pomiar (`hand_measure.py`, ta sama metoda dla obu buildów; liczby różnią się nieco od pomiaru w grze):
+
+| | v03l | **v03m** |
+|---|---|---|
+| nadgarstek → czubek środkowego palca | 200,0 mm | **179,9 mm** |
+| szerokość dłoni w kostkach | 94,8 mm | **84,7 mm** |
+| środkowy palec (szer. × gł.) | 21,5 × 22,0 mm | **18,4 × 17,3 mm** |
+| wskazujący | 21,0 × 20,5 | 17,9 × 16,4 |
+| serdeczny | 20,3 × 21,1 | 17,7 × 16,7 |
+| mały | 17,7 × 16,7 | 15,5 × 13,2 |
+| kciuk | 20,7 × 23,6 | 16,8 × 19,2 |
+
+QA v03m:
+
+- `cloth_qa` PASS, `see_qa` 0;
+- `rig_qa` jak v03l (sekcja rig identyczna; alignment i weights wypadają tak jak wcześniej, z różnicą ±0,01 % na spodniach);
+- wzrost bez zmian.
+
+`render.py --hands`: cztery kadry lewej dłoni, ustawione od końca rękawa, więc buildy z różnymi dłońmi mają te same kadry. Porównanie: `renders/angler_v0.3_hands_before_after.jpg`.
+
+**Jak mierzyć grubość palca.** Mierzy się ją prostopadle do kości palca (`hand_measure.py`: przekrój w połowie paliczka, w poprzek dłoni × w głąb), a nie pudełkiem otaczającym paliczek w układzie dłoni. W pozie bind palce są zgięte o ~27°, więc w takim pudełku do „głębokości” dochodzi długość paliczka × sin 27° (~13 mm). Środkowy paliczek v03m w pudełku ma 18,0×22,5 mm (tak mierzyła gra), a prostopadle do kości 16,1×14,1 mm; pierwszy paliczek 18,4×17,3 mm. v03m spełnia cel i jest finalnym ciałem dla V0.6; v03n (spłaszczenie ×0,75) nie powstał.

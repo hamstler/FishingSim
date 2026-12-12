@@ -91,35 +91,60 @@ def sett_colours(coord, period, sett, colours):
     return table[idx]
 
 
-def flannel(size, pos, part, mask, opt, m_per_px, torso_z=0.0, arm_yz=(1.40, 0.0)):
-    """pos: (size, size, 3) T-pose positions; part: 0 torso, 1 left sleeve, 2 right sleeve.
-    Torso: warp round the body (arc about the spine's vertical axis), weft down; sleeves: warp along the arm."""
+def flannel_coords(pos, part, torso_z=0.0, arm_yz=(1.40, 0.0)):
+    """The check's two thread coordinates (metres) from T-pose positions: torso warp round the body (arc about the
+    spine's vertical axis), weft up; sleeves warp round the arm, weft along it."""
     x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
     R = 0.17
     s_t = R * np.arctan2(x, z - torso_z)            # round the torso
     t_t = y
     s_a = np.abs(x)                                  # along the sleeve (T-pose arms run along x)
     t_a = 0.05 * np.arctan2(y - arm_yz[0], z - arm_yz[1])   # round the sleeve
-    warp_c = np.where(part[..., None] == 0, 0, 1)
-    s = np.where(warp_c[..., 0] == 0, s_t, t_a)
-    t = np.where(warp_c[..., 0] == 0, t_t, s_a)
+    s = np.where(part == 0, s_t, t_a)
+    t = np.where(part == 0, t_t, s_a)
+    return s, t
+
+
+def flannel(size, pos, part, mask, opt, m_per_px, torso_z=0.0, arm_yz=(1.40, 0.0), st=None):
+    """pos: (size, size, 3) T-pose positions; part: 0 torso, 1 left sleeve, 2 right sleeve. st: the thread
+    coordinates given (outfit.piece_check: straight on each flat pattern piece), else flannel_coords."""
+    s, t = st if st is not None else flannel_coords(pos, part, torso_z, arm_yz)
     period = opt["period_m"]
+    # brushed flannel: the raised fibres blur the stripes' edges (each coordinate wanders by a fraction of a
+    # millimetre, finer than a thread's run); 0 by default
+    if opt.get("edge_fuzz_mm", 0.0) > 0:
+        cells = max(8, int(size * m_per_px / 0.0012))
+        amp = opt["edge_fuzz_mm"] / 1000
+        s = s + amp * (noise(size, cells, 13) - 0.5) * 2
+        t = t + amp * (noise(size, cells, 17) - 0.5) * 2
     ca = sett_colours(s, period, opt["sett"], opt["colours"])
     cb = sett_colours(t, period, opt["sett"], opt["colours"])
     # 2/2 twill: at thread scale both show; the eye sees the mix, a little darker where both are dark
     col = 0.5 * (ca + cb)
     col = col * (0.9 + 0.1 * np.minimum(ca, cb).mean(-1, keepdims=True) / np.maximum(col.mean(-1, keepdims=True), 1e-3))
     # brushed fibres: fine noise in picture space (scale-free enough at this size)
+    fz = opt.get("fuzz", 0.16)
     fuzz = noise(size, max(8, int(size * m_per_px / 0.004)), 11)
-    col = col * (0.92 + 0.16 * fuzz[..., None])
+    col = col * ((1 - fz / 2) + fz * fuzz[..., None])
+    # washed and worn: the dyes a little greyer, the light threads less bright, uneven fading in broad patches
+    sat = opt.get("saturation", 1.0)
+    if sat != 1.0:
+        g = col.mean(-1, keepdims=True)
+        col = g + sat * (col - g)
+    if opt.get("fade", 0.0) > 0:
+        f = opt["fade"] * np.clip((noise(size, 7, 19) - 0.35) * 2.5, 0, 1)
+        col = col + f[..., None] * (col.mean(-1, keepdims=True) * 1.25 - col)
     return col
 
 
 def canvas(size, mask, opt, m_per_px, seed=3):
     colour = np.array(opt["colour"], np.float32)
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
-    pitch = max(opt.get("twill_mm", 1.0) * 1e-3 / m_per_px, 2.0)
-    twill = 0.5 + 0.5 * np.sin(2 * np.pi * (xx + yy) / pitch)
+    if opt.get("twill_mm", 1.0) > 0:
+        pitch = max(opt["twill_mm"] * 1e-3 / m_per_px, 2.0)
+        twill = 0.5 + 0.5 * np.sin(2 * np.pi * (xx + yy) / pitch)
+    else:
+        twill = np.full((size, size), 0.5, np.float32)        # the weave comes from a photo (fabric.py)
     mottle = noise(size, 24, seed)
     fine = noise(size, max(16, int(size * m_per_px / 0.003)), seed + 1)
     v = 0.9 + 0.07 * twill + 0.08 * (mottle - 0.5) + 0.08 * (fine - 0.5)
