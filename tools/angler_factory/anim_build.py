@@ -1640,7 +1640,9 @@ class Builder:
         """The rules of rule_limits as a cost on one dry frame e: each excess over its limit squared over its
         tolerance (pose_solver.rules: deg_tol, m_tol). Returns (cost, {rule: measured value})."""
         import anim_motion as am
-        rs = self.spec["pose_solver"]["rules"]
+        # a clip may override single rule settings (clips.<name>.pose_solver.rules, e.g. butt_weight in the fight)
+        rs = {**self.spec["pose_solver"]["rules"],
+              **((self.spec["clips"].get(name, {}).get("pose_solver") or {}).get("rules") or {})}
         dt_, mt_ = float(rs.get("deg_tol", 2.0)), float(rs.get("m_tol", 0.01))
         rig, W = self.rig, e["W"]
         ix = rig.index

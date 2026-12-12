@@ -1089,9 +1089,9 @@
     },
     "rod_yaw_max_deg": 30,
     "butt_forearm_max_m": {
-     "default": 0.13,
-     "fight_hold": 0.1,
-     "fight_pump": 0.1
+     "default": 0.18,
+     "fight_hold": 0.13,
+     "fight_pump": 0.13
     },
     "shrug_max_m": {
      "hold": 0.03,
@@ -1164,7 +1164,7 @@
     ],
     "free_hand_thigh_m": 0.25,
     "head_pitch_status": "(W, round 41) while turning the drag knob (drag_*) the angler looks down at the knob on the reel's front (~50-60 deg under the eyes), so those clips take [-65, 10]; the free-hand rule P10 leaves out land_hand (its free channel is the reach for the fish)",
-    "butt_forearm_status": "(the user, 2026-12-12, relayed by the coordinator: \"Dolnik obok, 13 cm\") P3 8 cm -> 13 cm in hold_idle, reel_loop, drag_tighten/loosen and bail_close_crank (the butt beside the forearm: with the knuckle line 45 deg off the handle the wrist stays in rule A only so), 10 cm in fight_hold/fight_pump (the butt pressed to the forearm in the fight); rule A of the wrist unchanged"
+    "butt_forearm_status": "(the user, 2026-12-12, relayed by the coordinator: \"18 cm, w holu 13\") P3 18 cm in hold_idle, reel_loop, drag_tighten/loosen and bail_close_crank, 13 cm in fight_hold/fight_pump (replaces the same day's 13/10: the A/B of the P3 weight showed 15-17 cm is what the grip with the knuckle line 45 deg off the handle reaches with the wrist in rule A); rule A unchanged; the solver aims at 95 %"
    },
    "K": {
     "thumb_top_max_deg": 60,
