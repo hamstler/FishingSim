@@ -445,7 +445,7 @@ class Builder:
                 local[pi] = np.linalg.inv(W[rig.parent[pi]]) @ Wp
                 W = rig.world(local)
         elif kmax is not None:
-            rmax = float(sp.get("stance", {}).get("leg_reach_max", 0.975))
+            rmax = float(tr("leg_reach_max", t, sp.get("stance", {}).get("leg_reach_max", 0.975)))
             lim_ = {}
             for s_ in "lr":
                 L1, L2 = rig.len[f"thigh_{s_}"], rig.len[f"calf_{s_}"]
@@ -1505,6 +1505,10 @@ class Builder:
         km = c.get("knee_max_deg", self.spec.get("stance", {}).get("knee_max_deg"))
         if km is not None and "knee_max" not in tr.keys:
             tr.key(0.0, knee_max=float(km))
+        # a clip's own leg reach limit (leg_reach_max), as its knee_max_deg (v06 round 38: a lower knee limit and
+        # leg reach helped cast_prep and bail_close_hand, 26 -> 19 FAIL, and cost cast_side and strike 3)
+        if c.get("leg_reach_max") is not None and "leg_reach_max" not in tr.keys:
+            tr.key(0.0, leg_reach_max=float(c["leg_reach_max"]))
         if c.get("pre_move"):
             self.pre_move(tr, c["pre_move"])
         if c.get("away") and "left_away" not in tr.keys:
