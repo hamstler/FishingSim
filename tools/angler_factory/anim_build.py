@@ -1510,6 +1510,14 @@ class Builder:
             out_ypr.append((tk, base_ypr + self.aim_delta(x)))
         if loop_ and len(out_at) > 1 and abs(out_at[-1][0] - L_) < 1e-6 and abs(out_at[0][0]) < 1e-6:
             # a loop's last key is its first (solved apart, they differed by a few mm and degrees: a jump at the seam)
+            if aim_on:
+                # with the rod's direction solved too the two ends differ by degrees (hold_idle preview: yaw -9.6 at
+                # 0 s, -14.4 at 4.6 s; the hands jerked 4.8x at the seam): the difference is spread over the whole loop
+                # instead, so the last key meets the first without a step
+                d_at = np.asarray(out_at[0][1]) - np.asarray(out_at[-1][1])
+                d_ypr = np.asarray(out_ypr[0][1]) - np.asarray(out_ypr[-1][1])
+                out_at = [(t_, np.asarray(v_) + d_at * (t_ / L_)) for t_, v_ in out_at]
+                out_ypr = [(t_, np.asarray(v_) + d_ypr * (t_ / L_)) for t_, v_ in out_ypr]
             out_at[-1] = (out_at[-1][0], out_at[0][1])
             out_ypr[-1] = (out_ypr[-1][0], out_ypr[0][1])
             for s_ in "rl":
