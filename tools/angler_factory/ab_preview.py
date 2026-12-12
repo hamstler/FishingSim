@@ -77,6 +77,7 @@ def main():
     ap.add_argument("--fps", type=float, default=10.0)
     ap.add_argument("--gpu", type=int, default=2, help="variants on the card at once (one card worker each)")
     ap.add_argument("--cpu-jobs", type=int, default=2, help="CPU workers of a variant off the card")
+    ap.add_argument("--gpu-jobs", type=int, default=3, help="parallel bake workers of a variant on the card")
     ap.add_argument("--qa-jobs", type=int, default=4)
     ap.add_argument("--full", default="", help="afterwards build this variant at its spec's fps (the candidate)")
     a = ap.parse_args()
@@ -102,7 +103,10 @@ def main():
         while todo:
             ngpu = sum(1 for r in running if r[3] == "cuda" and r[5] == "build")
             dev = "cuda" if ngpu < a.gpu else "cpu"
-            workers = 1 if dev == "cuda" else a.cpu_jobs
+            # a variant on the card bakes its clips in parallel too (--jobs > 1: the build's scheduler keeps up to
+            # ANIM_GPU_HEAVY of them on the card and the rest on CPU workers); 2026-12-12: one card worker per
+            # variant baked its clips one after another with the PC ~94 % idle
+            workers = max(1, a.gpu_jobs) if dev == "cuda" else a.cpu_jobs
             fr = ac.free_ram_gb()
             if fr is not None and fr < wgb * workers + reserve:
                 # never below the reserve, not even for the first variant (2026-12-12: the PC fell to 0.3 GB free
