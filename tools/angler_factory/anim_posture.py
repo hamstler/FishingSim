@@ -79,6 +79,14 @@ class Clip:
         return f"frame {int(f)}, {float(self.t[int(f)]):.2f} s"
 
 
+def butt_limit(P, name):
+    """P3's limit for clip `name` (m): butt_forearm_max_m is one number, or {clip: m, ..., "default": m} (the user,
+    2026-12-12: "Dolnik obok, 13 cm": 13 cm in the hold, the reel and the drag, 10 cm in the fight, the butt pressed to
+    the forearm)."""
+    v = P["butt_forearm_max_m"]
+    return float(v.get(name, v["default"])) if isinstance(v, dict) else float(v)
+
+
 def measure(b, c, lim):
     """The clip's checks: [(code, text, ok)] and the measures."""
     name, n = c.name, c.n
@@ -119,7 +127,8 @@ def measure(b, c, lim):
         d = np.array([seg_dist(root[f:f + 1], c.p("lowerarm_r")[f], c.p("hand_r")[f])[0] for f in range(n)])
         v, f = worst(d)
         ms["butt_from_forearm_cm"] = round(v * 100, 1)
-        need("P3", v <= P["butt_forearm_max_m"], f"P3 the butt under the right forearm: {v * 100:.1f} <= {P['butt_forearm_max_m'] * 100:.0f} cm ({c.at(f)})")
+        bl = butt_limit(P, name)
+        need("P3", v <= bl, f"P3 the butt under the right forearm: {v * 100:.1f} <= {bl * 100:.0f} cm ({c.at(f)})")
         for s in "lr":
             rise = (c.p(f"upperarm_{s}")[:, 1] - c.p("neck_01")[:, 1]) - (c.rest[c.ix[f"upperarm_{s}"]][1, 3] - c.rest[c.ix["neck_01"]][1, 3])
             cap = P["shrug_max_m"][grp]

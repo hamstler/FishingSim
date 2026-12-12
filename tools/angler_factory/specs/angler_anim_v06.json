@@ -153,7 +153,7 @@
  },
  "pose_solver": {
   "margin": 0.85,
-  "wrist_weight": 40.0,
+  "wrist_weight": 2000.0,
   "bend_weight": 0.5,
   "reach_soft": 0.93,
   "reach_weight": 10.0,
@@ -181,7 +181,36 @@
   ],
   "status": "(W) at every key of the rod the seat point moved and the rod rolled about its blank to where both wrists stay within 0.85 of the QA's limits, the arms' reach under 0.93, the forearms and hands out of the torso and the rod out of the figure, as little as possible (7 cm, 15 deg scales); the rod's direction and the timing stay the clip's (the motion and the physics)",
   "swivel_weight": 1.0,
-  "swivel_status": "(W, v06 round 31) the elbows' swivel cost joins the pose solver's: round 30's reel rolled the rod 4-5 deg for the left wrist on the crank and lifted the right elbow from 134 to 16-45 mm under the shoulder (internal rotation 96 deg)"
+  "swivel_status": "(W, v06 round 31) the elbows' swivel cost joins the pose solver's: round 30's reel rolled the rod 4-5 deg for the left wrist on the crank and lifted the right elbow from 134 to 16-45 mm under the shoulder (internal rotation 96 deg)",
+  "aim": {
+   "clips": [
+    "hold_idle",
+    "reel_loop",
+    "drag_tighten",
+    "drag_loosen",
+    "bail_close_crank",
+    "fight_hold",
+    "fight_pump"
+   ],
+   "max_deg": 25.0,
+   "scale_deg": 20.0,
+   "margin": 0.85,
+   "deg_tol": 1.0,
+   "m_tol": 0.01,
+   "posture_weight": 10.0,
+   "p3_weight": 0.2,
+   "status": "(W, coordinator 2026-12-12) static clips only: the rod's direction within 15 deg of the clip's, inside P1/P2 x 0.85, P3 as a cost; (round 44) 15 -> 25 deg: the knuckle line 40 deg off the handle needs the rod's direction freer for the wrist"
+  },
+  "rules": {
+   "weight": 3.0,
+   "margin": 0.95,
+   "deg_tol": 2.0,
+   "m_tol": 0.01,
+   "status": "(W) rules in the pose solver",
+   "butt_weight": 0.1,
+   "butt_weight_status": "(round 44, coordinator 2026-12-12: rule A hard, P3 gives way) P3's share of the rules cost x0.1: at full weight 5 cm of P3 cost as much as 5 deg of wrist past rule A; A/B U45: right wrist ulnar 22-24 deg (was 31-37), P3 16-19 cm (the threshold stays 8, the user decides)"
+  },
+  "wrist_weight_status": "(round 44, coordinator 2026-12-12: rule A is hard, P3 gives way) 40 -> 2000: at 40 a cm of P3 (rules m_tol 1 cm x weight 3) cost ~15x a degree of wrist past rule A, so the grip at cross 40 left the right wrist 40-44 deg ulnar (limit 29.8)"
  },
  "bail_hand": {
   "turn_share": 0.35,
@@ -444,16 +473,16 @@
   "pump_high": {
    "rod_at": [
     -0.24,
-    1.36,
-    0.025
+    1.33,
+    0.06
    ],
    "rod_ypr": [
     6,
-    78,
+    84,
     0
    ],
    "torso": [
-    -18,
+    -23,
     -24,
     0
    ],
@@ -466,8 +495,8 @@
     -0.15,
     -0.45,
     -0.25,
-    0.22,
-    -0.5,
+    0.17,
+    -0.53,
     -0.05
    ],
    "look": [
@@ -480,7 +509,9 @@
    "r16_status": "(W, v06 round 16) the weight 3.5 cm more to the back foot, leaning back 5 deg more, the grip 5 cm up and 2.5 cm back (Codex round 40: pump reads from the rod only); pelvis [0, 0, -0.10] reached 0.992 with the back leg",
    "r17_status": "(W, v06 round 17) the pelvis 2 cm up with straighter knees (as far as the back leg's reach lets: 0.98), leaning back 4 deg more, the grip 3.5 cm back to the lower chest (Codex round 41: the pump from the arms only)",
    "pelvis_status": "(W, v06 round 24, Codex on game round 43: the back knee too bent at the pump's top) the pelvis 0.5 cm higher and 5 cm forward (was [0, -0.005, -0.07]): both legs at reach ~0.973",
-   "rod_at_status": "(W, v06 round 26, Codex on 10: the pump top read from the rod angle alone) the hands 7 cm higher, the rod angle kept"
+   "rod_at_status": "(W, v06 round 26, Codex on 10: the pump top read from the rod angle alone) the hands 7 cm higher, the rod angle kept",
+   "r45_status": "(round 45, Codex on game 61: the pump's top 6/10) the rod 10 deg higher, the hands 3 cm higher, the chest 5 deg further back",
+   "r46_status": "(round 46, Codex on game 62: fight_pump 6/10) the left elbow's pole 5 cm in and 3 cm lower"
   },
   "land": {
    "rod_at": [
@@ -615,8 +646,8 @@
   "reach_drag": {
    "rod_at": [
     -0.18,
-    1.1,
-    0.37
+    1.08,
+    0.33
    ],
    "rod_ypr": [
     10,
@@ -655,8 +686,8 @@
   "tip_gain": 1.3,
   "pivot_to_tip_m": 2.9,
   "back_pitch": [
-   107,
-   125
+   110,
+   129
   ],
   "release_pitch": 62,
   "follow_pitch": 25,
@@ -666,9 +697,9 @@
   "settle_seconds": 0.7,
   "index_open": 0.04,
   "seat_back": [
-   -0.2,
-   1.7,
-   -0.05
+   -0.165,
+   1.68,
+   -0.023
   ],
   "seat_release": [
    -0.195,
@@ -676,9 +707,9 @@
    0.5
   ],
   "seat_follow": [
-   -0.17,
-   1.3,
-   0.46
+   -0.16,
+   1.5,
+   0.56
   ],
   "torso_back": [
    -20,
@@ -698,7 +729,7 @@
   "pelvis_back": [
    0.0,
    -0.055,
-   -0.145
+   -0.19
   ],
   "pelvis_release": [
    0.0,
@@ -708,7 +739,7 @@
   "pelvis_follow": [
    0.0,
    -0.06,
-   0.07
+   0.17
   ],
   "wrist_status": "(W, v06 round 2) the palm on top of the seat (grips.right_seat) cocks the right wrist back when the rod is high: round 1 extension 62-67 deg (QA 60) at the backswing of p70/p100 and the side cast, 61 at the strike's top. The backswing at full power 34 deg past the vertical (back_pitch 124, was 130: the reference shows ~35 at its 50 %), the strike's top 70 deg (was 75), and the casts and the strike solve the rod's roll about its blank on a 40 deg scale (pose_solver.scale_roll_deg; 15 elsewhere)",
   "codex_status": "(W, Codex's review of the v05 poses in the game, build 29: reviews/angler_v05_pozycje_codex_build29) the backswing's grip by the right ear, the weight back then over the front foot, the strike's own peak (strike_top), the fight's pelvis back, the pump with the legs, the landing's reach low and forwards, the drag's head less bowed, the left elbow nearer the ribs",
@@ -802,7 +833,22 @@
   },
   "sequence_status": "(W, v06 round 31, the anatomy rules' E: proximal to distal) the weight shift leads (a fifth of it done in the pause, smoothstep to the release), the trunk's speed peaks at 54 % of the stroke, the hand's at 61 % (still at 40 % of a u^2 profile's speed at the release), the rod's swing u^2 (its speed at the release unchanged, so the stroke's time too). Round 29: everything at full speed at the release, the shoulder outran the hand, the elbow bent 62 -> 94 deg through the stroke and straightened only after the release (its peak 7-10 frames after the wrist's flick), the pelvis started 3-4 frames after the shoulder",
   "seat_status": "(W, v06 round 37, the anatomy rules' A and E) the reel seat at the release 50 cm out (was 59) and through the follow-through at [-0.17, 1.30, 0.46] (was 1.41 high, 66 cm out): pushed 48-49 cm in front of the shoulder the nearly straight arm aimed forwards and down, the humerus turned 88-93 deg inwards (QA 70); seat_mix 1 (was 0.6): the elbow's extension peaks earlier in the stroke. A/B on the three overhead casts: 33 -> 26 FAIL",
-  "backswing_status": "(W, v06 round 39) overhead casts: the backswing's reel seat higher and behind the head (seat_back [-0.20, 1.70, -0.05]) and the left hand going straight from the butt to the knob (no left_follow stop by the hip: the hand stopped there and set off again, D step-stop-step and a 3 cm jerk in every overhead cast); A/B 26 -> 21 FAIL on p35/p70/p100 (the higher backswing alone 29, no stop alone 28); the side cast keeps its own"
+  "backswing_status": "(W, v06 round 39) overhead casts: the backswing's reel seat higher and behind the head (seat_back [-0.20, 1.70, -0.05]) and the left hand going straight from the butt to the knob (no left_follow stop by the hip: the hand stopped there and set off again, D step-stop-step and a 3 cm jerk in every overhead cast); A/B 26 -> 21 FAIL on p35/p70/p100 (the higher backswing alone 29, no stop alone 28); the side cast keeps its own",
+  "left_follow": [
+   0.2,
+   0.8,
+   0.28,
+   0.0,
+   -1.0,
+   0.15,
+   -1.0,
+   0.0,
+   0.0
+  ],
+  "left_free_share": 0.55,
+  "left_follow_hold": false,
+  "r45_status": "(round 45, Codex on game 61: 05 the follow-through 6/10) the right hand 13 cm higher and 6 cm further forward, the pelvis 6 cm over the front leg, the left hand 9 cm back towards the hip",
+  "r46_status": "(round 46, Codex on game 62: 03 the backswing 7/10; QA: the left arm 32 mm in the thigh after r45's follow) the right hand 6 cm towards the right temple at the backswing's top; the left hand's follow 4 cm out and back from the hip"
  },
  "qa": {
   "status": "(W) limits set before the clips were measured (2026-12-09)",
@@ -961,8 +1007,257 @@
     "status": "rule G, a free hand (left_w free >= 0.99): each long finger's MCP, PIP, DIP within these bands round the table's rest 30/40/25 (a relaxed hand's curl changes by ~20 deg with the wrist: tenodesis), MCP abduction against the rest pose <= abd (not spread), and DIP within dip_pip of 2/3 PIP (the joints' coupling without load). The order MCP -> PIP -> DIP while closing is not checked: the factory blends whole grip shapes, so a finger's three joints move together in one blend"
    },
    "thumb_on_gear_mm": 1.5,
-   "thumb_on_gear_status": "rule G: while the right seat grip holds (seat >= 0.99) the right thumb's last segment lies on the gear (signed distance <= the QA's contact_mm), not in the air"
-  }
+   "thumb_on_gear_status": "rule G: while the right seat grip holds (seat >= 0.99) the right thumb's last segment lies on the gear (signed distance <= the QA's contact_mm), not in the air",
+   "height": {
+    "clips": [
+     "hold_idle",
+     "reel_loop",
+     "bail_close_crank",
+     "drag_tighten",
+     "drag_loosen",
+     "fight_hold",
+     "fight_pump",
+     "strike"
+    ],
+    "elbow_below_shoulder_m": 0.15,
+    "reel_above_pelvis_m": {
+     "default": 0.15,
+     "fight_hold": 0.3,
+     "fight_pump": 0.3
+    },
+    "hand_r_above_pelvis_m": {
+     "default": 0.28,
+     "fight_hold": 0.43,
+     "fight_pump": 0.43
+    },
+    "status": "(W, v06 round 40) rule I of docs/FishingEquipmentFactory/ANATOMIA_REGULY_RUCHU.md (the user on game round 54: 'why are the elbows still so high?'): in the holding, reeling and fighting clips the elbows at least 15 cm under the shoulders, the reel's mount no higher than 15 cm over the pelvis (the waist; 30 cm in the fight: the rod up to the fish, the reel at the belly); the game's trace has the joints, not the reel: the right hand, 13 cm over the reel's mount, 28 / 43 cm",
+    "upperarm_vertical_max_deg": 35.0,
+    "elbow_side_max_m": 0.12,
+    "chest_half_depth_m": 0.1,
+    "hold_until_s": {
+     "strike": 0.12
+    },
+    "angle_status": "(W, v06 round 41, the coordinator correcting rule I: an elbow 19.5 cm under the shoulder of a 31 cm upper arm is the arm 51 deg out, still visibly raised; holding a rod by the hip the upper arm hangs 15-35 deg from the vertical with the elbow at the torso's side) the upper arm within 35 deg of the vertical, the elbow within 12 cm (horizontal) of the torso's side: outward of the shoulder joint, or ahead/behind it beyond half the chest's depth (10 cm, an adult chest 20-23 cm deep); the strike only while it holds (to the cock, 0.12 s); the casts, cast_prep and land_hand without the rule; written before measuring"
+   },
+   "gear": {
+    "mm": 1.0,
+    "deg": 0.5,
+    "status": "(W, game round 56, the coordinator after the user saw a reel off its rod) in every frame of every clip and transition, on every traced body: the reel's foot within 1 mm of the rod's ReelMount and turned as the rod within 0.5 deg; the crank on its HandlePivot (1 mm) turning only about its axis (0.5 deg), the knob on its circle (1 mm), the bail on its BailPivot (1 mm) turning only about its axis (0.5 deg); written before measuring"
+   }
+  },
+  "posture": {
+   "status": "(W, v06 round 41, the extended control asked for by the user through the coordinator: 'kontrola ma sprawdzać dokładnie wszystko'; tools/angler_factory/anim_posture.py) limits written from the reference (wzor_sheet_postawa: feet 0.45-0.5 m fore and aft, the front knee slightly bent, the torso straight leaning a little forwards, the right hand on the reel's foot ~0.3 m before the chest, the elbow by the side, the rod ~14 deg over the horizon, the butt under the forearm, the left hand on the crank; zarzut50/100; the user's rules of 2026-12-11) before any clip was measured against them",
+   "groups": {
+    "hold": [
+     "hold_idle",
+     "reel_loop",
+     "bail_close_crank",
+     "drag_tighten",
+     "drag_loosen"
+    ],
+    "fight": [
+     "fight_hold",
+     "fight_pump"
+    ],
+    "strike": [
+     "strike"
+    ],
+    "prep": [
+     "cast_prep"
+    ],
+    "cast": [
+     "cast_overhead_p35",
+     "cast_overhead_p70",
+     "cast_overhead_p100",
+     "cast_side_p70"
+    ],
+    "other": [
+     "bail_close_hand",
+     "land_hand"
+    ]
+   },
+   "P": {
+    "rod_pitch_deg": {
+     "hold": [
+      0,
+      35
+     ],
+     "fight": [
+      20,
+      80
+     ]
+    },
+    "rod_yaw_max_deg": 30,
+    "butt_forearm_max_m": {
+     "default": 0.13,
+     "fight_hold": 0.1,
+     "fight_pump": 0.1
+    },
+    "shrug_max_m": {
+     "hold": 0.03,
+     "fight": 0.05
+    },
+    "lean_fwd_deg": {
+     "hold": [
+      -5,
+      20
+     ],
+     "fight": [
+      -25,
+      20
+     ],
+     "strike": [
+      -25,
+      20
+     ],
+     "prep": [
+      -5,
+      25
+     ],
+     "other": [
+      -10,
+      35
+     ]
+    },
+    "lean_side_max_deg": 10,
+    "head_pitch_deg": {
+     "hold": [
+      -35,
+      10
+     ],
+     "fight": [
+      -40,
+      15
+     ],
+     "drag": [
+      -65,
+      10
+     ]
+    },
+    "gaze_rod_max_deg": 35,
+    "feet_apart_m": [
+     0.3,
+     0.7
+    ],
+    "stagger_m": [
+     0.25,
+     0.6
+    ],
+    "hips_between": [
+     0.15,
+     0.85
+    ],
+    "reel_ahead_m": {
+     "hold": [
+      0.2,
+      0.55
+     ],
+     "fight": [
+      0.05,
+      0.55
+     ]
+    },
+    "free_still_ms": 0.3,
+    "free_hand_over_pelvis_m": [
+     -0.4,
+     0.05
+    ],
+    "free_hand_thigh_m": 0.25,
+    "head_pitch_status": "(W, round 41) while turning the drag knob (drag_*) the angler looks down at the knob on the reel's front (~50-60 deg under the eyes), so those clips take [-65, 10]; the free-hand rule P10 leaves out land_hand (its free channel is the reach for the fish)",
+    "butt_forearm_status": "(the user, 2026-12-12, relayed by the coordinator: \"Dolnik obok, 13 cm\") P3 8 cm -> 13 cm in hold_idle, reel_loop, drag_tighten/loosen and bail_close_crank (the butt beside the forearm: with the knuckle line 45 deg off the handle the wrist stays in rule A only so), 10 cm in fight_hold/fight_pump (the butt pressed to the forearm in the fight); rule A of the wrist unchanged"
+   },
+   "K": {
+    "thumb_top_max_deg": 60,
+    "leg_z_m": [
+     -0.016,
+     -0.03
+    ],
+    "leg_tol_m": 0.003,
+    "knob_opposition_min_deg": 90,
+    "body_capsules": [
+     [
+      "pelvis",
+      "spine_03",
+      0.15
+     ],
+     [
+      "spine_03",
+      "neck_01",
+      0.14
+     ],
+     [
+      "thigh_l",
+      "calf_l",
+      0.08
+     ],
+     [
+      "thigh_r",
+      "calf_r",
+      0.08
+     ],
+     [
+      "calf_l",
+      "foot_l",
+      0.055
+     ],
+     [
+      "calf_r",
+      "foot_r",
+      0.055
+     ],
+     [
+      "upperarm_l",
+      "lowerarm_l",
+      0.05
+     ],
+     [
+      "upperarm_r",
+      "lowerarm_r",
+      0.05
+     ]
+    ],
+    "water_ahead_m": 12.0,
+    "line_check_m": 2.5,
+    "hang_m": 0.4,
+    "rod_ground_min_m": 0.05
+   },
+   "M": {
+    "event_frames": 2,
+    "index_line_m": 0.02
+   },
+   "T": {
+    "release_after_peak_s": [
+     -0.1,
+     0.15
+    ],
+    "event_s": 0.1,
+    "grab_speed_ms": 0.3,
+    "joints": [
+     "pelvis",
+     "Head",
+     "lowerarm_l",
+     "lowerarm_r",
+     "hand_l",
+     "hand_r"
+    ],
+    "seam_ratio": 1.5,
+    "rest_frames": 1,
+    "rest_ms": 0.1,
+    "rest_status": "(W, v06 round 41) the boundary's speed: the first and last frame step (was three: a minimum-jerk reach of 0.45 s from rest is at 0.05 m/s after one frame, 0.22 after three)"
+   }
+  },
+  "game": {
+   "settle_s": 0.6,
+   "around_frames": 6,
+   "transition_ratio": 1.5,
+   "transition_add_ms": 0.3,
+   "camera_clear_m": 0.12,
+   "pose_m": 0.05,
+   "status": "(W, v06 round 41, the extended control) the game against the factory (game_trace.py G1-G6): the pose in the game is the clip's (hands and elbows within 5 cm against the pelvis, no IK offsets, no rod lifted), transitions without jumps (a joint at a pose change at most 1.5x the fastest round it + 0.3 m/s), each pose plays its own clip after 0.6 s, every pose shows up in the traces, in first person the hands in the view and the camera 12 cm clear of the arms, the rod's pitch within the posture rule P1"
+  },
+  "arm_leg_mm": 8.0,
+  "region_share": 0.02,
+  "extended_status": "(W, v06 round 41, the extended control) arm_leg_mm: the arms in the thighs and the legs in each other, the same limit as the arms in the torso; cloth_arm_torso_mm: the sleeves through the vest or the shirt (was only reported); region_share: the skin's triangles torn (> 1.8x and > 2 cm) or collapsed (< 0.45x and > 5 mm shorter) at each hand, forearm, upper arm and shoulder, at most 2 % of that region's triangles"
  },
  "grips": {
   "from_rod": true,
@@ -972,9 +1267,9 @@
   "right_seat": {
    "palm_roll_deg": 20.0,
    "palm_roll_status": "(W, 2026-12-10) 80 (the palm on top) -> 20 (the palm on the handle's outer side, 20 deg up): the forearm comes in from outside and the rod lies between the hand and the torso (the user); see swivel.elbow_out_status",
-   "cross_deg": 40.0,
+   "cross_deg": 45.0,
    "wrap_sign": 1.0,
-   "cross_status": "(W, v06 round 9, the Codex hand review: the right index and middle lay straight along the seat, 4-5/10 in every pose) a sweep of hold_idle (g1: cross 30/40/50/60 x lateral 0/10 mm): at 60 deg the knuckle line ran nearly across the handle, so the fingers lay along it (index 0/21/43 deg); 40 deg with the palm 10 mm further down the fingers' way round (lateral) wraps the index 58/66/46, the middle, ring and little finger fully closed, the thumb on top (0.1 mm), the wrist 35 ext / 23 ulnar in hold_idle. Before that: (W, v06 on v03m, a sweep of hold_idle over the palm's roll and the knuckle line's angle: v06_sweep) the elbow's swivel follows the least wrist bend, so the hand's attitude on the seat decides where the elbow goes. Palm 35 deg up, knuckle line 25 deg (v05): the forearm came down onto the handle from above, the elbow 8 cm over the shoulder; 35/50: the elbow at the shoulder's height in front of the chest; 35/70: the elbow out by the side but the fingers along the handle (no wrap); the fingers wrapped the other way (wrap_sign -1): the wrist flexed 63-67 deg, the elbow up again. 80/50 (the palm on top, a little to the right; the handle across the palm; the stem between the middle and ring fingers): the upper arm hangs, the elbow 25 cm under the shoulder and out to the side, the forearm along the butt (top view), the fingers wrapped (index 0/65/45, middle 52/60/42, ring 63/72/50)",
+   "cross_status": "(round 44, grip track 2026-12-12) 55 -> 45: at 55 the knuckle line lay 55 deg off the handle and the fingers fanned along it over 100 mm (Codex 4-6/10); 40 wrapped them best but left the right wrist 33-40 deg ulnar (rule A 29.8); 45 keeps the wrap (the coordinator accepted it on the stills) with the wrist 31-37 and P3 12-16 cm",
    "thumb_ahead": 0.035,
    "pre_flex": {
     "index": [
@@ -983,26 +1278,26 @@
      30
     ],
     "middle": [
-     60,
-     65,
+     72,
+     77,
      30
     ],
     "ring": [
-     60,
-     65,
+     72,
+     77,
      30
     ],
     "pinky": [
-     60,
-     65,
+     72,
+     77,
      30
     ]
    },
    "splay": {
-    "index": -3.0,
-    "middle": -6.0,
-    "ring": 6.0,
-    "pinky": 8.0
+    "index": 15.0,
+    "middle": 0.0,
+    "ring": 1.0,
+    "pinky": 2.0
    },
    "release_flex": [
     8.0,
@@ -1010,7 +1305,7 @@
     6.0
    ],
    "status": "(W) the palm on the seat's right side 35 deg up, the knuckle line 55 deg off the handle (the wrist up and back, the butt along the forearm), the reel's stem between the middle and ring fingers, the fingers closed to contact (0.8 mm), the thumb on top 35 mm ahead of the stem",
-   "thumb_height": 0.0165,
+   "thumb_height": 0.0103,
    "lateral": -0.01,
    "thumb_height_status": "(W, v06 round 14, Codex on game round 39: the thumb along the handle but off its top in every pose, lower it 3-5 mm) the thumb's target 16.5 mm over the seat's axis (was 18; at 15 its tip sank 1.3 mm into the seat's envelope and 1.55 mm in the casts, QA 1.5); fingers only (FINGER_ONLY)",
    "hook_out": 0.011,
@@ -1025,10 +1320,26 @@
    "hook_via_gain": 16.0,
    "lateral_status": "(W, v06 round 25, Codex on game rounds 43-44: the right fingers open and spread round the foot, 4-5/10 in 08-11) the palm 15 mm higher round the handle (was +5 mm): the fingers' loop closed round the handle (seen from the tip it hung 2-3 cm under it, round the reel's leg)",
    "hook_along_status": "(W, v06 round 21) with the palm 5 mm higher round the seat the index fell 10.7 mm short of the roller and its tip went 4.7 mm into the bail's wire (QA 1.5): the target 6 mm along the line towards the first guide (hook_along; 9 mm missed it again) reaches it within 1.3 mm, the way out and back 12 mm further along (hook_via [6, 12, 30] mm: 13.7 mm clear of the wire), 0.66 mm at the hook; a sweep of 12 variants (hook_out 8/14 mm, hook_up +-4 mm, the via 6 mm higher / 4 mm out / gain 24)",
-   "stem_offset": 0.01,
+   "stem_offset": 0.005,
    "lift_deepest": true,
    "stem_offset_status": "(W, v06 round 25) the middle-ring gap 10 mm ahead of the stem (the fingers' second joints): with the palm higher and the gap over the stem the ring finger hung straight down at the bail's sweep (4/15/12 deg); from 10 mm on it closes round the foot behind the stem",
-   "lift_deepest_status": "(W, v06 round 25) the hand lifted off by its deepest skin as well (the index's knuckle on the seat's front hood, 2.6 mm in before the lift)"
+   "lift_deepest_status": "(W, v06 round 25) the hand lifted off by its deepest skin as well (the index's knuckle on the seat's front hood, 2.6 mm in before the lift)",
+   "fingers_status": "(W, game 59 Codex: the lower fingers 10-15 deg open, the thumb 3-5 mm over the top) pre_flex of the middle/ring/pinky +12 deg, thumb_height 16.5 -> 12.5 mm",
+   "settle": {
+    "fingers": [
+     "index",
+     "middle",
+     "ring",
+     "pinky"
+    ],
+    "step_deg": 4.0,
+    "min_gap_mm": 0.1,
+    "iters": 40
+   },
+   "palm_to_mcp": 0.3,
+   "palm_to_mcp_status": "(round 44) the handle 30 % of the way from the palm's middle to the middle/ring MCP line: on the palm's middle the fingers began past the handle and only hooked it; 60-100 % closed the index into the air over the handle",
+   "splay_status": "(round 44) index 15 deg towards the middle (gap 40 -> 23 mm), others 0/1/2",
+   "settle_status": "(round 45, Codex on game 61: middle and ring 10-15 deg more closed in 03/04/08/11) settle down to 0.1 mm clear, the pinky too"
   },
   "left_butt": {
    "y": -0.27,
@@ -1164,9 +1475,9 @@
     -0.408
    ],
    "palm_dir": [
-    0.7605,
-    -0.6448,
-    0.0768
+    0.9213,
+    -0.3805,
+    0.0801
    ],
    "dir_status": "(W, v06 round 2, the user: the left arm set badly) the hand's attitude on the knob decides where the elbow swivels (the least wrist bend). v05's fingers right and down ([0.72, 0.16, -0.68], the palm right and up) put the forearm leftwards and up from the hand: the elbow in front of the chest at 1.27 m, the upper arm 67 deg off vertical, the forearm going down to the knob. The fingers forwards and right, a little down, the palm towards the reel and up (thumb on top, a handshake's forearm): hold_idle's upper arm 15 deg off vertical, the elbow 25 cm under the shoulder by the left side, the forearm forwards and in to the knob as in the reference (v06_knobE1)",
    "index_gap": -0.002,
@@ -1196,13 +1507,18 @@
    ],
    "pad_x_status": "(W, v06 round 14) a pad touching the knob less than 3 mm from its free end costs 2 points a mm in the pair's choice",
    "pad_face": [
-    0.002,
-    1.0
+    0.0035,
+    3.0
    ],
-   "pad_face_status": "(W, v06 round 15) a pad less than 2 mm off the knob's middle plane on its own side costs a point a mm in the pair's choice"
+   "pad_face_status": "(W, v06 round 40) the pads at least 3.5 mm off the knob's middle plane (weight 3): the thumb pressed the knob's free end (x -11.3, y -1.7 mm) and Codex saw no thumb opposite the index; now the thumb on the back face (x -6.5, y -2.4); blind Codex A/B on 01/07/09, two runs: left hand 5.17 -> 6.5 (the right hand, unchanged, scored the same)",
+   "w_dir": [
+    0.2,
+    0.1
+   ],
+   "w_dir_status": "(round 44) the pinch's palm/finger direction weights 0.6/0.3 -> 0.2/0.1 and palm_dir [0.76,-0.64,0.08] -> [0.92,-0.38,0.08]: the old weights held the palm within 0-1 deg of a direction tilted to the thumb's face, so the pads ended 3-5 mm off their targets on the knob's edge (K3 52 deg); now 109 deg"
   },
   "left_drag": {
-   "pinch_deg": -90.0,
+   "pinch_deg": -120.0,
    "rim_back": 0.004,
    "index_start": [
     40,
@@ -1244,7 +1560,10 @@
    ],
    "turn_check_deg": 63.0,
    "pad_in": 0.0009,
-   "tuck_status": "(W, v06 round 9, Codex: the free fingers reached over the spool and the bail) middle, ring and little finger tucked 45/55/35 -> 70/85/60"
+   "tuck_status": "(W, v06 round 9, Codex: the free fingers reached over the spool and the bail) middle, ring and little finger tucked 45/55/35 -> 70/85/60",
+   "pinch_status": "(round 44) -90 -> -135: at -90 the thumb stood nearly straight over the spool and the index sank 0.9 mm into it; at -135 both pads lie on the knob's rim (-0.4/-0.5 mm), nothing in the spool",
+   "rim_back_status": "(round 45, Codex on game 61: the fingers ahead of the spool's face) the pads 10 mm back on the knob's rim (was 4)",
+   "r46_status": "(round 46, Codex on game 62: the hand under the knob, contact unclear) the pads back to 4 mm behind the face (10 mm put the thumb 7.6 mm into the bail wire on the way in) and the pinch 15 deg nearer the top (-135 -> -120)"
   },
   "left_bail": {
    "roll_deg": 0.0,
@@ -1413,7 +1732,7 @@
     "hook_hold": 0.8,
     "hold": 1.05,
     "bail_on": 1.45,
-    "bail_open": 1.7,
+    "bail_open": 1.85,
     "butt": 2.35,
     "end": 2.5
    },
@@ -1442,7 +1761,8 @@
    "transit_status": "(W, v06 round 38) from the open bail to the butt the hand 10 cm out (lift_butt, was 7) and further out to the side (away_butt [-0.7, 0.1, -0.7], was [-0.3, 0.15, -0.95]): the open bail's wire ran through the forearm (up to 12 mm) and the clearance search threw the hand 123 mm in a frame",
    "knee_max_deg": 22.0,
    "leg_reach_max": 0.972,
-   "legs_status": "(W, v06 round 38) knees to 22 deg and the legs to 0.972 of their length in this clip: the knee reached 25 deg (QA 25) as the body leaned to the reel; A/B: cast_prep 15 -> 12, bail_close_hand 10 -> 7 (globally it cost cast_side and strike 3)"
+   "legs_status": "(W, v06 round 38) knees to 22 deg and the legs to 0.972 of their length in this clip: the knee reached 25 deg (QA 25) as the body leaned to the reel; A/B: cast_prep 15 -> 12, bail_close_hand 10 -> 7 (globally it cost cast_side and strike 3)",
+   "r46_status": "(round 46, Codex on game 62: 02 at 80 % the left hand low and away from the bail) the bail open 0.15 s later, the hand leaves it later"
   },
   "cast_overhead_p35": {
    "swivel": {
@@ -2186,7 +2506,7 @@
    "kind": "drag",
    "turn_deg": 45.0,
    "catch_offset_deg": 25.0,
-   "lift": 0.04,
+   "lift": 0.02,
    "away": [
     -0.8,
     0.4,
@@ -2210,7 +2530,7 @@
    "kind": "drag",
    "turn_deg": -36.0,
    "catch_offset_deg": 16.0,
-   "lift": 0.04,
+   "lift": 0.02,
    "away": [
     -0.8,
     0.4,
@@ -2352,25 +2672,25 @@
    "lift": 0.03,
    "free": {
     "reach": [
-     0.21,
-     1.0,
-     0.44,
-     0.0,
+     0.09,
+     0.98,
+     0.35,
+     -0.25,
      -0.5,
      1.0,
-     -1.0,
-     0.0,
+     -0.866,
+     0.5,
      0.0
     ],
     "grab": [
-     0.2,
-     0.85,
-     0.5,
-     0.0,
+     0.08,
+     0.91,
+     0.41,
+     -0.25,
      -0.6,
      1.0,
-     -1.0,
-     0.0,
+     -0.866,
+     0.5,
      0.0
     ]
    },
@@ -2381,12 +2701,14 @@
     "end": 2.2
    },
    "pre_grab": [
-    0.2,
-    0.7
+    0.45,
+    0.8
    ],
    "grab_status": "(W, v06 round 9, Codex 3/10: an open flat hand at the grab) the hand 6 cm lower and 4 cm further forward at the grab; the fingers shaped on the way (pre_grab: 35 % of grab_flex at the reach, 60 % at the grab, closed by the end)",
    "free_status": "(W, v06 round 21, Codex on game round 42: the left hand low and pinching at 60 % of the landing, 6/10) the reach 8 cm higher (y 0.92 -> 1.0, by the hip) and the grab 6 cm higher (0.79 -> 0.85), the fingers less closed on the way (pre_grab 0.35/0.8 -> 0.2/0.7 of grab_flex)",
-   "knee_max_deg": 40.0
+   "knee_max_deg": 40.0,
+   "r45_status": "(round 45, Codex on game 61: land_hand 6/10) the left hand 12 cm towards the body's axis at the hip's height",
+   "r46_status": "(round 46, Codex on game 62: land_hand 6/10) the left hand 9 cm back towards the hip"
   }
  },
  "v06_round11_status": "(W, v06 round 11, the Codex review of game round 38) the right elbow at the shoulder's height in hold/reel/drag/bail close/cast end (6-7/10): a sweep of the palm's roll (e1/e2: 0-35 deg) dropped the elbow only with the fingers straight down the stem; lowering the seat (e3) dropped it 14-16 cm with the grip kept, so hold 1.15 -> 1.08 m, 2 cm further out, wait and reach_drag likewise; the casts' weight shift (pelvis back over the rear foot, forwards through the release and follow), the backswing's hand 10 cm back by the ear and the rod 2 deg further back; the strike higher and nearer the shoulder, the fight's hips back, the pump's top higher and nearer the chest, the landing hand 9 cm lower and 6 cm further out with the hips over the front foot",
@@ -2413,5 +2735,9 @@
  },
  "track_rest_ends": true,
  "track_rest_ends_status": "(W, v06 round 36) clips that are not loops start and end at rest: no slope at their first and last keys (bail_close_hand's left hand left the knob at full speed in frame 0, jerk 11x the median)",
- "v06_round37_status": "(W, v06 round 39) the spec of the V0.6 candidate X:/Gra/angler-factory-builds/v06r39 (QA 73 FAIL, Codex elbow motion 8-9/10 in every clip): the candidate joins each clip at its best round (assembled_from in its clips.json; tools/angler_factory/anim_best.py, anim_assemble.py)"
+ "track_loop_wrap_pchip": true,
+ "track_loop_wrap_pchip_status": "(W, v06 round 40) loops' channels with a hold or one way: the monotone cubic on the keys repeated a period either way (two-sided slopes at the seam); A/B on the four loops 9 -> 8 FAIL (fight_pump 5 -> 4)",
+ "r43_left_arm_status": "(W, v06 round 43, Codex on game 60: the left arm 37-42 deg from the vertical in drag_tighten/loosen and fight_pump's top, elbow 12.7 cm out) pump_high's seat 6 cm lower and 3.5 cm further out, 4 deg less lift (reel 38.7 cm over the pelvis, QA 30); reach_drag's seat 2 cm lower and 4 cm nearer; pose_solver.rules.weight 3 (was 1)",
+ "r43_drag_lift_status": "(W, v06 round 43, A/B ab43b: C1's drag_loosen left arm 37 deg at 1.06 s, the hand on its way back from the drag knob, 15.7 cm ahead of the shoulder) the left hand lifted 2 cm (was 4) between the knobs",
+ "r43_cast_status": "(W, v06 round 43, Codex on game 60: 03 rod 5-10 deg further back, pelvis 4-6 cm back; 05 right hand 12-18 cm higher and 5-10 forward, left hand by the hip, pelvis 5-8 cm forward; 11 the left hand 5-8 cm higher, turned ~30 deg up and in, half closed) back_pitch +3/+4, pelvis_back 4.5 cm back, the left hand passes the hip (left_follow, round 27's place) at 55 % of the way to the follow-through's end without a stop (left_follow_hold false), seat_follow 7 cm up and 4 cm out (round 37's 1.41/0.66 turned the humerus in 88-93 deg), pelvis_follow 4 cm forward; land_hand's free hand 4-6 cm up, palm 30 deg up, fingers 0.25 in, pre_grab 0.45/0.8; A/B ab43: C2 vs C1 land_hand 9 -> 7 FAIL, cast_overhead_p70 4 -> 3"
 }

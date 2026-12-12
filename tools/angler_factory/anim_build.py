@@ -1558,7 +1558,8 @@ class Builder:
         if "rod_yaw_max_deg" in pp:
             out["yaw"] = pp["rod_yaw_max_deg"] * m
         if "butt_forearm_max_m" in pp:
-            out["butt_m"] = pp["butt_forearm_max_m"] * m
+            import anim_posture as ap_
+            out["butt_m"] = ap_.butt_limit(pp, name) * m
         return out
 
     def aim_cost(self, e, x, aim, lim):
@@ -1627,7 +1628,8 @@ class Builder:
         P = (qa.get("posture") or {})
         grp = next((g for g, ns in (P.get("groups") or {}).items() if name in ns), "other")
         if grp in ("hold", "fight") and P.get("P"):
-            out["butt_m"] = P["P"]["butt_forearm_max_m"] * m
+            import anim_posture as ap_
+            out["butt_m"] = ap_.butt_limit(P["P"], name) * m
             out["shrug_m"] = P["P"]["shrug_max_m"][grp] * m
         if P.get("P") and grp in P["P"].get("reel_ahead_m", {}):
             lo_, hi_ = P["P"]["reel_ahead_m"][grp]
