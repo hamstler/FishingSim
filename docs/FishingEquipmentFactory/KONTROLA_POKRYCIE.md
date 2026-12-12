@@ -69,6 +69,10 @@ Codexa, bo nikt nie mierzył wysokości. Ta macierz pilnuje, żeby nie było wi�
 
 | aspekt | fabryka (automat) | gra (automat) | Codex | nie sprawdzane |
 |---|---|---|---|---|
+| montaż: stopka kołowrotka na ReelMount wędki (≤ 1 mm) i kołowrotek obrócony jak wędka (≤ 0,5°), w każdej klatce każdego klipu i przejścia (od 2026-12-12, użytkownik zobaczył kołowrotek poza wędką) | ten sam montaż w klipach (anim_core.place_on: tylko przesunięcie) | M0 na każdym ciele gracza i NPC (`AnglerMotion.GearError`: mierzone są części na ekranie, nie węzły klipu); brak kolumn = FAIL | zbliżenia z boku z punktami (`gear_points.py`) | |
+| korbka na HandlePivot (≤ 1 mm), obrót tylko wokół osi korbki (≤ 0,5°), gałka KnobPivot na swoim okręgu (≤ 1 mm) | osie z modelu kołowrotka | M0 | zbliżenia z boku z punktami | |
+| kabłąk na BailPivot (≤ 1 mm), obrót tylko wokół osi kabłąka na rotorze (≤ 0,5°) | osie z modelu kołowrotka | M0 | zbliżenia z boku z punktami | |
+| jedna wędka na ciele: wędka z FPP (przy kamerze) rysowana tylko w kamerze gracza | – | zbliżenia „szerokie” (1,4 m) każdego ciała: druga wędka w pobliżu widoczna | Q12 (zdjęcia gry) | |
 | korba tylko do przodu | M1 (wszystkie klipy) | G1, G3 (klip z fabryki) | fabryka B | |
 | kabłąk otwarty lub zamknięty zgodnie ze zdarzeniami | M2 | G3 | fabryka B | |
 | palec podbiera żyłkę przed rzutem | M4 (palec przy rolce przy `line_picked`, kształt „hold” do wypuszczenia, „release” po nim) | – | fabryka B | |

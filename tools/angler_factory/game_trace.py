@@ -45,6 +45,16 @@ JOINTS = ("pelvis", "spine_03", "neck_01", "clavicle_l", "upperarm_l", "lowerarm
           "upperarm_r", "lowerarm_r", "hand_r")
 
 
+# the gear's assembly per frame (AnglerMotion.GearError, game round 56): the reel's foot from the rod's ReelMount and the reel's
+# turn against the rod, the crank from its HandlePivot and off its axis, the knob off its circle, the bail from its BailPivot and
+# off its axis
+GEAR_COLS = ("mount_mm", "mount_deg", "crank_mm", "crank_deg", "knob_mm", "bail_mm", "bail_deg")
+GEAR_TEXT = {"mount_mm": "M0 the reel's foot on the rod's ReelMount", "mount_deg": "M0 the reel turned as the rod",
+             "crank_mm": "M0 the crank on its HandlePivot", "crank_deg": "M0 the crank turning only about its axis",
+             "knob_mm": "M0 the knob on its circle round the crank's axis", "bail_mm": "M0 the bail on its BailPivot",
+             "bail_deg": "M0 the bail turning only about its axis"}
+
+
 def unit(v):
     n = np.linalg.norm(v, axis=-1, keepdims=True)
     return v / np.maximum(n, 1e-12)
@@ -62,7 +72,7 @@ def load(path):
     for j in ("rod", "rodup", "cam"):
         if rows and f"{j}_x" in rows[0]:
             P[j] = np.array([[-float(r[f"{j}_x"]), float(r[f"{j}_y"]), float(r[f"{j}_z"])] for r in rows])
-    for j in ("hr_vx", "hr_vy", "hl_vx", "hl_vy"):
+    for j in ("hr_vx", "hr_vy", "hl_vx", "hl_vy") + GEAR_COLS:
         if rows and j in rows[0]:
             P[j] = np.array([float(r[j]) for r in rows])
     return t, frame, pose, clips, P
@@ -213,6 +223,23 @@ def game_checks(paths, lim, build):
                         dev, wj = d, j
                 put(f"G1 the pose = the clip: hands and elbows against the pelvis within {gl['pose_m'] * 100:.0f} cm ({who})",
                     dev - gl["pose_m"], f"{wj} {dev * 100:.1f} cm off {nm} at {tt:.2f} s", at(i))
+        # M0: the gear's assembly in every frame of every clip and transition (the coordinator, 2026-12-12: the user saw a
+        # reel off its rod); a trace without the columns is a failure, never a pass
+        ml = lim.get("gear")
+        if ml:
+            for c in GEAR_COLS:
+                cap = ml["mm"] if c.endswith("_mm") else ml["deg"]
+                unit_ = "mm" if c.endswith("_mm") else "deg"
+                key = f"{GEAR_TEXT[c]} within {cap:g} {unit_} ({who})"
+                if c not in P:
+                    put(key, 1e3, "not measured: the trace has no gear columns", at(0))
+                    continue
+                v = P[c]
+                if np.isnan(v).all():
+                    put(key, 1e3, "not measured: no factory gear on this body", at(0))
+                    continue
+                i = int(np.nanargmax(v))
+                put(key, float(v[i]) - cap, f"{v[i]:.2f} {unit_}", at(i))
     missing = [p for p in POSE_CLIPS if p not in seen]
     put("G4 every game pose shows up in the traces", float(len(missing)), "missing: " + (", ".join(missing) or "none"),
         dict(trace="all", frame=-1, t=0.0, pose="", clips=""))
@@ -389,6 +416,7 @@ def main():
         glim = dict(full["qa"])
         glim["game"] = dict(full["qa"]["game"], spec=a.spec)
         glim["posture_pitch"] = full["qa"].get("posture", {}).get("P", {}).get("rod_pitch_deg", {})
+        glim["gear"] = lim.get("gear")
         g = game_checks(a.traces, glim, a.build)
         print("== the game against the factory (G)")
         for k, w in sorted(g.items()):
