@@ -183,6 +183,17 @@ def main():
     W0 = rig.world(rig.pose())
     B, _ = rig.skin(W0, mesh)
     e_rest = np.stack([np.linalg.norm(B[I[:, p]] - B[I[:, q]], axis=1) for p, q in ((0, 1), (1, 2), (2, 0))], 1)
+    # (the extended control, 2026-12-12) the joints' regions for the skin's deformation: a triangle belongs to a region
+    # when all three corners lean >= 0.5 on its bones (hand with the fingers, forearm, upper arm, shoulder)
+    REGIONS = {"hand": ("hand", "thumb", "index", "middle", "ring", "pinky"), "forearm": ("lowerarm",),
+               "upperarm": ("upperarm",), "shoulder": ("clavicle",)}
+    reg_tris = {}
+    for s_ in "lr":
+        for rn, pre in REGIONS.items():
+            v_ = share(pre, s_) >= 0.5
+            t_ = np.where(v_[I].all(1))[0]
+            if len(t_):
+                reg_tris[f"{rn}_{s_}"] = t_
     body = rig.mesh("Body")
     hands = {s: ac.Hand(rig, s) for s in "lr"}
     hand_ids = {s: hands[s].verts for s in "lr"}
@@ -223,11 +234,19 @@ def main():
     import rig_qa as rq  # noqa: E402
     an = rq.Animations("M")
     cloth_idle = 0.0
+    idle_torn, idle_shrunk = {}, {}
     for tt in np.linspace(0.0, 2.4, 6):
         Wi = rig.world([np.asarray(x, np.float64) for x in an.sample(model, "Idle_Loop", float(tt), 1.0)])
         Pi, Ni = rig.skin(Wi, mesh)
         ci = qa.contacts(Pi, Ni, part, keys)
         cloth_idle = max(cloth_idle, ci.get("arm_l>torso", {}).get("max_mm", 0.0), ci.get("arm_r>torso", {}).get("max_mm", 0.0))
+        # the skin's regions in the same standing idle (arms down: the rest is the T-pose, so the armpits fold there too)
+        ei = np.stack([np.linalg.norm(Pi[I[:, p]] - Pi[I[:, q]], axis=1) for p, q in ((0, 1), (1, 2), (2, 0))], 1)
+        ti = ((ei > qa.STRETCH * e_rest) & (ei - e_rest > 0.02)).any(1)
+        si = ((ei < qa.SHRINK * e_rest) & (e_rest - ei > 0.005)).any(1)
+        for rk, t_ in reg_tris.items():
+            idle_torn[rk] = max(idle_torn.get(rk, 0.0), float(ti[t_].mean()))
+            idle_shrunk[rk] = max(idle_shrunk.get(rk, 0.0), float(si[t_].mean()))
 
     names = a.clips.split(",") if a.clips else list(info["clips"])
     report = {}
@@ -241,7 +260,7 @@ def main():
                  arm_into=dict(r=(0.0, "", -1), l=(0.0, "", -1)),
                  right_palm_gap_mm=[], knob_pinch_mm=[], knob_fingers_vs_moving_mm=0.0, reach_r=0.0, reach_l=0.0,
                  legs=0.0, wrist=dict(r=[0, 0, 0, 0], l=[0, 0, 0, 0]), foot_slide_mm=0.0, soles_mm=[1e9, -1e9],
-                 frames=len(idx), thumb_gear_mm=(-99.0, -1))
+                 frames=len(idx), thumb_gear_mm=(-99.0, -1), region_torn={}, region_shrunk={}, arm_leg_mm=(0.0, "", -1))
         feet0 = None
         for f in idx:
             local = remap(fr["local"][f].astype(np.float64))
@@ -250,6 +269,22 @@ def main():
             e = np.stack([np.linalg.norm(P[I[:, p]] - P[I[:, q]], axis=1) for p, q in ((0, 1), (1, 2), (2, 0))], 1)
             torn = ((e > qa.STRETCH * e_rest) & (e - e_rest > 0.02)).any(1)
             r["stretch_share"] = max(r["stretch_share"], float(torn.mean()))
+            shrunk = ((e < qa.SHRINK * e_rest) & (e_rest - e > 0.005)).any(1)
+            for rk, t_ in reg_tris.items():
+                vt, vs = float(torn[t_].mean()), float(shrunk[t_].mean())
+                if vt > r["region_torn"].get(rk, (0.0, -1))[0]:
+                    r["region_torn"][rk] = (vt, int(f))
+                if vs > r["region_shrunk"].get(rk, (0.0, -1))[0]:
+                    # where: the collapsed triangles' meshes and their place along the region's bone (0 its joint, 1 the next)
+                    hit = t_[shrunk[t_]]
+                    rn_, sd_ = rk.rsplit("_", 1)
+                    j0, j1 = {"upperarm": ("upperarm", "lowerarm"), "forearm": ("lowerarm", "hand"), "shoulder": ("clavicle", "upperarm"),
+                              "hand": ("hand", "middle_01")}[rn_]
+                    a0, a1 = W[rig.index[f"{j0}_{sd_}"]][:3, 3], W[rig.index[f"{j1}_{sd_}"]][:3, 3]
+                    cen = P[I[hit]].mean(1)
+                    along = (cen - a0) @ (a1 - a0) / max(float((a1 - a0) @ (a1 - a0)), 1e-9)
+                    ms_ = {str(m_): int(c_) for m_, c_ in zip(*np.unique(mname[I[hit, 0]], return_counts=True))}
+                    r["region_shrunk"][rk] = (vs, int(f), dict(meshes=ms_, along=[round(float(x_), 2) for x_ in np.percentile(along, (10, 50, 90))]) if len(hit) else {})
             # the forearms and hands (outer surfaces: sleeves, skin) inside the torso's outer surfaces (vest, shirt,
             # trousers, skin), within 2 cm of the nearest torso vertex
             tt = cKDTree(P[torso_ids])
@@ -265,6 +300,10 @@ def main():
             c = qa.contacts(P, N, part, keys)
             at = max(c.get("arm_l>torso", {}).get("max_mm", 0.0), c.get("arm_r>torso", {}).get("max_mm", 0.0))
             r["cloth_arm_torso_mm"] = max(r["cloth_arm_torso_mm"], at)
+            for k_ in ("arm_l>leg_l", "arm_r>leg_r", "leg_l>leg_r"):
+                v_ = c.get(k_, {}).get("max_mm", 0.0)
+                if v_ > r["arm_leg_mm"][0]:
+                    r["arm_leg_mm"] = (v_, k_, int(f))
             # the rod in the figure
             segs = rod.seg_frames(fr["bend"][f])
             Mr = fr["Mrod"][f]
@@ -396,6 +435,22 @@ def main():
         need(r["stretch_share"] <= lim["stretch_share"], f"stretch {r['stretch_share'] * 100:.2f} % <= {lim['stretch_share'] * 100} %")
         need(r["arm_torso_mm"] <= lim["arm_torso_mm"], f"arm in torso {r['arm_torso_mm']} mm <= {lim['arm_torso_mm']}")
         need(r["rod_body_mm"] <= lim["rod_body_mm"], f"rod in the figure {r['rod_body_mm']:.1f} mm <= {lim['rod_body_mm']}")
+        # the extended control (2026-12-12): arms in the thighs and the legs in each other, the skin's tearing and collapse
+        # joint by joint (hand, wrist/forearm, elbow/upper arm, shoulder) against the game's standing Idle_Loop: the rest
+        # lengths are the T-pose's, so arms hanging down already fold the armpit (the sleeves under the vest stay (info),
+        # by design since V0.5: a sleeve in the vest's armhole is hidden; the visible arm in the torso is arm_torso_mm)
+        if "arm_leg_mm" in lim:
+            v_, k_, f_ = r["arm_leg_mm"]
+            need(v_ <= lim["arm_leg_mm"], f"arm in the thigh / leg in leg {v_} mm ({k_}, frame {f_}) <= {lim['arm_leg_mm']}")
+        if "region_share" in lim:
+            for rk, (v_, f_) in sorted(r["region_torn"].items()):
+                b_ = idle_torn.get(rk, 0.0)
+                need(v_ <= b_ + lim["region_share"], f"skin torn at the {rk} {v_ * 100:.2f} % of its triangles (frame {f_}) <= the Idle_Loop's {b_ * 100:.2f} + {lim['region_share'] * 100:.0f} %")
+            for rk, (v_, f_, *w_) in sorted(r["region_shrunk"].items()):
+                b_ = idle_shrunk.get(rk, 0.0)
+                wh = w_[0] if w_ else {}
+                need(v_ <= b_ + lim["region_share"], f"skin collapsed at the {rk} {v_ * 100:.2f} % of its triangles (frame {f_}; "
+                     f"{wh.get('meshes', {})}, along the bone {wh.get('along', [])}) <= the Idle_Loop's {b_ * 100:.2f} + {lim['region_share'] * 100:.0f} %")
         for s in "lr":
             need(r["hand_into"][s][0] <= lim["hand_into_mm"],
                  f"{s} hand into the rod/reel {r['hand_into'][s][0]} mm ({r['hand_into'][s][1]}) <= {lim['hand_into_mm']}")

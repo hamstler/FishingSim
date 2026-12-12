@@ -12,6 +12,14 @@ rules that joint positions decide (docs/FishingEquipmentFactory/ANATOMIA_REGULY_
   C4 the elbow's flexion rate (1200 deg/s in a cast, 250 elsewhere)
   D  jerk of the hand and the forearm (third differences) against the median of the same pose, outside pose changes
   I  the heights of a held rod: the elbows under the shoulders, the right hand by the hip (holding, reeling, fighting)
+  G  the game against the factory (the extended control, 2026-12-12; limits in the spec's qa.game):
+     G1 the pose = the clip: hands and elbows against the pelvis, in the body's frame, against the factory clip at the
+        same clip time (--build: the factory build the game's clips came from), in frames one clip plays alone
+     G2 transitions without jumps: a joint's speed at a pose change against the speeds round it
+     G3 every game pose plays its own clip (after it has lasted settle_s)
+     G4 every game pose shows up in the traces (all of them taken together)
+     G5 first person: the hands in the view while holding, reeling and fighting, the camera clear of the arms
+     G6 the rod's pitch in the game within the posture rule P1 of the clip's group (hold, fight)
 
 Frames are split into runs where the frame time jumps (a screenshot's capture) or the body is moved (the smoke's
 placements); speeds use each frame's own time. Hyperextension, the hinge plane and the forearm's twist need the bones'
@@ -49,7 +57,163 @@ def load(path):
     clips = [r["clips"] for r in rows]
     # Unity's left-handed world to the factory's right-handed one (x mirrored)
     P = {j: np.array([[-float(r[f"{j}_x"]), float(r[f"{j}_y"]), float(r[f"{j}_z"])] for r in rows]) for j in JOINTS}
+    # (2026-12-12 traces) the rod's frame, the camera and the hands on the screen
+    for j in ("rod", "rodup", "cam"):
+        if rows and f"{j}_x" in rows[0]:
+            P[j] = np.array([[-float(r[f"{j}_x"]), float(r[f"{j}_y"]), float(r[f"{j}_z"])] for r in rows])
+    for j in ("hr_vx", "hr_vy", "hl_vx", "hl_vy"):
+        if rows and j in rows[0]:
+            P[j] = np.array([float(r[j]) for r in rows])
     return t, frame, pose, clips, P
+
+
+POSE_CLIPS = {"Hold": ("hold_idle",), "Reel": ("reel_loop",), "CastPrep": ("cast_prep",), "Cast": ("cast_overhead_", "cast_side_"),
+              "BailCloseCrank": ("bail_close_crank", "bail_close_hand"), "Strike": ("strike",), "FightHold": ("fight_hold",),
+              "FightPump": ("fight_pump",), "Land": ("land_hand",), "DragTighten": ("drag_tighten",), "DragLoosen": ("drag_loosen",)}
+GROUP = {"Hold": "hold", "Reel": "hold", "BailCloseCrank": "hold", "DragTighten": "hold", "DragLoosen": "hold",
+         "FightHold": "fight", "FightPump": "fight"}
+
+
+def clip_parts(s):
+    """'a:1.000@0.52|b:0.2@1.1' -> [(name, weight, time or None)]."""
+    out = []
+    for part in s.split("|"):
+        if ":" not in part:
+            continue
+        nm, rest = part.split(":", 1)
+        w, _, tm = rest.partition("@")
+        out.append((nm, float(w), float(tm) if tm else None))
+    return out
+
+
+def body_frame(P, i):
+    """The body's axes at frame i from the joints: up along the spine, his left across the clavicles, forward."""
+    up = P["neck_01"][i] - P["pelvis"][i]
+    up = up / np.linalg.norm(up)
+    lat = P["clavicle_l"][i] - P["clavicle_r"][i]
+    lat = lat - (lat @ up) * up
+    lat = lat / np.linalg.norm(lat)
+    return np.array([lat, up, np.cross(lat, up)])
+
+
+def game_checks(paths, lim, build):
+    """G1-G6 over every trace; returns {key: worst} like measure()."""
+    gl = lim.get("game")
+    if not gl:
+        return {}
+    worst = {}
+
+    def put(key, v, note, where):
+        if key not in worst or v > worst[key]["value"]:
+            worst[key] = dict(value=round(float(v), 3), note=note, **where)
+    fac = None
+    if build:
+        import anim_build as ab_
+        spec = json.load(open(ab_.resolve(gl["spec"]), encoding="utf-8")) if gl.get("spec") else None
+        z = np.load(os.path.join(build, "frames.npz"))
+        meta = json.load(open(os.path.join(build, "clips.json"), encoding="utf-8"))["clips"]
+        fac = dict(z=z, meta=meta, spec=spec, cache={})
+    seen = set()
+    for path in paths:
+        t, frame, pose, clips, P = load(path)
+        n = len(t)
+        tag = os.path.basename(path)
+        fp = "_fp" in tag
+        seen.update(pose)
+
+        def at(i):
+            return dict(trace=tag, frame=int(frame[i]), t=round(float(t[i]), 3), pose=pose[i], clips=clips[i])
+        since = np.zeros(n)
+        for i in range(1, n):
+            since[i] = 0.0 if pose[i] != pose[i - 1] else since[i - 1] + max(t[i] - t[i - 1], 0.0)
+        # G3: the pose's own clip
+        for i in range(n):
+            parts = clip_parts(clips[i])
+            if since[i] < gl["settle_s"] or not parts or pose[i] not in POSE_CLIPS:
+                continue
+            top = max(parts, key=lambda x: x[1])
+            ok = top[0].startswith(POSE_CLIPS[pose[i]])
+            put(f"G3 every pose plays its own clip ({'fp' if fp else 'npc'})", 0.0 if ok else 1.0, f"{pose[i]} plays {top[0]}", at(i))
+        # G2: transitions
+        J = ("hand_l", "hand_r", "lowerarm_l", "lowerarm_r")
+        dt = np.diff(t)
+        sp = np.zeros(n)
+        for i in range(1, n):
+            if dt[i - 1] > 0:
+                sp[i] = max(np.linalg.norm(P[j][i] - P[j][i - 1]) for j in J) / dt[i - 1]
+        jump = np.r_[0.0, np.linalg.norm(np.diff(P["pelvis"], axis=0), axis=1)] > 0.25
+        for i in range(1, n):
+            if pose[i] == pose[i - 1] or jump[i] or dt[i - 1] <= 0 or dt[i - 1] > 0.5:
+                continue
+            w0, w1 = max(1, i - gl["around_frames"]), min(n, i + gl["around_frames"] + 1)
+            ref = [sp[k] for k in range(w0, w1) if abs(k - i) > 1 and not jump[k]]
+            if not ref:
+                continue
+            cap = gl["transition_ratio"] * max(ref) + gl["transition_add_ms"]
+            put(f"G2 no jump at a pose change ({'fp' if fp else 'npc'})", sp[i] - cap,
+                f"{pose[i - 1]} -> {pose[i]}: {sp[i]:.2f} m/s against {max(ref):.2f} round it", at(i))
+        # G5: first person framing
+        if fp and "hr_vx" in P:
+            for i in range(n):
+                if pose[i] not in GROUP or since[i] < gl["settle_s"]:
+                    continue
+                for hv in ("hr", "hl"):
+                    x, y = P[f"{hv}_vx"][i], P[f"{hv}_vy"][i]
+                    out_ = 1.0 if np.isnan(x) else max(0.0, -x, x - 1.0, -y, y - 1.0)
+                    put(f"G5 first person: the {'right' if hv == 'hr' else 'left'} hand in the view while holding/reeling/fighting",
+                        out_, f"screen {x:.2f}, {y:.2f}", at(i))
+                d = min(np.linalg.norm(P[j][i] - P["cam"][i]) for j in ("hand_l", "hand_r", "lowerarm_l", "lowerarm_r"))
+                put("G5 first person: the camera clear of the arms", gl["camera_clear_m"] - d, f"{d * 100:.0f} cm to the nearest arm joint", at(i))
+        # G6: the rod's pitch
+        if "rodup" in P:
+            for i in range(n):
+                g = GROUP.get(pose[i])
+                if g is None or since[i] < gl["settle_s"] or g not in lim["posture_pitch"]:
+                    continue
+                u = P["rodup"][i]
+                if np.isnan(u).any():
+                    continue
+                pitch = np.degrees(np.arcsin(np.clip(u[1] / max(np.linalg.norm(u), 1e-9), -1, 1)))
+                lo, hi = lim["posture_pitch"][g]
+                put(f"G6 rod pitch in the game within [{lo}, {hi}] deg of the {g} clips ({'fp' if fp else 'npc'})",
+                    max(lo - pitch, pitch - hi), f"pitch {pitch:.0f} deg", at(i))
+        # G1: the pose against the factory clip at the same time
+        if fac is not None:
+            import anim_build as ab_
+            if "rig" not in fac["cache"]:
+                fac["cache"]["rig"] = ab_.Builder(fac["spec"], build, False).rig if fac["spec"] else None
+            rig = fac["cache"]["rig"]
+            for i in range(n):
+                parts = clip_parts(clips[i])
+                if rig is None or len(parts) != 1 or parts[0][1] < 0.999 or parts[0][2] is None:
+                    continue
+                nm, _, tm = parts[0]
+                if f"{nm}|local" not in fac["z"].files:
+                    continue
+                m_ = fac["meta"][nm]
+                L = m_["length"]
+                tt = tm % L if m_.get("loop") else min(tm, L)
+                k = min(int(round(tt * m_.get("fps", 30))), len(fac["z"][f"{nm}|t"]) - 1)
+                key = (nm, k)
+                if key not in fac["cache"]:
+                    W = rig.world([np.asarray(x, np.float64) for x in fac["z"][f"{nm}|local"][k]])
+                    Q = {j: W[rig.index[j]][:3, 3] for j in JOINTS}
+                    fac["cache"][key] = Q
+                Q = fac["cache"][key]
+                Bg, Bf = body_frame(P, i), body_frame({j: [Q[j]] for j in JOINTS}, 0)
+                dev = 0.0
+                for j in ("hand_l", "hand_r", "lowerarm_l", "lowerarm_r"):
+                    a_ = Bg @ (P[j][i] - P["pelvis"][i])
+                    b_ = Bf @ (Q[j] - Q["pelvis"])
+                    d = float(np.linalg.norm(a_ - b_))
+                    if d > dev:
+                        dev, wj = d, j
+                put(f"G1 the pose = the clip: hands and elbows against the pelvis within {gl['pose_m'] * 100:.0f} cm ({'fp' if fp else 'npc'})",
+                    dev - gl["pose_m"], f"{wj} {dev * 100:.1f} cm off {nm} at {tt:.2f} s", at(i))
+    missing = [p for p in POSE_CLIPS if p not in seen]
+    put("G4 every game pose shows up in the traces", float(len(missing)), "missing: " + (", ".join(missing) or "none"),
+        dict(trace="all", frame=-1, t=0.0, pose="", clips=""))
+    return worst
 
 
 def measure(path, lim):
@@ -187,8 +351,10 @@ def main():
     ap.add_argument("spec")
     ap.add_argument("traces", nargs="+")
     ap.add_argument("--out", default="")
+    ap.add_argument("--build", default="", help="the factory build the game's clips came from (G1)")
     a = ap.parse_args()
-    lim = json.load(open(resolve(a.spec), encoding="utf-8"))["qa"]["motion"]
+    full = json.load(open(resolve(a.spec), encoding="utf-8"))
+    lim = full["qa"]["motion"]
     res, fails = [], 0
     for p in a.traces:
         r = measure(p, lim)
@@ -198,6 +364,17 @@ def main():
             fails += not c["ok"]
             print(f"   {'ok  ' if c['ok'] else 'FAIL'} {c['what']}: worst {c['value']:+.3f} at frame {c['frame']} "
                   f"({c['t']:.2f} s, {c['pose']}, {c['clips']}) {c['note']}")
+    if full["qa"].get("game"):
+        glim = dict(full["qa"])
+        glim["game"] = dict(full["qa"]["game"], spec=a.spec)
+        glim["posture_pitch"] = full["qa"].get("posture", {}).get("P", {}).get("rod_pitch_deg", {})
+        g = game_checks(a.traces, glim, a.build)
+        print("== the game against the factory (G)")
+        for k, w in sorted(g.items()):
+            ok = w["value"] <= 0.0
+            fails += not ok
+            print(f"   {'ok  ' if ok else 'FAIL'} {k}: worst {w['value']:+.3f} ({w['trace']}, frame {w['frame']}, {w['t']:.2f} s, {w['pose']}, {w['clips']}) {w['note']}")
+        res.append(dict(path="game", checks=[dict(what=k, ok=w["value"] <= 0.0, **w) for k, w in sorted(g.items())]))
     if a.out:
         json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
     print(f"[game_trace] {fails} FAIL")
