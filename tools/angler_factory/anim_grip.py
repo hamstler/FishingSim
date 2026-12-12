@@ -852,7 +852,8 @@ def solve_all(rig, rod, reel, spec, log=print):
         t_t = surface_point(obk, [tx, sf * 0.03, tz], [0.0, -sf, 0.0], ["reel_Knob"]) + np.array([0.0, sf * CONTACT, 0.0])
         i_t = surface_point(obk, [ix, -sf * 0.03, iz], [0.0, sf, 0.0], ["reel_Knob"]) -             np.array([0.0, sf * (CONTACT + k.get("index_gap", 0.0)), 0.0])
         Gk, pk = pinch(hl, local, obk, t_t, i_t, k["palm_dir"], k["finger_dir"],
-                       i_segs=("02", "03"), x_index=k.get("index_start", [40, 60, 30]), log=log, label="left knob")
+                       i_segs=("02", "03"), x_index=k.get("index_start", [40, 60, 30]), log=log, label="left knob",
+                       w_dir=tuple(k.get("w_dir", (0.6, 0.3))))
         curls = hl.curl(local, Gk, obk_all, ("middle", "ring", "pinky"))
         relax(hl, local, Gk, obk_all, log=None, fingers=('middle', 'ring', 'pinky'))
         # the pinch solver lands the pads 2-3 mm from its targets: each pad's closure set so it touches the knob
@@ -923,7 +924,8 @@ def solve_all(rig, rod, reel, spec, log=print):
     t_t = surface_point(obd, [cen[0] - 0.04 * dirn[0], yr, cen[2] - 0.04 * dirn[2]], dirn, ["reel_DragKnob"]) - dirn * CONTACT
     i_t = surface_point(obd, [cen[0] + 0.04 * dirn[0], yr, cen[2] + 0.04 * dirn[2]], -dirn, ["reel_DragKnob"]) + dirn * CONTACT
     Gd, pd = pinch(hl, local, obd, t_t, i_t, dsp["palm_dir"], dsp["finger_dir"],
-                   x_index=dsp.get("index_start", [30, 40, 20]), log=log, label="left drag")
+                   x_index=dsp.get("index_start", [30, 40, 20]), log=log, label="left drag",
+                   w_dir=tuple(dsp.get("w_dir", (0.6, 0.3))))
     # the middle, ring and little fingers curled in front of the knob (the hand turns with the knob, past the rotor
     # and the bail, which stay), checked against the reel seen from the hand at every turn angle
     for f in ("middle", "ring", "pinky"):

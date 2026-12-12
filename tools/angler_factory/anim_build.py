@@ -1662,7 +1662,9 @@ class Builder:
             ab = b_ - a_
             t_ = float(np.clip(np.dot(root - a_, ab) / max(np.dot(ab, ab), 1e-12), 0.0, 1.0))
             d = float(np.linalg.norm(root - (a_ + t_ * ab)))
-            c += (max(0.0, d - lim["butt_m"]) / mt_) ** 2
+            # rules.butt_weight scales P3 against the other rules and the wrist (the coordinator, 2026-12-12: rule A
+            # of the wrist is hard, P3 gives way; with P3 at full weight a cm of it cost more than 5 deg of wrist)
+            c += float(rs.get("butt_weight", 1.0)) * (max(0.0, d - lim["butt_m"]) / mt_) ** 2
             info["butt_cm"] = round(d * 100, 1)
         if "ahead_m" in lim:
             # anim_posture's P9: the reel's mount ahead of the pelvis along the pelvis's horizontal forward
