@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -289,6 +290,9 @@ namespace FishingSim.Game
             motion.Measure();
             motion.DressTackle();
             motion.FitKnob();
+            // levels of detail like the anglers by the water: without them the body, its hair and clothes drew all three
+            // levels at once (the coarse hands through the full ones, ~180k triangles of hair)
+            motion.MakeLods();
             motion.Ground();
             PlayerWorld = motion;
             return motion;
@@ -301,6 +305,16 @@ namespace FishingSim.Game
         private Camera? _viewCamera;
 
         private Renderer[]? _allRenderers;
+
+        /// <summary>
+        /// The first-person body's coarser levels (Body_LOD1/2, Hair_LOD1/2, ...), never drawn: the view is always close.
+        /// The per-camera switch below turned them back on with the rest, and their blocky fingers came through the full
+        /// hand as sharp triangles between the fingers (the user on 0.22.1).
+        /// </summary>
+        private readonly HashSet<Renderer> _lodOff = new();
+
+        /// <summary>How many coarser-level renderers the player's camera drew last (the smoke: must be 0).</summary>
+        public int LodShownInView { get; private set; }
         private Renderer[]? _gameRodRenderers;
         private int _gameRodCount = -1;
 
@@ -321,11 +335,20 @@ namespace FishingSim.Game
                     continue;
                 if (FirstPerson)
                 {
-                    r.enabled = own;
+                    r.enabled = own && !_lodOff.Contains(r);
                     r.shadowCastingMode = ShadowCastingMode.Off;
                 }
                 else
                     r.shadowCastingMode = own ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            }
+            if (camera == _viewCamera)
+            {
+                int lods = 0;
+                foreach (var r in _allRenderers)
+                    if (r != null && r.enabled && r.gameObject.name.Contains("_LOD")
+                        && (FirstPerson || r.GetComponentInParent<LODGroup>() == null))
+                        lods++;
+                LodShownInView = lods;
             }
             // the head stays hidden in the player's own view (the camera is inside it)
             if (FirstPerson && own && HideHead)
@@ -509,7 +532,10 @@ namespace FishingSim.Game
                     HideUnderSleeves(r);
                 bool lod = r.gameObject.name.Contains("_LOD");
                 if (firstPerson && lod)
+                {
                     r.enabled = false;
+                    motion._lodOff.Add(r);
+                }
                 // the head's parts, drawn in first person only when the head is shown (the hair alone is ~100k triangles)
                 if (firstPerson && !lod && System.Array.IndexOf(HeadParts, r.gameObject.name) >= 0)
                     motion._headParts.Add(r);
@@ -1525,6 +1551,183 @@ namespace FishingSim.Game
                     into[n++] = t.Bones[3].position;
             }
             return n;
+        }
+
+        // the hands' triangles of the body (vertex triples) and their edges' rest lengths, for HandStretch
+        private SkinnedMeshRenderer? _stretchBody;
+        private int[]? _handTris;
+        private float[]? _handRest;
+        private string[]? _handBone;
+        private Mesh? _stretchBaked;
+
+        private static bool IsHandBone(string n) => n.StartsWith("hand_") || n.StartsWith("thumb_") || n.StartsWith("index_")
+            || n.StartsWith("middle_") || n.StartsWith("ring_") || n.StartsWith("pinky_");
+
+        /// <summary>
+        /// The hands' skin as drawn now against the bind pose (the user on 0.22.1: sharp triangles between the fingers on
+        /// the handle): triangles with a vertex weighted mostly to a hand or finger bone whose edge is over 1.8x its rest
+        /// length and longer by over 2 mm. Returns how many, the worst edge ratio, and the worst few described (bones of
+        /// the corners, ratio, rest and drawn length in mm).
+        /// </summary>
+        /// <summary>Edges of the wrist's band (a corner on the forearm) over 1.8x at the last <see cref="HandStretch"/>.</summary>
+        public int WristStretched { get; private set; }
+
+        public (int Count, float Worst, string Report) HandStretch()
+        {
+            if (_stretchBody == null)
+                foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (r.gameObject.name == "Body")
+                        _stretchBody = r;
+            var body = _stretchBody;
+            if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable)
+                return (-1, 0f, "no readable body");
+            var mesh = body.sharedMesh;
+            if (_handTris == null)
+            {
+                var bones = body.bones;
+                var weights = mesh.boneWeights;
+                var verts = mesh.vertices;
+                var tris = mesh.triangles;
+                var top = new string[verts.Length];
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    var w = weights[v];
+                    top[v] = bones[w.boneIndex0] != null ? bones[w.boneIndex0].name : "";
+                }
+                var list = new List<int>();
+                var rest = new List<float>();
+                for (int t = 0; t + 2 < tris.Length; t += 3)
+                {
+                    int a0 = tris[t], b0 = tris[t + 1], c0 = tris[t + 2];
+                    if (!IsHandBone(top[a0]) && !IsHandBone(top[b0]) && !IsHandBone(top[c0]))
+                        continue;
+                    list.Add(a0); list.Add(b0); list.Add(c0);
+                    rest.Add(Vector3.Distance(verts[a0], verts[b0]));
+                    rest.Add(Vector3.Distance(verts[b0], verts[c0]));
+                    rest.Add(Vector3.Distance(verts[c0], verts[a0]));
+                }
+                _handTris = list.ToArray();
+                _handRest = rest.ToArray();
+                _handBone = top;
+            }
+            _stretchBaked ??= new Mesh();
+            body.BakeMesh(_stretchBaked, false);
+            var now = _stretchBaked.vertices;
+            int count = 0;
+            float worst = 0f;
+            var bad = new List<(float ratio, string text)>();
+            WristStretched = 0;
+            for (int t = 0; t < _handTris.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    // the wrist's band (a corner on the forearm, under the cuff) counted apart
+                    bool wrist = !IsHandBone(_handBone![_handTris[t]]) || !IsHandBone(_handBone[_handTris[t + 1]]) || !IsHandBone(_handBone[_handTris[t + 2]]);
+                    int i0 = _handTris[t + e], i1 = _handTris[t + (e + 1) % 3];
+                    float r0 = _handRest![t + e], d = Vector3.Distance(now[i0], now[i1]);
+                    float ratio = d / Mathf.Max(r0, 1e-5f);
+                    if (d - r0 > 0.0005f && !wrist)
+                        worst = Mathf.Max(worst, ratio);
+                    if (ratio > 1.8f && d - r0 > 0.002f && wrist)
+                    {
+                        WristStretched++;
+                        continue;
+                    }
+                    if (ratio > 1.8f && d - r0 > 0.002f)
+                    {
+                        count++;
+                        int i2 = _handTris[t + (e + 2) % 3];
+                        bad.Add((ratio, $"{_handBone![i0]}/{_handBone[i1]}/{_handBone[i2]} x{ratio:0.00} {r0 * 1000f:0.0}->{d * 1000f:0.0} mm (v{i0}-v{i1})"));
+                    }
+                }
+            bad.Sort((x, y) => y.ratio.CompareTo(x.ratio));
+            var report = string.Join("; ", bad.GetRange(0, Mathf.Min(8, bad.Count)).ConvertAll(b => b.text));
+            return (count, worst, report);
+        }
+
+        /// <summary>
+        /// The body's skinning as drawn now, for looking at the hands' skin outside the game: with <paramref name="mesh"/>
+        /// the rest vertices, triangles and four weights a vertex; always each bone's skinning matrix (the renderer's
+        /// space from the bind pose) and the drawn vertices. JSON.
+        /// </summary>
+        public void DumpSkin(string path, bool mesh)
+        {
+            if (_stretchBody == null)
+                HandStretch();
+            var body = _stretchBody;
+            if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable)
+                return;
+            var m = body.sharedMesh;
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder(1 << 20);
+            void Floats(string key, IEnumerable<float> values)
+            {
+                sb.Append('"').Append(key).Append("\":[");
+                bool firstValue = true;
+                foreach (var f in values)
+                {
+                    if (!firstValue)
+                        sb.Append(',');
+                    sb.Append(f.ToString("0.######", inv));
+                    firstValue = false;
+                }
+                sb.Append("],");
+            }
+            IEnumerable<float> Vecs(Vector3[] vs)
+            {
+                foreach (var v in vs) { yield return v.x; yield return v.y; yield return v.z; }
+            }
+            sb.Append('{');
+            var bones = body.bones;
+            var binds = m.bindposes;
+            sb.Append("\"bones\":[");
+            for (int i = 0; i < bones.Length; i++)
+                sb.Append(i > 0 ? "," : "").Append('"').Append(bones[i] != null ? bones[i].name : "").Append('"');
+            sb.Append("],");
+            var mats = new List<float>();
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var k = bones[i] != null ? body.transform.worldToLocalMatrix * bones[i].localToWorldMatrix * binds[i] : Matrix4x4.identity;
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                        mats.Add(k[r, c]);
+            }
+            Floats("skin", mats);
+            _stretchBaked ??= new Mesh();
+            body.BakeMesh(_stretchBaked, false);
+            Floats("drawn", Vecs(_stretchBaked.vertices));
+            if (mesh)
+            {
+                Floats("rest", Vecs(m.vertices));
+                var tri = m.triangles;
+                sb.Append("\"tris\":[").Append(string.Join(",", tri)).Append("],");
+                var w = m.boneWeights;
+                sb.Append("\"joints\":[");
+                for (int v = 0; v < w.Length; v++)
+                    sb.Append(v > 0 ? "," : "").Append(w[v].boneIndex0).Append(',').Append(w[v].boneIndex1).Append(',')
+                        .Append(w[v].boneIndex2).Append(',').Append(w[v].boneIndex3);
+                sb.Append("],");
+                var ws = new List<float>(w.Length * 4);
+                foreach (var b in w) { ws.Add(b.weight0); ws.Add(b.weight1); ws.Add(b.weight2); ws.Add(b.weight3); }
+                Floats("weights", ws);
+            }
+            if (Camera.main is { } cam)
+            {
+                var view = cam.worldToCameraMatrix * body.transform.localToWorldMatrix;
+                var proj = cam.projectionMatrix;
+                var vm = new List<float>();
+                var pm = new List<float>();
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                    {
+                        vm.Add(view[r, c]);
+                        pm.Add(proj[r, c]);
+                    }
+                Floats("view", vm);
+                Floats("proj", pm);
+                Floats("screen", new float[] { cam.pixelWidth, cam.pixelHeight });
+            }
+            sb.Append("\"first_person\":").Append(FirstPerson ? "true" : "false").Append('}');
+            System.IO.File.WriteAllText(path, sb.ToString());
         }
 
         /// <summary>How many of <see cref="FingerTips"/> are the right hand's.</summary>

@@ -900,6 +900,7 @@ namespace FishingSim.Game
                 for (int i = 0; i < 30; i++)
                     yield return null;
                 yield return AnglerShot("view_1p_hold");
+                yield return HandZoomShot("view_1p_hold_hand", first);
 
                 // 1. first person, charging to full: the hands and the reel stay in the frame; the power holds at full
                 Rod.SmokeCharge = true;
@@ -934,6 +935,7 @@ namespace FishingSim.Game
                 bool leftIn = InFrame(eye, first.LeftHandPoint);
                 Debug.Log($"SMOKE view3 1p waiting: crank {stopped:0.00} -> {Rod.CrankAngle:0.00} rad, left hand {Vp(eye, first.LeftHandPoint)}, fingers {first.KnobGapMm:0} mm from the knob");
                 yield return AnglerShot("view_1p_waiting_knob");
+                yield return HandZoomShot("view_1p_waiting_hand", first);
                 if (!leftIn || first.KnobGapMm > 45f)
                     Fail($"first person waiting: the left hand off the knob or out of the frame ({first.KnobGapMm:0} mm)");
 
@@ -961,6 +963,18 @@ namespace FishingSim.Game
                     yield return null;
                 }
                 Debug.Log($"SMOKE view3 1p rest: fingertips moved at most {worstTip * 1000f:0.00} mm on the gear in 3 s ({tipCount} tips)");
+                // 2c. no stretched skin on the hands in the grip (the user on 0.22.1: sharp triangles between the fingers)
+                {
+                    var (n, worstEdge, report) = first.HandStretch();
+                    var (nw, worstW, reportW) = world.HandStretch();
+                    Debug.Log($"SMOKE view3 1p hand skin: {n} edges over 1.8x (worst x{worstEdge:0.00}) {report} | world body {nw} (worst x{worstW:0.00}) {reportW} | wrist band under the cuff: first person {first.WristStretched}, world {world.WristStretched} edges over 1.8x");
+                    if (n != 0 || nw != 0)
+                        Fail($"the hands' skin stretched in the grip: first person {n}, world body {nw} edges over 1.8x");
+                    // the coarser levels of the bodies never drawn over the full hands in the player's view
+                    Debug.Log($"SMOKE view3 1p levels of detail drawn in the view: first person {first.LodShownInView}, world body without a LOD group {world.LodShownInView}, world LOD group {(world.GetComponent<LODGroup>() is { } lg ? lg.lodCount : 0)} levels");
+                    if (first.LodShownInView != 0 || world.LodShownInView != 0 || world.GetComponent<LODGroup>() == null)
+                        Fail($"coarse body levels drawn with the full ones (first person {first.LodShownInView}, world {world.LodShownInView})");
+                }
                 if (tipCount == 0 || worstTip > 0.001f)
                     Fail($"first person at rest: the fingertips move {worstTip * 1000f:0.0} mm on the gear (limit 1 mm)");
 
@@ -1024,6 +1038,7 @@ namespace FishingSim.Game
                     if (Rod.State == RodState.Fight)
                         yield return CheckLine("first person in the fight");
                     yield return AnglerShot("view_1p_fight_reel");
+                    yield return HandZoomShot("view_1p_fight_hand", first);
                     Rod.SmokeReel = false;
                 }
                 else
@@ -1142,6 +1157,43 @@ namespace FishingSim.Game
             }
             Rod.Reset();
         }
+
+        /// <summary>
+        /// The right hand of <paramref name="body"/> enlarged <paramref name="zoom"/> times from the camera that draws it,
+        /// without moving it (an off-centre frustum round the fingertips), and the body's skinning dumped beside the shot.
+        /// </summary>
+        private static IEnumerator HandZoomShot(string name, AnglerMotion body, float zoom = 4f)
+        {
+            var cam = Camera.main;
+            string? dir = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
+            if (cam == null)
+                yield break;
+            var tips = new Vector3[12];
+            int n = Mathf.Min(body.FingerTips(tips), body.RightTipCount);
+            if (n == 0)
+                yield break;
+            var mid = Vector3.zero;
+            for (int i = 0; i < n; i++)
+                mid += tips[i] / n;
+            var vp = cam.WorldToViewportPoint(mid);
+            float near = cam.nearClipPlane, h = near * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), w = h * cam.aspect;
+            float cx = (vp.x * 2f - 1f) * w, cy = (vp.y * 2f - 1f) * h;
+            cam.projectionMatrix = Matrix4x4.Frustum(cx - w / zoom, cx + w / zoom, cy - h / zoom, cy + h / zoom, near, cam.farClipPlane);
+            for (int f = 0; f < 12; f++)
+                yield return null;
+            yield return AnglerShot(name);
+            // the skinning dumped with the camera as the shot saw it (the same frame: the hands rest still)
+            if (!string.IsNullOrEmpty(dir))
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                body.DumpSkin(System.IO.Path.Combine(dir, $"skin_pose_{name}.json"), !_skinMeshDumped.Contains(body.FirstPerson));
+                _skinMeshDumped.Add(body.FirstPerson);
+            }
+            cam.ResetProjectionMatrix();
+            yield return null;
+        }
+
+        private static readonly System.Collections.Generic.HashSet<bool> _skinMeshDumped = new();
 
         private static IEnumerator AnglerShot(string name)
         {
