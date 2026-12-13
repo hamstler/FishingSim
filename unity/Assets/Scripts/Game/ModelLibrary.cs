@@ -253,7 +253,8 @@ namespace FishingSim.Game
         /// buildings, props, people) belong to the fishery and stay.
         /// </summary>
         public static bool Releasable(string id) => id.StartsWith("factory/rod_", StringComparison.Ordinal)
-                                                    || id.StartsWith("factory/reel_", StringComparison.Ordinal);
+                                                    || id.StartsWith("factory/reel_", StringComparison.Ordinal)
+                                                    || id.StartsWith("factory/lure_", StringComparison.Ordinal);
 
         /// <summary>How many models Sweep has released (the smoke reads it).</summary>
         public static int Released { get; private set; }

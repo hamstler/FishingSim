@@ -30,5 +30,7 @@
  "SinkScale": 0.833,
  "SinkOffset": 0,
  "DepthScale": 1,
- "DepthOffset": 0
+ "DepthOffset": 0,
+ "Model": "factory/lure_stick_10",
+ "Colourway": "motor_oil"
 }

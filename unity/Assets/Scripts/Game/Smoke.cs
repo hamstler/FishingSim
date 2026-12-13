@@ -131,8 +131,9 @@ namespace FishingSim.Game
                         case "anglers": yield return SessionAnglers(); break;
                         case "gear": yield return GearCheck(); break;
                         case "gearcast": yield return GearCast(); break;
+                        case "lures": yield return LureCheck(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures)");
                             ok = false;
                             break;
                     }

@@ -761,6 +761,10 @@ namespace FishingSim.Game
             {
                 _keepModels.Add(WantedRod(_profile));
                 _keepModels.Add(WantedReel(_profile));
+                // the lure on the line (its four levels)
+                if (FactoryLure.ModelOf(Tackle.Bait(_profile.Bait)) is { } lure)
+                    foreach (var level in FactoryLure.Levels(lure))
+                        _keepModels.Add(level);
             }
             // the anglers by the water: their bodies and every one's own factory rod and reel (released while the map
             // loaded, they never settled and the loading screen stood at 38 %: the 0.22.3 smoke)
@@ -2871,6 +2875,11 @@ namespace FishingSim.Game
             int columns = _inventoryList ? 1 : Mathf.Clamp(Mathf.FloorToInt((view.width - S(18)) / S(77)), 5, 10);
             float cell = (view.width - S(18)) / columns;
             float rowHeight = _inventoryList ? S(53) : cell * .88f;
+            // the hint line names the tile under the cursor now (GUI.tooltip kept the last tile hovered on any screen:
+            // the shop's reel showed under the inventory)
+            bool hoverInView = view.Contains(Event.current.mousePosition);
+            if (Event.current.type == EventType.Repaint)
+                _inventoryHover = "";
             _scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, cell * columns, Mathf.CeilToInt(owned.Count / (float)columns) * rowHeight));
             for (int i = 0; i < owned.Count; i++)
             {
@@ -2882,6 +2891,8 @@ namespace FishingSim.Game
                     || _inventoryInspect != null && RodSeries(item) is { } tileSeries && RodSeries(_inventoryInspect) == tileSeries;
                 if (GUI.Button(tile, new GUIContent("", item.DisplayName), active ? _inventorySelected : _inventoryCard))
                     _inventoryInspect = item;
+                if (Event.current.type == EventType.Repaint && hoverInView && tile.Contains(Event.current.mousePosition))
+                    _inventoryHover = item.DisplayName;
                 float icon = tile.height - S(8);
                 float iconX = _inventoryList ? tile.x + S(6) : tile.center.x - icon / 2;
                 InventoryIcon(new Rect(iconX, tile.y + S(4), icon, icon), item, EquipmentCategory(item));
@@ -2903,7 +2914,7 @@ namespace FishingSim.Game
                 int category = EquipmentCategory(selectedItem);
                 var preview = new Rect(detail.x + pad, y + pad, detail.width - 2f * pad, height * .29f);
                 bool hasPreview = false;
-                if (selectedItem is RodData or ReelData or HookData)
+                if (selectedItem is RodData or ReelData or HookData || selectedItem is BaitData ownLure && FactoryLure.ModelOf(ownLure) != null)
                 {
                     _tacklePreview ??= new TacklePreview();
                     hasPreview = _tacklePreview.Draw(preview, selectedItem, PreviewLine(selectedItem));
@@ -2956,10 +2967,12 @@ namespace FishingSim.Game
                 GUI.Label(new Rect(detail.x + pad, y + pad, detail.width - 2f * pad, S(62)), "Wybierz przedmiot", _text);
 
             string hint = !idle ? "Wyjmij zestaw z wody, aby zmienić części." :
-                !ready ? "Wybierz wszystkie części i dostępną przynętę." : GUI.tooltip;
+                !ready ? "Wybierz wszystkie części i dostępną przynętę." : _inventoryHover;
             GUI.Label(new Rect(rail.x + pad, bottom + S(9), w - pad * 2f, S(26)), hint, _text);
             DrawWorkshopNav(w);
         }
+
+        private string _inventoryHover = "";
 
         private bool inDraftAny(TackleItem item) => _rigDraft.Any(d => d?.ItemId == item.ItemId);
 
@@ -3093,7 +3106,7 @@ namespace FishingSim.Game
             }
             var display = new Rect(detail.x + pad, detail.y + pad, detail.width - pad * 2f, detail.height * .30f);
             bool model = false;
-            if (selected is RodData or ReelData or HookData)
+            if (selected is RodData or ReelData or HookData || selected is BaitData shopLure && FactoryLure.ModelOf(shopLure) != null)
             {
                 _tacklePreview ??= new TacklePreview();
                 // the angler's own hook as it is: its bend opened by the wear (stage C)

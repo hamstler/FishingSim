@@ -4,9 +4,9 @@ blue-grey world, transparent film, Cycles), the same framing (a rod's handle and
 from the front left). The reels' meshes carry their finish in their names (<Group>_<finish>[_<rrggbb>]_L<n>, as
 FactoryReel.FinishOf reads them), so the same plain finishes are made here; only LOD0 is kept.
 
-    blender -b --factory-startup --python tools/unity/render_factory_thumbnails.py -- [--only rod_x,reel_y] [--missing]
+    blender -b --factory-startup --python tools/unity/render_factory_thumbnails.py -- [--only rod_x,reel_y] [--missing] [--lures]
 
-writes build/local/inventory_thumbnails/factory_<id>.png (320 px); --missing skips those already there. Then
+writes build/local/inventory_thumbnails/factory_<id>.png (320 px; with --lures <lure item id>.png for each lure item); --missing skips those already there. Then
 tools/unity/add_factory_thumbnails.py puts them into the inventory atlas. Run from the repository root.
 """
 import json
@@ -135,8 +135,109 @@ def subtree(obj):
         yield from subtree(c)
 
 
+def lure_thumbnails():
+    """--lures: one picture per lure item (Models/factory/lure_*.json lists each colourway's items): the hero GLB with
+    the colourway's pictures on its baked parts and its factors on the small parts, from the side and a little above."""
+    n = 0
+    for info_path in sorted(MODELS.glob("lure_*.json")):
+        info = json.loads(info_path.read_text(encoding="utf8"))
+        sid = info["id"]
+        wanted = [cw for cw in info["colourways"] if cw.get("items")]
+        if only:
+            wanted = [cw for cw in wanted if sid in only or any(i in only for i in cw["items"])]
+        if missing:
+            wanted = [cw for cw in wanted if not all((OUT / (i + ".png")).is_file() for i in cw["items"])]
+        if not wanted:
+            continue
+        bpy.ops.import_scene.gltf(filepath=str(MODELS / (sid + ".glb")))
+        objects = [o for o in scene.objects if o not in studio]
+        # the importer's bone shape (an Icosphere 2 m across, hidden) is no part of the lure: it made the soft baits
+        # specks in the first test
+        shapes = {pb.custom_shape for o in objects if o.type == "ARMATURE" for pb in o.pose.bones if pb.custom_shape}
+        meshes = [o for o in objects if o.type == "MESH" and o not in shapes and not o.hide_render]
+        bpy.context.view_layer.update()
+        pts = [o.matrix_world @ Vector(v) for o in meshes for v in o.bound_box]
+        dims = [max(p[k] for p in pts) - min(p[k] for p in pts) for k in range(3)]
+        # seen along the thinnest side (a spoon from its face, a wobbler from its flank), a little from above and
+        # from ahead; a lure lying flat (thinnest = up) from above, tilted towards its flank
+        thin = min(range(3), key=lambda k: dims[k])
+        long_ = max(range(3), key=lambda k: dims[k])
+        # from the side the painted faces look at (a spoon's painted face, not its polished back)
+        facing = Vector((0.0, 0.0, 0.0))
+        painted = 0.0
+        for o in meshes:
+            names = [s.material.name if s.material else "" for s in o.material_slots]
+            rot = o.matrix_world.to_3x3()
+            for poly in o.data.polygons:
+                if poly.material_index < len(names) and ("_paint" in names[poly.material_index] or "blade_face" in names[poly.material_index]):
+                    facing += rot @ poly.normal * poly.area
+                    painted += poly.area
+        # a painted face turned one way (a spoon's) is the axis to look along: a bent narrow spoon's bounds are
+        # thinner across than through, and it was seen edge-on as a bar
+        if painted > 0 and facing.length > 0.5 * painted:
+            thin = max(range(3), key=lambda k: abs(facing[k]))
+            long_ = max((k for k in range(3) if k != thin), key=lambda k: dims[k])
+        bladed = any("blade_face" in (s.material.name if s.material else "") for o in meshes for s in o.material_slots)
+        d = [0.0, 0.0, 0.0]
+        # a spinner more from the side: its blade's face and its body both
+        d[thin] = (1.0 if facing[thin] > 1e-9 else -1.0) * (0.55 if bladed else 1.0)
+        d[long_] += 0.22
+        if thin != 2:
+            d[2] += 0.35
+        else:
+            side = 3 - thin - long_
+            d[side] -= 0.35
+        direction = tuple(d)
+        # the baked materials' pictures as imported (to swap) and the small parts' materials
+        originals = {}
+        for mat in {s.material for o in meshes for s in o.material_slots if s.material is not None}:
+            if not mat.use_nodes:
+                continue
+            for node in mat.node_tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image is not None:
+                    originals.setdefault(mat.name, []).append((node, node.image))
+        loaded = {}
+        for cw in wanted:
+            for mat_name, nodes in originals.items():
+                for node, image in nodes:
+                    node.image = image
+                    if cw.get("textures"):
+                        stem = image.name.split(".")[0]
+                        for kind in ("albedo", "orm"):
+                            if stem.endswith("_" + kind):
+                                f = MODELS.parent / (cw["textures"] + "/" + stem + ".png")
+                                if f.is_file():
+                                    if str(f) not in loaded:
+                                        loaded[str(f)] = bpy.data.images.load(str(f))
+                                        loaded[str(f)].colorspace_settings.name = image.colorspace_settings.name
+                                    node.image = loaded[str(f)]
+            used = {s.material.name: s.material for o in meshes for s in o.material_slots if s.material is not None}
+            for key, f in (cw.get("factors") or {}).items():
+                mat = used.get("game_" + key)
+                p = mat.node_tree.nodes.get("Principled BSDF") if mat and mat.use_nodes else None
+                if p is not None:
+                    bc = f.get("base_colour", [.8, .8, .8])
+                    p.inputs["Base Color"].default_value = (bc[0], bc[1], bc[2], 1)
+                    p.inputs["Metallic"].default_value = f.get("metallic", 0)
+                    p.inputs["Roughness"].default_value = f.get("roughness", .5)
+            first = cw["items"][0]
+            render(first, direction, 0, frame=meshes, margin=1.12)
+            for other in cw["items"][1:]:
+                (OUT / (other + ".png")).write_bytes((OUT / (first + ".png")).read_bytes())
+            n += len(cw["items"])
+            print(f"THUMB lure {sid} {cw['key']} -> {', '.join(cw['items'])}", flush=True)
+        for image in loaded.values():
+            bpy.data.images.remove(image)
+        clear()
+    print(f"THUMBS {n} lure items rendered -> {OUT}")
+
+
+lures = "--lures" in argv
+if lures:
+    lure_thumbnails()
+
 done = 0
-for path in sorted(MODELS.glob("*.glb")):
+for path in ([] if lures else sorted(MODELS.glob("*.glb"))):
     stem = path.stem
     if only and stem not in only:
         continue
@@ -181,4 +282,5 @@ for path in sorted(MODELS.glob("*.glb")):
     clear()
     done += 1
     print(f"THUMB {key} ({done})", flush=True)
-print(f"THUMBS {done} rendered -> {OUT}")
+if not lures:
+    print(f"THUMBS {done} rendered -> {OUT}")

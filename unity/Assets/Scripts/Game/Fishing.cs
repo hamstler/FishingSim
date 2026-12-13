@@ -3378,11 +3378,87 @@ namespace FishingSim.Game
                 _ropeLive = false;
                 _fightEyeLive = false;
                 _floatRig.Hide();
+                if (_lure != null && _lure.activeSelf)
+                    _lure.SetActive(false);
                 return;
             }
             UpdateLine(dt);
             _bobberRenderer.enabled = Method == FishingMethod.Float || State == RodState.Fight && Method == FishingMethod.Float;
             TackleModels();
+        }
+
+        // the factory lure at the end of the line (BaitData.Model, FactoryLure): hero/LOD1-3 in one LODGroup, the line tie
+        // on the line's end, the nose along the line
+        private GameObject? _lure;
+        private string _lureKey = "";
+        private Vector3 _lureNose = Vector3.forward, _lureTie, _lureLast;
+        // its moving parts: spinner blades (nodes BladeSpin, spun about their own Z, the factory's axis) on every level
+        private readonly List<(Transform node, Quaternion rest)> _lureBlades = new();
+        private float _lureSpin, _lureSpeed, _lureWobble;
+
+        /// <summary>The factory lure's model id and colourway in the water now (the smoke reads it), or "".</summary>
+        internal string SmokeLureShown => _lure != null && _lure.activeInHierarchy ? _lure.name : "";
+        internal GameObject? SmokeLure => _lure;
+
+        private void ShowLure(Vector3 end, int points, float dt)
+        {
+            string? id = Method == FishingMethod.Spinning && Bait is { Kind: BaitKind.Lure } bait ? FactoryLure.ModelOf(bait) : null;
+            string key = id == null ? "" : id + "#" + Bait!.Colourway;
+            if (key != _lureKey)
+            {
+                if (_lure != null)
+                    UnityEngine.Object.Destroy(_lure);
+                _lure = null;
+                _lureKey = key;
+                if (id != null)
+                    FactoryLure.Start(id);
+            }
+            if (id == null)
+                return;
+            if (_lure == null)
+            {
+                if (!FactoryLure.Ready(id))
+                    return;
+                _lure = FactoryLure.Spawn(id, Bait!.Colourway, null);
+                if (_lure == null)
+                    return;
+                _lureNose = FactoryLure.NoseOf(_lure);
+                _lureTie = FactoryLure.TieOf(_lure);
+                _lureBlades.Clear();
+                foreach (var t in _lure.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "BladeSpin")
+                        _lureBlades.Add((t, t.localRotation));
+                _lureLast = end;
+                foreach (var r in _lure.GetComponentsInChildren<Renderer>(true))
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            if (!_lure.activeSelf)
+                _lure.SetActive(true);
+            // the line pulls the tie: the nose points back along the line (hanging: up; drawn: towards the angler)
+            var along = points >= 2 ? _ropePts[points - 2] - end : Vector3.up;
+            var dir = along.sqrMagnitude > 1e-10f ? along.normalized : Vector3.up;
+            var up = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.97f ? Vector3.ProjectOnPlane(Player.Camera.transform.forward, dir) : Vector3.up;
+            var rotation = Quaternion.LookRotation(dir, up) * Quaternion.Inverse(Quaternion.LookRotation(_lureNose, Vector3.up));
+            // in the water and drawn: the blade spins with the speed, a wobbler rocks and a spoon rolls about the nose
+            float speed = dt > 1e-4f ? Vector3.Distance(end, _lureLast) / dt : 0f;
+            _lureLast = end;
+            bool wet = end.y < Waves.HeightAt(end.x, end.z, Time.time) - 0.01f;
+            _lureSpeed = Mathf.Lerp(_lureSpeed, wet ? Mathf.Min(speed, 3f) : 0f, 1f - Mathf.Exp(-dt * 6f));
+            if (_lureSpeed > 0.03f)
+            {
+                _lureSpin += _lureSpeed * dt * 45f;
+                foreach (var (node, rest) in _lureBlades)
+                    if (node != null)
+                        node.localRotation = rest * Quaternion.AngleAxis(_lureSpin * Mathf.Rad2Deg, Vector3.forward);
+                string family = Bait!.AffinityAs;
+                float amplitude = family == "spoon" ? 28f : family == "wobbler" ? 9f : 0f;
+                if (amplitude > 0f)
+                {
+                    _lureWobble += dt * (family == "spoon" ? 4.5f : 7f) * Mathf.PI * 2f * Mathf.Clamp(_lureSpeed / 0.6f, 0.4f, 1.6f);
+                    rotation *= Quaternion.AngleAxis(Mathf.Sin(_lureWobble) * amplitude * Mathf.Clamp01(_lureSpeed / 0.3f), _lureNose);
+                }
+            }
+            _lure.transform.SetPositionAndRotation(end - rotation * _lureTie, rotation);
         }
 
         private Transform? _floatModel, _feederModel;
@@ -3494,6 +3570,7 @@ namespace FishingSim.Game
             for (int i = 0; i < pts.Length; i++)
                 _ropePts[i] = U(pts[i]);
             _line.SetPositions(_ropePts, pts.Length);
+            ShowLure(b, pts.Length, dt);
             // under the float: the line on through its eye to the shot and the hook, taut under their weight
             if (Method == FishingMethod.Float && State is RodState.Flying or RodState.Waiting or RodState.Nibble or RodState.Bite or RodState.Fight)
             {

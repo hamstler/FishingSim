@@ -25,3 +25,5 @@ SinkScale = 0.9
 SinkOffset = 0
 DepthScale = 1
 DepthOffset = 0
+Model = "factory/lure_worm_8"
+Colourway = "brazowy"

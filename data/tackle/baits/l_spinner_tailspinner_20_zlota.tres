@@ -25,3 +25,5 @@ SinkScale = 2
 SinkOffset = 0
 DepthScale = 1.8
 DepthOffset = 0
+Model = "factory/lure_tailspinner_20"
+Colourway = "zlota"

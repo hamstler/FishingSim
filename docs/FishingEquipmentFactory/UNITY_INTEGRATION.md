@@ -191,4 +191,52 @@ Plan podpięcia (po akceptacji wyglądu):
 - **Ograniczenie widoku z trzeciej osoby:** ciało świata (klawisz C, cienie, inne kamery) gra klipy na ich własnej parze Raiden + Hokuto C2500S, bo klipy rozwiązano tylko na niej. Z pierwszej osoby gracz trzyma kupiony sprzęt, z trzeciej widać parę z klipów. Do zrobienia po stronie angler-game.
 - **Nie zrobione:**
   - (P) Kołowrotki multiplikatorowe, centrepiny, spincasty, podlodowe inline i jiggery z katalogu nie są w sklepie: `FactoryReel.Assemble` umie złożyć tylko kołowrotek o stałej szpuli (Rotor/Bail/Spool/Crank), a gra montuje kołowrotek tylko pod wędką.
-  - Przynęty z fabryki to etap 2.
+  - Przynęty z fabryki: etap 2, sekcja „Przynęty fabryki w sklepie i w wodzie”.
+
+## Przynęty fabryki w sklepie i w wodzie (2026-12-13, gałąź `claude/factory-lures`, etap 2)
+
+- **Skąd modele.** `tools/unity/factory_lures.py --models` kopiuje do `StreamingAssets/Models/factory` (w `.gitignore`) każdy rozmiar z `X:/Gra/equipment-factory-builds/lures/game`, który ubiera przynajmniej jedną pozycję sklepu:
+  - cztery GLB: `<id>.glb` (hero) i `<id>_lod1..3.glb`;
+  - obrazy kolorystyk, których gra używa: `lure_textures/<id>/<klucz>/<Część>_albedo[_lodN].png` i `_orm`;
+  - `<id>.json` z długością, częściami pieczonymi i czynnikami małych części dla każdej kolorystyki.
+  - Wynik: 46 rozmiarów, 790 obrazów, 320 MB.
+- **Pozycje sklepu.** `--items` wpisuje do `data/tackle/baits/l_*.tres` i do ich json w `StreamingAssets` dwa nowe pola `BaitData`: `Model = "factory/lure_<rozmiar>"` i `Colourway = "<klucz>"`. Liczby gry (cena, poziom, `SizeCm`, `WeightG`, zachowanie w wodzie) się nie zmieniają. Które pozycje ubiera który rozmiar, mówi `colourways[].game_item` w specach serii fabryki (D).
+  - (W) 149 przynęt ma model fabryki. 14 much (`l_fly_*`) zostaje bez modelu: fabryka much nie robi.
+- **`Game/FactoryLure.cs`.**
+  - `ModelOf(bait)` zwraca model przynęty, gdy plik jest na dysku; inaczej `null` i zostaje dotychczasowa przynęta z `LureModels`.
+  - `Spawn(id, kolorystyka, rodzic, lods)` składa korzeń z `LODGroup`. Poziomy przełączają się przy wysokości na ekranie 0,06 / 0,02 / 0,006 / 0,0008; brakujący poziom oddaje swój zakres następnemu, dokładniejszemu.
+  - `Dress` kopiuje materiały: części pieczone dostają obrazy kolorystyki (na LOD2–3 te z `_lodN`, jeśli fabryka je upiekła), małe części (`game_<wykończenie>`) jej czynniki. Warianty `game_<klucz>_far` biorą kolor i metaliczność klucza, a szorstkość nie mniejszą niż własna GLB. Kopie materiałów giną razem z przynętą.
+  - `MapOf` / `LodCountOf`: który poziom pokazuje każdy próg (json `lod_map` z tabeli `LOD_MAP` w `factory_lures.py`; domyślnie 0123). Próg, który pokazuje ten sam poziom co poprzedni, wydłuża jego zakres, a model powstaje raz. Cztery przypadki LOD z 0.8: VISUAL_QA v0.8.1, „Zamknięcie”.
+  - `BoundsOf`, `NoseOf`, `TieOf`: obrys hero, nos (najdłuższa oś, skierowana do `pt_LineTie`) i punkt zawiązania żyłki w układzie korzenia.
+- **W wodzie** (`Fishing.ShowLure`, wołane z `UpdateLine` przy spinningu):
+  - przynęta wisi na końcu żyłki punktem `pt_LineTie`, nosem wzdłuż ostatniego odcinka żyłki;
+  - w wodzie, przy prędkości powyżej 0,03 m/s (wygładzonej), paletki (`BladeSpin`) obracają się wokół własnej osi Z. Wahadłówki kołyszą się na boki o ±28° z częstotliwością 4,5 Hz, woblery o ±9° z częstotliwością 7 Hz, mocniej przy szybszym ściąganiu;
+  - bez modelu fabryki zostaje przynęta z `LureModels`.
+- **Sklep i ekwipunek.** `TacklePreview` pokazuje obracany model hero w kolorystyce pozycji. `GameRoot.InventoryIcon` bierze miniaturę spod klucza = id pozycji (`l_*`).
+- **Pamięć.** `ModelLibrary.Releasable` obejmuje też `factory/lure_*`. `GameRoot.SweepModels` zostawia cztery poziomy przynęty założonej w zestawie, a resztę zwalnia jak wędki i kołowrotki: po 20 s bez prośby o model.
+- **Miniatury.** `render_factory_thumbnails.py -- --lures` renderuje każdą pozycję w jej kolorystyce:
+  - pomija kształty kości z importera, a blachy pokazuje od strony pomalowanego lica;
+  - gdy pomalowana strona patrzy w jedną stronę, kamera patrzy wzdłuż jej normalnej, a obrotówki ustawia trochę bokiem.
+  - `add_factory_thumbnails.py` dokłada miniatury do atlasu `Inventory/gear.png` pod id pozycji.
+- **Kontrola.** Część `lures` smoke'u (Smoke.Gear.cs) sprawdza każdą przynętę ze sklepu:
+  - czy model się wczytuje: dwie próby, 45 s i 30 s; przy błędzie log pokazuje stan każdego poziomu;
+  - LOD-y;
+  - długość: najdłuższy bok obrysu hero wobec `SizeCm`, dozwolone 0,5–2,2;
+  - obecność `pt_LineTie`;
+  - pamięć po przejściu przez sklep.
+  - Do tego zdjęcia rzędów przynęt; `gearcast` robi zbliżenie przynęty w wodzie po rzucie (`gearcast_<n>_lure`).
+- **Poprawka z 0.22.1 (Codex):** pasek podpowiedzi ekwipunku pokazywał nazwę ostatniego kafelka najechanego gdziekolwiek, bo Unity trzyma `GUI.tooltip` między ekranami. Po obejrzeniu Raidena 3000 w sklepie widać było „Raiden 3000” przy założonym Hokuto Sora. Teraz `GameRoot.DrawInventory` liczy własne `_inventoryHover`, tylko z kafelka pod kursorem w widoku ekwipunku.
+  - Smoke nie rusza myszą, więc tego nie sprawdza.
+  - Zastępcza miniatura Raidena 3000 zniknęła już na `claude/factory-shop`.
+- **Wynik:** build Unity 6000.6.4f1 na tej gałęzi, 2026-12-13:
+  - (W) pełny smoke: SMOKE OK;
+  - (W) `FISHSIM_SMOKE_ONLY=lures,gearcast`: SMOKE OK. Ze 172 przynęt w sklepie 149 jest na modelach fabryki, wszystkie się wczytują i wszystkie przechodzą (0 błędów). Każda ma tyle LOD-ów, ile przewiduje jej mapa (4, a po zamknięciu: pilker 1, willow, wahadłówka wąska i spinnerbait po 2; build z `lod_map`: SMOKE OK, 0 błędów) i ma `pt_LineTie`, a długość hero to 0,81–1,64 `SizeCm`. 23 bez modelu to 14 much i 9 starych przynęt robionych ręcznie;
+  - (W) pierwszy przebieg zgłosił 17 gum o długości ×0,31–0,54. Winny był test, nie modele: `BoundsOf` czytał tylko `MeshFilter`, a korpus gumy to `SkinnedMeshRenderer`. Po poprawce gumy mają ×0,99–1,07;
+  - (W) pamięć: 2029 → 2103 MB po 172 przynętach; w pamięci zostały 3 modele fabryki, 401 zwolnionych;
+  - (W) `gearcast`: spinning s_esox_270 + Ironwood Bitwa 1000 + obrotówka `l_spinner_headed_12_srebrna` (model `factory/lure_spinner_headed_12#srebrna`) rzucona na 24,9 m, przynęta 1,1 cm od końca żyłki; spławik 17,7 m, grunt 42,8 m;
+  - (W) zdjęcia rzędów przynęt (`lures_row_0/1`) i ekwipunek z miniaturą kupionej obrotówki;
+  - (W) rozmiar buildu Windows: 5822 MB (factory-shop) → 6130 MB (+308 MB), `Models/factory` 1206 MB.
+- **Nie zrobione:**
+  - muchy (fabryka ich nie robi);
+  - przynęty w grze widziane z różnych odległości pod wodą: smoke robi tylko zbliżenia;
+  - multiplikatory, centrepiny i reszta pominiętych typów kołowrotków (na później, decyzja Dostępu).

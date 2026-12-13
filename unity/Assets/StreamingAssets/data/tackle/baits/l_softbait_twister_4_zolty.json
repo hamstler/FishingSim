@@ -30,5 +30,7 @@
  "SinkScale": 0.8,
  "SinkOffset": 0,
  "DepthScale": 1,
- "DepthOffset": 0
+ "DepthOffset": 0,
+ "Model": "factory/lure_twister_4",
+ "Colourway": "zolty"
 }

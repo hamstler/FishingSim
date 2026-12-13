@@ -25,3 +25,5 @@ SinkScale = 0
 SinkOffset = 0
 DepthScale = 0
 DepthOffset = 0
+Model = "factory/lure_frog_6"
+Colourway = "zolty"

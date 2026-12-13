@@ -291,16 +291,13 @@ Niezrobione: materiały PBR i bake, LOD1–3, warianty serii (długości, moce, 
   - Kontrola 12 przedstawicieli: VISUAL_QA v0.8, [renders/lure_v0.8_lodcheck.jpg](renders/lure_v0.8_lodcheck.jpg).
   - Otwarte: spinnerbait LOD2 na granicy tolerancji, wahadłówka wąska LOD2 (kolor 5 %), willow LOD3, pilker (tłoczenie młotkowe, nawet LOD1).
   - ASSET_REGISTRY jeszcze ze stanu 0.7.1.
-- **Wstrzymane 2026-12-10** (decyzja użytkownika: najpierw postać wędkarza). Do zrobienia po wznowieniu:
-  1. Przeliczenie eksportu do gry dla 0.8.0: z 103 geometrii poza 12 przedstawicielami zrobione 34, zostało 69 (lista: [lure_rebake_0.8_todo.txt](lure_rebake_0.8_todo.txt); `lure_popper_80` i `lure_ripper_10` przerwane w trakcie, liczyć od nowa). Wznowienie z `tools/equipment_factory`, po 2 naraz przez kolejkę:
-     `xargs -P 2 -I{} bash cad/lure_game.sh {} < ../../docs/FishingEquipmentFactory/lure_rebake_0.8_todo.txt`
-     Potem kontrola budżetów trójkątów całego katalogu i aktualizacja ASSET_REGISTRY.
-  2. Cztery modele poza tolerancją kontroli LOD (kolor ≤ 4 %, obrys ≤ 8 %; `python -I cad/lure_lodcheck.py OUTDIR ID… --sheet-sizes 160,80,40`):
-     - spinnerbait_14: LOD2 przy 80 px kolor 5,0 % / obrys 8,1 % (na granicy);
-     - spoon_narrow_14: LOD2 kolor 4,8–5,6 % (odblaski, na oko bez różnicy);
-     - spinner_long_3 (willow): LOD3 kolor 9,5–11 %, mosiężny korpus wychodzi jaśniejszy;
-     - spoon_jig_40 (pilker): nawet LOD1 kolor 4,9 / 6,5 / 8,8 %, tłoczenie młotkowe daje odblaski mniejsze od piksela; potrzebny inny sposób (np. relief tylko w mapie normalnych z filtrowaniem mipów).
-  3. Potem kolejne partie przynęt.
+- **0.8.1 (2026-12-13, gałąź `claude/factory-lures`, wznowione po etapie 2 sklepu):**
+  - (W) Przeliczenie eksportu do gry dla 0.8.0: 69 z 69 geometrii z [lure_rebake_0.8_todo.txt](lure_rebake_0.8_todo.txt), wszystkie rc=0. Budżetów trójkątów całego katalogu nie liczyłem ponownie, ASSET_REGISTRY nadal ze stanu 0.7.1.
+  - Cztery modele poza tolerancją kontroli LOD (spinnerbait_14, spoon_narrow_14, spinner_long_3, spoon_jig_40): generator dostał szorstkość ≥ 0,35 dla metalu na LOD3, poprawione warianty `_far` i opcję `LURE_PLATE_BLUR` (domyślnie wyłączoną). (W) Żaden z czterech nadal nie mieści się na LOD2–3, a pilker nawet na LOD1. W grze LOD2 włącza się dopiero poniżej ok. 29 px, a LOD3 poniżej 9 px. Liczby i ocena: VISUAL_QA v0.8.1.
+  - Zamknięte mapą poziomów (`lod_map`, decyzja Dostępu): każdy próg LOD w grze pokazuje ostatni poziom, który przechodzi tolerancję, a jeśli żaden nie przechodzi, hero. Pilker 0000, willow 0022, wahadłówka wąska 0111, spinnerbait 0011. (W) Wszystkie cztery mieszczą się w tolerancji na każdym używanym poziomie (VISUAL_QA v0.8.1, „Zamknięcie”).
+  - Do sprawdzenia później (nie teraz): dlaczego obrys spódniczki spinnerbaita na LOD2 wzrósł do 10–11 % (w 0.8 było 6–8 %); ziarno blachy pilkera, które w hero powinno mięknąć z odległością; mosiężny korpus willow na LOD3.
+  - Przynęty fabryki są w grze: UNITY_INTEGRATION, „Przynęty fabryki w sklepie i w wodzie”.
+  - Potem kolejne partie przynęt.
 - **0.7.1** (budżety LOD i kontrola z odległości gry): wszystkie 92 geometrie mieszczą się w budżetach trójkątów na każdym poziomie (w 0.7.0 52 poziomy były ponad). Ripper i inne gumy przechodzą kontrolę na LOD3. Blachy nadal tylko na LOD1 (przyczyna nieustalona). Spódniczki, hak główki offsetowej i paletka tail-spinnera na LOD2–3 nie przechodzą kontroli. VISUAL_QA v0.7.1, [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg).
 
 - **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawione w 0.7.1.
