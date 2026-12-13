@@ -60,6 +60,8 @@ namespace FishingSim.Game
 
         private void Awake()
         {
+            // the bodies' feet on the same floor the player walks on (AnglerMotion.FeetOnGround)
+            AnglerMotion.GroundAt = (x, z) => World?.Lake != null ? FloorAt(x, z) : float.NaN;
             var cam = new GameObject("Camera");
             cam.transform.SetParent(transform, false);
             cam.transform.localPosition = new Vector3(0f, EyeHeight, 0f);
@@ -363,7 +365,45 @@ namespace FishingSim.Game
         {
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             Camera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
-            Camera.transform.localPosition = new Vector3(0f, EyeHeight + Mathf.Sin(_bobPhase) * _bobAmount * 0.025f, 0f);
+            Look();
+            Camera.transform.localPosition = new Vector3(0f, EyeHeight + Mathf.Sin(_bobPhase) * _bobAmount * 0.025f, 0f) + LookShift;
+        }
+
+        // ------------------------------------------------------------------ looking down: the neck bends, the body leans
+        /// <summary>The first 15 deg of looking down are the eyes' alone; beyond, the neck bends (all of the rest).</summary>
+        private const float EyesAlone = 15f;
+
+        /// <summary>The neck's joint from the camera (m, the body's frame: up, back): the first-person body's eyes are 12 cm
+        /// over the neck joint and 9 cm ahead of it, and the camera 6 cm ahead of the eyes (AnglerMotion.EyeBack).</summary>
+        private static readonly Vector3 NeckFromCamera = new(0f, -0.12f, -0.15f);
+
+        /// <summary>The hips' joint the body leans from (m, the player's frame).</summary>
+        private static readonly Vector3 Hips = new(0f, 0.95f, -0.15f);
+
+        /// <summary>The body's lean forward when looking straight down (deg), from LeanFrom on.</summary>
+        private const float LeanMost = 14f, LeanFrom = 55f;
+
+        /// <summary>
+        /// Looking down in first person (Dostęp on the review of 0.22.3: a man looking at his feet bends his neck, the eyes
+        /// go forward and down round the neck's joint, and from about 60 deg the body leans a little; the camera turned in
+        /// place saw only the chest from above): the camera's offset from where it stands looking ahead (the player's
+        /// frame), the neck's bend and the body's lean (deg) for the first-person body to follow.
+        /// </summary>
+        public Vector3 LookShift { get; private set; }
+        public float NeckBend { get; private set; }
+        public float TorsoLean { get; private set; }
+
+        private void Look()
+        {
+            float down = ThirdPerson ? 0f : Mathf.Max(0f, _pitch);
+            NeckBend = Mathf.Max(0f, down - EyesAlone);
+            float k = Mathf.Clamp01((down - LeanFrom) / (80f - LeanFrom));
+            TorsoLean = LeanMost * k * k * (3f - 2f * k);
+            var cam0 = new Vector3(0f, EyeHeight, 0f);
+            var neck = cam0 + NeckFromCamera;
+            var cam = neck + Quaternion.Euler(NeckBend, 0f, 0f) * -NeckFromCamera;
+            cam = Hips + Quaternion.Euler(TorsoLean, 0f, 0f) * (cam - Hips);
+            LookShift = cam - cam0;
         }
     }
 }

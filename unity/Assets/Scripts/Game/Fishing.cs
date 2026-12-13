@@ -2053,9 +2053,19 @@ namespace FishingSim.Game
                     {
                         // the power builds to full in 1.2 s and stays there (Godot: FishingRod, CastPower + dt / 1.2 up
                         // to 1); version 0.22 ran it up and down again (PingPong), so a longer hold cast shorter
-                        CastPower = Mathf.Min(_stateTime / ChargeSeconds, 1f);
+                        if (!_released)
+                            CastPower = Mathf.Min(_stateTime / ChargeSeconds, 1f);
                         if (lmbUp || !lmb)
-                            _swing = 0f;
+                            _released = true;
+                        // let go, the stroke starts once the angler's hands are ready (the left hand from the knob over
+                        // the bail to the butt: a stroke started halfway through threw the hand 24 cm in a frame, the
+                        // review of 0.22.3); the power is the release's, the wait at most HandsWaitMax
+                        if (_released)
+                        {
+                            _releasedFor += dt;
+                            if (!HandsPreparing || _releasedFor >= HandsWaitMax)
+                                _swing = 0f;
+                        }
                     }
                     else
                     {
@@ -2172,6 +2182,8 @@ namespace FishingSim.Game
             State = s;
             _stateTime = 0f;
             _swing = -1f;
+            _released = false;
+            _releasedFor = 0f;
         }
 
         /// <summary>The reeling speed set with R + the wheel, 0..1 (saved; 0.4 = a steady 1.1 turns a second).</summary>
@@ -2203,6 +2215,41 @@ namespace FishingSim.Game
 
         /// <summary>The cast's forward swing: seconds from the release to the end tackle leaving the tip (-1 = not swinging).</summary>
         private float _swing = -1f;
+        private bool _released;
+        private float _releasedFor;
+
+        /// <summary>The longest the stroke waits after the release for the hands to finish the preparation (s).</summary>
+        private const float HandsWaitMax = 1.2f;
+
+        // the angler's hands this frame and the last (AnglerMotion.NoteHands): the left hand has touched the bail, the
+        // cast's preparation is still running; read from the last finished frame (the bodies run after the rod)
+        private int _handsFrame = -1, _handsSeen = -10;
+        private bool _bailTouchNow, _preparingNow;
+
+        /// <summary>The angler's left hand has flipped the bail open (last frame).</summary>
+        public bool BailTouched { get; private set; }
+
+        /// <summary>The angler's hands are still preparing the cast (last frame).</summary>
+        public bool HandsPreparing { get; private set; }
+
+        /// <summary>A body holding this rod reports its hands each frame (both the first-person and the world body).</summary>
+        public void NoteHands(bool bailTouched, bool preparing)
+        {
+            int f = Time.frameCount;
+            if (f != _handsFrame)
+            {
+                BailTouched = _bailTouchNow;
+                HandsPreparing = _preparingNow;
+                _bailTouchNow = _preparingNow = false;
+                _handsFrame = f;
+            }
+            _bailTouchNow |= bailTouched;
+            _preparingNow |= preparing;
+            _handsSeen = f;
+        }
+
+        /// <summary>A body drives the hands (the bail waits for the left hand); without one the bail opens by itself.</summary>
+        private bool HandsDriven => Time.frameCount - _handsSeen <= 3;
         /// <summary>The cast's forward swing, release to the end tackle leaving the tip (s; AnglerMotion times its stroke by it).</summary>
         public const float SwingSeconds = 0.16f;
 
@@ -3298,7 +3345,9 @@ namespace FishingSim.Game
             // the bail opens for the cast and snaps shut when the line lands
             if (_bailManual && (Reeling || State is RodState.Fight or RodState.Landed))
                 _bailManual = false;                                    // the crank flips the bail shut
-            bool open = State is RodState.Charging or RodState.Flying || _bailManual;
+            // the cast: opened by the left hand's index (the review of 0.22.3: it flipped open by itself 0.1 s into the
+            // charge while the hand still held the knob), at the latest when the stroke starts
+            bool open = State == RodState.Charging && (BailTouched || !HandsDriven || _swing >= 0f) || State == RodState.Flying || _bailManual;
             // opened by the finger (about a third of a second), snapped shut by the crank's turn or after the cast
             SetBail(Mathf.MoveTowards(_bailOpen, open ? 1f : 0f, dt * (open ? (_bailManual ? 3.2f : 7f) : 9f)));
             // the drag knob: its full range is 3 turns (angler_anim_v05.json reel.drag_turns_full), tightened clockwise seen from the front

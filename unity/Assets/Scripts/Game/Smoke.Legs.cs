@@ -20,6 +20,12 @@ namespace FishingSim.Game
     /// </summary>
     public sealed partial class Smoke
     {
+        private void Fail(string what)
+        {
+            Debug.Log($"SMOKE FAIL {what}");
+            _partFailed = true;
+        }
+
         private static IEnumerator ReviewWait(float seconds)
         {
             for (float t = 0f; t < seconds; t += Time.deltaTime)
@@ -45,10 +51,41 @@ namespace FishingSim.Game
                 return $"{first.BoneInView(cam, "foot_l", ground)}, {first.BoneInView(cam, "foot_r", ground)}, {first.BoneInView(cam, "ball_l", ground)}, " +
                        $"{first.BoneInView(cam, "calf_l", ground)}, {first.BoneInView(cam, "thigh_l", ground)}";
             }
+            var world = AnglerMotion.PlayerWorld;
+            string Soles()
+            {
+                var (fl, fr) = first.SoleGaps();
+                var (wl, wr) = world != null ? world.SoleGaps() : (float.NaN, float.NaN);
+                return $"soles over the ground: first-person body left {fl:0} right {fr:0} mm, world body left {wl:0} right {wr:0} mm";
+            }
+            // the soles' goal (Dostęp): the standing foot -1..+2 cm from the terrain, no foot deeper than 1 cm
+            var soleFailed = new System.Collections.Generic.HashSet<string>();
+            void SolesCheck(string what, bool walking, string? once = null)
+            {
+                foreach (var (name, body) in new[] { ("first-person", first), ("world", world) })
+                {
+                    if (body == null)
+                        continue;
+                    var (l, r) = body.SoleGaps();
+                    if (float.IsNaN(l) || float.IsNaN(r))
+                        continue;
+                    float low = Mathf.Min(l, r), high = Mathf.Max(l, r);
+                    if ((low < -10f || low > 20f || !walking && (high < -10f || high > 20f)) && (once == null || soleFailed.Add(once + name)))
+                        Fail($"legs {what}: the {name} body's soles {l:0} / {r:0} mm over the ground (goal -10..20 mm{(walking ? " for the standing foot" : "")})");
+                }
+            }
             void Report(string what)
             {
                 var (nearest, inside, report) = first.NearCamera(cam);
-                Debug.Log($"SMOKE legs {what}: camera pitch {cam.transform.eulerAngles.x:0} deg, rod {Rod.State}, pose {first.Current}; {report}; {Legs()}");
+                var (seen, inFrame) = first.BootsVisible(cam);
+                Debug.Log($"SMOKE legs {what}: camera pitch {cam.transform.eulerAngles.x:0} deg, rod {Rod.State}, pose {first.Current}; {report}; {Legs()}; " +
+                          $"boots: {seen} of {inFrame} sampled points in the frame seen; {Soles()}");
+            }
+            void BootsCheck(string what)
+            {
+                var (seen, inFrame) = first.BootsVisible(cam);
+                if (seen == 0)
+                    Fail($"legs {what}: no part of the boots seen ({inFrame} sampled points in the frame; goal: both feet seen)");
             }
             float[] pitches = { 0f, 30f, 50f, 70f, 80f };
             // 1. standing with the rod, 2. waiting with the line out
@@ -60,7 +97,11 @@ namespace FishingSim.Game
             {
                 Player.Look(180f, p);
                 yield return ReviewWait(0.5f);
+                yield return new WaitForEndOfFrame();
                 Report($"standing p{p:0}");
+                SolesCheck($"standing p{p:0}", false);
+                if (p >= 70f)
+                    BootsCheck($"standing p{p:0}");
                 yield return AnglerShot($"legs_stand_p{p:0}");
             }
             Player.Look(180f, 8f);
@@ -74,7 +115,11 @@ namespace FishingSim.Game
             {
                 Player.Look(180f, p);
                 yield return ReviewWait(0.5f);
+                yield return new WaitForEndOfFrame();
                 Report($"waiting p{p:0}");
+                SolesCheck($"waiting p{p:0}", false);
+                if (p >= 70f)
+                    BootsCheck($"waiting p{p:0}");
                 yield return AnglerShot($"legs_wait_p{p:0}");
             }
             // 3. walking and 4. running (the rod reeled in first; away from the water, from the start each time)
@@ -97,6 +142,11 @@ namespace FishingSim.Game
                             lowL = Mathf.Min(lowL, h);
                             highL = Mathf.Max(highL, h);
                         }
+                        // the soles every frame after the first 0.4 s (the gait has come in), at the frame's end: the
+                        // first-person body hangs under the player, who has stepped on before the bodies' LateUpdate
+                        yield return new WaitForEndOfFrame();
+                        if (w > 0.4f && p == 0f)
+                            SolesCheck($"{name} at {w:0.00} s", true, name);
                         yield return null;
                     }
                     Report($"{name} p{p:0} (left foot {lowL * 100f:0.0}..{highL * 100f:0.0} cm over the ground through 1.4 s)");
@@ -169,9 +219,13 @@ namespace FishingSim.Game
                     own.transform.LookAt(at);
                     cam = own;
                 }
-                Vector3? last = null;
-                float worstJump = 0f;
-                string worstAt = "";
+                Vector3? last = null, lastOnRod = null;
+                float worldJump = 0f;
+                string worldAt = "";
+                float worstJump = 0f, rodGap = float.MaxValue, reelGap = float.MaxValue, buttWorst = 0f, bailAtOpen = float.NaN;
+                string worstAt = "", rodAt = "", reelAt = "", buttAt = "";
+                bool wasOpen = false, swung = false;
+                int buttFrames = 0;
                 int k = 0;
                 Time.captureDeltaTime = 0.05f;
                 try
@@ -184,14 +238,34 @@ namespace FishingSim.Game
                             Rod.SmokeCharge = false;
                         yield return null;
                         var (wrist, report) = body.LeftInCast(cam);
-                        float jump = last is Vector3 l ? Vector3.Distance(wrist, l) * 1000f : 0f;
+                        // the hand's own path: in the rod's frame (the reel's foot), the swing's own speed left out (the
+                        // butt it holds moves at 2-4 m/s through the stroke); the world's jump is reported beside it
+                        float moved = last is Vector3 l ? Vector3.Distance(wrist, l) * 1000f : 0f;
+                        float jump = lastOnRod is Vector3 lr ? Vector3.Distance(body.CastWristOnRod, lr) : 0f;
                         last = wrist;
+                        lastOnRod = body.CastWristOnRod;
+                        if (moved > worldJump)
+                            (worldJump, worldAt) = (moved, $"frame {k} ({k * 0.05f:0.00} s, rod {Rod.State})");
                         if (jump > worstJump)
                         {
                             worstJump = jump;
                             worstAt = $"frame {k} ({k * 0.05f:0.00} s, rod {Rod.State})";
                         }
-                        Debug.Log($"SMOKE leftcast {view} frame {k:000} {k * 0.05f:0.00} s rod {Rod.State}: {report}, moved {jump:0} mm since the last frame ({jump / 50f:0.00} m/s)");
+                        Debug.Log($"SMOKE leftcast {view} frame {k:000} {k * 0.05f:0.00} s rod {Rod.State}: {report}, moved {jump:0} mm on the rod since the last frame ({jump / 50f:0.00} m/s), {moved:0} mm in the world");
+                        string at = $"frame {k} ({k * 0.05f:0.00} s, rod {Rod.State}, pose {body.Current})";
+                        if (!float.IsNaN(body.CastRodGap) && body.CastRodGap < rodGap) (rodGap, rodAt) = (body.CastRodGap, at);
+                        if (!float.IsNaN(body.CastReelGap) && body.CastReelGap < reelGap) (reelGap, reelAt) = (body.CastReelGap, at);
+                        // the bail's opening: where the left index was in that frame
+                        if (Rod.BailOpen && !wasOpen && float.IsNaN(bailAtOpen))
+                            bailAtOpen = body.CastBailGap;
+                        wasOpen = Rod.BailOpen;
+                        // the swing and the flight: the hand on the butt (the stroke's lever)
+                        swung |= Rod.Swinging;
+                        if (swung && Rod.State is RodState.Charging or RodState.Flying && !float.IsNaN(body.CastButtGap))
+                        {
+                            buttFrames++;
+                            if (body.CastButtGap > buttWorst) (buttWorst, buttAt) = (body.CastButtGap, at);
+                        }
                         yield return AnglerShot($"leftcast_{view}_{k:000}");
                         if (k > 40 && Rod.State == RodState.Waiting && body.Current == AnglerMotion.Pose.Hold && body.LeftOnKnob)
                             break;
@@ -204,7 +278,23 @@ namespace FishingSim.Game
                     if (own != null)
                         Destroy(own.gameObject);
                 }
-                Debug.Log($"SMOKE leftcast {view}: {k + 1} frames, the largest jump of the left wrist {worstJump:0} mm in one frame of 0.05 s ({worstJump / 50f:0.00} m/s) at {worstAt}");
+                Debug.Log($"SMOKE leftcast {view}: {k + 1} frames, the largest jump of the left wrist on the rod {worstJump:0} mm in one frame of 0.05 s ({worstJump / 50f:0.00} m/s) at {worstAt}; " +
+                          $"in the world {worldJump:0} mm at {worldAt} (with the rod's own swing)");
+                Debug.Log($"SMOKE leftcast {view}: fingers from the rod at least {rodGap:0.0} mm ({rodAt}), from the reel {reelGap:0.0} mm ({reelAt}); " +
+                    $"through the swing and the flight ({buttFrames} frames) the nearest finger at most {buttWorst:0.0} mm from the butt ({buttAt}); " +
+                    $"the bail opened with the index tip {bailAtOpen:0.0} mm from it");
+                // Dostęp's goals for the cast (the review of 0.22.3): a smooth path, no finger inside the gear, the butt held
+                // through the stroke, the bail opened by the hand
+                if (worstJump > 60f)
+                    Fail($"leftcast {view}: the left wrist jumps {worstJump:0} mm on the rod in a 0.05 s frame at {worstAt} (goal at most 60)");
+                if (rodGap < 0f)
+                    Fail($"leftcast {view}: a left finger {-rodGap:0.0} mm inside the rod at {rodAt} (goal 0)");
+                if (reelGap < 0f)
+                    Fail($"leftcast {view}: a left finger {-reelGap:0.0} mm inside the reel at {reelAt} (goal 0)");
+                if (buttFrames == 0 || buttWorst > 10f)
+                    Fail($"leftcast {view}: through the swing the left hand {(buttFrames == 0 ? "was never measured on" : $"{buttWorst:0.0} mm off")} the butt (goal at most 10 mm)");
+                if (float.IsNaN(bailAtOpen) || bailAtOpen > 20f)
+                    Fail($"leftcast {view}: the bail opened with the left index {(float.IsNaN(bailAtOpen) ? "not measured" : $"{bailAtOpen:0} mm")} from it (goal: touching, at most 20 mm)");
             }
             Player.SetThirdPerson(false);
             Rod.Reset();
