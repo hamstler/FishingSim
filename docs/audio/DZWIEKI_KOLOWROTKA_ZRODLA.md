@@ -21,6 +21,40 @@ dostępne publiczne podglądy HQ (OGG Vorbis ok. 250 kb/s, pełna długość, ad
 `https://cdn.freesound.org/previews/<id/1000>/<id>_<id-użytkownika>-hq.ogg`). Tak pobrano dźwięki, które gra
 ma dziś. Do pętli i dalszej obróbki lepsze są oryginały, ale konto musiałby założyć sam użytkownik.
 
+## Pobrane (2026-12-13, za zgodą użytkownika)
+
+Cały rekomendowany zestaw (13 plików CC0 i 6 CC BY) pobrano jako publiczne podglądy HQ z `cdn.freesound.org`.
+Konta nie zakładano. Pliki leżą poza repozytorium w `X:\Gra\audio-sources\kolowrotek_2026-12-13\` pod nazwami
+`<id>_<autor>.ogg`, jak oczekuje `tools/audio/build_sounds.py`. Każdy plik to poprawny OGG Vorbis o długości
+zgodnej ze stroną dźwięku. Razem 10,25 MB. Do gry jeszcze nic nie trafiło: najpierw odsłuch, potem cięcie. Przy
+pozycjach CC BY trzeba wtedy dopisać autora do `assets/sounds/CREDITS.md` i do napisów.
+
+| Plik | Licencja | Kanały, próbkowanie | Długość | Rozmiar |
+|---|---|---|---|---|
+| 408252_170129.ogg | CC0 1.0 | 2 ch, 48 kHz | 86,00 s | 2362 KB |
+| 716634_AudioPapkin.ogg | CC0 1.0 | 2 ch, 44,1 kHz | 40,85 s | 1214 KB |
+| 716635_AudioPapkin.ogg | CC0 1.0 | 2 ch, 44,1 kHz | 3,93 s | 95 KB |
+| 95564_j1987.ogg | CC0 1.0 | 2 ch, 44,1 kHz | 18,31 s | 558 KB |
+| 507076_paulprit.ogg | CC0 1.0 | 2 ch, 48 kHz | 6,53 s | 197 KB |
+| 507074_paulprit.ogg | CC0 1.0 | 2 ch, 48 kHz | 5,49 s | 202 KB |
+| 507070_paulprit.ogg | CC0 1.0 | 2 ch, 48 kHz | 4,68 s | 150 KB |
+| 507089_paulprit.ogg | CC0 1.0 | 2 ch, 48 kHz | 7,41 s | 160 KB |
+| 371313_Mrthenoronha.ogg | CC0 1.0 | 2 ch, 44,1 kHz | 20,50 s | 505 KB |
+| 849752_JoelMcDaniel.ogg | CC0 1.0 | 2 ch, 48 kHz | 0,68 s | 19 KB |
+| 404829_nilbul.ogg | CC0 1.0 | 2 ch, 44,1 kHz | 0,87 s | 24 KB |
+| 682165_HenKonen.ogg | CC0 1.0 | 2 ch, 48 kHz | 11,18 s | 329 KB |
+| 450849_kyles.ogg | CC0 1.0 | 1 ch, 48 kHz | 1,42 s | 25 KB |
+| 486167_Ruben_Uitenweerde.ogg | ⚠ CC BY 3.0 | 1 ch, 48 kHz | 27,24 s | 387 KB |
+| 249409_rsths13.ogg | ⚠ CC BY 3.0 | 2 ch, 48 kHz | 7,84 s | 151 KB |
+| 102828_juskiddink.ogg | ⚠ CC BY 4.0 | 2 ch, 44,1 kHz | 124,79 s | 2889 KB |
+| 789551_Omiranda14.ogg | ⚠ CC BY 4.0 | 2 ch, 48 kHz | 11,30 s | 322 KB |
+| 789552_Omiranda14.ogg | ⚠ CC BY 4.0 | 2 ch, 48 kHz | 19,46 s | 509 KB |
+| 789553_Omiranda14.ogg | ⚠ CC BY 4.0 | 2 ch, 48 kHz | 9,84 s | 402 KB |
+
+Tekst przypisania dla pozycji CC BY (wzór): „Fishing reel” by Ruben_Uitenweerde, https://freesound.org/s/486167/,
+CC BY 3.0. Tak samo: „FishingReel.WAV” by rsths13 (249409, CC BY 3.0), „Lake fishing.wav” by juskiddink (102828,
+CC BY 4.0), „FieldRecording_FishingReelMechanism_1/2/3” by Omiranda14 (789551–789553, CC BY 4.0).
+
 ---
 
 ## Rekomendowany zestaw
