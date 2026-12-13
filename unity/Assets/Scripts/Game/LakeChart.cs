@@ -66,6 +66,7 @@ namespace FishingSim.Game
             }));
             while (!paint.IsCompleted) yield return null;
             paint.GetAwaiter().GetResult();
+            ChartForMinimap(pixels, width, heightPixels, lake);     // the HUD's minimap paints from the same chart
             if (_lakeChart != null) Destroy(_lakeChart);
             _lakeChart = new Texture2D(width, heightPixels, TextureFormat.RGBA32, false)
                 { name = "Mapa łowiska", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };

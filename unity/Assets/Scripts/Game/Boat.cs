@@ -291,9 +291,9 @@ namespace FishingSim.Game
             if (SmokeBeached)
                 return;
             var lake = World.Lake;
-            float w = canRow && Aboard && Input.GetKey(KeyCode.W) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.S) ? -1f : 0f;
-            float turn = canRow && Aboard && Input.GetKey(KeyCode.D) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.A) ? -1f : 0f;
-            float hard = Input.GetKey(KeyCode.LeftShift) ? 1.5f : 1f;
+            float w = canRow && Aboard && Controls.Held(Act.Forward) ? 1f : canRow && Aboard && Controls.Held(Act.Back) ? -1f : 0f;
+            float turn = canRow && Aboard && Controls.Held(Act.Right) ? 1f : canRow && Aboard && Controls.Held(Act.Left) ? -1f : 0f;
+            float hard = Controls.Held(Act.Run) ? 1.5f : 1f;
             if (Aboard && (SmokeRow != 0f || SmokeTurn != 0f))
             {
                 w = SmokeRow;

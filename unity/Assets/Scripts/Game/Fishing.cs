@@ -16,7 +16,7 @@ namespace FishingSim.Game
     /// and broken tackle. Visuals: the rod bending under load, the line with sag, the float riding the waves, the fish.
     /// LMB: hold to charge the cast, hold to reel. RMB: strike, hold to lift in the fight. Wheel: drag.
     /// </summary>
-    public sealed class Fishing : MonoBehaviour
+    public sealed partial class Fishing : MonoBehaviour
     {
         public Player Player { get; set; } = null!;
         public WorldView World { get; set; } = null!;
@@ -281,7 +281,7 @@ namespace FishingSim.Game
             Barometer.Step(Day.LastStepHours, Day.Weather);
             Groundbait.Decay(Day.LastStepHours);
             // loose feed (V; G digs): a handful of particle bait round the float
-            if (Input.GetKeyDown(KeyCode.V) && !Blocked && Method == FishingMethod.Float
+            if (Controls.Down(Act.LooseFeed) && !Blocked && Method == FishingMethod.Float
                 && State is RodState.Waiting or RodState.Nibble or RodState.Bite && LooseFeedable(Profile.Bait))
             {
                 if (Profile.BaitCount(Profile.Bait) >= 3)
@@ -360,7 +360,7 @@ namespace FishingSim.Game
         public float SpoolLeft => Mathf.Max(0f, SpoolCapacityNow - (State is RodState.Idle or RodState.Charging or RodState.Landed ? 0f : (Fight?.LineOut ?? _lineLength)));
 
         /// <summary>Where a cast at the power held now would land, without wind (m).</summary>
-        public float AimDistance => Mathf.Lerp(5f, CastReach(), Mathf.Max(CastPower, 0.08f));
+        public float AimDistance => Mathf.Min(Mathf.Lerp(5f, CastReach(), Mathf.Max(CastPower, 0.08f)), ClipOn ? ClipDistance : float.MaxValue);
 
         /// <summary>A full-power cast's reach with this rod and end tackle (m).</summary>
         private float CastReach()
@@ -1721,11 +1721,11 @@ namespace FishingSim.Game
         // ------------------------------------------------------------------ tackle
         public string? Missing()
         {
-            if (Rod == null) return "Brak wędki: kup ją w sklepie (T).";
-            if (Reel == null) return "Brak kołowrotka (T).";
-            if (LineItem == null) return "Brak żyłki (T).";
-            if (Hook == null) return "Brak haczyka (T).";
-            if (Bait == null || (!Bait.Reusable && Profile.BaitCount(Profile.Bait) <= 0)) return "Brak przynęty (T).";
+            if (Rod == null) return $"Brak wędki: kup ją w sklepie ({Controls.Key(Act.Shop)}).";
+            if (Reel == null) return $"Brak kołowrotka ({Controls.Key(Act.Shop)}).";
+            if (LineItem == null) return $"Brak żyłki ({Controls.Key(Act.Shop)}).";
+            if (Hook == null) return $"Brak haczyka ({Controls.Key(Act.Shop)}).";
+            if (Bait == null || (!Bait.Reusable && Profile.BaitCount(Profile.Bait) <= 0)) return $"Brak przynęty ({Controls.Key(Act.Shop)}).";
             return null;
         }
 
@@ -1827,7 +1827,7 @@ namespace FishingSim.Game
             }
             else if (!_mouseArmed)
             {
-                if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+                if (Controls.Held(Act.Cast) || Controls.Held(Act.Lift))
                     _mouseQuietSince = -1f;
                 else if (_mouseQuietSince < 0f)
                     _mouseQuietSince = Time.unscaledTime;
@@ -1835,18 +1835,18 @@ namespace FishingSim.Game
                     _mouseArmed = true;
             }
             bool mouse = canAct && _mouseArmed;
-            bool lmbDown = mouse && Input.GetMouseButtonDown(0) || SmokeCharge && State == RodState.Idle, lmb = mouse && Input.GetMouseButton(0) || SmokeReel || SmokeCharge,
-                lmbUp = mouse && Input.GetMouseButtonUp(0);
-            bool rmbDown = mouse && Input.GetMouseButtonDown(1), rmb = mouse && Input.GetMouseButton(1);
+            bool lmbDown = mouse && Controls.Down(Act.Cast) || SmokeCharge && State == RodState.Idle, lmb = mouse && Controls.Held(Act.Cast) || SmokeReel || SmokeCharge,
+                lmbUp = mouse && Controls.Up(Act.Cast);
+            bool rmbDown = mouse && Controls.Down(Act.Lift), rmb = mouse && Controls.Held(Act.Lift);
             if (canAct)
             {
                 // wheel: the drag; with Ctrl the float's depth (FloatDepth 0.2-6 m, only between casts)
-                if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+                if (Controls.Held(Act.FloatDepth))
                 {
                     if (State == RodState.Idle)
                         FloatDepth = Mathf.Clamp(FloatDepth + Input.mouseScrollDelta.y * 0.1f, 0.2f, 6f);
                 }
-                else if (Input.GetKey(KeyCode.R) && State != RodState.Landed)
+                else if (Controls.Held(Act.ReelSpeed) && State != RodState.Landed)
                 {
                     // R + wheel: the reeling speed, 0-100 % in 5 % steps (the user)
                     if (Input.mouseScrollDelta.y != 0f)
@@ -1862,7 +1862,7 @@ namespace FishingSim.Game
             Day.MoonPhase = Moon.Phase(Profile.Clock);
             TickConditions(dt);
             // B: sharpen the hook on the hone (FishingRod.SharpenHook; needs the hone, between casts)
-            if (canAct && State == RodState.Idle && Input.GetKeyDown(KeyCode.B))
+            if (canAct && State == RodState.Idle && Controls.Down(Act.Sharpen))
             {
                 if (!Profile.HasAccessory("oselka"))
                     Said?.Invoke("Potrzebna osełka (sklep, akcesoria).");
@@ -1892,6 +1892,12 @@ namespace FishingSim.Game
                 case RodState.Charging:
                     // the rod goes up to 60 degrees while the button is held; let go, it swings fast back to where it was
                     // and the end tackle leaves the tip at the end of the swing (the power is held from the release)
+                    // RMB while charging cancels the cast (the user, 0.23): no cast, the rod back in the hold
+                    if (_swing < 0f && rmbDown)
+                    {
+                        CancelCast();
+                        break;
+                    }
                     if (_swing < 0f)
                     {
                         // the power builds to full in 1.2 s and stays there (Godot: FishingRod, CastPower + dt / 1.2 up
@@ -1923,11 +1929,12 @@ namespace FishingSim.Game
                     break;
             }
             // F: open or close the bail by hand (between casts, or with the line out to let it run free)
-            if (canAct && Input.GetKeyDown(KeyCode.F) && State is RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
+            if (canAct && Controls.Down(Act.Bail) && State is RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
             {
                 _bailManual = !_bailManual;
                 Cue?.Invoke(Core.Audio.OneShot.Click, 0.5f);
             }
+            TickClip(canAct);       // Q: the line clip (Fishing.Hud.cs)
             _visualDt = dt;
         }
 
@@ -2028,7 +2035,7 @@ namespace FishingSim.Game
         public float CrankTurns => (ReelSpeedSetting <= 0.4f
                                        ? Mathf.Lerp(0.25f, 1.1f, ReelSpeedSetting / 0.4f)
                                        : Mathf.Lerp(1.1f, 3f, (ReelSpeedSetting - 0.4f) / 0.6f))
-                                   * (Input.GetKey(KeyCode.LeftShift) ? 1.5f : 1f);
+                                   * (Controls.Held(Act.Run) ? 1.5f : 1f);
 
         /// <summary>
         /// Metres of line one turn of the crank lays on the spool: the reel's gear (ReelData.ReelSpeed, about 0.84 m a turn
@@ -2061,6 +2068,7 @@ namespace FishingSim.Game
             distance = Mathf.Min(distance, SpoolCapacityNow * 0.95f);     // the line on the spool ends the cast
             distance *= SpoolLipFactor(distance);                         // a spool run low: the line rubs on its lip
             _baitFresh = 1f;          // a fresh bait on every cast
+            StoppedByClip = false;
             _baitOn = true;
             // a twisted line can throw a bird's nest: the cast dies short, half the twist comes out, the line wears
             if (LineItem != null && _rng.NextFloat() < LineTwist.TangleChance(Profile.TwistOf(Profile.Line), (int)LineItem.Kind))
@@ -2143,6 +2151,7 @@ namespace FishingSim.Game
             _bobber.position += _velocity * dt;
             // the line runs off the open spool behind the flying end tackle
             _lineLength = Mathf.Max(_lineLength, TipDistance() * 1.04f);
+            ClipFlight();             // a clipped line stops the end tackle (Fishing.Hud.cs)
             var p = _bobber.position;
             float ground = World.Lake.HeightAt(p.x, p.z);
             float water = Waves.HeightAt(p.x, p.z, Time.time);
@@ -3136,7 +3145,7 @@ namespace FishingSim.Game
             // first quarter second so a quick click still shows the rod going back
             float charge = State == RodState.Charging && _swing < 0f
                 ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f * Mathf.Clamp01(_stateTime / 0.25f))) : 0f;
-            Lifting = Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
+            Lifting = Controls.Held(Act.Lift) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
             float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
                 : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
@@ -3145,7 +3154,7 @@ namespace FishingSim.Game
                 _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
-            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) && _mouseArmed || SmokeReel) && !Blocked;
+            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Controls.Held(Act.Cast) && _mouseArmed || SmokeReel) && !Blocked;
             Reeling = reeling;
             if (reeling)
             {
