@@ -210,7 +210,7 @@ namespace FishingSim.Game
                         Destroy(shot);
                         PerfSample s = default;
                         var passes = PerfPassesBegin();
-                        var markers = view.Name == "woda" ? PerfMarkersBegin() : null;
+                        var markers = PerfMarkersBegin();
                         yield return PerfMeasure(frames, 20, r => s = r, () => { PerfPassesTick(passes); PerfMarkersTick(markers); });
                         string vram = VideoMemory.Query(out var local, out var nonLocal)
                             ? $"{local.CurrentUsage / 1048576.0:0} / {local.Budget / 1048576.0:0} / {nonLocal.CurrentUsage / 1048576.0:0}" : "?";
@@ -218,12 +218,30 @@ namespace FishingSim.Game
                         table.Add($"| {Settings.QualityNames[preset]} | {view.Name} | {s.Avg:0.0} ({1000f / s.Avg:0}) | {s.P99:0.0} | {s.Worst:0.0} | {s.Gpu:0.0} | {s.CpuMain:0.0} | {s.CpuRender:0.0} | {s.Batches:0} | {s.Tris / 1e6:0.0} M | {vram} |");
                         PerfPassesEnd(passes, $"{Settings.QualityNames[preset]} / {view.Name}");
                         PerfMarkersEnd(markers, $"{Settings.QualityNames[preset]} / {view.Name}");
+                        PerfCensus($"{Settings.QualityNames[preset]} / {view.Name}");
+                        // the forest's instanced batches drawn in one frame (each camera's: the mirror's too)
+                        Forest.Stats = new Dictionary<string, (long, long, bool)>();
+                        yield return null;
+                        yield return null;
+                        long fi = 0, ft = 0;
+                        foreach (var st in Forest.Stats.Values) { fi += st.Item1; ft += st.Item2; }
+                        _perfMd.AppendLine($"Las (instancje rysowane w 2 klatkach): {fi} instancji, {ft / 2e6:0.0} M trójkątów na klatkę. Największe: " +
+                                           string.Join("; ", Forest.Stats.OrderByDescending(kv => kv.Value.Item2).Take(14).Select(kv => $"{kv.Key} {kv.Value.Item1 / 2} szt. {kv.Value.Item2 / 2e6:0.00} M{(kv.Value.Item3 ? " cień" : "")}")));
+                        _perfMd.AppendLine();
+                        PerfLog($"forest {Settings.QualityNames[preset]} / {view.Name}: {fi / 2} instances, {ft / 2e6:0.0} M tris per frame");
+                        Forest.Stats = null;
                     }
                 if (abPresets.Contains(preset))
                 {
-                    var section = new StringBuilder();
-                    yield return PerfAb(preset, frames, section);
-                    abSections.Add(section.ToString());
+                    string abViews = Environment.GetEnvironmentVariable("FISHSIM_PERF_AB_VIEWS") is { Length: > 0 } av ? av : "woda,ląd";
+                    foreach (var view in perfViews)
+                    {
+                        if (!abViews.Split(',').Contains(view.Name) && !abViews.Split(',').Contains(Ascii(view.Name)))
+                            continue;
+                        var section = new StringBuilder();
+                        yield return PerfAb(preset, frames, section, view.Name, view.At, view.Yaw, view.Pitch, view.Rod);
+                        abSections.Add(section.ToString());
+                    }
                 }
             }
             foreach (var row in table)
@@ -280,12 +298,11 @@ namespace FishingSim.Game
 
         // ------------------------------------------------------------------ the A/B list
 
-        private IEnumerator PerfAb(int preset, int frames, StringBuilder md)
+        private IEnumerator PerfAb(int preset, int frames, StringBuilder md, string viewName, Vector3 at, float yaw, float pitch, bool rod)
         {
             var cam = Player.Camera;
             var hd = cam.GetComponent<HDAdditionalCameraData>();
-            var view = (At: new Vector3(0f, WorldView.PierDeck, -2f), Yaw: 180f, Pitch: -8f);
-            PerfPlace(view.At, view.Yaw, view.Pitch, true);
+            PerfPlace(at, yaw, pitch, rod);
             for (int i = 0; i < 90; i++)
                 yield return null;
             var forest = FindFirstObjectByType<Forest>();
@@ -375,7 +392,24 @@ namespace FishingSim.Game
                 ("rozdzielczość 3D 67 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 3; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
                 ("7 wędkarzy wyłączonych (bez animacji)", () => anglers?.gameObject.SetActive(false), () => anglers?.gameObject.SetActive(true)),
             };
-            md.AppendLine($"## A/B: {Settings.QualityNames[preset]}, {PerfRes}, widok na wodę z wędką");
+            if (Settings.FogQuality >= 2 || Settings.Quality >= 4)
+                steps.AddRange(new (string, Action, Action)[]
+                {
+                    ("mgła: jakość jak na Wysokiej (1)", () => { Settings.FogQuality = 1; Reapply(); PerfLog("fog " + PerfFogState()); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("mgła: jakość jak na Ultra (2)", () => { Settings.FogQuality = 2; Reapply(); PerfLog("fog " + PerfFogState()); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("mgła: odszumianie tylko gaussowskie", () => HdLook.Fog.denoisingMode.Override(FogDenoisingMode.Gaussian), () => Reapply()),
+                    ("mgła: bez odszumiania", () => HdLook.Fog.denoisingMode.Override(FogDenoisingMode.None), () => Reapply()),
+                    ("mgła: zasięg wolumetryczny 64 m", () => HdLook.Fog.depthExtent.Override(64f), () => Reapply()),
+                    ("mgła: tylko światło kierunkowe", () => HdLook.Fog.directionalLightsOnly.Override(true), () => { HdLook.Fog.directionalLightsOnly.Override(false); Reapply(); }),
+                    ("chmury: kroki jak Ultra (64/8)", () => { Settings.Clouds = 2; Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("AO: wysoka zamiast maksymalnej", () => { Settings.AO = Mathf.Min(Settings.AO, 2); Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("SSGI: normalne zamiast wysokiego", () => { Settings.GI = Mathf.Min(Settings.GI, 1); Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("cienie: zasięg 160 m (jak Ultra)", () => { Settings.Shadows = Mathf.Min(Settings.Shadows, 4); Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("odbicia: jak Ultra (3)", () => { Settings.Reflections = Mathf.Min(Settings.Reflections, 3); Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
+                    ("TAA jakość średnia", () => hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.Medium, () => Reapply()),
+                });
+            PerfLog($"fog {Settings.QualityNames[preset]}: {PerfFogState()}");
+            md.AppendLine($"## A/B: {Settings.QualityNames[preset]}, {PerfRes}, widok: {viewName}");
             md.AppendLine();
             md.AppendLine("Każdy element wyłączony osobno; różnica do pomiaru bazowego (średnia z pomiarów bazowych przed i po). Ujemna = tyle ms oszczędza wyłączenie.");
             md.AppendLine();
@@ -383,7 +417,7 @@ namespace FishingSim.Game
             md.AppendLine("|---|---|---|---|---|---|---|---|---|");
             PerfSample base0 = default;
             yield return PerfMeasure(frames, 30, r => base0 = r);
-            PerfLog($"ab {Settings.QualityNames[preset]} baseline: {base0}");
+            PerfLog($"ab {Settings.QualityNames[preset]} {viewName} baseline: {base0}");
             md.AppendLine($"| (nic: pomiar bazowy) | {base0.Avg:0.00} | | {base0.Gpu:0.00} | | {base0.CpuMain:0.00} | | {base0.Batches:0} | {base0.Tris / 1e6:0.00} M |");
             var baseRuns = new List<PerfSample> { base0 };
             PerfSample prevBase = base0;
@@ -428,7 +462,7 @@ namespace FishingSim.Game
                     for (int i = 0; i < 20; i++)
                         yield return null;
                 float bAvg = (prevBase.Avg + base0.Avg) * 0.5f, bGpu = (prevBase.Gpu + base0.Gpu) * 0.5f, bCpu = (prevBase.CpuMain + base0.CpuMain) * 0.5f;
-                PerfLog($"ab {Settings.QualityNames[preset]} {name}: {s}; d frame {s.Avg - bAvg:+0.00;-0.00} ms, d GPU {s.Gpu - bGpu:+0.00;-0.00} ms");
+                PerfLog($"ab {Settings.QualityNames[preset]} {viewName} {name}: {s}; d frame {s.Avg - bAvg:+0.00;-0.00} ms, d GPU {s.Gpu - bGpu:+0.00;-0.00} ms");
                 md.AppendLine($"| {name} | {s.Avg:0.00} | {s.Avg - bAvg:+0.00;-0.00} | {s.Gpu:0.00} | {s.Gpu - bGpu:+0.00;-0.00} | {s.CpuMain:0.00} | {s.CpuMain - bCpu:+0.00;-0.00} | {s.Batches:0} | {s.Tris / 1e6:0.00} M |");
             }
             md.AppendLine();
@@ -437,6 +471,96 @@ namespace FishingSim.Game
             Settings.Quality = preset;
             Settings.RenderScale = 0;
             Reapply();
+        }
+
+        /// <summary>The volumetric fog as the camera's volume stack really has it (the profile's values only count where
+        /// their override is on) and the voxel grid it makes at this screen size.</summary>
+        private string PerfFogState()
+        {
+            try
+            {
+                var cam = Player.Camera;
+                var hd = cam.GetComponent<HDAdditionalCameraData>();
+                var stack = VolumeManager.instance.CreateStack();
+                VolumeManager.instance.Update(stack, cam.transform, hd != null ? hd.volumeLayerMask : (LayerMask)~0);
+                var fog = stack.GetComponent<Fog>();
+                float ratio = fog.resolutionDepthRatio, budget = fog.volumetricFogBudget;
+                float maxSs = (1f - ratio) * (50f - 6.25f) + 6.25f;
+                float ss = fog.fogControlMode == FogControl.Balance ? Mathf.Lerp(6.25f, maxSs, budget) : fog.screenResolutionPercentage.value;
+                int slices = fog.fogControlMode == FogControl.Balance ? (int)Mathf.Lerp(1f, Mathf.Max(1f, ratio * 512f), budget) : fog.volumeSliceCount.value;
+                int w = Mathf.RoundToInt(Screen.width * ss * 0.01f), h = Mathf.RoundToInt(Screen.height * ss * 0.01f);
+                string state = $"volumetric {fog.enableVolumetricFog.value}, quality {fog.quality.value}, mode {fog.fogControlMode}, budget {budget:0.000}, ratio {ratio:0.000}, " +
+                               $"depth extent {fog.depthExtent.value:0}, denoise {fog.denoisingMode.value}, directional only {fog.directionalLightsOnly.value} -> {w}x{h}x{slices} = {w * (long)h * slices / 1e6:0.0} M voxels" +
+                               $" (profile budget {HdLook.Fog.volumetricFogBudget:0.00}, override {HdLook.Fog.volumetricFogBudgetOverrideState})";
+                VolumeManager.instance.DestroyStack(stack);
+                return state;
+            }
+            catch (Exception e)
+            {
+                return "? " + e.Message;
+            }
+        }
+
+        // ------------------------------------------------------------------ what the camera draws
+
+        /// <summary>The renderers seen this frame (by any camera, the shadow maps' too) by their owner, with the triangles
+        /// of the mesh each draws (its LOD's), and the forest's instanced batches.</summary>
+        private void PerfCensus(string what)
+        {
+            var seen = new Dictionary<string, (int Count, long Tris, int Shadow)>();
+            long total = 0;
+            void Add(Renderer r, Mesh? mesh)
+            {
+                if (mesh == null || !r.enabled || !r.isVisible)
+                    return;
+                long t = 0;
+                for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                    t += mesh.GetIndexCount(sm) / 3;
+                var tr = r.transform;
+                string root = tr.root.name;
+                // one level under the root (the building, the angler, the prop) names the owner
+                var under = tr;
+                while (under.parent != null && under.parent != tr.root)
+                    under = under.parent;
+                string key = root + "/" + (under == tr.root ? r.name : under.name);
+                if (key.Length > 70)
+                    key = key.Substring(0, 70);
+                seen.TryGetValue(key, out var v);
+                seen[key] = (v.Count + 1, v.Tris + t, v.Shadow + (r.shadowCastingMode != ShadowCastingMode.Off ? 1 : 0));
+                total += t;
+            }
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                Add(r, r.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null);
+            foreach (var r in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None))
+                Add(r, r.sharedMesh);
+            _perfMd.AppendLine($"### Co jest rysowane: {what} ({PerfRes})");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine($"Renderery widoczne w tej klatce (dla dowolnej kamery i cieni): {total / 1e6:0.00} M trójkątów jednej siatki (bez instancji lasu). Największe:");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("| Właściciel | renderery | trójkąty | rzucają cień |");
+            _perfMd.AppendLine("|---|---|---|---|");
+            foreach (var (key, v) in seen.OrderByDescending(kv => kv.Value.Tris).Take(25))
+            {
+                _perfMd.AppendLine($"| {key} | {v.Count} | {v.Tris / 1e6:0.000} M | {v.Shadow} |");
+                PerfLog($"census {what}: {key} {v.Count} renderers, {v.Tris / 1e6:0.000} M tris, {v.Shadow} shadow");
+            }
+            _perfMd.AppendLine();
+            int point = 0, pointVol = 0, pointShadow = 0, dir = 0;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (!l.isActiveAndEnabled)
+                    continue;
+                if (l.type == LightType.Directional) { dir++; continue; }
+                point++;
+                var ld = l.GetComponent<HDAdditionalLightData>();
+                if (ld != null && ld.affectsVolumetric) pointVol++;
+                if (l.shadows != LightShadows.None) pointShadow++;
+            }
+            _perfMd.AppendLine($"Światła włączone: kierunkowe {dir}, punktowe/reflektory {point} (z mgłą wolumetryczną {pointVol}, z cieniem {pointShadow}).");
+            _perfMd.AppendLine();
+            PerfLog($"lights {what}: directional {dir}, local {point} (volumetric {pointVol}, shadows {pointShadow})");
+            _perfMd.AppendLine($"Wszystkie grupy: {seen.Count}; skinned widocznych: {FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None).Count(r => r.isVisible)}");
+            _perfMd.AppendLine();
         }
 
         // ------------------------------------------------------------------ memory
@@ -490,6 +614,32 @@ namespace FishingSim.Game
             _perfMd.AppendLine();
             _perfMd.AppendLine("Największe tekstury: " + string.Join("; ", all.OrderByDescending(a => a.Bytes).Take(30).Select(a => $"{a.Name} {a.Bytes / 1048576.0:0.0} MB ({a.What})")));
             _perfMd.AppendLine();
+            // the same picture many times over (each model copy's own): by name, size and format
+            var groups = all.GroupBy(a => a.Name + " " + a.What).Select(g => (Key: g.Key, Count: g.Count(), Bytes: g.Sum(x => x.Bytes)))
+                .OrderByDescending(g => g.Bytes).Take(40).ToList();
+            _perfMd.AppendLine("Grupy (nazwa, rozmiar, format: ile kopii, razem): " + string.Join("; ", groups.Select(g => $"{g.Key}: {g.Count}x, {g.Bytes / 1048576.0:0} MB")));
+            _perfMd.AppendLine();
+            foreach (var g in groups)
+                PerfLog($"texgroup {q}: {g.Key}: {g.Count}x, {g.Bytes / 1048576.0:0} MB");
+            // which materials hold the biggest uncompressed pictures (whose they are)
+            var owners = new Dictionary<Texture, string>();
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null)
+                        continue;
+                    foreach (int id in m.GetTexturePropertyNameIDs())
+                        if (m.GetTexture(id) is { } tx && !owners.ContainsKey(tx))
+                            owners[tx] = $"{r.transform.root.name}/{r.name} ({m.name})";
+                }
+            int shown = 0;
+            foreach (var t in Resources.FindObjectsOfTypeAll<Texture2D>().OrderByDescending(t => TextureBytes(t)))
+            {
+                if (GraphicsFormatUtility.IsCompressedFormat(t.graphicsFormat) || shown >= 25)
+                    continue;
+                shown++;
+                PerfLog($"texowner {q}: {t.name} {t.width}x{t.height} {t.graphicsFormat} readable {t.isReadable} -> {(owners.TryGetValue(t, out var o) ? o : "(no renderer)")}");
+            }
             // by the name's prefix (factory:, model ids...): who owns the memory
             var byOwner = new Dictionary<string, (int, long)>();
             foreach (var (name, bytes, what) in all)
