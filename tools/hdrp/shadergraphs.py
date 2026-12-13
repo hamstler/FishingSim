@@ -516,11 +516,13 @@ spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world", ma
 # skin: subsurface scattering with HDRP's Skin profile; hair, brows, lashes: anisotropic strands, cut out, both faces;
 # eyes: the iris refracted under a wet cornea (clear coat); the model's own cornea (v03h on): clear, transparent, only
 # the highlights; cloth: woven micro-relief over the garment's normal map
+# (realism stage 0: pores and weave in metres from TEXCOORD_1, which tools/unity/angler_import.py writes on the skin and
+# the clothes; the skin's thickness from its metal-roughness picture's alpha)
 spec(name="Skin", hlsl="FSCharacter.hlsl", normal_space="world", material="subsurface", profile="skin", thickness=0.35,
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_MRMap", "tex", "white"), ("_UseMR", "float", 0.0), ("_Smooth", "float", 0.42), ("_Pores", "float", 1.0),
             ("_PoreScale", "float", 900.0), ("_Thickness", "float", 0.35), ("_Cull", "float", 2.0)],
-     frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_MRMap", "_UseMR",
+     frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "uv1", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_MRMap", "_UseMR",
                          "_Smooth", "_Pores", "_PoreScale", "_Thickness"],
            ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Thickness", "SubsurfaceMask"]))
 spec(name="Hair", hlsl="FSCharacter.hlsl", normal_space="world", material="anisotropy", clip=True, sided=1,
@@ -543,7 +545,7 @@ spec(name="Cloth", hlsl="FSCharacter.hlsl", normal_space="world",
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_Smooth", "float", 0.15), ("_Weave", "float", 0.0), ("_Threads", "float", 900.0), ("_Detail", "float", 1.0), ("_Sheen", "float", 0.08),
             ("_Cull", "float", 2.0)],
-     frag=("FSClothFrag", ["normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Weave",
+     frag=("FSClothFrag", ["normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "uv1", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Weave",
                           "_Threads", "_Detail", "_Sheen"],
            ["BaseColor", "NormalWS", "Smoothness", "Occlusion"]))
 

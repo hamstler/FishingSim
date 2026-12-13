@@ -93,7 +93,9 @@ namespace FishingSim.Game
             {
                 var bytes = await Task.Run(() => File.ReadAllBytes(FileOf(id)));
                 var gltf = new GltfImport();
-                var settings = new ImportSettings { AnimationMethod = AnimationMethod.Legacy, GenerateMipMaps = true, AnisotropicFilterLevel = 8 };
+                // the factory anglers' pictures are kept readable for a moment: CompressPictures block-compresses them
+                var settings = new ImportSettings { AnimationMethod = AnimationMethod.Legacy, GenerateMipMaps = true, AnisotropicFilterLevel = 8,
+                                                    TexturesReadable = id.StartsWith("angler/") };
                 if (await gltf.LoadGltfBinary(bytes, new Uri(FileOf(id)), settings))
                 {
                     template = new GameObject(id);
@@ -116,6 +118,8 @@ namespace FishingSim.Game
             {
                 Debug.LogWarning($"Model {id}: {e.Message}");
             }
+            if (template != null && id.StartsWith("angler/"))
+                await CompressPictures(id, template);
             Templates[id] = template;
             Loading.Remove(id);
         }
@@ -324,6 +328,92 @@ namespace FishingSim.Game
                         if (m.HasProperty(name))
                             m.SetTexture(name, null);
                 }
+        }
+
+        // the pictures' slots in glTFast's and the game's materials
+        private static readonly string[] PictureSlots = { "_BaseColorMap", "_MainTex", "_BaseMap", "_NormalMap", "_BumpMap", "_MaskMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissiveColorMap", "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture" };
+
+        /// <summary>
+        /// The factory anglers' pictures block compressed (glTFast uploads PNG/JPEG as plain RGBA: the 4K skin atlas
+        /// alone took 3 x 85 MB with its mips per body; compressed 11 MB colour, 22 MB normal map, 22 MB occlusion,
+        /// roughness and thickness): colour BC1 (BC3 with an alpha: hair, lashes, the skin's thickness in the
+        /// metal-roughness picture's alpha), normal maps BC3 as DXT5nm (x in alpha, y in green: FSUnpackNormal reads
+        /// both). Encoded on worker threads by <see cref="TexCache"/> and kept in its cache (keyed by the glb's size), so
+        /// later starts only read them back; the readable originals are freed.
+        /// </summary>
+        private static async Task CompressPictures(string id, GameObject template)
+        {
+            try
+            {
+                double start = LoadLog.Now;
+                long stamp = TexCache.Stamp(FileOf(id));
+                var mats = new List<Material>();
+                foreach (var r in template.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && !mats.Contains(m))
+                            mats.Add(m);
+                var normals = new HashSet<Texture2D>();
+                foreach (var m in mats)
+                    foreach (var slot in PictureSlots)
+                        if (m.HasProperty(slot) && m.GetTexture(slot) is Texture2D t
+                            && (slot.Contains("Normal") || slot.Contains("normal") || slot.Contains("Bump")))
+                            normals.Add(t);
+                var done = new Dictionary<Texture2D, Texture2D>();
+                long before = 0, after = 0;
+                foreach (var m in mats)
+                    foreach (var slot in PictureSlots)
+                    {
+                        if (!m.HasProperty(slot) || m.GetTexture(slot) is not Texture2D t)
+                            continue;
+                        if (!done.TryGetValue(t, out var c))
+                        {
+                            before += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(t);
+                            c = await Compressed(id, done.Count, stamp, t, normals.Contains(t));
+                            after += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(c);
+                            done[t] = c;
+                        }
+                        if (c != t)
+                            m.SetTexture(slot, c);
+                    }
+                int n = 0;
+                foreach (var kv in done)
+                    if (kv.Value != kv.Key)
+                    {
+                        Object.Destroy(kv.Key);
+                        n++;
+                    }
+                Debug.Log($"MODELS {id}: {n} of {done.Count} pictures block compressed, {before / 1048576} -> {after / 1048576} MB, {(LoadLog.Now - start) / 1000.0:0.0} s");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Model {id}: pictures left uncompressed ({e.Message})");
+            }
+        }
+
+        private static async Task<Texture2D> Compressed(string id, int index, long stamp, Texture2D t, bool normal)
+        {
+            if (!t.isReadable || t.width % 4 != 0 || t.height % 4 != 0
+                || t.format is not (TextureFormat.RGBA32 or TextureFormat.RGB24 or TextureFormat.ARGB32))
+                return t;
+            bool linear = !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(t.graphicsFormat);
+            string key = $"model_{id}_{index}_{t.name}_{t.width}x{t.height}_{stamp}_{(normal ? "nm" : "c")}";
+            var e = await Task.Run(() => TexCache.Read(key));
+            if (e == null)
+            {
+                var px = t.GetPixels32(0);
+                int w = t.width, h = t.height;
+                bool alpha = normal;
+                if (normal)
+                    for (int i = 0; i < px.Length; i++)
+                        px[i] = new Color32(255, px[i].g, 0, px[i].r);
+                else
+                    for (int i = 0; i < px.Length && !alpha; i++)
+                        alpha = px[i].a < 250;
+                var top = px;
+                e = await Task.Run(() => TexCache.Encode(top, w, h, linear, alpha));
+                TexCache.WriteLater(key, e);
+            }
+            return TexCache.Make(e, t.name, t.wrapMode, t.anisoLevel);
         }
 
         /// <summary>A transform anywhere under <paramref name="root"/> with this name.</summary>
