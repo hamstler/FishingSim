@@ -2765,9 +2765,6 @@ namespace FishingSim.Game
 
         private void DrawInventory(float w, float h)
         {
-            // the hint line shows only what this screen's cards hover (Codex on 0.22.1: the reel last hovered in the shop
-            // stayed under the equipped set: GUI.tooltip keeps its last value between screens)
-            GUI.tooltip = "";
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
             float gap = S(9), y = S(106), bottom = h - S(48), height = bottom - y;
