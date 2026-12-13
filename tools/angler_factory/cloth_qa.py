@@ -257,12 +257,18 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--anims", default=None, help="a glb of clips for this skeleton (the factory's fishing clips) "
                                                   "instead of the shared villager animations (no pelvis scale)")
+    ap.add_argument("--lod", type=int, default=0, help="check the game file's coarser level (Body_LOD1, Shirt_LOD1, ...): "
+                                                       "a part without that level keeps its full mesh")
     a = ap.parse_args()
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.model)), "qa")
     os.makedirs(out, exist_ok=True)
     model = rq.Model(a.model)
     anims = rq.Animations(model.info.get("sex", "M"), a.anims)
     meshes = {m["name"]: m for m in model.meshes}
+    if a.lod:
+        meshes = {k: meshes.get(f"{k}_LOD{a.lod}", m) for k, m in meshes.items() if "_LOD" not in k}
+    else:
+        meshes = {k: m for k, m in meshes.items() if "_LOD" not in k}
     pi = model.joints[model.names.index("pelvis")]
     par_world = model.world(model.rest_local)[model.parent[pi]]
     up = np.linalg.inv(par_world[:3, :3]) @ np.array([0.0, 1.0, 0.0])
