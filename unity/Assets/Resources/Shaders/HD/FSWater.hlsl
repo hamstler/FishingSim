@@ -12,6 +12,39 @@
 
 float4 _FSSunLight;     // DayCycle: the sun's colour x strength in the Built-in game's units (for the glow through waves)
 
+// the boats' hulls (Game/WaterExcluder): per hull its world-to-hull matrix (x across, y up, z along), the box of its
+// table (zMin, 1/length, yMin, 1/height) and a table of its outer half-width over (z, y), NY rows per hull
+#define FS_HULL_MAX 4
+#define FS_HULL_NZ 128
+#define FS_HULL_NY 32
+TEXTURE2D(_FSHullTable);
+float4x4 _FSHullToLocal[FS_HULL_MAX];
+float4 _FSHullBox[FS_HULL_MAX];
+float _FSHullCount;
+
+// true where the surface lies inside a hull: within its planking and below its gunwale (the waves never show in a boat)
+bool wa_in_hull(float3 posWS)
+{
+    int count = (int)_FSHullCount;
+    for (int i = 0; i < FS_HULL_MAX; i++)
+    {
+        if (i >= count)
+            break;
+        float3 p = mul(_FSHullToLocal[i], float4(posWS, 1.0)).xyz;
+        float4 box = _FSHullBox[i];
+        float2 uv = float2((p.z - box.x) * box.y, (p.y - box.z) * box.w);
+        if (any(uv < 0.0) || any(uv > 1.0))
+            continue;
+        // cell centres, the row block of hull i (no blending into the next hull's rows)
+        float2 cell = clamp(uv * float2(FS_HULL_NZ, FS_HULL_NY), 0.5, float2(FS_HULL_NZ, FS_HULL_NY) - 0.5);
+        float2 tuv = float2(cell.x / FS_HULL_NZ, (cell.y + i * FS_HULL_NY) / (FS_HULL_NY * FS_HULL_MAX));
+        float hw = SAMPLE_TEXTURE2D_LOD(_FSHullTable, s_linear_clamp_sampler, tuv, 0).r;
+        if (abs(p.x) < hw)
+            return true;
+    }
+    return false;
+}
+
 void FSWaterVert_float(float3 posWS, out float3 position)
 {
     float3 w = posWS;
@@ -108,6 +141,8 @@ void FSWaterFrag_float(float3 posWS, bool front, UnityTexture2D depthMap, UnityT
     out float3 baseColour, out float3 normal, out float smoothness, out float3 emission, out float alpha)
 {
     baseColour = 0; normal = float3(0, 1, 0); smoothness = 0; emission = 0;
+    if (wa_in_hull(posWS))
+        clip(-1.0);
     float3 cam = _WorldSpaceCameraPos;
     float3 toSurf = posWS - cam;
     float dist = length(toSurf);

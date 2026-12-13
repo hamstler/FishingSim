@@ -52,14 +52,42 @@ namespace FishingSim.Game
             EnsurePass();
         }
 
+        /// <summary>
+        /// Smoke: the look before the water fixes of 0.22.3 (the before/after shots): the mirror only from High (512),
+        /// no horizon crowns in it, HDRP's SSR on the water (HdLook) and the waves inside the boats (WaterExcluder).
+        /// </summary>
+        public static bool Legacy;
+
+        /// <summary>The mirror's resolution by the Reflections setting (0 = none, the sky only).</summary>
+        public static int MirrorResolution(int reflections) => Legacy
+            ? reflections switch { <= 1 => 0, 2 => 512, 3 => 1024, _ => 2048 }
+            : reflections switch { <= 0 => 0, 1 or 2 => 512, 3 => 1024, _ => 2048 };
+
+        /// <summary>The mirror is redrawn every <see cref="MirrorInterval"/>-th frame (Low: every other one, half the cost).</summary>
+        public static int MirrorInterval => !Legacy && Settings.Reflections == 1 ? 2 : 1;
+
+        /// <summary>The far forest's crowns (Forest.HorizonLayer) stand in the mirror at Maximum only (on High they cost
+        /// ~4 ms of GPU on an RTX 3080: Smoke "waterfix perf").</summary>
+        public static bool MirrorHorizon => !Legacy && Settings.Reflections >= 4;
+
+        private int _probeInterval = -1;
+        private bool _probeHorizon;
+        private int _probeFrame;
+
         private void EnsureProbe()
         {
-            // Reflections 0-1 (Very Low..Medium): no mirror; High 512 (the mirror costs GPU time: Smoke "water perf"; the
-            // ripples blur the mirror anyway), Ultra 1024, Photorealistic 2048
-            int res = Settings.Reflections switch { <= 1 => 0, 2 => 512, 3 => 1024, _ => 2048 };
-            if (res == _probeRes && (_probe != null || res == 0))
+            // the lake's reflections are this mirror alone (since 0.22.3; HDRP's SSR on the water lost everything behind
+            // the rod, the line and the hands and everything off screen: the user's holes, steps and the mirror broken
+            // under the rod): Low 512 redrawn every other frame, Medium 512, High 1024, Maximum 2048 with the far
+            // forest's crowns; the ripples blur it anyway (the cost: Smoke "waterfix perf" and "vram" lines)
+            int res = MirrorResolution(Settings.Reflections);
+            int interval = MirrorInterval;
+            bool horizon = MirrorHorizon;
+            if (res == _probeRes && interval == _probeInterval && horizon == _probeHorizon && (_probe != null || res == 0))
                 return;
             _probeRes = res;
+            _probeInterval = interval;
+            _probeHorizon = horizon;
             if (res == 0)
             {
                 if (_probe != null)
@@ -74,7 +102,6 @@ namespace FishingSim.Game
                 // activation and resets every setting made here (the probe stayed a baked one and never rendered)
                 _probe = go.AddComponent<PlanarReflectionProbe>();
                 _probe.mode = ProbeSettings.Mode.Realtime;
-                _probe.realtimeMode = ProbeSettings.RealtimeMode.EveryFrame;
                 // only the water's band uses it: the beach and the pier's deck keep the ordinary probes
                 _probe.influenceVolume.shape = InfluenceShape.Box;
                 _probe.influenceVolume.boxSize = new Vector3(4000f, 1.4f, 4000f);
@@ -83,7 +110,6 @@ namespace FishingSim.Game
                 ref var s = ref _probe.settingsRaw;
                 // the far hills and the backdrop stand kilometres away (the default 1 km cut them off)
                 s.cameraSettings.frustum.farClipPlaneRaw = Backdrop.Reach;
-                s.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer) | (1 << Forest.HorizonLayer));
                 s.cameraSettings.customRenderingSettings = true;
                 // the mirrored view is a second render of the scene (~2 ms of GPU on an RTX 3080 at 1080p): without the
                 // screen-space extras and the sun's shadow maps (the ripples blur them away), at a coarser level of detail
@@ -100,6 +126,14 @@ namespace FishingSim.Game
                 _probe.frameSettings.lodBias = 0.5f;
             }
             ref var rs = ref _probe.settingsRaw;
+            // the first-person rod and hands are drawn only in the player's camera (AnglerMotion: the mirror sees the
+            // world's body with its own rod, as the water would show the angler); the arms' layer is never in it
+            rs.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer) | (horizon ? 0 : 1 << Forest.HorizonLayer));
+            // a little wider than the view: the waves tip the reflected rays past the frame's edges (they fell back to the
+            // sky there)
+            rs.frustum.fieldOfViewMode = ProbeSettings.Frustum.FOVMode.Viewer;
+            rs.frustum.viewerScale = Legacy ? 1f : 1.15f;
+            _probe.realtimeMode = interval > 1 ? ProbeSettings.RealtimeMode.OnDemand : ProbeSettings.RealtimeMode.EveryFrame;
             rs.resolutionScalable.useOverride = true;
             rs.resolutionScalable.@override = res switch
             {
@@ -108,6 +142,8 @@ namespace FishingSim.Game
                 _ => PlanarReflectionAtlasResolution.Resolution2048,
             };
             _probe.gameObject.SetActive(true);
+            if (interval > 1)
+                _probe.RequestRenderNextUpdate();
         }
 
         /// <summary>The mirror's state for the smoke log.</summary>
@@ -116,7 +152,7 @@ namespace FishingSim.Game
             if (_probe == null)
                 return $"no probe (reflections {Settings.Reflections})";
             var t = _probe.realtimeTexture;
-            return $"probe active {_probe.isActiveAndEnabled}, res {_probeRes}, texture {(t != null ? t.width + "x" + t.height : "none")}, " +
+            return $"probe active {_probe.isActiveAndEnabled}, res {_probeRes}, every {_probeInterval} frame(s), horizon {_probeHorizon}, legacy {Legacy}, texture {(t != null ? t.width + "x" + t.height : "none")}, " +
                    $"far {_probe.settingsRaw.cameraSettings.frustum.farClipPlaneRaw:0}, at {_probe.transform.position}";
         }
 
@@ -175,7 +211,11 @@ namespace FishingSim.Game
             }
             // the mirror plane is the water's rest level under the camera (it slides along, the plane stays)
             if (_probe != null && _probe.gameObject.activeSelf)
+            {
                 _probe.transform.SetPositionAndRotation(new Vector3(at.x, 0f, at.z), Quaternion.identity);
+                if (_probeInterval > 1 && ++_probeFrame % _probeInterval == 0)
+                    _probe.RequestRenderNextUpdate();
+            }
 
             var site = Waves.SiteAt(at.x, at.z);
             bool under = site.x > 0.05f && at.y < Waves.HeightAt(at.x, at.z) - 0.03f;

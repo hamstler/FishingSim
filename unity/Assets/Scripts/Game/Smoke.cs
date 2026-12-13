@@ -114,6 +114,7 @@ namespace FishingSim.Game
                         case "horizon": yield return Horizon(); break;
                         case "boatsfar": yield return BoatsAndFar(); break;
                         case "water": yield return WaterShots(); break;
+                        case "waterfix": yield return WaterFix(); break;
                         case "light": yield return LightShots(); break;
                         case "night": yield return NightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
@@ -134,7 +135,7 @@ namespace FishingSim.Game
                         case "lures": yield return LureCheck(); break;
                         case "hud": yield return HudCheck(); _partFailed |= _hudFailed; break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures, hud)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures, hud, waterfix)");
                             ok = false;
                             break;
                     }
@@ -635,6 +636,9 @@ namespace FishingSim.Game
                 Rod.ShowRod(true);
             }
             yield return WaterShots();
+            // the water kept out of the boat and the lake's mirror (before / after shots, the cost)
+            yield return WaterFix();
+            ok &= _waterFixOk;
             // the angler's gear at the pier's end (keepnet into the water, landing net, rod pod)
             {
                 Player.Place(new Vector3(-0.3f, WorldView.PierDeck, 0.8f), 165f);

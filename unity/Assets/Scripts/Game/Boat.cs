@@ -53,9 +53,29 @@ namespace FishingSim.Game
             _oarL = Oar(-1f, oarWood);
             _oarR = Oar(1f, oarWood);
             UseModel();
+            if (!_modelled)
+                ExcludeWater(null);
             // the meadow's grass and the small plants keep off the hull wherever it is rowed or set down (the user: grass
             // came up through the boat)
             GroundClear.Follow(transform, 0.8f, 2.25f);
+        }
+
+        private void OnDestroy() => WaterExcluder.Remove(_hull);
+
+        /// <summary>
+        /// The water kept out of the hull (the user: the waves showed inside the boat): the shown hull's outer half-width
+        /// measured from its mesh (WaterExcluder); the built hull's lines when the model's mesh cannot be read.
+        /// </summary>
+        private void ExcludeWater(Transform? model)
+        {
+            if (model != null && WaterExcluder.Set(_hull, model))
+                return;
+            if (_hull.GetComponent<MeshRenderer>() is not { } built)
+                return;
+            bool shown = built.enabled;
+            built.enabled = true;
+            WaterExcluder.Set(_hull, _hull, children: false);
+            built.enabled = shown;
         }
 
         private bool _modelled;
@@ -76,6 +96,7 @@ namespace FishingSim.Game
             _modelled = true;
             if (_hull.GetComponent<MeshRenderer>() is { } built)
                 built.enabled = false;
+            ExcludeWater(hull);
         }
 
         private Transform Oar(float side, Material mat)

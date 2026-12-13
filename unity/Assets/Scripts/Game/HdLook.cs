@@ -187,8 +187,11 @@ namespace FishingSim.Game
             Bloom.active = Settings.Bloom;
             Bloom.quality.Override(Settings.Quality >= 4 ? 2 : Settings.Quality >= 2 ? 1 : 0);
             Vignette.active = Settings.Vignette;
-            // reflections: HDRP's SSR (the land and the boats in the lake) by level; maximum = custom march
+            // reflections: HDRP's SSR on the opaque surfaces by level (maximum = its own 128 steps); not on the water since
+            // 0.22.3: the lake mirrors through its planar probe alone (WaterLook), SSR there lost all that the rod, the line
+            // and the hands hid and all that was off screen (the user: holes, steps, the mirror broken under the rod)
             Ssr.active = Settings.Reflections > 0;
+            Ssr.enabledTransparent.Override(WaterLook.Legacy);
             Ssr.quality.Override(Settings.Reflections >= 4 ? CustomQuality : Mathf.Clamp(Settings.Reflections - 1, 0, 2));
             if (Settings.Reflections >= 4)
                 Ssr.rayMaxIterations = 128;

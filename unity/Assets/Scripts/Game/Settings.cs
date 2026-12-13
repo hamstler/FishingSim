@@ -107,7 +107,7 @@ namespace FishingSim.Game
         public static int FogQuality { get; set; } = 1;
         /// <summary>The volumetric clouds' ray-marching steps and cloud shadows: low .. maximum.</summary>
         public static int Clouds { get; set; } = 2;
-        /// <summary>Screen-space reflections (0 = the sky only): the water's own march and HDRP's SSR.</summary>
+        /// <summary>Reflections (0 = the sky only): the lake's planar mirror (WaterLook) and HDRP's SSR on opaque surfaces.</summary>
         public static int Reflections { get; set; } = 2;
         /// <summary>Model detail: the LOD bias (how far the full models stay before their lighter copies).</summary>
         public static int Detail { get; set; } = 3;
