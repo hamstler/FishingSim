@@ -219,11 +219,14 @@ def write_game(path, spec, rod, game_mesh, textures=None):
             if (k.startswith("LineGuidePoint") or k == "RodTip") and rod.segment_of(p[1]) == i:
                 ch.append(empt(k, p, base))
         kids.append({"name": "Seg%d" % i, "translation": [0, base / 1000, 0], "children": ch})
-    for k in ("RodRoot", "ReelMount", "GripPoint", "RodBendReference"):
-        kids.append(empt(k, pts[k]))
+    for k in ("RodRoot", "ReelMount", "GripPoint", "RearGripPoint", "RodBendReference"):
+        if k in pts:
+            kids.append(empt(k, pts[k]))
+            if k in ("GripPoint", "RearGripPoint") and getattr(rod, "grip", None):
+                kids[-1]["extras"] = {"grip": rod.grip} if k == "GripPoint" else {"hand": "rear"}
     tree = {"name": spec["id"], "children": kids,
             "extras": {"generator": spec["generator"], "generator_version": spec["generator_version"],
-                       "section_length_m": rod.section / 1000}}
+                       "section_length_m": rod.section / 1000, **({"grip": rod.grip} if getattr(rod, "grip", None) else {})}}
     materials = materials_for(spec)
     if textures:
         from cad.rod_uv import texture_tree
@@ -414,7 +417,7 @@ def main():
                                             "triangles": f.get("triangles")}
                            for i, f in enumerate(fit) if i < len(BUDGET_KEYS)},
             "guide_moves": rod.guide_moves, "catalog": spec.get("catalog"), "bend": spec.get("bend"),
-            "game_rod_data": spec.get("game"), "log": rod.log}
+            "game_rod_data": spec.get("game"), "grip": getattr(rod, "grip", None), "log": rod.log}
     st = spec["seat"]
     slot_len = (st["fixed_hood"]["y0"] + st["fixed_hood"]["depth"]) - (st["sliding_hood"]["y1"] - st["sliding_hood"]["depth"])
     info["reel_foot_fit"] = {"foot_length": st["foot"]["length"], "slot_to_slot": round(slot_len, 2),

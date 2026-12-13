@@ -30,8 +30,11 @@ VIEWS = {
     "q34": ((0.72, -0.5, 0.42), (0, 0, 1)), "q34_back": ((0.6, 0.62, 0.38), (0, 0, 1)),
     "q34_low": ((0.75, -0.45, -0.32), (0, 0, 1)), "q34_top": ((0.45, -0.3, 0.85), (0, 0, 1)),
 }
-SMOOTH_ANGLE = {"default": 35.0, "steel_wire": 70.0, "hook_black_nickel": 70.0, "hook_bronze": 70.0,
-                "steel_ring": 50.0, "body_paint": 60.0, "lead_body": 60.0, "soft_hollow": 60.0, "lead_plate": 60.0, "skirt": 60.0, "soft_plastic": 60.0, "soft_tail": 60.0,
+# wires and hooks: 100 deg, so the 4-5-sided wire of the game LODs (cad/lure_mesh.py tube) stays a smooth round
+# wire (at 70 its 72-90 deg edges were split: a square bar whose lit face showed the hook light on LOD2-3)
+SMOOTH_ANGLE = {"default": 35.0, "steel_wire": 100.0, "hook_black_nickel": 100.0, "hook_bronze": 100.0,
+                "hook_red": 100.0, "steel_leader": 100.0,
+                "steel_ring": 50.0, "body_paint": 60.0, "lead_body": 60.0, "soft_hollow": 60.0, "lead_plate": 60.0, "skirt": 60.0, "tail_hair": 60.0, "soft_plastic": 60.0, "soft_tail": 60.0,
                 "lead_paint": 60.0, "brass_polished": 50.0, "lip_clear": 40.0}
 
 

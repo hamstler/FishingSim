@@ -1,6 +1,7 @@
 #!/bin/bash
 # lure_game.sh ID [extra lure_game.py args...]
-#   builds the lower-tessellation variants (wire parts of LOD1-3: LURE_TESS 0.15/0.08/0.05, BUILD/tess/tNNN/), then
+#   builds the lower-tessellation variants (wire parts of LOD1-3: LURE_TESS 0.15/0.08/0.05, skirts of the hero 0.4;
+#   BUILD/tess/tNNN/), then
 #   bakes and exports the game GLBs (hero + LOD1-3) of BUILD/ID.glb through the heavy queue into BUILD/game/
 #   Env: LURE_BUILD (default X:/Gra/equipment-factory-builds/lures)
 ID=$1; shift
@@ -13,7 +14,7 @@ PY=X:/Gra/FishingSim/build/venv/Scripts/python.exe
 BUILD=${LURE_BUILD:-X:/Gra/equipment-factory-builds/lures}
 OUT="$BUILD/game"
 mkdir -p "$OUT"
-for t in 015 008 005; do
+for t in 040 015 008 005; do
   LURE_TESS=0.${t#0} "$PY" -I "$HERE/cad/lure_build.py" "$SPEC" --out "$BUILD/tess/t$t" | grep -v "^\[lure\] lure" 
 done
 bash /x/Gra/heavy-queue/run.sh "lure-factory: game $ID" "$B" -b --factory-startup --python "$HERE/efactory/lure_game.py" -- \

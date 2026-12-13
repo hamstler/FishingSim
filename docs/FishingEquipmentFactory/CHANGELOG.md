@@ -1,5 +1,32 @@
 # Changelog fabryki
 
+## Rodziny kołowrotków z katalogu, partia 3 (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **12 nowych rozmiarów**, wszystkie przechodzą automatyczne progi (12 z 12):
+  - spinning R009 C2000S, R081 1000 i 8000;
+  - feeder R058 2508QD, R072 55F;
+  - big pit R024 Spod, R053 45 SCW, R074 60;
+  - wolny bieg R094 ABF-500 i ABF-8000, R015 12000, R051 LT2500.
+- **Pierwsza partia z punktami chwytu.** `family_game.py` dopisał je do każdego GLB; wszystkie 12 przechodzą bramkę 0,5 mm (najwięcej 0,0001 mm). `family_batch_report.py` sprawdza je razem z resztą progów.
+- `cad/reel_grip.py`: komentarz przy `GRIP_NODES`, że `cad/closed_grip.py` sesji reel-build-2 dopisuje do tej listy swoje nazwy i woła `compute`. Zmianę nazw albo sygnatury trzeba im zgłosić.
+- Kod generatorów bez zmian; partia przeszła bez powtórek kroków.
+- Zestawienie: `family/renders/partia_3/report.md`, arkusze serii `series_*.jpg`. Liczby: PERFORMANCE_REPORT, luzy i słabe punkty: VISUAL_QA (partia 3).
+
+## Punkty chwytu kołowrotków dla wędkarza (2026-12-10, gałąź `claude/reel-references-834a13`)
+
+- **Nowe narzędzie `cad/reel_grip.py`.** Mierzy na bryłach B-rep, gdzie wędkarz chwyta kołowrotek, i zapisuje to w json gry.
+  - Punkty: HandlePivot z HandleAxis, KnobPivot z KnobAxis, KnobGrip, przy drugiej gałce KnobPivot2, KnobAxis2 i KnobGrip2. W baitcasterze dochodzi ThumbRest na belce kciuka, w centerpinie RimGripPoint na obrzeżu szpuli i rączki szpuli jako gałki.
+  - Pole `grip` w json: kategoria, liczba gałek, średnica, grubość i długość gałki, ramię korbki.
+  - W GLB te same nazwy jako puste węzły pod grupami, z którymi się ruszają.
+- **QA z bramką 0,5 mm.**
+  - Punkty-osie leżą na osi obrotu niesionej przez B-rep.
+  - Punkty styku leżą na powierzchni części, po właściwej stronie.
+  - Węzły GLB zgadzają się z json.
+  - Sprawdzane też niezależnie: przekrój gałki jest wyśrodkowany na osi, a pivot leży w materiale.
+- **Wynik: 28 z 28 kołowrotków przechodzi**, najwięcej 0,142 mm. Zestawienie: `family/renders/grip/report.md`, podgląd rzutów: `grip_points.png`.
+- **Automatyzacja.** `family_game.py` dopisuje punkty po każdym GLB, więc dostaje je partia 3 i każda następna. `family_batch_report.py` odrzuca model bez punktów chwytu.
+- Opis punktów: REEL_FAMILIES_SPEC, „Punkty chwytu wędkarza”.
+
 ## Rodziny kołowrotków z katalogu, partia 2 i naprawa kontroli (2026-12-10, gałąź `claude/reel-references-834a13`)
 
 - **Błąd w `family_qa.py`, który unieważnił wyniki ruchu z etapu 1.** W pętli par ruchu zamiana `x, y = y, x` nadpisywała zmienną pętli. Po pierwszej zamianie reszta par danej części nie była już porównywana: na przykład rotor nigdy nie był sprawdzany z korpusem.
@@ -166,6 +193,20 @@
   - tryb 10 shadera rozróżnia fluorocarbon;
   - `Fishing.SpoolMaterial` przekazuje rodzaj żyłki;
   - smoke robi ujęcia `factory_eye_*` z oka wędkarza.
+## Wędki 0.5.2 (2026-12-10), chwyt dla wędkarza
+
+Prośba z sesji orkiestratora: angler-anim i angler-game potrzebują chwytu do dopasowania dłoni.
+- **`cad/rod_grip.py`**. Dla każdej wędki z katalogu liczy `GripPoint` i `RearGripPoint` oraz opis `grip`: `style` z kategorii (spinning, carp_duplex, carp, feeder, match, bolo, surf…), średnice, `trigger`, `seat_type`, `two_handed`.
+  - Wynik zapisuje w `<id>.json` i jako puste węzły w GLB hero i LOD1–3. Zmienia tylko część JSON pliku, bez przebudowy siatek.
+  - Wynik kontroli trafia do `grip_qa.json`.
+- **GripPoint** przeszedł z (0, 30, 0) na (0, 100, 0): środek prawej dłoni na osi przy nóżce kołowrotka, nóżka między palcem środkowym a serdecznym (P).
+- **RearGripPoint**: lewa dłoń przy końcu najdalszego chwytu, pół dłoni (44 mm) i 4 mm od jego początku. Gdy chwyt jest krótszy od dłoni, punkt leży na jego środku.
+- `rod_spin.build` i `rod_build.write_game` liczą to samo przy pełnej przebudowie (słownik w `extras.grip`).
+- QA: 198 wędek, 792 GLB, 0 błędów.
+  - 13 wędek carp_abbrev ma w siatce hero tylny chwyt bez wybrzuszenia z projektu (błąd teselacji OCC), więc JSON podaje dla nich średnicę z siatki.
+  - Chwyty w LOD1 są ośmiokątne (do 3,4 mm cieńsze), co jest odnotowane jako ostrzeżenie.
+  - Szczegóły w VISUAL_QA.
+
 ## Wędki 0.5.1 (2026-12-10), gatunki korka
 - `rod_textures.py`: cztery nowe rodzaje korka. `cork_flor` (premium: mało, drobne przetchlinki, jaśniejszy i równiejszy), `cork_agglo` (aglomerat: granulki ~1 mm ze spoinami), `cork_burl` (burl: ciemne i jasne kawałki ~1,1 mm z ciemnym rysunkiem, w pierścieniach 12,7 mm), `cork_rubber` (gumokorek: granulki korka w szarej gumie). Granulki to ważony diagram Woronoja oglądany przez okresowe zniekształcenie, więc mają zaokrąglone, nierówne obrysy. Stare rodzaje mają te same bajty (stała kolejność ziaren `SEED_ORDER`).
 - `rod_catalog.py`: `look.cork` z gatunkiem dla każdej rękojeści (tył / środek / przód) według klasy blanku (`CORK_GRADE`) oraz akcent z tyłu: gumokorek w karpiówkach z korkiem, burl w pstrągówkach (`CORK_REAR`). Specyfikacje różnią się tylko tym polem.
@@ -240,6 +281,16 @@
   - Blank pocięty na 10 sekcji gięcia ramy RodRig.
 - `cad/rod_build.py` i `cad/rod_glb.py`: części, GLB gry z hierarchią `Handle`/`Seg0..9` i punktami montażowymi, JSON z kontrolą przebiegu żyłki i stopki kołowrotka. Teselacja z czyszczeniem triangulacji OCC (`BRepTools.Clean_s`).
 - `cad/rod_clay.py`, `rod_render.sh`, `rod_render_set.sh`: rendery clay i test gięcia GLB w Blenderze headless.
+## Przynęty spinningowe 0.8.0 (2026-12-10): otwarte punkty LOD z 0.7.1, nowe rodziny metalu
+
+- Blachy na LOD2–3: mapa normalnych wypalana z mastera (`LURE_PLATE_NFM`, domyślnie włączone); łańcuch przenosi flagi `lod_*` części, więc paletki na kółku (tail-spinner) też są przebudowywane. Wahadłówka i obrotówka okrągła schodzą z LOD1 na LOD2–3 (VISUAL_QA v0.8).
+- Haki: pojedyncze haki co najmniej 6 boków na każdym LOD-zie (`SINGLE_HOOK_MIN_SIDES`), na LOD1–3 szorstszy materiał `game_hook_*_far` (`LOD_HOOK_ROUGH` 0,5: czworokątny drut odbijał softbox płaską ścianką i czarny hak wychodził jasny). Sprężynka główki offsetowej: tyle punktów helisy, żeby nie robiła zygzaka.
+- Spódniczki i włos: paski leżą płasko na kołnierzu także w masterze (do 0.7.1 stały na sztorc, a wstążki LOD-ów leżały: obrys spinnerbaita LOD2 13 → 6 %); na LOD2–3 skrzyżowane wstążki (płaska + pasek grubości, szersza o 2/π grubości); 1,5 raza więcej rzędów wzdłuż paska; włos kotwicy jako wstążki od LOD1. Własny układ UV pasków (`strand_layout`: kolumna na pasek) zamiast `smart_project`, który nakładał wyspy i mieszał kolory pasków na LOD-ach.
+- Poprawka awarii Blendera przy wypalaniu (nieaktualna referencja `uv_layers` po zmianie trybu).
+- Decymacja mieści się w budżecie (wcześniej dopuszczała 2 % ponad); koraliki na LOD3 4 boki.
+- Budżety: obrotówka z ołowianą główką LOD2 / LOD3 2900 / 1550, obrotówka z chwostem 3300 / 2100.
+- Nowe serie metalu z katalogu gry: obrotówki `spinner_long`, `spinner_tail`, `spinner_headed`, wahadłówki `spoon_narrow`, `spoon_wide`, pilker `spoon_jig` (23 rozmiary, arkusze katalogu).
+
 ## Przynęty spinningowe 0.7.1 (2026-12-09): budżety LOD, kontrola z odległości gry
 
 - Budżety LOD: wszystkie 92 geometrie w budżecie na każdym poziomie (było 52 poziomy ponad). Druty LOD2–3 z płaskimi końcami, bez zadziorów na hakach jigowych i offsetowych; kółko łącznikowe 1 zwój płaskownika; pierścienie gum niezależne od długości; LOD3 gum 12 boków; spódniczki z podzbiorem pasków mastera, podmieniane na każdym LOD-zie; kopczyki oczu żaby lżejsze na LOD2–3.

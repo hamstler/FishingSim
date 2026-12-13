@@ -6,7 +6,8 @@
   "metal": "blade",
   "soft": "soft",
   "lead": "lead",
-  "spinnerbait": "spinnerbait"
+  "spinnerbait": "spinnerbait",
+  "tail": "tail"
  },
  "hard": {
   "okon": {
@@ -1109,6 +1110,133 @@
     ],
     "skirt_flake": "#e07030",
     "blade_metal": "#d98a5a"
+   }
+  }
+ },
+ "tail": {
+  "srebrna_z_czerwonym_chwostem": {
+   "name": "srebrna z czerwonym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#c41a10",
+      1.0
+     ]
+    ]
+   },
+   "game": "srebrna_z_czerwonym_chwostem"
+  },
+  "czarna_z_zoltym_chwostem": {
+   "name": "czarna z żółtym chwostem",
+   "finish": {
+    "blade_metal": "#3c3c40",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#f2c414",
+      1.0
+     ]
+    ],
+    "blade_hammered": false
+   },
+   "game": "czarna_z_zoltym_chwostem"
+  },
+  "zlota_z_czerwonym_chwostem": {
+   "name": "złota z czerwonym chwostem",
+   "finish": {
+    "blade_metal": "#f0c860",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#c41a10",
+      1.0
+     ]
+    ]
+   }
+  },
+  "srebrna_z_bialym_chwostem": {
+   "name": "srebrna z białym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#ecebe4",
+      1.0
+     ]
+    ]
+   }
+  },
+  "miedziana_z_naturalnym_chwostem": {
+   "name": "miedziana z naturalnym chwostem (brąz i biel)",
+   "finish": {
+    "blade_metal": "#e0915a",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#6b4a2c",
+      0.55
+     ],
+     [
+      "#e8e2d4",
+      0.45
+     ]
+    ]
+   }
+  },
+  "zlota_z_czarnym_chwostem": {
+   "name": "złota z czarnym chwostem",
+   "finish": {
+    "blade_metal": "#f0c860",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#141414",
+      1.0
+     ]
+    ]
+   }
+  },
+  "srebrna_z_czerwono_bialym_chwostem": {
+   "name": "srebrna z czerwono-białym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#c41a10",
+      0.4
+     ],
+     [
+      "#ecebe4",
+      0.6
+     ]
+    ]
+   }
+  },
+  "tygrysia_fluo_z_zoltym_chwostem": {
+   "name": "tygrysia fluo z żółtym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "bars",
+     "main": "#8ee02a",
+     "accent": "#ff7a10",
+     "bars": 3,
+     "bar_colour": "#101408"
+    },
+    "tail_colours": [
+     [
+      "#f2c414",
+      0.7
+     ],
+     [
+      "#ff7a10",
+      0.3
+     ]
+    ]
    }
   }
  }

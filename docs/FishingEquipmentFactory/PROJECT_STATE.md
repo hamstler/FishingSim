@@ -1,5 +1,22 @@
 # Project Precision: stan projektu
 
+## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 3
+
+Zrobione:
+- 12 nowych rozmiarów: spinning R009 C2000S, R081 1000 i 8000; feeder R058 2508QD, R072 55F; big pit R024 Spod, R053 45 SCW, R074 60; wolny bieg R094 ABF-500 i ABF-8000, R015 12000, R051 LT2500. Razem 32 modele tej sesji (22 nowe rozmiary i 10 z etapu 1).
+- Wszystkie 12 przechodzą progi, w tym nową bramkę punktów chwytu (`cad/reel_grip.py`, 0,5 mm). Zestawienie: `renders/partia_3/report.md`; luzy w VISUAL_QA (partia 3).
+- Punkty chwytu ma każdy GLB tej sesji (28 z etapu 1 i 2 oraz 12 z partii 3). Sesja reel-build-2 przyjęła ten format (`cad/closed_grip.py`).
+- Gałąź scalona z graphics-overhaul (35b2ecf).
+
+Uczciwie, słabe punkty:
+- Pojemność bębna dużych rozmiarów za mała: R081 8000 ok. 57 %, R094 ABF-8000 ok. 80 % (przeliczone z funtów; raport porównuje tylko pojemność w mm).
+- Rozmiary jednej serii mają te same proporcje korpusu.
+- Reszta jak w partii 2.
+
+Dalej:
+- reszta spinningów, feederów, wolnego biegu i big pitów partiami (175 specyfikacji);
+- potem generator tylnego hamulca.
+
 ## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 2
 
 Zrobione:
@@ -161,6 +178,9 @@ Prośba użytkownika: „tekstury chropowatości, wygląd prawdziwego korka i pi
 - **LOD2**: szczytówka zachowana we wszystkich wędkach (23 przebudowane), budżety dalej spełnione (0 ponad budżetem).
 - **Rendery**: `renders/rod_materials_v0.5_*.jpg` (VISUAL_QA.md, V0.5).
 - **V0.5.1, gatunki korka** (prośba użytkownika: „warianty korka”): flor, standard, aglomerat, burl, gumokorek; 82 wędki z korkiem przeteksturowane, QA 0 błędów. Rendery `renders/rod_materials_v0.5.1_cork_*.jpg`.
+- **V0.5.2, chwyt wędki** (prośba z sesji orkiestratora dla angler-anim i angler-game):
+  - `GripPoint` (nóżka kołowrotka), `RearGripPoint` (koniec najdalszego chwytu) i `grip` w JSON-ach oraz w GLB wszystkich 198 wędek;
+  - siatki bez zmian (`cad/rod_grip.py`), QA 792/792 GLB bez błędu.
 
 Czego nie ma: zużycia (`wear`), napisów/logo serii, przezroczystości szkła, anizotropii metalu (glTF bez rozszerzeń) i sprawdzenia w Unity (glTFast, HDRP). Tekstury leżą obok GLB jako osobne pliki, więc w Unity trzeba je skopiować razem z modelami (UNITY_INTEGRATION.md).
 
@@ -245,6 +265,26 @@ Uczciwa ocena (szczegóły w VISUAL_QA.md): sylwetka, uchwyt z gwintem i przelot
 Niezrobione: materiały PBR i bake, LOD1–3, warianty serii (długości, moce, typy wędek), podpięcie w Unity (ścieżka z k = 1 zamiast `FitLength`/`DressRod`). **Czeka na ocenę renderów przez użytkownika.**
 ## Przynęty spinningowe: stan na 2026-12-09, generator 0.7.1, **niezaakceptowane**
 
+## Przynęty spinningowe: stan na 2026-12-10, generator 0.8.0, **niezaakceptowane**
+
+- **0.8.0** (otwarte punkty LOD z 0.7.1 i nowe serie metalu):
+  - wahadłówka klasyczna schodzi do LOD3, obrotówka okrągła do LOD2–3 (normalne blachy z mastera);
+  - hak główki offsetowej jest ciemny na każdym LOD-zie (6 boków, szorstki materiał), paletka tail-spinnera przebudowywana na kółku;
+  - paski spódniczek leżą płasko na kołnierzu, także w masterze; na LOD2–3 są skrzyżowanymi wstążkami z własnym układem UV;
+  - nowe serie `spinner_long`, `spinner_tail`, `spinner_headed`, `spoon_narrow`, `spoon_wide`, `spoon_jig` (23 rozmiary, arkusze `renders/lure_v0.8_<seria>_catalog.jpg`).
+  - Kontrola 12 przedstawicieli: VISUAL_QA v0.8, [renders/lure_v0.8_lodcheck.jpg](renders/lure_v0.8_lodcheck.jpg).
+  - Otwarte: spinnerbait LOD2 na granicy tolerancji, wahadłówka wąska LOD2 (kolor 5 %), willow LOD3, pilker (tłoczenie młotkowe, nawet LOD1).
+  - ASSET_REGISTRY jeszcze ze stanu 0.7.1.
+- **Wstrzymane 2026-12-10** (decyzja użytkownika: najpierw postać wędkarza). Do zrobienia po wznowieniu:
+  1. Przeliczenie eksportu do gry dla 0.8.0: z 103 geometrii poza 12 przedstawicielami zrobione 34, zostało 69 (lista: [lure_rebake_0.8_todo.txt](lure_rebake_0.8_todo.txt); `lure_popper_80` i `lure_ripper_10` przerwane w trakcie, liczyć od nowa). Wznowienie z `tools/equipment_factory`, po 2 naraz przez kolejkę:
+     `xargs -P 2 -I{} bash cad/lure_game.sh {} < ../../docs/FishingEquipmentFactory/lure_rebake_0.8_todo.txt`
+     Potem kontrola budżetów trójkątów całego katalogu i aktualizacja ASSET_REGISTRY.
+  2. Cztery modele poza tolerancją kontroli LOD (kolor ≤ 4 %, obrys ≤ 8 %; `python -I cad/lure_lodcheck.py OUTDIR ID… --sheet-sizes 160,80,40`):
+     - spinnerbait_14: LOD2 przy 80 px kolor 5,0 % / obrys 8,1 % (na granicy);
+     - spoon_narrow_14: LOD2 kolor 4,8–5,6 % (odblaski, na oko bez różnicy);
+     - spinner_long_3 (willow): LOD3 kolor 9,5–11 %, mosiężny korpus wychodzi jaśniejszy;
+     - spoon_jig_40 (pilker): nawet LOD1 kolor 4,9 / 6,5 / 8,8 %, tłoczenie młotkowe daje odblaski mniejsze od piksela; potrzebny inny sposób (np. relief tylko w mapie normalnych z filtrowaniem mipów).
+  3. Potem kolejne partie przynęt.
 - **0.7.1** (budżety LOD i kontrola z odległości gry): wszystkie 92 geometrie mieszczą się w budżetach trójkątów na każdym poziomie (w 0.7.0 52 poziomy były ponad). Ripper i inne gumy przechodzą kontrolę na LOD3. Blachy nadal tylko na LOD1 (przyczyna nieustalona). Spódniczki, hak główki offsetowej i paletka tail-spinnera na LOD2–3 nie przechodzą kontroli. VISUAL_QA v0.7.1, [renders/lure_v0.7.1_lodcheck.jpg](renders/lure_v0.7.1_lodcheck.jpg).
 
 - **0.7.0**: 20 serii (`specs/series/*.json`, `cad/lure_series.py`) z 3–4 rozmiarami i 6–10 kolorystykami, 92 geometrie (74 rozmiary + 18 gum na główce offsetowej). Nowe rodziny: tail-spinner, bladebait, spinnerbait, craw, frog, główka offsetowa, guma na główce offsetowej. Żaba przerobiona po uwadze użytkownika. Rendery: [renders/lure_v0.7_overview.jpg](renders/lure_v0.7_overview.jpg) i arkusze `renders/lure_v0.7_<seria>_catalog.jpg`. Kontrola budżetów: 52 poziomy LOD2/LOD3 ponad budżetem (VISUAL_QA v0.7), poprawione w 0.7.1.

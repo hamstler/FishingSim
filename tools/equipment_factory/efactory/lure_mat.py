@@ -623,6 +623,28 @@ def skirt_mat(finish, name="skirt"):
         nt.links.new(col, b.inputs['Base Color'])
     return m
 
+def hair_mat(finish, name="tail_hair"):
+    """Hair of a dressed treble (bucktail): each hair's colour by its UV u from tail_colours [[colour, share], ...]
+    as skirt_mat, darker towards the tie (v = 0); matt keratin with a soft sheen, no coat."""
+    m, nt, b = new(name)
+    u, v, uv = uv_split(nt)
+    cols = finish.get("tail_colours") or [[(0.85, 0.08, 0.06), 1.0]]
+    tot = sum(s for _, s in cols)
+    col = tuple(cols[0][0])
+    acc = 0.0
+    for i in range(1, len(cols)):
+        acc += cols[i - 1][1] / tot
+        col = mix_rgb(nt, math_node(nt, 'GREATER_THAN', u, acc), col, tuple(cols[i][0]))
+    root = math_node(nt, 'MULTIPLY_ADD', smoothstep(nt, v, 0.0, 0.25), 0.3, 0.7)
+    cc = nt.nodes.new('ShaderNodeCombineColor')
+    for i in range(3):
+        nt.links.new(root, cc.inputs[i])
+    col = mix_rgb(nt, 1.0, col, cc.outputs[0], 'MULTIPLY')
+    nt.links.new(col, b.inputs['Base Color'])
+    set_in(b, rough=0.55, sss=0.15, sss_scale=0.0003, sheen=0.5)
+    return m
+
+
 def make(key, finish):
     """The Cycles material of a part key for a finish. finish.factor_colours {key: colour} overrides the base colour
     of an untextured part (beads, the spinner's body, hooks) for a colourway."""
@@ -676,6 +698,8 @@ def _make(key, finish):
         return soft_plastic(tf, "soft_tail")
     if key == "skirt":
         return skirt_mat(f)
+    if key == "tail_hair":
+        return hair_mat(f)
     if key == "lead_paint":
         return lead_paint(f)
     if key == "lead_eye":

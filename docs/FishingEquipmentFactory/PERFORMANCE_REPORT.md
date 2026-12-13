@@ -2,6 +2,28 @@
 
 Pomiary z `stats.json` i `<id>.json` buildu z 2026-12-09. Czasy: Blender 5.3 bez okna, RTX 3080.
 
+## Rodziny z katalogu, partia 3 (2026-12-10)
+
+Dwanaście nowych rozmiarów (`family_batch.sh partia_3`, 2 zadania w kolejce naraz, pierwszy model gotowy 08:59, ostatni 11:54, przy pracy innych sesji). Zestawienie: `renders/partia_3/report.md` w katalogu buildów. Wszystkie przechodzą progi, żaden krok nie wymagał powtórki.
+
+| Model | Rodzina | Części | L0 | L1 | L2 | GLB (MB) | Kontrola (min) |
+|---|---|---|---|---|---|---|---|
+| R009 C2000S | spinning | 15 | 171 132 | 68 490 | 18 258 | 7,1 | 18,6 |
+| R081 1000 | spinning | 15 | 164 756 | 68 070 | 18 336 | 6,9 | 21,1 |
+| R081 8000 | spinning | 15 | 128 166 | 56 442 | 17 500 | 5,6 | 23,8 |
+| R058 2508QD | feeder | 15 | 169 498 | 47 986 | 18 464 | 6,5 | 18,7 |
+| R072 55F | feeder | 15 | 119 992 | 50 750 | 19 430 | 5,3 | 21,7 |
+| R024 Spod | big pit | 15 | 155 355 | 67 491 | 18 957 | 6,6 | 11,7 |
+| R053 45 SCW | big pit | 15 | 141 845 | 60 393 | 17 967 | 6,1 | 10,7 |
+| R074 60 | big pit | 15 | 147 295 | 64 239 | 18 603 | 6,3 | 11,2 |
+| R094 ABF-500 | wolny bieg | 17 | 170 072 | 48 130 | 18 152 | 6,7 | 23,8 |
+| R094 ABF-8000 | wolny bieg | 17 | 143 312 | 63 916 | 18 382 | 6,4 | 26,1 |
+| R015 12000 | wolny bieg | 17 | 151 510 | 66 354 | 18 914 | 6,7 | 22,2 |
+| R051 LT2500 | wolny bieg | 17 | 123 034 | 52 106 | 18 896 | 5,6 | 23,4 |
+
+- Wszystkie poziomy w budżetach (180 000 / 70 000 / 20 000). Najbliżej L0 jest R009 C2000S (171 tys.), L1 też R009 (68,5 tys.).
+- Kontrola: big pity 11–12 min, spinning i feeder 19–24 min, wolny bieg 22–26 min. Punkty chwytu dochodzą do eksportu GLB w kilka sekund.
+
 ## Rodziny z katalogu, partia 2 (2026-12-10)
 
 Dziesięć nowych rozmiarów (partie 2, 2b, 2c) i przebudowa pięciu modeli etapu 1. Zestawienie wszystkich 20: `renders/etap2/report.md` w katalogu buildów (`family_batch_report.py etap2`). Wszystkie przechodzą progi.

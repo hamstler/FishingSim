@@ -1,0 +1,145 @@
+{
+ "id": "lure_spinner_headed_12_silver",
+ "generator": "lure_factory",
+ "generator_version": "0.8.0",
+ "type": "lure",
+ "family": "spinner",
+ "units": "mm; shaft on the Z axis, +Z the line eye; root origin = the line eye's inner far point",
+ "clevis": {
+  "width": 1.8,
+  "thick": 0.3,
+  "reach": 2.7,
+  "span": 2.4
+ },
+ "hook": {
+  "treble": "#6",
+  "mat": "hook_black_nickel",
+  "phase": 0
+ },
+ "finish": {
+  "kind": "metal",
+  "blade_metal": [
+   0.93,
+   0.93,
+   0.95
+  ],
+  "blade_hammered": true,
+  "head_colour": [
+   0.6,
+   0.02,
+   0.02
+  ],
+  "head_eye": [
+   0.95,
+   0.8,
+   0.1
+  ]
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 40000,
+  "lod1": 8000,
+  "lod2": 2900,
+  "lod3": 1550
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "shape": "headed",
+ "category": "spinner_lead_head",
+ "display": {
+  "brand": "Loirette",
+  "model": "Plombée",
+  "size_label": "12 g",
+  "colour": "srebrna"
+ },
+ "game_item": "l_spinner_headed_12_srebrna",
+ "weight_g": 12,
+ "hardware_mass_g": 2.2,
+ "seed": 3303,
+ "dimension_status": "(S) round blade 26 x 19 mm, 0.8 mm shaft, a 13 mm lead bullet head in front of the blade: a 12 g lead-head spinner class; (P) the head's radii from the weight (lead 11.34 g/cm3), its shape, eyes and the bead stack are the generator's own design",
+ "shaft": {
+  "length": 30.0,
+  "wire_d": 0.8,
+  "front_eye_id": 2.4,
+  "rear_eye_id": 2.6,
+  "wraps": 2.5
+ },
+ "front_stack": [
+  {
+   "kind": "lead_head",
+   "length": 13.0,
+   "profile": [
+    [
+     0.5,
+     0.0
+    ],
+    [
+     2.2,
+     0.05
+    ],
+    [
+     3.4,
+     0.2
+    ],
+    [
+     4.0,
+     0.42
+    ],
+    [
+     4.1,
+     0.66
+    ],
+    [
+     3.7,
+     0.9
+    ],
+    [
+     1.2,
+     1.0
+    ]
+   ],
+   "eye": {
+    "t": 0.3,
+    "d": 3.0,
+    "angle": 72
+   }
+  }
+ ],
+ "blade": {
+  "length": 26.0,
+  "width": 19.0,
+  "thickness": 0.5,
+  "outline": "round_blade",
+  "hole_d": 1.5,
+  "hole_from_front": 1.9,
+  "cup_radius": 24.0,
+  "deepest": 0.5,
+  "rib": 0.0
+ },
+ "stack": [
+  {
+   "kind": "bead",
+   "d": 3.2,
+   "mat": "brass_polished"
+  },
+  {
+   "kind": "bead",
+   "d": 3.0,
+   "mat": "bead_red"
+  },
+  {
+   "kind": "bead",
+   "d": 2.6,
+   "mat": "brass_polished"
+  }
+ ],
+ "pose": {
+  "hook_trail_deg": 90,
+  "blade_flare_deg": 26
+ },
+ "references": "type study only (spinner with a lead bullet head); no product copied"
+}

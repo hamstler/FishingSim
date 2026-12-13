@@ -92,6 +92,50 @@ Wolne zdjęcia z katalogu użyte do proporcji:
 | niskoprofilowy / okrągły | Frame, CoverPalm, BrakeDial, CoverCrank, CastControl, Screws, Spool, LineGuide, ThumbBar, StarDrag, Crank, Knob | Body (rama, pokrywy, pokrętła), Spool (oś X), LineGuide (przesuw po X), ThumbBar (oś X), Star, Crank (oś X) |
 | centerpin | Backplate, LineGuard, CheckButton, Spool, SpindleNut, Handle1, Handle2 | Body, Spool (z rączkami, oś X) |
 
+## Punkty chwytu wędkarza (`cad/reel_grip.py`, 2026-12-10)
+
+Każdy kołowrotek z katalogu ma punkty, za które łapią ręce wędkarza (angler-anim, angler-game). `family_game.py` dopisuje je po zapisaniu GLB. Dla gotowych modeli: `python -I cad/reel_grip.py --all X:/Gra/equipment-factory-builds/family`.
+
+**Gdzie i w jakich jednostkach.** Punkty trafiają do `points` w `<id>.json`, w metrach, w ramie generatora jak reszta punktów (Unity neguje x). W GLB są to puste węzły o tych samych nazwach, dzieci grupy, z którą się ruszają.
+
+| Punkt | Rodziny | Co to jest | Węzeł w GLB pod |
+|---|---|---|---|
+| `HandlePivot`, `HandleAxis` | wszystkie | oś obrotu korbki; wektor osi wskazuje na zewnątrz, w stronę korbki (-X). Centerpin: oś szpuli w płaszczyźnie, w której stoją rączki | Crank (centerpin: Spool) |
+| `KnobPivot`, `KnobAxis` | wszystkie | punkt na osi gałki tam, gdzie gałka styka się z ramieniem; wektor osi od ramienia ku końcówce. Spinning zachowuje punkt z generatora (koniec ramienia, 1,8–3,8 mm w głąb końcówki ramienia). Centerpin: rączka Handle1 na ścianie szpuli | Crank (centerpin: Spool) |
+| `KnobPivot2`, `KnobAxis2` | baitcaster (podwójna rączka), centerpin (Handle2) | druga gałka | jak wyżej |
+| `KnobGrip`, `KnobGrip2` | wszystkie | środek gałki na jej osi, tam gdzie chwytają palce | jak wyżej |
+| `ThumbRest` | baitcaster | wierzch belki kciuka (ThumbBar) od strony przeciwnej do stopki (-Z), w połowie jej szerokości, tam gdzie naciska prawy kciuk | ThumbBar |
+| `RimGripPoint` | centerpin | zewnętrzne obrzeże przedniego kołnierza szpuli od strony stopki, czyli wędki, tam gdzie palce hamują szpulę. Nie obraca się | Body |
+
+**Pole `grip` w json:**
+
+| Klucz | Znaczenie |
+|---|---|
+| `category` | spinning, baitcasting, centerpin, spincast albo ice |
+| `knobs` | liczba gałek |
+| `knob_diameter_mm` | największa szerokość w poprzek osi; przy gałce-łopatce to szerokość łopatki |
+| `knob_thickness_mm` | najmniejsza szerokość w poprzek osi |
+| `knob_length_mm` | długość wzdłuż osi |
+| `crank_arm_mm` | odległość KnobPivot od osi korbki, czyli promień, po którym idzie ręka; centerpin: od osi szpuli |
+| `crank_arm2_mm` | to samo dla drugiej gałki |
+| `knob_offset_mm` | przesunięcie KnobPivot wzdłuż osi korbki |
+| `qa` | wynik kontroli |
+
+**QA.** Bramka 0,5 mm. Każdy wynik zapisuje się w `grip.qa` oraz w `<build>/grip_qa.json`. Zestawienie jest w `family/renders/grip/report.md`, a `family_batch_report.py` odrzuca model bez punktów albo z nieudaną kontrolą.
+- **Punkty na osi.** HandlePivot, KnobPivot* i KnobGrip* leżą w odległości ≤ 0,5 mm od osi obrotu, którą niesie B-rep części: powierzchni obrotowej, walca, stożka, torusa albo krawędzi kołowej, równoległych do osi w granicy 0,5°. Toczone gałki nie mają krawędzi kołowych, za to ich ściany są powierzchniami obrotowymi.
+- **Kontrole niezależne od tej osi:**
+  - przekrój gałki na siatce 0,03 mm jest na niej wyśrodkowany;
+  - KnobPivot leży w materiale gałki albo ramienia, ≤ 0,5 mm;
+  - ThumbRest leży na powierzchni belki, na jej wierzchu (0,3 mm nad nim jest już poza bryłą, 0,3 mm pod nim w bryle);
+  - RimGripPoint leży na powierzchni szpuli, na jej zewnętrznym promieniu (odchyłka promienia ≤ 0,5 mm, test na zewnątrz i do środka).
+- **Węzły GLB.** Położenie każdego węzła (grupa plus węzeł) musi się zgadzać z punktem w json z dokładnością do 1 µm.
+
+**Stan 2026-12-10: 28 z 28 kołowrotków przechodzi** (23 spinningowe, w tym wolny bieg, big pit i feeder; 3 baitcastery; 2 centerpiny). Największa odchyłka to 0,142 mm: KnobPivot baitcastera leży na tylnej ścianie gałki, 0,1–0,14 mm od bryły.
+
+**Słabe strony:**
+- Punkt kciuka i obrzeża to jeden punkt, nie obszar. Dłoń i palce dopasowuje IK po stronie animacji.
+- Kolejność gałek podwójnej rączki jest umowna. KnobPivot to gałka bliżej stopki (+Z), przy pozycji spoczynkowej korbki.
+
 ## Wyjścia
 
 - **Bryły i manifest**: `X:\Gra\equipment-factory-builds\family\<model>\` (`*.brep`, `*.glb`, `parts.json`, `qa.json`).

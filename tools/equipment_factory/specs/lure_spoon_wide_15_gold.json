@@ -1,0 +1,76 @@
+{
+ "id": "lure_spoon_wide_15_gold",
+ "generator": "lure_factory",
+ "generator_version": "0.8.0",
+ "type": "lure",
+ "family": "spoon",
+ "hardware_mass_g": 0.55,
+ "units": "mm; +Y up, +Z front (line ring), plate lying with its painted convex face up; root origin = the line ring's far end",
+ "pose": {
+  "hook_trail_deg": 80
+ },
+ "finish": {
+  "kind": "plate_paint",
+  "pattern": "metal",
+  "face_metal": [
+   0.855,
+   0.855,
+   0.879
+  ],
+  "back_metal": [
+   0.855,
+   0.855,
+   0.879
+  ]
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 30000,
+  "lod1": 6000,
+  "lod2": 1800,
+  "lod3": 1000
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "shape": "wide",
+ "category": "spoon_casting_wide",
+ "display": {
+  "brand": "Nordvik",
+  "model": "Brede",
+  "size_label": "15 g",
+  "colour": "złota"
+ },
+ "game_item": "l_spoon_wide_7_zlota",
+ "weight_g": 15,
+ "seed": 2001,
+ "dimension_status": "(S) 70 x 32 mm wide, shallow-running spoon class; (P) thickness from the game's weight and brass density, dish and holes are the generator's choice",
+ "plate": {
+  "length": 70.0,
+  "width": 32.0,
+  "outline": "wide",
+  "metal": "brass",
+  "hole_d": 2.0,
+  "hole_front": 3.0,
+  "hole_rear": 3.1,
+  "cross_radius": 40.0,
+  "long_radius": 115.0,
+  "deepest": 0.5,
+  "twist_deg": 0.0,
+  "edge_round": 0.32,
+  "paint": "convex"
+ },
+ "rings": {
+  "Line": "#4",
+  "Hook1": "#4"
+ },
+ "hook": {
+  "treble": "#2",
+  "mat": "hook_black_nickel",
+  "phase": 0
+ },
+ "references": "type study only (wide trolling/casting spoon); no product copied"
+}

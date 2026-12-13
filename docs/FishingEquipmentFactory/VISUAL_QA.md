@@ -68,6 +68,37 @@ Wciąż amatorskie, do zrobienia w V0.3:
 5. Stopka: zaokrąglone tylko 2 z 16 krawędzi; zaokrąglenia o zmiennym promieniu albo loft z zaokrąglonym przekrojem.
 6. Automatyczne dopasowanie do zdjęć: sylwetka z renderu z kamerą dopasowaną do *Fishing reel 2025 G1* i do 4 widoków Daiwa Freams, IoU i odległość Chamfera konturów, optymalizacja kilku parametrów obrysu w SciPy. Dziś proporcje są tylko odczytane ręcznie (REFERENCE_STUDY.md).
 
+## Rodziny z katalogu, partia 3 (2026-12-10)
+
+Dwanaście nowych rozmiarów, 12 z 12 przechodzi: 0 kolizji w ruchu i w spoczynku między grupami ruchomymi, gęsty luz ≥ 0,1 mm, LOD w budżecie, render, punkty chwytu w bramce 0,5 mm.
+
+| Model | Najmniejszy luz (gęsty pomiar) | Gdzie | Punkty chwytu, odchyłka |
+|---|---|---|---|
+| R009 C2000S | 0,130 mm | ramię kabłąka–rotor, otwieranie | 0,000 mm |
+| R081 1000 | 0,126 mm | ramię kabłąka–rotor, otwieranie | 0,000 mm |
+| R081 8000 | 0,188 mm | ramię kabłąka–rotor, spoczynek | 0,000 mm |
+| R058 2508QD | 0,144 mm | ramię kabłąka–rotor, otwieranie | 0,000 mm |
+| R072 55F | 0,170 mm | uchwyt kabłąka–rotor, otwieranie | 0,000 mm |
+| R024 Spod | 0,152 mm | szpula–ramię kabłąka, skok | 0,000 mm |
+| R053 45 SCW | 0,183 mm | drut kabłąka–rotor, otwieranie | 0,000 mm |
+| R074 60 | 0,183 mm | drut kabłąka–rotor, otwieranie | 0,0001 mm |
+| R094 ABF-500 | 0,108 mm | dźwignia wolnego biegu–korpus, przerzut | 0,000 mm |
+| R094 ABF-8000 | 0,120 mm | dźwignia–korpus, przerzut | 0,000 mm |
+| R015 12000 | 0,120 mm | dźwignia–korpus, przerzut | 0,000 mm |
+| R051 LT2500 | 0,120 mm | dźwignia–korpus, przerzut | 0,000 mm |
+
+Pojemność bębna (geometria / producent) zgadza się w modelach z pojemnością podaną w mm: R009, R024, R053, R074 (599 z 600 m), R051, R058, R072.
+
+Uczciwie:
+- Raport nie porównuje pojemności podanej w funtach (R081, R094) ani brakującej (R015). Przy moim przeliczeniu funtów na średnicę (20 lb ≈ 0,40 mm, 12 lb ≈ 0,31 mm) bęben R081 8000 mieści 176 m zamiast 311 m (57 %), a R094 ABF-8000 320 m zamiast 402 m (80 %). To ta sama przyczyna co w partii 2: stała komora hamulca V0.4.1 nie pozwala pogłębić bębna dużych rozmiarów.
+- Najciaśniejszy luz to dźwignia wolnego biegu R094 ABF-500: 0,108 mm, tuż nad progiem.
+- Punkty chwytu spinningów mają odchyłkę 0, bo KnobPivot i HandlePivot pochodzą wprost z generatora, a oś gałki z jej bryły toczonej. Niezależne są tu tylko sprawdzenia przekroju gałki i pivotu w materiale.
+- Korpus, stopka i kabłąk są wspólne dla wszystkich serii, więc po znormalizowaniu skali rozmiary jednej serii (ABF-500 i ABF-8000, Bitwa 1000 i 8000) wyglądają na renderach tak samo; serie różnią się głównie kolorem szpuli i pokrętła. W prawdziwych seriach duże rozmiary mają inne proporcje korpusu.
+- Drut kabłąka big pitów (R024) zwisa daleko pod szpulą; to kształt z V0.4.1, bez porównania ze zdjęciem.
+- Nic nie jest jeszcze podpięte w grze.
+
+Arkusze serii (q34, PBR): `renders/partia_3/series_*.jpg` w katalogu buildów.
+
 ## Rodziny z katalogu, partia 2 i korekta etapu 1 (2026-12-10)
 
 **Korekta etapu 1.** Tabela „W ruchu 0 kolizji” niżej była niepełna. W `family_qa.py` zamiana `x, y = y, x` w pętli par ruchu nadpisywała zmienną pętli, więc po pierwszej zamianie reszta par danej części nie była porównywana. Na przykład rotor nie był sprawdzany z korpusem.
@@ -886,3 +917,72 @@ Arkusze: `renders/bait_new_mat_v0.2.jpg` (nowe przynęty), `bait_new_scale_v0.2.
 Kontrola GLB (`check_glb.py`, import do pustej sceny): konopie, skórka, pędrak, jętka, chrabąszcz i dendrobena w LOD0 i LOD1 mają tekstury, punkty montażowe i właściwe wymiary w mm. LOD1 różni się od LOD0 tylko obrysem z bliska.
 
 Zostaje (v0.3): ~~jętka ma za szerokie skrzydła, a w grze są nieprzezroczyste~~ (poprawione w 0.3.0 i 0.3.1). Pokrywy chrabąszcza wciąż trochę błyszczą. Brzeg skórki chleba jest kanciasty.
+
+## Wędki: chwyt V0.5.2 (2026-12-10)
+
+Narzędzie: `cad/rod_grip.py BUILDS`. Zapisuje `mounts_m.GripPoint`, `mounts_m.RearGripPoint` i `grip` w `<id>.json`, a puste węzły dopisuje we wszystkich GLB (hero i LOD1–3). Zmienia tylko część JSON pliku GLB, siatek nie dotyka. Wynik kontroli jest w `BUILDS/grip_qa.json`.
+
+Kontrola automatyczna, 198 wędek, 792 GLB, 0 błędów:
+- węzeł istnieje i zgadza się z JSON-em do 0,01 mm, punkt leży na osi (x = z = 0);
+- oś jest wewnątrz części: z osi wychodzi 180 promieni w płaszczyźnie przekroju i każdy trafia w przekrój siatki;
+- średnica w przekroju siatki hero (90. percentyl najdalszych trafień; rowki, kanał stopki i okienko uchwytu obniżają tylko część promieni) zgadza się z JSON-em ±0,5 mm. Maksymalny błąd 0,34 mm, średni 0,06 mm.
+
+Uwagi:
+- **13 wędek z rękojeścią carp_abbrev** (rod_stalker_*, rod_karpik_*, rod_koi_*, rod_nordkapp_*, rod_esox_deadbait_*):
+  - OCC zostawił w siatce hero tylny chwyt EVA bez pierścieni między −311 a −257 mm, więc siatka jest tam stożkiem bez wybrzuszenia z projektu.
+  - W tym miejscu siatka ma 25,5 mm, a projekt 26,4 mm.
+  - JSON podaje średnicę zmierzoną na siatce (na niej zamyka się dłoń), a wartość projektową w `diameter_mm_rear_design` (`diameter_source`).
+  - Naprawa wymaga przebudowy tych siatek.
+- **LOD-y** (tylko ostrzeżenia, 264):
+  - LOD1 teseluje chwyty z tolerancją kątową 0,8 rad, więc mają 8 boków i rzadkie pierścienie; średnica wychodzi do 3,4 mm mniejsza niż w projekcie.
+  - LOD2 i LOD3 (lathe 12/10) odbiegają do 0,41 / 0,85 mm.
+  - Dłonie trzymają siatkę hero.
+- W katalogu nie ma wędek castingowych ze spustem ani muchowych czy podlodowych: wszystkie 198 mają kołowrotek stały pod uchwytem `pipe_downlocking`, więc `trigger` = false.
+- Rama RodRig jest wspólna (zaślepka −330, siedzisko 22–144 mm), dlatego `GripPoint` (0, 100, 0) i `RearGripPoint` (0, −264, 0) wypadają tak samo wszędzie poza carp_abbrev (−274: tylny chwyt ma 76 mm, dłoń na jego środku).
+- Średnice różnią się między wędkami: tył 21,1–28,4 mm; w miejscu prawej dłoni wszędzie 20,5 mm (korpus uchwytu).
+- Blender (import glTF): węzły `GripPoint` i `RearGripPoint` w hero i LOD3 wczytują się w swoich miejscach.
+- Ścieżka budowania (`rod_spin.build` → `rod_build`), pełny build kontrolny rod_stalker_270 (`X:/Gra/equipment-factory-builds/rod_grip_check`):
+  - te same punkty (0, 0,1, 0) i (0, −0,274, 0), styl carp_duplex, `extras.grip` w GLB hero i LOD1–3;
+  - OCC znów teseluje tylny chwyt bez wybrzuszenia (25,52 mm wobec 26,36 mm z projektu). Build zapisuje średnicę z projektu, dlatego **po każdej przebudowie wędek trzeba uruchomić `cad/rod_grip.py BUILDS`**: wpisuje średnice z siatki i sprawdza wynik.
+- Przy okazji: `rod_build --textures` wymaga, żeby folder wyjściowy i tekstury były na tym samym dysku (`os.path.relpath`). Wcześniej tego nie odnotowano.
+
+## v0.8 (2026-12-10): otwarte punkty LOD z 0.7.1 (blachy powyżej LOD1, spódniczki, hak offsetowy) + nowe serie metalu
+
+Zadanie z sesji nadrzędnej: domknąć otwarte punkty z 5f8ee01 bez czekania na ocenę, jeśli QA przechodzi. Prośba użytkownika: „Fix the open LODs”.
+
+Rendery: [renders/lure_v0.8_lodcheck.jpg](renders/lure_v0.8_lodcheck.jpg) (12 przedstawicieli: hero / LOD1 / LOD2 / LOD3 przy 160 / 80 / 40 px, piksele powiększone bez wygładzania), pełna tabela: [renders/lure_v0.8_lodcheck.md](renders/lure_v0.8_lodcheck.md); arkusze katalogu nowych serii `renders/lure_v0.8_<seria>_catalog.jpg`.
+
+### Kontrola 1: budżety trójkątów
+
+Przedstawiciele: wszystkie poziomy w budżecie (decymacja nie dopuszcza już 2 % ponad). Budżety podniesione i zapisane w specach: obrotówka z ołowianą główką LOD2 / LOD3 2900 / 1550, obrotówka z chwostem 3300 / 2100. Pełne przeliczenie katalogu: patrz „Nie sprawdzone” niżej.
+
+### Kontrola 2: z odległości gry (kolor ≤ 4 %, obrys ≤ 8 % względem hero)
+
+Najtańszy poziom w tolerancji przy 160 / 80 / 40 px (w nawiasie 0.7.1 przy 160 px):
+
+| Przynęta | 160 px | 80 px | 40 px | Co zmieniło wynik |
+|---|---|---|---|---|
+| wahadłówka 18 | **LOD3** (LOD1) | **LOD3** | **LOD3** | normalne blachy z mastera |
+| obrotówka okrągła 3 | **LOD2** (LOD1) | **LOD2** | **LOD3** | normalne z mastera, koraliki |
+| tail-spinner 14 | **LOD2** (LOD1) | **LOD2** | **LOD2** | paletka przebudowywana na kółku, szorstki hak |
+| żaba 6 | LOD1 (LOD1) | **LOD2** | **LOD2** | nogi: skrzyżowane wstążki, układ UV pasków |
+| główka offsetowa 5 | **LOD1** (hero) | LOD1 | hero¹ | hak 6 boków + szorstki materiał: hak jest czarny |
+| spinnerbait 14 | hero (hero) | LOD1 | LOD1 | paski leżą płasko na kołnierzu: obrys LOD2 13 → 6 % |
+| obrotówka z chwostem 3 (nowa) | LOD2 | LOD2 | LOD2 | |
+| obrotówka z główką 12 (nowa) | LOD2 | **LOD3** | **LOD3** | |
+| wahadłówka szeroka 15 (nowa) | LOD2 | **LOD3** | **LOD3** | |
+| wahadłówka wąska 14 (nowa) | LOD1 | LOD1 | LOD1 | LOD2: kolor 4,8–5,6 % |
+| obrotówka długa (willow) 3 (nowa) | hero | LOD1 | LOD2 | LOD3: kolor 9,5–11 % |
+| pilker 40 g (nowy) | hero | hero | hero | LOD1: kolor 4,9 / 6,5 / 8,8 % (tłoczenie młotkowe) |
+
+¹ Przy 40 px drut główki offsetowej ma 1 piksel; obrys 17 % to różnica jednego piksela na całej długości haka, także LOD1 względem hero. Przy 80 px wszystkie poziomy są w tolerancji obrysu.
+
+### Ocena (moja, nie użytkownika)
+
+- **Domknięte**: blachy (wahadłówka klasyczna do LOD3, obrotówka okrągła do LOD2–3), hak główki offsetowej (ciemny na każdym LOD-zie), paletka tail-spinnera, nogi żaby (LOD2 od 80 px).
+- **Prawie**: spinnerbait LOD2 przy 80 / 40 px: kolor 5,0 / 4,3 %, obrys 8,1 / 7,8 %. Na zbliżeniu (renders/lure_v0.8_lodcheck.jpg) LOD-y wyglądają jak hero; reszta błędu to pojedyncze paski i druty o grubości piksela.
+- **Otwarte**:
+  - wahadłówka wąska LOD2: kolor ok. 5 %, choć na zbliżeniu nie widzę różnicy (odblask na wąskiej blasze);
+  - willow LOD3: mosiężny korpus pod paletką wychodzi jaśniejszy;
+  - pilker: tłoczenie młotkowe daje odblaski mniejsze niż piksel. Każdy poziom (inna tekstura i siatka) uśrednia je inaczej, więc nawet LOD1 nie mieści się w tolerancji koloru; tę różnicę widać tylko w porównaniu piksel w piksel. Naprawa (mapa normalnych z rozmytym tłoczeniem na LOD-ach albo szorstkość rosnąca z odległością w shaderze gry) jest do następnej wersji.
+- **Nie sprawdzone**: pełne przeliczenie 103 pozostałych geometrii z nowymi zasadami (budżety i wygląd) idzie w kolejce ciężkich zadań; wyniki dopiszę w następnej wersji. Widok spod wody i ruch nadal nie były sprawdzane.

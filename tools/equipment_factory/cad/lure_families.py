@@ -25,7 +25,7 @@ MAT_DENSITY = {
     "steel_wire": "steel", "brass_polished": "brass", "brass_swivel": "brass", "nickel_polished": "brass",
     "spoon_paint": "brass", "spoon_metal": "brass", "blade_face": "brass", "blade_back": "brass",
     "lip_clear": "polycarbonate", "soft_plastic": "plastisol", "lead_paint": "lead", "lead_eye": "lead",
-    "lead_body": "lead", "lead_plate": "lead", "skirt": "plastisol",
+    "lead_body": "lead", "lead_plate": "lead", "skirt": "plastisol", "tail_hair": "plastisol",
     "bead_red": "abs", "eye_iris": "epoxy", "eye_pupil": "epoxy", "eye_dome": "epoxy",
     "leader_coated": "steel", "crimp_black": "brass",
 }
@@ -100,7 +100,10 @@ class Assembly:
             name = "%s_%s" % (label, part.name)
             i = self.add_world(name, cur, R_w, p_w, part.meshes,
                                {"joint": "ball", "pivot": "origin", "hang_dir_rest": list(map(float, down_world)),
-                                **{"part_" + k2: v for k2, v in part.info.items()}})
+                                **{"part_" + k2: v for k2, v in part.info.items()},
+                                # the game export's flags as they are (a blade hung on a ring: lod_rebuild; with
+                                # only part_lod_rebuild it was decimated from the master on LOD2-3)
+                                **{k2: v for k2, v in part.info.items() if k2.startswith("lod_")}})
             self.joints.append({"node": name, "type": "ball", "parent": self.nodes[cur]["name"]})
             idx.append(i)
             if part.hang_point is not None:
@@ -516,6 +519,11 @@ def swimbait(spec):
 LOD_REBUILD = TESS <= 0.1
 
 
+# longest edge of a stamped plate's blank before it is pressed into its cup, as a share of the plate's width (65 x 23
+# mm spoon: 1.15 mm, the chord's sag under its 26 mm cross radius 6 um)
+PRESS_EDGE = 0.05
+
+
 def plate_lod_size():
     """Points round the outline and rings (the edge strip included) of a game-LOD plate (lb.blank_lod) at this tessellation."""
     return max(16, int(round(115 * TESS ** 0.5))), max(3, int(round(14 * TESS ** 0.5)))
@@ -533,11 +541,14 @@ def soft_lod_size(length):
     return nu, nv, max(8, int(round(170 * TESS))), max(3, int(round(50 * TESS)))
 
 
-def turned_lod(prof, segments):
-    """A turned part's profile and sides at this tessellation (LOD2-3): the profile by arc length, fewer sides."""
+def turned_lod(prof, segments, n_max=None):
+    """A turned part's profile and sides at this tessellation (LOD2-3): the profile by arc length, fewer sides.
+    n_max: at most so many profile points (a 3 mm bead on LOD3 is 2-4 px)."""
     if not LOD_REBUILD:
         return prof, segments
     n = max(5, int(round(110 * TESS)))
+    if n_max:
+        n = min(n, n_max)
     return lb.resample_profile(prof, min(n, len(prof))), max(8, int(round(segments * TESS ** 0.75)))
 
 
@@ -562,7 +573,7 @@ def spoon(spec):
     if LOD_REBUILD:
         m = lb.blank_lod(outline, th, *plate_lod_size())
     else:
-        m, solid = lb.blank(outline, th, holes, edge_r=th * s.get("edge_round", 0.3))
+        m, solid = lb.blank(outline, th, holes, edge_r=th * s.get("edge_round", 0.3), max_edge=PRESS_EDGE * W)
     m = lb.planar_uv(m, Lp, W)
     Rc, Rl = s["cross_radius"], s["long_radius"]
     ymid = -Lp * s.get("deepest", 0.55)
@@ -635,6 +646,10 @@ def spinner(spec):
     asm.point("LineTie", model, far_f)
     # parts threaded on the shaft (z from the front loop's wraps backwards)
     z = -sh.get("front_wrap_len", 2.0 * wd * 1.2 + 0.6)
+    # a lead head moulded on the shaft in front of the blade (spinner_headed)
+    for part in spec.get("front_stack", []):
+        if part["kind"] == "lead_head":
+            z = _spinner_lead_head(asm, model, spec, part, z, wd)
     cl = spec["clevis"]
     blade = spec["blade"]
     z -= cl["span"] / 2 + 0.25
@@ -650,7 +665,8 @@ def spinner(spec):
     if LOD_REBUILD:
         bm = lb.blank_lod(out, th, *plate_lod_size())
     else:
-        bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3)
+        bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3,
+                         max_edge=PRESS_EDGE * Wb)
     bm = lb.planar_uv(bm, Lb, Wb)
     Rc = blade["cup_radius"]
     ym = -Lb * blade.get("deepest", 0.5)
@@ -680,7 +696,7 @@ def spinner(spec):
             prof = [(0.0001 if False else wd / 2 + 0.05, 0)]
             prof = lb.smooth_profile([(wd / 2 + 0.06, z), (d * 0.36, z - d * 0.06), (d / 2, z - d / 2),
                                       (d * 0.36, z - d * 0.94), (wd / 2 + 0.06, z - d)], 16)
-            prof, nseg = turned_lod(prof, 64)
+            prof, nseg = turned_lod(prof, 64, 4 if TESS < 0.06 else None)
             m = lb.revolve_mesh(prof, nseg, part.get("mat", "brass_polished"), "Bead")
             m = _close_tube(m, prof, wd / 2 + 0.06, part.get("mat", "brass_polished"))
             asm.node("Bead%.0f" % -z, model, (0, 0, 0), None, [m])
@@ -711,8 +727,77 @@ def spinner(spec):
                        phase_deg=spec["hook"].get("phase", 0.0))]
     idx = asm.chain(rear, (0, 0, 0), (1, 0, 0), down_vec(trail), parts, "Hook1")
     asm.point("Hook1", idx[-1], (0, 0, 0))
+    if spec.get("tail"):
+        _dressed_treble(asm, idx[-1], spec)
     asm.notes.append("shaft %.1f mm, wire %.2f mm, blade %.1f x %.1f x %.2f mm" % (sh["length"], wd, Lb, Wb, th))
     return asm
+
+
+def _spinner_lead_head(asm, model, spec, part, z, wd):
+    """A lead head moulded on the spinner's shaft behind the front loop (the blade spins behind it): a bullet
+    turned from part["profile"] [(r, u)] over part["length"], its radii scaled so the lead weighs the spinner's
+    weight_g less hardware_mass_g (P), painted (lead_paint) with two painted eyes. Returns z behind it."""
+    Lh = part["length"]
+    pts = [(r, z - u * Lh) for (r, u) in part["profile"]]
+    prof = lb.smooth_profile(pts, 14)
+    zz = np.array([q[1] for q in prof])
+    rr = np.array([q[0] for q in prof])
+    vol0 = float(abs(np.trapezoid(math.pi * rr ** 2, zz)))
+    hole = math.pi * (wd / 2 + 0.06) ** 2 * Lh
+    lead_g = spec["weight_g"] - spec.get("hardware_mass_g", 2.0)
+    target = lead_g * 1000.0 / DENSITY["lead"] + hole
+    k = math.sqrt(target / max(vol0, 1e-6))
+    prof = [(max(r * k, wd / 2 + 0.06), q) for r, q in prof]
+    rmax = max(r for r, _ in prof)
+    prof, nseg = turned_lod(prof, 96)
+    m = lb.revolve_mesh(prof, nseg, "lead_paint", "LeadHead")
+    m = _close_tube(m, prof, wd / 2 + 0.06, "lead_paint")
+    asm.node("LeadHead", model, (0, 0, 0), None, [m],
+             {"diameter_mm": round(2 * rmax, 2), "length_mm": Lh, "lod_rebuild": True,
+              "status": "P: radii scaled to %.1f g of lead (%g g less %.1f g of hardware)" % (
+                  lead_g, spec["weight_g"], spec.get("hardware_mass_g", 2.0))})
+    e = part.get("eye")
+    if e:
+        ze = z - e["t"] * Lh
+        rp = np.array([q[0] for q in prof])
+        zp = np.array([q[1] for q in prof])
+        o = np.argsort(zp)
+        re = float(np.interp(ze, zp[o], rp[o]))
+        slope = float(np.interp(ze, zp[o], np.gradient(rp[o], zp[o])))
+        a = math.radians(e.get("angle", 70.0))
+        for side, sgn in (("L", 1), ("R", -1)):
+            radial = np.array([sgn * math.sin(a), math.cos(a), 0.0])
+            n = radial - np.array([0, 0, slope])
+            n /= np.linalg.norm(n)
+            x = np.cross(np.array([0, 0, 1.0]), n)
+            x /= np.linalg.norm(x)
+            Rm = np.stack([x, np.cross(n, x), n], 1)
+            p = radial * re + np.array([0, 0, ze])
+            d = e["d"]
+            asm.add_body("HeadEye" + side, model, Rm, p - n * 0.03,
+                         [_cap_disc(d / 2, re, 0.0, "lead_eye"), _cap_disc(d / 4, re, 0.035, "eye_pupil")])
+    asm.notes.append("lead head %.1f x %.1f mm (P: %.1f g of lead)" % (2 * rmax, Lh, lead_g))
+    return z - Lh - part.get("gap", 0.3)
+
+
+def _dressed_treble(asm, treble_node, spec):
+    """A dressed treble: a tuft of hair (bucktail) tied with thread on the shank under the eye, flowing down past
+    the bends (hw.skirt with fine strands, material tail_hair: tail_colours by strand). The treble's frame: pivot
+    at the eye's inner top, shank along -Y."""
+    tl = spec["tail"]
+    L, gap, d, eye_id = hw.TREBLES[spec["hook"]["treble"]]
+    r = d / 2
+    collar = 2 * r / math.sqrt(3) + r
+    y_tie = -(eye_id + r) - 0.2
+    length = tl.get("length_rel", 1.45) * L
+    sp = hw.skirt(collar, length, tl.get("strands", 64), tl.get("width", 0.2), tl.get("thick", 0.08),
+                  tl.get("flare_deg", 6.0), 0.0, tl.get("band", min(2.2, 0.3 * L)), seed=spec.get("seed", 1) + 7,
+                  mat="tail_hair", name="Tail", ribbon_tess=0.3, rows_scale=0.75, min_rows=3)
+    Rt = np.stack([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]], 1)      # the skirt's -Z (backwards) -> the shank's -Y
+    asm.node("Tail", treble_node, (0, y_tie, 0), Rt, sp.meshes,
+             {"skinned_hint": "hair sways: a cloth or bone chain in the engine", "lod_rebuild": True,
+              "material": "bucktail (hair), tied with thread", **sp.info})
+    asm.notes.append("dressed treble: %d hairs %.0f mm" % (sp.info["strands"], length))
 
 
 # ------------------------------------------------------------------ a blade hung on a ring (tail-spinner, spinnerbait)
@@ -725,7 +810,8 @@ def blade_part(blade, name="Blade"):
     if LOD_REBUILD:
         bm = lb.blank_lod(out, th, *plate_lod_size())
     else:
-        bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3)
+        bm, _ = lb.blank(out, th, [(0, -blade["hole_from_front"], blade["hole_d"])], edge_r=th * 0.3,
+                         max_edge=PRESS_EDGE * Wb)
     bm = lb.planar_uv(bm, Lb, Wb)
     Rc = blade["cup_radius"]
     ym = -Lb * blade.get("deepest", 0.5)
@@ -1522,6 +1608,8 @@ def _offset_head_parts(asm, model, h, size, drop):
     z0k = zc - kz * R - 0.3
     turns, kr, kw = kp["turns"], kp.get("radius", 1.7), kp.get("wire_d", 0.45)
     n = max(24, int((96 if not LOD_REBUILD else 40) * turns / 2.5))
+    if TESS < 1.0:      # tube() keeps TESS of the points: at least 8 a turn must survive (with 3 the corkscrew
+        n = max(n, int(math.ceil(8 * turns / TESS)))     # folded into a flat zigzag on LOD2-3)
     ang = np.linspace(0, 2 * math.pi * turns, n)
     hel = np.stack([kr * np.cos(ang), kr * np.sin(ang), z0k - kp["length"] * ang / ang[-1]], 1)
     # its front end runs into the lead

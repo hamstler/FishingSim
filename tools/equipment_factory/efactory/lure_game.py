@@ -23,13 +23,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from efactory import lure_mat  # noqa: E402
 from efactory.lure_blender import import_lure, skin_soft, weigh_soft, weld_and_shade  # noqa: E402
 
-BAKE_KEYS = {"body_paint", "lead_body", "soft_hollow", "lead_plate", "skirt", "spoon_paint", "spoon_metal", "soft_plastic", "soft_tail", "lead_paint", "blade_face",
+BAKE_KEYS = {"body_paint", "lead_body", "soft_hollow", "lead_plate", "skirt", "spoon_paint", "spoon_metal", "soft_plastic", "soft_tail", "lead_paint", "blade_face", "tail_hair",
              "blade_back"}
 
 
 # wire parts of the LODs come from builds at a lower tessellation (cad/lure_mesh.py LURE_TESS): a collapse of a
 # 0.3 mm wire's tube flattens hooks into black fins long before the body shows any loss
-TESS = {"lod1": 0.15, "lod2": 0.08, "lod3": 0.05}
+# skirts of the hero too: their strands come from the 0.4 build (all the master's strands, 10 rows; a decimated
+# master skirt broke the thin strands into wisps, and the LODs, which keep every strand, then differed from it)
+TESS = {"hero": 0.4, "lod1": 0.15, "lod2": 0.08, "lod3": 0.05}
 _FACTOR = {}
 HIGH = {}           # baked object name -> its master copy (procedural materials) for the high -> low normal bakes
 NORMAL_NODES = {}   # baked object name -> the game materials' normal-map image nodes
@@ -37,23 +39,38 @@ GAME_MATS = {}      # baked object name -> {material key: its textured game mate
 LEVEL_NORMAL_NODES = {}  # rebuilt object name -> this level's game materials' normal-map image nodes
 MANIFEST = {}
 COLOURWAYS = []     # (key, finish) of the spec's other colourways: albedo + ORM baked on the same atlas (series)
-REBUILD_FROM = 0.1  # LURE_TESS at or under which parts marked lod_rebuild (plates, jig heads) are swapped and re-baked
+PLATE_KEYS = ("blade_face", "blade_back", "spoon_paint", "spoon_metal")
+# rebuilt plates (spoons, blades) take the normal map baked from the master (v0.8 check: willow LOD2 7.9 -> 6.2 %,
+# spoon LOD3 passes from 160 px; LURE_PLATE_NFM=0 turns it off)
+PLATE_NORMAL_FROM_MASTER = os.environ.get("LURE_PLATE_NFM", "1") == "1"
+REBUILD_FROM = float(os.environ.get("LURE_REBUILD_FROM", "0.1"))  # LURE_TESS at or under which parts marked lod_rebuild (plates, jig heads) are swapped and re-baked
 
 
-def factor_material(key, finish):
+# polished hooks on LOD2-3 (seen at 40-80 px): at least this roughness. A 0.9 mm hook is a pixel or two wide there;
+# the hero's thin highlight line averages over the pixel, while the 4-5-sided LOD wire mirrored the softbox off a
+# whole face and read as a light grey hook (a rougher factor stands in for the averaged reflection, as specular
+# anti-aliasing does)
+LOD_HOOK_ROUGH = 0.5
+
+
+def factor_material(key, finish, rough_min=None):
     """The game material of a part without a texture: the Cycles material of the key with every procedural link cut,
     so only factors are left (base colour, metallic, roughness, transmission + IOR for clear plastic, clear coat),
-    which the glTF exporter writes (KHR_materials_transmission/ior/clearcoat)."""
-    if key in _FACTOR:
-        return _FACTOR[key]
+    which the glTF exporter writes (KHR_materials_transmission/ior/clearcoat). rough_min: a rougher variant
+    (game_<key>_far) for the far LODs."""
+    ck = key if rough_min is None else key + "_far"
+    if ck in _FACTOR:
+        return _FACTOR[ck]
     m = lure_mat.make(key, finish)
-    m.name = "game_" + key
+    m.name = "game_" + ck
     nt = m.node_tree
     b = principled(m)
     for sk in b.inputs:
         for ln in list(sk.links):
             nt.links.remove(ln)
-    _FACTOR[key] = m
+    if rough_min is not None:
+        b.inputs['Roughness'].default_value = max(b.inputs['Roughness'].default_value, rough_min)
+    _FACTOR[ck] = m
     return m
 
 
@@ -69,11 +86,12 @@ def tris_of(obs):
     return n
 
 
-def swap_wires(meshes, glb, finish, rebuild=False):
+def swap_wires(meshes, glb, finish, rebuild=False, skirts_only=False):
     """Replaces the meshes of the untextured parts by the same nodes' meshes from a lower-tessellation build.
     Parts that became lighter (the wire parts) are marked lod_wire; the others stay in the decimation pool.
     With rebuild, textured parts whose node is marked lod_rebuild (spoon plate, spinner blade, jig head: rebuilt
-    at a low resolution by the generator) are swapped too, marked lod_wire and lod_rebake (rebake_level)."""
+    at a low resolution by the generator) are swapped too, marked lod_wire and lod_rebake (rebake_level); skirts
+    on every level. skirts_only (the hero): nothing but the skirts."""
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=glb)
     new = [o for o in bpy.data.objects if o not in before]
@@ -94,6 +112,8 @@ def swap_wires(meshes, glb, finish, rebuild=False):
             if mod is not None:
                 ob.modifiers.remove(mod)
             continue
+        if skirts_only:
+            continue
         if any(key_of(s.material) in BAKE_KEYS or s.material.name.startswith(ob.name.split(".")[0] + "_")
                for s in ob.material_slots if s.material):
             continue
@@ -104,7 +124,9 @@ def swap_wires(meshes, glb, finish, rebuild=False):
         weld_and_shade(ob)
         for sl in ob.material_slots:
             if sl.material is not None:
-                sl.material = factor_material(key_of(sl.material), finish)
+                k = key_of(sl.material)
+                far = rebuild and k.startswith("hook_")
+                sl.material = factor_material(k, finish, LOD_HOOK_ROUGH if far else None)
         mod = ob.modifiers.get("LOD")
         if mod is not None:
             ob.modifiers.remove(mod)
@@ -140,6 +162,123 @@ def output(mat):
     return next(n for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output)
 
 
+STRAND_KEYS = ("skirt", "tail_hair")
+
+
+def strand_layout(ob, src_uv, size):
+    """The bake layout of a skirt or a hair tail (into the active "bake" UV layer). smart_project laid the long thin
+    wavy strands in charts that folded over themselves and over each other, so on a small atlas one strand's colour
+    covered another's (a red and white skirt baked mostly white on LOD2). Here every strand gets its own column:
+    the generator's UV (u = the strand's index, v = along it) gives the column and the height, and the position
+    across the strand (its rows' principal axis) the place within the column; the strands are laid in k bands so a
+    column is at least 6 texels wide. The two broad faces of a 4-sided strand share their texels (one colour);
+    the band round the collar (UV all 0) is unwrapped on its own into a strip at the right edge."""
+    me = ob.data
+    nv = len(me.vertices)
+    P = np.empty(nv * 3)
+    me.vertices.foreach_get("co", P)
+    P = P.reshape(-1, 3)
+    nl = len(me.loops)
+    lv = np.empty(nl, np.int64)
+    me.loops.foreach_get("vertex_index", lv)
+    suv = np.empty(nl * 2)
+    me.uv_layers[src_uv].data.foreach_get("uv", suv)
+    suv = suv.reshape(-1, 2)
+    U0 = np.zeros(nv); V0 = np.zeros(nv)
+    U0[lv] = suv[:, 0]; V0[lv] = suv[:, 1]
+    # connected parts (union-find over the edges)
+    ne = len(me.edges)
+    E = np.empty(ne * 2, np.int64)
+    me.edges.foreach_get("vertices", E)
+    E = E.reshape(-1, 2)
+    par = np.arange(nv)
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    for a, b in E:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            par[ra] = rb
+    root = np.array([find(i) for i in range(nv)])
+    comps = {}
+    for i, r in enumerate(root):
+        comps.setdefault(r, []).append(i)
+    strands, others = [], []
+    for vs in comps.values():
+        vs = np.array(vs)
+        (strands if np.ptp(V0[vs]) > 1e-4 else others).append(vs)
+    # pieces of one strand (the crossed strips of a LOD ribbon) share its u: one column
+    groups = {}
+    for vs in strands:
+        groups.setdefault(round(float(U0[vs].mean()), 6), []).append(vs)
+    keys = sorted(groups)
+    n = max(len(keys), 1)
+    k = 1
+    while k < 16 and 0.9 * size / math.ceil(n / k) < 6:
+        k += 1
+    cols = math.ceil(n / k)
+    NU = np.full(nv, 0.95); NV = np.full(nv, 0.5)
+    for i, vs in ((i, vs) for i, key in enumerate(keys) for vs in groups[key]):
+        v = V0[vs]
+        vn = (v - v.min()) / max(np.ptp(v), 1e-9)
+        across = np.zeros(len(vs))
+        rows = {}
+        for j, val in enumerate(np.round(v, 5)):
+            rows.setdefault(val, []).append(j)
+        prev = None
+        for val in sorted(rows):
+            js = rows[val]
+            if len(js) < 2:
+                continue
+            Q = P[vs[js]]
+            c = Q.mean(0)
+            _, _, vt = np.linalg.svd(Q - c, full_matrices=False)
+            ax = vt[0]
+            if prev is not None and np.dot(ax, prev) < 0:
+                ax = -ax
+            prev = ax
+            across[js] = (Q - c) @ ax
+        m = np.abs(across).max()
+        frac = 0.5 + 0.4 * (across / m if m > 1e-12 else across)
+        b, c = divmod(i, cols)
+        NU[vs] = (c + frac) * 0.9 / cols
+        NV[vs] = (b + 0.05 + 0.9 * vn) / k
+    bake = me.uv_layers["bake"]
+    nuv = np.stack([NU[lv], NV[lv]], 1)
+    bake.data.foreach_set("uv", nuv.ravel())
+    me.update()
+    if others:
+        sel = np.zeros(nv, bool)
+        for vs in others:
+            sel[vs] = True
+        fsel = np.array([all(sel[v] for v in f.vertices) for f in me.polygons])
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='DESELECT')
+        bpy.ops.object.mode_set(mode='OBJECT')
+        me.polygons.foreach_set("select", fsel)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.01, area_weight=0.0,
+                                 correct_aspect=True, scale_to_bounds=True)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        # the mode switches rebuild the mesh's layers: a layer reference from before them points at freed memory
+        # (a write through it crashed Blender in the next bake: AttributeStorage::resize)
+        me = ob.data
+        bake = me.uv_layers["bake"]
+        cur = np.empty(nl * 2)
+        bake.data.foreach_get("uv", cur)
+        cur = cur.reshape(-1, 2)
+        ls = np.concatenate([np.arange(p.loop_start, p.loop_start + p.loop_total) for p, s in zip(me.polygons, fsel)
+                             if s])
+        q = cur[ls]
+        lo, hi = q.min(0), q.max(0)
+        q = (q - lo) / np.maximum(hi - lo, 1e-9)
+        cur[ls] = np.stack([0.92 + 0.07 * q[:, 0], 0.01 + 0.98 * q[:, 1]], 1)
+        bake.data.foreach_set("uv", cur.ravel())
+
+
 def bake_object(ob, finish, size, tex_dir, samples, level=None):
     """Bakes the object's procedural materials into its own atlas: albedo, roughness, metallic (emission passes) and
     the tangent normal. Returns the final (baked) materials per slot key. With level (a part the generator rebuilt
@@ -147,7 +286,7 @@ def bake_object(ob, finish, size, tex_dir, samples, level=None):
     kept: the rebuilt mesh has the master's UV layout (planar for plates) and object space, so its own procedural
     look is the master's (a selected-to-active bake from the master missed through a deeply cupped plate: the
     low mesh's chords lie under the master's face)."""
-    sfx = "" if level is None else "_" + level
+    sfx = "" if level in (None, "hero") else "_" + level
     me = ob.data
     src_uv = me.uv_layers[0].name if me.uv_layers else None
     # fresh non-overlapping layout for the bake (merged parts such as body + paddle share the master's UV range)
@@ -157,12 +296,15 @@ def bake_object(ob, finish, size, tex_dir, samples, level=None):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0,
-                             correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
-    bpy.ops.object.mode_set(mode='OBJECT')
+    if src_uv and all(key_of(s.material) in STRAND_KEYS for s in ob.material_slots if s.material):
+        strand_layout(ob, src_uv, size)
+    else:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0,
+                                 correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+        bpy.ops.object.mode_set(mode='OBJECT')
     part = ob.name.split(".")[0]
     imgs = {}
     for ch, cs in (("albedo", 'sRGB'), ("rough", 'Non-Color'), ("metal", 'Non-Color'), ("normal", 'Non-Color')):
@@ -432,8 +574,9 @@ def rebake_level(ob, size, tex_dir, lvl, finish, samples):
     map from the master, selected-to-active with a 1 mm cage: the coarse rings' chords lie up to ~0.5 mm inside the
     master (a thick soft body, unlike a plate, has room for that)."""
     LEVEL_NORMAL_NODES.pop(ob.name, None)
+    plate = any(k in s.material.name for s in ob.material_slots if s.material for k in PLATE_KEYS)
     out = bake_object(ob, finish, size, tex_dir, samples, level=lvl)
-    if ob.get("lod_normal_from_master") and ob.name in HIGH:
+    if (ob.get("lod_normal_from_master") or (plate and PLATE_NORMAL_FROM_MASTER)) and ob.name in HIGH:
         bake_level_normals(ob, size, tex_dir, lvl, nodes=LEVEL_NORMAL_NODES.get(ob.name, []), extrusion=0.001,
                            distance=0.003)
     return out
@@ -442,7 +585,7 @@ def rebake_level(ob, size, tex_dir, lvl, finish, samples):
 def decimate_all(meshes, target):
     """One collapse ratio for every part, each part keeping at least a floor of triangles; modifier first in the stack
     (before the tail's armature). The collapse misses small ratios on small parts, so the ratio is corrected up to
-    three times against the measured count."""
+    three times against the measured count (never above the target: a bit under it)."""
     total = sum(len(ob.data.polygons) for ob in meshes)
     ratio = min(1.0, target / max(total, 1))
     tris = 0
@@ -458,9 +601,9 @@ def decimate_all(meshes, target):
             if i > 0:
                 ob.modifiers.move(i, 0)
         tris = tris_of(meshes)
-        if tris <= target * 1.02 or ratio >= 1.0:
+        if tris <= target or ratio >= 1.0:     # at most the budget (2 % over was allowed before 0.8.0)
             break
-        ratio *= target / tris
+        ratio *= 0.99 * target / tris
     return ratio, tris
 
 
@@ -519,7 +662,7 @@ def main():
         if lvl in TESS:
             glb = os.path.join(o["build"], "tess", "t%03d" % round(TESS[lvl] * 100), o["id"] + ".glb")
             if os.path.exists(glb):
-                swap_wires(meshes, glb, finish, rebuild=TESS[lvl] <= REBUILD_FROM)
+                swap_wires(meshes, glb, finish, rebuild=TESS[lvl] <= REBUILD_FROM, skirts_only=lvl == "hero")
         wires = [ob for ob in meshes if ob.get("lod_wire")]
         pool = [ob for ob in meshes if not ob.get("lod_wire")]
         wire_tris = tris_of(wires)

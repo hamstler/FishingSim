@@ -88,7 +88,7 @@ Stan: skompilowany z UnityEngine.CoreModule (6000.6.10f1, netstandard2.1) bez b�
 ## Wędki: rod_spin_270_bench V0.1 (niepodpięta)
 
 Co daje eksport (`cad/rod_build.py`): `OUT/<id>.glb` w ramie RodRig (metry; blank wzdłuż +Y, kołowrotek i przelotki po −Z; glTF = rama Godota, bez obrotu) oraz `OUT/<id>.json`.
-- Węzły: `Handle` (rękojeść, uchwyt, zaślepka w ramie wędki), `Seg0..Seg9` z translacją na stawie (y = 0,25 + i·L_sekcji). Siatki w układzie sekcji, nazwane `<węzeł>_<materiał>`. Puste węzły `RodRoot`, `ReelMount`, `GripPoint`, `RodBendReference` oraz `LineGuidePoint0..7` i `RodTip` pod swoimi sekcjami.
+- Węzły: `Handle` (rękojeść, uchwyt, zaślepka w ramie wędki), `Seg0..Seg9` z translacją na stawie (y = 0,25 + i·L_sekcji). Siatki w układzie sekcji, nazwane `<węzeł>_<materiał>`. Puste węzły `RodRoot`, `ReelMount`, `GripPoint`, `RearGripPoint` (od 0.5.2), `RodBendReference` oraz `LineGuidePoint0..7` i `RodTip` pod swoimi sekcjami.
 - JSON: `mounts_m`, `joints_m`, `section_length_m_for_game` (0,212 dla 2,7 m), tabela przelotek, przebieg żyłki, dopasowanie stopki kołowrotka.
 
 Jak gra wczytuje dziś wędki Meshy (`Fishing.cs` RodRig, `TackleLook.cs`): części `Handle` i `Seg0..Seg9` robione na sekcję 0,3 m. `TackleLook.FitLength` rozciąga je do `SectionLength` = (L − 0,58)/10, a `DressRod` dobudowuje przelotki.
@@ -97,7 +97,11 @@ Plan podpięcia (po akceptacji wyglądu):
 1. Rozpoznać model fabryczny po `generator` w JSON-ie. Wtedy **k = 1** (sekcje mają już prawdziwą długość, `FitLength` ich nie rozciąga) i **bez `DressRod`** (przelotki są w modelu).
 2. `LineGuidePoint0..7` i `RodTip` jako punkty linii zamiast markerów `LineGuide<i>` budowanej wędki.
 3. `ReelMount` jako miejsce stopki kołowrotka (dziś `SeatCentre`). Złożenie z kołowrotkiem fabrycznym V0.2 sprawdzić zrzutem w grze.
-4. `GripPoint` (0, 0,03, 0) to oś pod dłonią. `GripRight` gry leży na (0, 0,03, 0,03), czyli dłoń na górze. Do uzgodnienia z IK zrzutem z pierwszej osoby.
+4. Chwyt (od 0.5.2, `cad/rod_grip.py`):
+   - `GripPoint` to środek prawej dłoni na osi przy nóżce kołowrotka, (0, 0,1, 0). We wszystkich 198 wędkach katalogu leży w tym samym miejscu, bo rama RodRig jest wspólna (siedzisko 22–144 mm).
+   - `RearGripPoint` to lewa dłoń przy końcu najdalszego chwytu.
+   - JSON `grip`: `style`, `diameter_mm_at_grip`, `diameter_mm_rear`, `trigger`, `seat_type`, `two_handed` i inne. Ten sam słownik jest w `extras.grip` węzła `GripPoint` i korzenia GLB.
+   - Dłoń obejmuje korpus uchwytu (20,5 mm) razem ze stopką kołowrotka po −Z. Stopka nie jest wliczona w średnicę.
 5. glTFast odbija x: wędka jest symetryczna w x, więc bez wpływu.
 
 ## Wędki V0.5: tekstury (niepodpięte, nic w Unity nie zmienione)

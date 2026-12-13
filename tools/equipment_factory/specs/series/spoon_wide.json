@@ -1,0 +1,82 @@
+{
+ "series": "spoon_wide",
+ "base_spec": "lure_spoon_wide_15_gold",
+ "id": "lure_spoon_wide_{size}",
+ "length_key": "plate/length",
+ "game": "l_spoon_wide_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "5",
+   "length": 45,
+   "weight_g": 5,
+   "label": "5 g",
+   "set": {
+    "hook/treble": "#6",
+    "rings/Line": "#2",
+    "rings/Hook1": "#2"
+   }
+  },
+  {
+   "key": "8",
+   "length": 55,
+   "weight_g": 8,
+   "label": "8 g",
+   "game_size": "5_5",
+   "set": {
+    "hook/treble": "#4",
+    "rings/Line": "#3",
+    "rings/Hook1": "#3"
+   }
+  },
+  {
+   "key": "15",
+   "length": 70,
+   "weight_g": 15,
+   "label": "15 g",
+   "game_size": "7"
+  },
+  {
+   "key": "24",
+   "length": 86,
+   "weight_g": 24,
+   "label": "24 g",
+   "set": {
+    "hook/treble": "#1",
+    "rings/Line": "#5",
+    "rings/Hook1": "#5"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "zlota"
+  },
+  {
+   "key": "miedziana"
+  },
+  {
+   "key": "zloto_czerwona"
+  },
+  {
+   "key": "srebrna"
+  },
+  {
+   "key": "srebrno_czerwona"
+  },
+  {
+   "key": "okoniowa"
+  },
+  {
+   "key": "niebieska_sledziowa"
+  },
+  {
+   "key": "czarna_w_zolte_kropki"
+  },
+  {
+   "key": "srebrna_w_czerwone_kropki"
+  },
+  {
+   "key": "tygrysia_fluo"
+  }
+ ]
+}

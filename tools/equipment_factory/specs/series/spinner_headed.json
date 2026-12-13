@@ -1,0 +1,76 @@
+{
+ "series": "spinner_headed",
+ "base_spec": "lure_spinner_headed_12_silver",
+ "id": "lure_spinner_headed_{size}",
+ "length_key": "blade/length",
+ "game": "l_spinner_headed_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "4",
+   "length": 18,
+   "weight_g": 4,
+   "label": "4 g",
+   "set": {
+    "hook/treble": "#10",
+    "hardware_mass_g": 1.0
+   }
+  },
+  {
+   "key": "7",
+   "length": 22,
+   "weight_g": 7,
+   "label": "7 g",
+   "game_size": "7",
+   "set": {
+    "hook/treble": "#8",
+    "hardware_mass_g": 1.6
+   }
+  },
+  {
+   "key": "12",
+   "length": 26,
+   "weight_g": 12,
+   "label": "12 g",
+   "game_size": "12",
+   "set": {
+    "hardware_mass_g": 2.2
+   }
+  },
+  {
+   "key": "18",
+   "length": 30,
+   "weight_g": 18,
+   "label": "18 g",
+   "set": {
+    "hook/treble": "#4",
+    "hardware_mass_g": 2.8
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "srebrna"
+  },
+  {
+   "key": "miedziana"
+  },
+  {
+   "key": "zlota"
+  },
+  {
+   "key": "czarny_nikiel"
+  },
+  {
+   "key": "czarna_w_zolte_kropki"
+  },
+  {
+   "key": "srebrna_w_czerwone_kropki"
+  },
+  {
+   "key": "tygrysia_fluo"
+  },
+  {
+   "key": "biala_czerwona"
+  }
+ ]
+}
