@@ -353,6 +353,7 @@ namespace FishingSim.Game
                 AnglerMotion? body = null;
                 try
                 {
+                    GripArms.SeatOnScreen = AnglerMotion.FirstPersonSeat;
                     GripArms.FrameOnly(_player.Camera, _rod);
                     body = AnglerMotion.CreatePlayer(_player.Camera, _rod);
                 }

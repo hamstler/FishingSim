@@ -581,7 +581,7 @@ namespace FishingSim.Game
             float sin = Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos));
             var forearmWant = (handRot * Quaternion.Inverse(arm.HandInLower) * arm.ForearmLocal).normalized;
             // what the arm must keep out of: the handle from the butt to the blank, and the reel's body under the seat
-            var hA = _frame.TransformPoint(new Vector3(0f, Fishing.ButtY, 0f));
+            var hA = _frame.TransformPoint(new Vector3(0f, Rod.ButtLocal, 0f));
             var hB = _frame.TransformPoint(new Vector3(0f, Fishing.BlankStart, 0f));
             var reel = _frame.TransformPoint(new Vector3(0f, 0.1f, -0.07f));
             float best = float.MaxValue, bestTheta = 0f;

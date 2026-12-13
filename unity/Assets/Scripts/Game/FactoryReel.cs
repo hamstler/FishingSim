@@ -36,7 +36,7 @@ namespace FishingSim.Game
         [Serializable]
         internal sealed class Mounts
         {
-            public float[]? ReelMount, GripPoint, RearGripPoint, RodTip;
+            public float[]? ReelMount, GripPoint, RearGripPoint, RodTip, RodRoot;
         }
 
         [Serializable]
@@ -60,6 +60,10 @@ namespace FishingSim.Game
         public static float? Section(string id) => Of(id) is { section_length_m_for_game: > 0.05f } i ? i.section_length_m_for_game : null;
         public static Vector3? ReelMount(string id) => Point(Of(id)?.mounts_m?.ReelMount);
         public static Vector3? GripPoint(string id) => Point(Of(id)?.mounts_m?.GripPoint);
+
+        /// <summary>The butt cap's end along the rod (RodRoot's y): it depends on the rod's handle style since V0.6
+        /// (-0.10 .. -0.74 m in the catalogue; rod_raiden_270 -0.26), so the Godot frame's fixed -0.33 does not fit.</summary>
+        public static float? ButtY(string id) => Of(id)?.mounts_m?.RodRoot is { Length: 3 } r ? r[1] : null;
 
         /// <summary>The line's points at the guides, from the butt (LineGuidePoint0..), under the model.</summary>
         public static List<Transform> Guides(Transform model)

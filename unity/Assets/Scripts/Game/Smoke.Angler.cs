@@ -42,6 +42,23 @@ namespace FishingSim.Game
             yield return AnglerShot("angler_fp_hold");
             Debug.Log($"SMOKE angler hold: {body.Report()}");
             Debug.Log("SMOKE " + body.Diagnose());
+            // looking down at the water before the feet (the user's picture of the arm over the rod)
+            Player.Look(180f, 45f);
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            yield return AnglerShot("angler_fp_hold_down");
+            Debug.Log($"SMOKE angler hold down: {body.Report()}");
+            Player.Look(180f, 22f);
+            for (int i = 0; i < 10; i++)
+                yield return null;
+            // FISHSIM_FP_LIVE=<json>: the first-person hold tuned live (AnglerMotion.LiveTune, plus yaw/pitch of the view,
+            // quit): whenever the file changes the grip is searched again and live_NNN.png + .txt are written beside it
+            string? live = System.Environment.GetEnvironmentVariable("FISHSIM_FP_LIVE");
+            if (!string.IsNullOrEmpty(live))
+                yield return AnglerLive(body, live!);
+            // FISHSIM_ANGLER_FP_ONLY=1: only the first-person holds (tuning the framing without the rest)
+            if (System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_FP_ONLY") == "1")
+                yield break;
 
             // a side camera beside the angler (his right, chest high), the head shown for it
             var side = new GameObject("AnglerSideCam").AddComponent<Camera>();
@@ -70,6 +87,18 @@ namespace FishingSim.Game
                 AnglerMotion.HideHead = true;
             }
             yield return Side("angler_side_hold");
+
+            // FISHSIM_NPC_LIVE=<json>: an angler by the water held at any moment of any clip, seen from anywhere (NpcLive);
+            // the rest of the smoke is skipped
+            string? npcLive = System.Environment.GetEnvironmentVariable("FISHSIM_NPC_LIVE");
+            if (!string.IsNullOrEmpty(npcLive))
+            {
+                if (FindFirstObjectByType<Anglers>()?.GetComponentInChildren<AnglerMotion>() is { } liveNpc)
+                    yield return NpcLive(liveNpc, side, npcLive!);
+                else
+                    Debug.Log("SMOKE angler live npc: no factory angler by the water");
+                yield break;
+            }
 
             // the cast: charging, the stroke, the follow-through
             Rod.Reset();
@@ -338,20 +367,40 @@ namespace FishingSim.Game
                         ("02_przygotowanie_rzutu", AnglerMotion.Pose.CastPrep, "cast_prep", 0.8f, null),
                         ("03_zamach_w_tyl", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "back"),
                         ("04_wypuszczenie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.5f, "release"),
-                        ("05_po_rzucie", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.97f, null),
+                        ("05_wymach", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0f, "reach"),
+                        ("05b_koniec_rzutu", AnglerMotion.Pose.Cast, "cast_overhead_p70", 0.97f, null),
                         ("06_zamkniecie_kablaka", AnglerMotion.Pose.BailCloseCrank, "bail_close_crank", 0.5f, null),
                         ("07_zwijanie", AnglerMotion.Pose.Reel, "reel_loop", 0.25f, null),
-                        ("08_zaciecie", AnglerMotion.Pose.Strike, "strike", 0.5f, null),
+                        ("08_zaciecie", AnglerMotion.Pose.Strike, "strike", 0.5f, "pump"),
                         ("09_hol_trzymanie", AnglerMotion.Pose.FightHold, "fight_hold", 0.5f, null),
                         ("10_hol_pompowanie", AnglerMotion.Pose.FightPump, "fight_pump", 0.5f, "pump"),
-                        ("11_ladowanie_ryby", AnglerMotion.Pose.Land, "land_hand", 0.6f, null),
-                        ("12_hamulec_dokrecanie", AnglerMotion.Pose.DragTighten, "drag_tighten", 0.5f, null),
-                        ("13_hamulec_luzowanie", AnglerMotion.Pose.DragLoosen, "drag_loosen", 0.5f, null),
+                        ("11_ladowanie_ryby", AnglerMotion.Pose.Land, "land_hand", 0.6f, "grab"),
+                        ("12_hamulec_dokrecanie", AnglerMotion.Pose.DragTighten, "drag_tighten", 0.5f, "drag_turned"),
+                        ("13_hamulec_luzowanie", AnglerMotion.Pose.DragLoosen, "drag_loosen", 0.5f, "drag_turned"),
                     };
                     side.fieldOfView = 42f;
                     foreach (var (poseName, pose, clip, u, mark) in poses)
                     {
-                        float heldAt = npc.Still(pose, clip, u, mark);
+                        float heldAt;
+                        if (mark == "reach")
+                        {
+                            // the follow-through: the moment after the release when the right hand is farthest forward
+                            float release = npc.Still(pose, clip, 0f, "release"), length = npc.Still(pose, clip, 1f);
+                            var handR = System.Array.Find(root.GetComponentsInChildren<Transform>(), t => t.name == "hand_r");
+                            float bestU = 0.97f, best = float.MinValue;
+                            for (float t = release; handR != null && length > 0f && t <= length; t += 0.05f)
+                            {
+                                npc.Still(pose, clip, t / length);
+                                yield return null;
+                                yield return new WaitForEndOfFrame();
+                                float ahead = Vector3.Dot(handR.position - root.position, root.forward);
+                                if (ahead > best) { best = ahead; bestU = t / length; }
+                            }
+                            heldAt = npc.Still(pose, clip, bestU);
+                            Debug.Log($"SMOKE angler turn {poseName}: the right hand {best:0.00} m ahead at its farthest");
+                        }
+                        else
+                            heldAt = npc.Still(pose, clip, u, mark);
                         Debug.Log($"SMOKE angler turn {poseName}: {clip} held at {heldAt:0.00} s");
                         for (int angle = 0; angle < 360; angle += 45)
                         {
@@ -372,6 +421,28 @@ namespace FishingSim.Game
                             var turnShot = ScreenCapture.CaptureScreenshotAsTexture();
                             SaveFull(turnShot, $"angler_turn_{poseName}_{angle:000}");
                             Destroy(turnShot);
+                        }
+                        // both hands close up: the right from his right front, the left from his left front, a little above
+                        foreach (var (handName, sign) in new[] { ("hand_r", 1f), ("hand_l", -1f) })
+                        {
+                            var hand = System.Array.Find(root.GetComponentsInChildren<Transform>(), t => t.name == handName);
+                            if (hand == null)
+                                continue;
+                            side.fieldOfView = 30f;
+                            float still = 0f;
+                            while (still < 0.6f)
+                            {
+                                var aim = hand.position + hand.up * 0.04f;
+                                var cam = aim + (root.forward * 0.75f + root.right * (0.55f * sign) + Vector3.up * 0.35f).normalized * 0.5f;
+                                side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(aim - cam, Vector3.up));
+                                still += Time.deltaTime;
+                                yield return null;
+                            }
+                            yield return new WaitForEndOfFrame();
+                            var handShot = ScreenCapture.CaptureScreenshotAsTexture();
+                            SaveFull(handShot, $"angler_turn_{poseName}_{(handName == "hand_r" ? "dlon_prawa" : "dlon_lewa")}");
+                            Destroy(handShot);
+                            side.fieldOfView = 42f;
                         }
                         Debug.Log($"SMOKE angler turn {poseName}: " + npc.GripReport());
                     }
@@ -440,6 +511,164 @@ namespace FishingSim.Game
             QualitySettings.vSyncCount = keepVsync;
             Application.targetFrameRate = keepRate;
             AnglerMotion.SmokeLog = false;
+        }
+
+        private IEnumerator AnglerLive(AnglerMotion body, string path)
+        {
+            string dir = System.IO.Path.GetDirectoryName(path) ?? ".";
+            Debug.Log($"SMOKE angler live: watching {path} (40 min at most)");
+            var last = DateTime.MinValue;
+            float until = Time.realtimeSinceStartup + 40f * 60f, yaw = 180f, pitch = 22f;
+            int n = 0;
+            while (Time.realtimeSinceStartup < until)
+            {
+                var stamp = System.IO.File.Exists(path) ? System.IO.File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+                if (stamp != last && stamp != DateTime.MinValue)
+                {
+                    last = stamp;
+                    Newtonsoft.Json.Linq.JObject? j = null;
+                    try
+                    {
+                        j = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(path));
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.Log($"SMOKE angler live: unreadable {path}: {e.Message}");
+                    }
+                    if (j != null)
+                    {
+                        if (j.Value<bool?>("quit") == true)
+                            break;
+                        yaw = j.Value<float?>("yaw") ?? yaw;
+                        pitch = j.Value<float?>("pitch") ?? pitch;
+                        string set = AnglerMotion.LiveTune(j);
+                        Player.Look(yaw, pitch);
+                        GripArms.SeatOnScreen = AnglerMotion.FirstPersonSeat;
+                        GripArms.FrameOnly(Player.Camera, Rod);
+                        body.Regrip();
+                        for (int i = 0; i < 25; i++)
+                            yield return null;
+                        string name = $"live_{n:000}";
+                        yield return AnglerShot(name);
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + ".txt"), $"yaw {yaw} pitch {pitch} {set}\n{body.Report()}\n");
+                        Debug.Log($"SMOKE angler live {name}: yaw {yaw} pitch {pitch} {set}");
+                        n++;
+                    }
+                }
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+            Debug.Log($"SMOKE angler live: done after {n} pictures");
+        }
+
+        /// <summary>
+        /// The live review of an angler by the water: whenever <paramref name="path"/> changes it is read (fields keep
+        /// their last value): clip, t (s) or u (0..1 of the clip) or mark (back, release, pump or one of the clip's
+        /// events; "" clears it), yaw (deg round him: 0 in front, 90 his right, 180 behind), dist (m from the aim), up
+        /// (m over the aim), aim (body, head, hand_r, hand_l), fov, quit. The pose is held, the camera set, and
+        /// npc_NNN.png + .txt (the moment, the camera, GripReport) are written beside the file.
+        /// </summary>
+        private IEnumerator NpcLive(AnglerMotion npc, Camera side, string path)
+        {
+            string dir = System.IO.Path.GetDirectoryName(path) ?? ".";
+            var root = npc.transform;
+            var bones = root.GetComponentsInChildren<Transform>(true);
+            Transform? Bone(string n) => System.Array.Find(bones, b => b.name == n);
+            Player.Place(root.position - root.forward * 30f + root.right * 10f, 0f);
+            AnglerMotion.HideHead = false;
+            side.enabled = true;
+            Debug.Log($"SMOKE angler live npc: watching {path} (40 min at most)");
+            string clip = "hold_idle", aim = "body", mark = "";
+            float u = 0.5f, yaw = 45f, dist = 3.8f, up = 0.15f, fov = 42f;
+            float? at = null;
+            var last = DateTime.MinValue;
+            float until = Time.realtimeSinceStartup + 40f * 60f;
+            int n = 0;
+            while (Time.realtimeSinceStartup < until)
+            {
+                var stamp = System.IO.File.Exists(path) ? System.IO.File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+                if (stamp == last || stamp == DateTime.MinValue)
+                {
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    continue;
+                }
+                last = stamp;
+                Newtonsoft.Json.Linq.JObject? j = null;
+                try
+                {
+                    j = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(path));
+                }
+                catch (Exception e)
+                {
+                    Debug.Log($"SMOKE angler live npc: unreadable {path}: {e.Message}");
+                }
+                if (j == null)
+                    continue;
+                if (j.Value<bool?>("quit") == true)
+                    break;
+                clip = j.Value<string?>("clip") ?? clip;
+                aim = j.Value<string?>("aim") ?? aim;
+                mark = j.Value<string?>("mark") ?? mark;
+                if (j["t"] != null) { at = j.Value<float>("t"); }
+                if (j["u"] != null) { u = j.Value<float>("u"); at = null; }
+                yaw = j.Value<float?>("yaw") ?? yaw;
+                dist = j.Value<float?>("dist") ?? dist;
+                up = j.Value<float?>("up") ?? up;
+                fov = j.Value<float?>("fov") ?? fov;
+                var pose = clip switch
+                {
+                    "cast_prep" => AnglerMotion.Pose.CastPrep,
+                    "bail_close_crank" => AnglerMotion.Pose.BailCloseCrank,
+                    "reel_loop" => AnglerMotion.Pose.Reel,
+                    "strike" => AnglerMotion.Pose.Strike,
+                    "fight_hold" => AnglerMotion.Pose.FightHold,
+                    "fight_pump" => AnglerMotion.Pose.FightPump,
+                    "land_hand" => AnglerMotion.Pose.Land,
+                    "drag_tighten" => AnglerMotion.Pose.DragTighten,
+                    "drag_loosen" => AnglerMotion.Pose.DragLoosen,
+                    _ when clip.StartsWith("cast_", StringComparison.Ordinal) => AnglerMotion.Pose.Cast,
+                    _ => AnglerMotion.Pose.Hold,
+                };
+                float held;
+                if (at is { } seconds)
+                {
+                    float length = npc.Still(pose, clip, 1f);
+                    held = npc.Still(pose, clip, length > 0f ? Mathf.Clamp01(seconds / length) : 0f);
+                }
+                else
+                    held = npc.Still(pose, clip, u, mark.Length > 0 ? mark : null);
+                if (held < 0f)
+                {
+                    Debug.Log($"SMOKE angler live npc: no clip {clip}");
+                    continue;
+                }
+                side.fieldOfView = fov;
+                float still = 0f;
+                while (still < 0.6f)
+                {
+                    var target = aim switch
+                    {
+                        "head" => (Bone("Head")?.position ?? root.position + Vector3.up * 1.55f) + Vector3.up * 0.05f,
+                        "hand_r" or "hand_l" when Bone(aim) is { } hand => hand.position + hand.up * 0.04f,
+                        _ => root.position + Vector3.up * 1.0f + root.forward * 0.25f,
+                    };
+                    float a = yaw * Mathf.Deg2Rad;
+                    var cam = target + (root.forward * Mathf.Cos(a) + root.right * Mathf.Sin(a)) * dist + Vector3.up * up;
+                    if (Physics.Raycast(cam + Vector3.up * 30f, Vector3.down, out var hit, 60f) && cam.y < hit.point.y + 0.3f)
+                        cam.y = hit.point.y + 0.3f;
+                    side.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(target - cam, Vector3.up));
+                    still += Time.deltaTime;
+                    yield return null;
+                }
+                string name = $"npc_{n:000}";
+                yield return AnglerShot(name);
+                string head = $"clip {clip} t {held:0.000} s{(at == null && mark.Length > 0 ? " mark " + mark : "")} yaw {yaw} dist {dist} up {up} aim {aim} fov {fov}";
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + ".txt"), $"{head}\n{npc.GripReport()}\n");
+                Debug.Log($"SMOKE angler live npc {name}: {head}");
+                n++;
+            }
+            npc.Still(AnglerMotion.Pose.Hold, null);
+            side.enabled = false;
+            Debug.Log($"SMOKE angler live npc: done after {n} pictures");
         }
 
         private static IEnumerator AnglerShot(string name)

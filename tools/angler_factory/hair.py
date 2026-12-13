@@ -42,9 +42,9 @@ def atlas(size, opt, seed=7):
             cell = np.zeros((ch, cw, 4))
             for _ in range(n):
                 x0 = rng.uniform(0.08, 0.92) * cw
-                root = rng.uniform(0.0, 0.12) * ch
-                tip = rng.uniform(0.55, 1.0) * ch
-                amp = rng.uniform(0.0, 0.05) * cw
+                root = rng.uniform(0.0, opt.get("root_max", 0.12)) * ch
+                tip = rng.uniform(opt.get("tip_min", 0.55), 1.0) * ch
+                amp = rng.uniform(0.0, opt.get("wave", 0.05)) * cw
                 lam = rng.uniform(0.6, 1.6) * ch
                 ph = rng.uniform(0, 2 * np.pi)
                 drift = rng.normal(0, 0.06) * cw
@@ -286,6 +286,222 @@ def build_hair(item, g_hair, g_hat, body, ctx, lm, opt, seed=5):
         nverts += len(V)
         rep[f"layer{li}_cards"] = int(len(idx))
         rep[f"layer{li}_pressed"] = int(pressed.sum())
+    rep["triangles"] = int(sum(len(t) for t in allT))
+    return dict(P=np.concatenate(allV), N=np.concatenate(allN), UV=np.concatenate(allUV), T=np.concatenate(allT),
+                W=np.concatenate(allW), atlas=rgba, cells=cells, kinds=kinds), rep
+
+
+def tail_of(g_hair, body_P, loc, lm, opt):
+    """The ponytail's bundle from MakeHuman's shell: the shell's vertices standing off the skin behind the ears, laid
+    along their main axis in slices; per slice the centre and the mean radius (smoothed). Returns (centres (k, 3),
+    radii (k,), the shell's head part (points), its tail part (points)) with centres[0] at the tie (the end nearer
+    the head's middle)."""
+    used = np.unique(np.concatenate([np.asarray(g_hair["faces"][i]) for i in g_hair["keep"]]))
+    P = np.asarray(g_hair["P"], np.float64)[used]
+    d, _ = cKDTree(body_P).query(P)
+    lp = loc(P)
+    ear_z = 0.5 * (lm["ear_l"][2] + lm["ear_r"][2])
+    # the bundle hangs free of the head: farther than tail_gap from the skin (the shell's volume over the crown and its
+    # knot lie nearer), behind the ears and below the head's top
+    tail = ((d > opt.get("tail_gap_m", 0.025)) & (lp[:, 2] < ear_z - opt.get("tail_behind_m", 0.02))
+            & (lp[:, 1] < lp[:, 1].max() - opt.get("tail_below_top_m", 0.03)))
+    T = P[tail]
+    c0 = T.mean(0)
+    _, _, vt = np.linalg.svd(T - c0, full_matrices=False)
+    ax = vt[0]
+    s = (T - c0) @ ax
+    # the tie end: nearer the head's middle
+    if np.linalg.norm(c0 + ax * s.max() - lm["mid"]) < np.linalg.norm(c0 + ax * s.min() - lm["mid"]):
+        ax, s = -ax, -s
+    k = opt.get("tail_slices", 28)
+    edges = np.linspace(s.min(), s.max(), k + 1)
+    C, Rr = [], []
+    for i in range(k):
+        sel = (s >= edges[i]) & (s <= edges[i + 1])
+        if sel.sum() < 4:
+            continue
+        c = T[sel].mean(0)
+        r = (T[sel] - c) - ((T[sel] - c) @ ax)[:, None] * ax
+        C.append(c)
+        Rr.append(np.linalg.norm(r, axis=1).mean())
+    C, Rr = np.array(C), np.array(Rr)
+    for _ in range(3):                                                  # a smooth bundle, not the shell's lumps
+        C[1:-1] = 0.25 * C[:-2] + 0.5 * C[1:-1] + 0.25 * C[2:]
+        Rr[1:-1] = 0.25 * Rr[:-2] + 0.5 * Rr[1:-1] + 0.25 * Rr[2:]
+    return C, Rr, P[~tail], T
+
+
+def along(C, s):
+    """Points at arc fractions s (any shape) of the polyline C, and the unit tangent there."""
+    seg = np.linalg.norm(np.diff(C, axis=0), axis=1)
+    cum = np.r_[0, np.cumsum(seg)] / seg.sum()
+    s = np.clip(s, 0, 1)
+    i = np.clip(np.searchsorted(cum, s, side="right") - 1, 0, len(C) - 2)
+    f = (s - cum[i]) / np.maximum(cum[i + 1] - cum[i], 1e-12)
+    p = C[i] + (C[i + 1] - C[i]) * f[..., None]
+    t = C[i + 1] - C[i]
+    return p, t / np.maximum(np.linalg.norm(t, axis=-1, keepdims=True), 1e-12)
+
+
+def resample(path, m):
+    """A polyline (n, 3) resampled to m points evenly along its length."""
+    seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    cum = np.r_[0, np.cumsum(seg)]
+    if cum[-1] < 1e-9:
+        return np.repeat(path[:1], m, 0)
+    t = np.linspace(0, cum[-1], m)
+    return np.stack([np.interp(t, cum, path[:, c]) for c in range(3)], 1)
+
+
+def build_ponytail(item, g_hair, body, ctx, lm, opt, seed=5):
+    """Hair combed back from the hairline into a ponytail, as strand cards: (P, N, UV, T, W, report).
+
+    MakeHuman's ponytail01 (a shell with a painted picture) gives only the shape: where the bundle hangs (its axis and
+    thickness slice by slice, tail_of) and how far the hair stands off the scalp over the head. Over the head the
+    cards grow from the scalp (skin.hair_region with a woman's hairline) along the scalp towards the tie, lifted in
+    layers within the shell's thickness, and gather onto a ring round the tie; the tail is cards hanging from the tie
+    along the bundle's axis at three depths (the inner ones fill it, the outer ones give the silhouette), twisting a
+    little and ending at uneven lengths; a few cards wrap round the tie (a lock round the elastic). Head cards are
+    skinned like the skin at their root, the tail's like the shell's nearest vertex."""
+    rng = np.random.default_rng(seed)
+    import skin as sk
+    Pb, Tb, Wb = body["P"], body["T"], body["W"]
+    R, mid = lm["R"], lm["mid"]
+    loc = lambda p: (p - mid) @ R.T
+    names = ctx["names"]
+    cols = [i for i, nm in enumerate(names) if nm.startswith(("head", "neck"))]
+    keep = Wb[Tb][:, :, cols].sum(2).min(1) > 0.5
+    sp, sn, st, sb = sample_tris(Pb, Tb[keep], opt.get("scalp_samples", 160000), rng)
+    scalp = Scalp(sp, sn)
+    ls = loc(sp)
+    dens, inside = sk.hair_region(ls, lm, opt.get("region", {}))
+    C, Rr, shell_head, shell_tail = tail_of(g_hair, Pb, loc, lm, opt)
+    tie, tie_dir = along(C, np.array(0.0))
+    r_tie = float(Rr[0]) * opt.get("tie_squeeze", 0.8)
+    kd_shell = cKDTree(shell_head)
+    rgba, cells, kinds = atlas(opt.get("atlas_size", 2048), opt)
+    dense = np.asarray([c for c, k in zip(cells, kinds) if k == "dense"])
+    allV, allN, allUV, allT, allW = [], [], [], [], []
+    nverts = 0
+    rep = {"tail_length_m": round(float(np.linalg.norm(np.diff(C, axis=0), axis=1).sum()), 3),
+           "tail_radius_mm": [round(float(Rr.min() * 1000), 1), round(float(Rr.max() * 1000), 1)],
+           "tie": [round(float(x), 3) for x in tie]}
+
+    def add(V, Nv, UV, T, Wv):
+        nonlocal nverts
+        allV.append(V)
+        allN.append(Nv)
+        allUV.append(UV)
+        allT.append(T + nverts)
+        allW.append(Wv)
+        nverts += len(V)
+
+    # ---- over the head: from the scalp to the tie
+    def flow(p, nrm):
+        return tangent(tie[None, :] - p, nrm)
+    m = opt.get("head_segments", 12)
+    kd_body = cKDTree(Pb)
+    usable = dens > 0.02
+    for li, L in enumerate(opt.get("head_layers", [{"lift": 0.2, "density_cm2": 2.6, "width_mm": 7.0},
+                                                    {"lift": 0.55, "density_cm2": 1.8, "width_mm": 8.0},
+                                                    {"lift": 0.9, "density_cm2": 1.1, "width_mm": 9.0}])):
+        cell = 0.01 / np.sqrt(L["density_cm2"])
+        cand = np.flatnonzero(usable)
+        cand = cand[rng.permutation(len(cand))]
+        key = np.floor((sp[cand] + rng.uniform(0, cell, 3)) / cell).astype(np.int64)
+        _, first = np.unique(key, axis=0, return_index=True)
+        idx = cand[first]
+        idx = idx[rng.random(len(idx)) < dens[idx]]
+        if not len(idx):
+            continue
+        dist = np.linalg.norm(sp[idx] - tie, axis=1)
+        length = np.maximum(dist * opt.get("path_factor", 1.35), 0.01)
+        steps = opt.get("grow_steps", 40)
+        flat = np.clip(inside[idx] / opt.get("edge_m", 0.012), 0.2, 1)      # flatter over the hairline's last cm
+        paths, nrms = grow(sp[idx], sn[idx], flow(sp[idx], sn[idx]), length, np.zeros((len(idx), steps)),
+                           scalp, flow, steps, rng)
+        # end where the strand comes nearest the tie, then gather onto the tie's ring
+        dT = np.linalg.norm(paths - tie, axis=2)
+        out_p, out_n = np.zeros((len(idx), m, 3)), np.zeros((len(idx), m, 3))
+        for k_ in range(len(idx)):
+            e = int(np.argmin(dT[k_])) + 1
+            pp = resample(paths[k_, :max(e, 2)], m)
+            out_p[k_] = pp
+            _, jn = scalp.kd.query(pp)
+            out_n[k_] = scalp.N[jn]
+        thick = np.clip(kd_shell.query(out_p.reshape(-1, 3))[0].reshape(len(idx), m),
+                        opt.get("min_thick_m", 0.003), opt.get("max_thick_m", 0.012))
+        tt_ = np.linspace(0, 1, m)[None, :]
+        lift = (L["lift"] * flat)[:, None] * thick * np.clip(tt_ * 4, 0, 1) + opt.get("root_lift_m", 0.0004)
+        out_p = out_p + out_n * lift[..., None]
+        # gather: within gather_m of the tie each point is drawn onto the tie's ring (radius r_tie about the tie)
+        v = out_p - tie
+        dv = np.linalg.norm(v, axis=2, keepdims=True)
+        g = np.clip((opt.get("gather_m", 0.035) - dv) / opt.get("gather_m", 0.035), 0, 1)
+        g = g * g * (3 - 2 * g)
+        out_p = tie + v / np.maximum(dv, 1e-9) * (dv * (1 - g) + (r_tie * (0.6 + 0.4 * L["lift"])) * g)
+        w = (L["width_mm"] / 1000) * rng.uniform(0.75, 1.25, len(idx))
+        widths = w[:, None] * (1 - 0.35 * tt_)
+        cc = dense[rng.integers(0, len(dense), len(idx))]
+        V, Nv, UV, T = ribbons(out_p, out_n, widths, cc, rng, twist=0.12)
+        _, jb = kd_body.query(sp[idx])
+        add(V, Nv, UV, T, np.repeat(Wb[jb], m * 2, axis=0))
+        rep[f"head{li}_cards"] = int(len(idx))
+
+    # ---- the tail: hanging from the tie along the bundle
+    Wh = np.asarray(g_hair["W"], np.float64)
+    used = np.unique(np.concatenate([np.asarray(g_hair["faces"][i]) for i in g_hair["keep"]]))
+    kd_hair = cKDTree(np.asarray(g_hair["P"], np.float64)[used])
+    mt = opt.get("tail_segments", 16)
+    ref = np.array([1.0, 0.0, 0.0])
+    for li, L in enumerate(opt.get("tail_layers", [{"depth": 0.35, "count": 60, "width_mm": 9.0},
+                                                    {"depth": 0.7, "count": 90, "width_mm": 9.0},
+                                                    {"depth": 1.0, "count": 130, "width_mm": 8.0}])):
+        n = L["count"]
+        phi = rng.uniform(0, 2 * np.pi, n)
+        s0 = rng.uniform(0.0, 0.04, n)
+        s1 = np.clip(rng.uniform(opt.get("tail_end_min", 0.72), 1.0, n) + (0.08 if L["depth"] < 0.5 else 0), 0, 1)
+        tt_ = np.linspace(0, 1, mt)[None, :]
+        s = s0[:, None] + (s1 - s0)[:, None] * tt_
+        c, t = along(C, s)
+        e1 = np.cross(t, ref)
+        e1 /= np.maximum(np.linalg.norm(e1, axis=2, keepdims=True), 1e-12)
+        e2 = np.cross(t, e1)
+        twist = phi[:, None] + rng.normal(0, 0.35, (n, 1)) * tt_ + rng.normal(0, 0.05, (n, mt)).cumsum(1) * 0.3
+        radial = np.cos(twist)[..., None] * e1 + np.sin(twist)[..., None] * e2
+        r = np.interp(s, np.linspace(0, 1, len(Rr)), Rr)
+        r = r * L["depth"] * rng.uniform(0.85, 1.05, (n, 1))
+        r = np.where(s < 0.06, np.minimum(r, r_tie * L["depth"] + (r - r_tie * L["depth"]) * s / 0.06), r)
+        pts = c + radial * r[..., None]
+        w = (L["width_mm"] / 1000) * rng.uniform(0.8, 1.2, n)
+        widths = w[:, None] * (1 - 0.55 * tt_ ** 1.5)
+        cc = dense[rng.integers(0, len(dense), n)]
+        V, Nv, UV, T = ribbons(pts, radial, widths, cc, rng, twist=0.1)
+        _, jh = kd_hair.query(V)
+        add(V, Nv, UV, T, Wh[used[jh]])
+        rep[f"tail{li}_cards"] = int(n)
+
+    # ---- a lock wrapped round the tie
+    nw = opt.get("wrap_cards", 6)
+    mw = 14
+    for k_ in range(nw):
+        a0 = rng.uniform(0, 2 * np.pi)
+        tt_ = np.linspace(0, 1, mw)
+        ang = a0 + tt_ * 2 * np.pi * rng.uniform(0.9, 1.3)
+        s = 0.012 + 0.018 * tt_ + rng.uniform(-0.004, 0.004)
+        c, t = along(C, s)
+        e1 = np.cross(t, ref)
+        e1 /= np.maximum(np.linalg.norm(e1, axis=1, keepdims=True), 1e-12)
+        e2 = np.cross(t, e1)
+        radial = np.cos(ang)[:, None] * e1 + np.sin(ang)[:, None] * e2
+        r = np.interp(s, np.linspace(0, 1, len(Rr)), Rr)
+        rr = np.minimum(r, r_tie) * 1.02 + 0.0015
+        pts = (c + radial * rr[:, None])[None]
+        V, Nv, UV, T = ribbons(pts, radial[None], np.full((1, mw), 0.009), dense[rng.integers(0, len(dense), 1)], rng,
+                               twist=0.0)
+        _, jh = kd_hair.query(V)
+        add(V, Nv, UV, T, Wh[used[jh]])
+    rep["wrap_cards"] = int(nw)
     rep["triangles"] = int(sum(len(t) for t in allT))
     return dict(P=np.concatenate(allV), N=np.concatenate(allN), UV=np.concatenate(allUV), T=np.concatenate(allT),
                 W=np.concatenate(allW), atlas=rgba, cells=cells, kinds=kinds), rep

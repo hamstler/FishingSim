@@ -80,12 +80,14 @@ def open_edge(faces, P):
 
 
 def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002, mine=None, poke_mm=12.0, skin=None, sink=0.0,
-               surface=False, gap_factor=0.0):
+               surface=False, gap_factor=0.0, follow=None):
     """The inner surface under the outer layer: vertices within reach, behind it, whose nearest outer points are not
     on its open edge. Those farther than margin from the outer layer's open edge are never seen: their faces go (as
     MakeHuman's delete_verts does for the skin; marked in inner["hidden"], removed by the caller after all pairs). The
     rest (near a cuff, a hem, an armhole) are skinned like the layer over them, so the two move together and the inner
-    one stays inside."""
+    one stays inside. follow (near, far, m): only points within near of the outer layer take its weights wholly,
+    fading to their own at far (the skin over the collar's fold, up the back of the head, lies behind the collar's
+    plane within reach but is not under the cloth)."""
     ofaces = [outer["faces"][i] for i in outer["keep"]]
     used_o = np.unique(np.concatenate([np.asarray(f) for f in ofaces]))
     edge = open_edge(ofaces, outer["P"])
@@ -135,9 +137,19 @@ def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002,
         cand = cl.candidates(tri, outer["P"], Pi[under])
         t, bary = cl.partner(Pi[under], outer["P"], tri, cand)
         Wf_s = np.einsum("vk,vkb->vb", bary, outer["W"][tri[t]])
-        inner["W"][fol] = Wf_s
+        W_new = Wf_s
     else:
-        inner["W"][fol] = Wf[under]
+        W_new = Wf[under]
+    if follow is not None and under.any():
+        # distance to the outer surface itself (its vertices lie centimetres apart on a coarse shirt)
+        tri_f = np.array([t for i in outer["keep"] for t in fan(outer["faces"][i])], np.int64)
+        cand_f = cl.candidates(tri_f, outer["P"], Pi[under])
+        t_f, b_f = cl.partner(Pi[under], outer["P"], tri_f, cand_f)
+        q_f = np.einsum("vk,vkc->vc", b_f, outer["P"][tri_f[t_f]])
+        ds = np.linalg.norm(Pi[under] - q_f, axis=1)
+        h = np.clip((follow[1] - ds) / max(follow[1] - follow[0], 1e-9), 0, 1)[:, None]
+        W_new = h * W_new + (1 - h) * inner["W"][fol]
+    inner["W"][fol] = W_new
     inner["hidden"] = inner.get("hidden", np.zeros(len(inner["P"]), bool)) | hidden
     under_all = np.zeros(len(inner["P"]), bool)
     under_all[used_i[under]] = True
@@ -518,6 +530,37 @@ def smooth_garment_weights(g, iterations, factor=0.5):
     g["W"] = Ww[weld]
 
 
+def smooth_weights_near(g, centres, radius, iterations, factor=0.5):
+    """smooth_garment_weights only round given points (m), fading out at radius: where one coarse garment triangle
+    spans the arm's and the chest's weights (the front of the shoulder) its corners turn very differently when the arm
+    reaches forward and up, the triangle folds over itself and the skin under it comes through (cloth_qa). Spreading
+    the change over a few triangles keeps them from folding. Returns the vertices changed."""
+    _, weld = np.unique(np.round(g["P"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    n = weld.max() + 1
+    Ww = np.zeros((n, g["W"].shape[1]))
+    np.add.at(Ww, weld, g["W"])
+    Ww /= np.maximum(np.bincount(weld, minlength=n), 1)[:, None]
+    Pw = np.zeros((n, 3))
+    Pw[weld] = g["P"]
+    d, _ = cKDTree(np.asarray(centres, np.float64)).query(Pw)
+    a = np.clip(1 - d / radius, 0, 1) ** 0.5
+    nb = [set() for _ in range(n)]
+    for i in g["keep"]:
+        f = weld[np.asarray(g["faces"][i])]
+        for k in range(len(f)):
+            x, y = int(f[k]), int(f[(k + 1) % len(f)])
+            if x != y:
+                nb[x].add(y)
+                nb[y].add(x)
+    nb = [np.array(sorted(x), np.int64) for x in nb]
+    for _ in range(iterations):
+        avg = np.array([Ww[x].mean(0) if len(x) and a[i] > 0 else Ww[i] for i, x in enumerate(nb)])
+        Ww = Ww + factor * a[:, None] * (avg - Ww)
+    g["W"] = Ww[weld]
+    return int((a[weld] > 0).sum())
+
+
 def stiffen_collar(g, ctx, band=0.055, fade=0.03, sigma_deg=15.0, radius=0.14, bones=("neck",), source_mm=None,
                    sigma_h_mm=None):
     """A shirt's collar is a stiff band: its weights vary only round the neck, never across the band, so the stand
@@ -579,6 +622,44 @@ def neighbours(faces, n):
             nb[f[i]].add(f[(i + 1) % len(f)])
             nb[f[(i + 1) % len(f)]].add(f[i])
     return [np.array(sorted(s), np.int64) for s in nb]
+
+
+def piece_check(size, g, VT, tt, lab, ip, tpos, torso_z, arm_yz):
+    """The check's thread coordinates laid straight on each flat pattern piece, as on a cut shirt: per UV island the
+    picture turned so its grain runs down (fabric.piece_angles) and scaled to metres, its middle anchored where the
+    body-wrapped check (textures.flannel_coords) has it, so neighbouring pieces roughly meet. Painted round the body,
+    the check's horizontal threads followed the height and bent into chevrons over the shoulders."""
+    import fabric as fb
+    import textures as tx
+    info = fb.piece_angles(g, VT, lab)
+    isl_tri = np.array([lab[t[0]] for t in tt], np.float32)
+    flat = np.arange(3 * len(tt)).reshape(-1, 3)
+    imap, _ = tx.rasterize(size, VT, flat, tt, np.repeat(isl_tri, 3)[:, None])
+    isl = np.rint(imap[..., 0]).astype(int)
+    yy, xx = np.mgrid[0:size, 0:size]
+    uv = np.stack([(xx + 0.5) / size, 1 - (yy + 0.5) / size], -1)
+    s = np.zeros((size, size), np.float64)
+    t = np.zeros((size, size), np.float64)
+    for i, o in info.items():
+        m = isl == i
+        if not m.any():
+            continue
+        ts = np.where(lab == i)[0]
+        c0 = VT[ts].mean(0)
+        phi = (-np.pi / 2 - o["angle"] + np.pi) % (2 * np.pi) - np.pi
+        if o["along"] < 0.5:
+            phi = 0.0
+        c, s_ = np.cos(phi), np.sin(phi)
+        q = (uv[m] - c0) @ np.array([[c, s_], [-s_, c]]) * o["m_per_uv"]     # x across, y up the grain (metres)
+        # the anchor: the body-wrapped coordinates at the piece's middle texel
+        mid = np.argmin(np.linalg.norm(uv[m] - c0, axis=1))
+        p_ = int(ip.get(i, 0))
+        s0, t0 = tx.flannel_coords(tpos[m][mid][None], np.array([p_]), torso_z, arm_yz)
+        if p_ == 0:
+            s[m], t[m] = q[:, 0] + s0[0], q[:, 1] + t0[0]
+        else:
+            s[m], t[m] = q[:, 0] + s0[0], -q[:, 1] + t0[0]          # along the sleeve: down the grain = to the hand
+    return s, t
 
 
 def m_per_uv(P, VT, tv, tt):
@@ -675,6 +756,16 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
         im = Image.open(os.path.join(assets, alb["path"]))
         im = im.convert("RGBA" if m.get("alpha") else "RGB")
         rgb = np.asarray(im)
+        if alb.get("tint_colour"):
+            # a picture's brightness (its strands, shading) in another colour, the alpha kept: MakeHuman's hair in the
+            # spec's colour (sRGB 0..255; the brightness scaled so its 95th percentile gives the colour x lift)
+            rgb = rgb.copy()
+            lum = rgb[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+            on = rgb[..., 3] > 32 if rgb.shape[2] == 4 else np.ones(lum.shape, bool)
+            ref = max(float(np.percentile(lum[on], 95)), 1.0)
+            k = np.clip(lum / ref, 0, 1.4) ** alb.get("tint_gamma", 1.0) * alb.get("tint_lift", 1.0)
+            rgb[..., :3] = np.clip(np.asarray(alb["tint_colour"], np.float32)[None, None, :] * k[..., None], 0, 255
+                                   ).astype(np.uint8)
         if alb.get("recolour") or alb.get("alpha_scale"):
             # e.g. MakeHuman's jet-black lashes in a dark brown, a little thinner
             rgb = rgb.copy()
@@ -701,8 +792,12 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
             part = np.rint(pmap[..., 0]).astype(int)
             jp = ctx["jpos"]
             arm = 0.5 * (jp["upperarm_l"] + jp["hand_l"])
+            st = None
+            if alb.get("grain") == "pieces":
+                st = piece_check(size, kept_g, VT, tt, lab, ip, amap[..., :3], float(jp["spine_02"][2]),
+                                 (float(arm[1]), float(arm[2])))
             col = tx.flannel(size, amap[..., :3], part, mask, alb, m_per_px, torso_z=float(jp["spine_02"][2]),
-                             arm_yz=(float(arm[1]), float(arm[2])))
+                             arm_yz=(float(arm[1]), float(arm[2])), st=st)
         elif alb["kind"] == "canvas":
             col = tx.canvas(size, mask, alb, m_per_px)
         elif alb["kind"] == "tint":
@@ -715,7 +810,10 @@ def paint(item, g, ctx, assets, size, out_tex, folds=None):
             ao = tx.ao_map(os.path.join(assets, m["ao"]), size)
             if relay is not None:
                 ao = moved((ao * 255).astype(np.uint8)).astype(np.float32) / 255
-            col = col * (0.45 + 0.55 * ao[..., None])
+            # MakeHuman's AO holds its own garment's folds (the jeans' painted creases): over our simulated folds
+            # they read as smudges, so a spec may weaken it (ao_weight, 0.55 as before)
+            aw = m.get("ao_weight", 0.55)
+            col = col * ((1 - aw) + aw * ao[..., None])
         if fold_ao is not None:
             col = col * fold_ao[..., None]
         g["m_per_uv"] = round(mpu, 4)
@@ -866,6 +964,16 @@ def build(spec_path, out_dir, size, folds=None):
             outer["W"] = remap(outer["W"], ctx["names"], item["reweight"])
         if item.get("smooth_weights"):
             smooth_garment_weights(outer, item["smooth_weights"])
+        if item.get("smooth_weights_near"):
+            sw = item["smooth_weights_near"]
+            jp = ctx["jpos"]
+            centres = []
+            for side in ("l", "r"):
+                j = np.asarray(jp[f"{sw['joint']}_{side}"], np.float64)
+                off = np.asarray(sw.get("offset_m", (0.0, 0.0, 0.0)), np.float64)
+                centres.append(j + off)                     # offsets lie in front/above: the same on both sides
+            report.setdefault("weights_smoothed_near", {})[gid] = smooth_weights_near(
+                outer, centres, sw.get("radius_m", 0.08), sw.get("iterations", 40))
         if "stiff_collar" in item:
             report.setdefault("stiff_collar", {})[gid] = stiffen_collar(outer, ctx, **item["stiff_collar"])
         if "cuff_follow" in outer:
@@ -1004,7 +1112,8 @@ def build(spec_path, out_dir, size, folds=None):
                        gap_factor=spec.get("hide_gap_factor", {}).get(f"{inner_id}>{outer_id}", 0.0),
                        skin=None if inner_id == "Body" else body_g["P"],
                        sink=spec.get("sink", {}).get(f"{inner_id}>{outer_id}", 0.0),
-                       surface=f"{inner_id}>{outer_id}" in spec.get("surface_weights", []))
+                       surface=f"{inner_id}>{outer_id}" in spec.get("surface_weights", []),
+                       follow=spec.get("follow_reach_m", {}).get(f"{inner_id}>{outer_id}"))
         report.setdefault("hidden", []).append(dict(inner=inner_id, outer=outer_id, **r))
     if W_bare is not None:
         # hands and head keep their own weights too (a hand's skin under a cuff followed the forearm while the rest
@@ -1245,7 +1354,11 @@ def build(spec_path, out_dir, size, folds=None):
         body_d = {"P": np.asarray(P_body0, np.float64), "T": tb, "W": body_g["W"]}
         gh = dict(garments[hair_item["id"]], texture=os.path.join(assets, hair_item["material"]["albedo"]["path"]))
         hat = garments.get(hair_item.get("hair", {}).get("hat", "Hat"))
-        hdata, report["hair"] = hr.build_hair(hair_item, gh, hat, body_d, ctx, lm, hair_item.get("hair", {}))
+        if hair_item.get("hair", {}).get("style") == "ponytail":
+            # combed back into a ponytail: MakeHuman's shell gives the bundle's shape, the hair is cards
+            hdata, report["hair"] = hr.build_ponytail(hair_item, gh, body_d, ctx, lm, hair_item["hair"])
+        else:
+            hdata, report["hair"] = hr.build_hair(hair_item, gh, hat, body_d, ctx, lm, hair_item.get("hair", {}))
         print("[outfit] hair:", report["hair"], flush=True)
         brow_item = next((it for it in spec["items"] if it.get("procedural") == "brows"), None)
         bdata = None
@@ -1257,6 +1370,22 @@ def build(spec_path, out_dir, size, folds=None):
                                                     hdata["cells"], hdata["kinds"])
             print("[outfit] brows:", report["brows"], flush=True)
         hair_cards = (hdata, bdata, hair_item, brow_item)
+    elif any(it.get("procedural") == "brows" for it in spec["items"]):
+        # brows as strand cards under a MakeHuman hairstyle (the anglerka's ponytail): the strand atlas made for the
+        # brows alone, in the brows' own colour (brows.colour, else hair.py's default)
+        import hair as hr
+        brow_item = next(it for it in spec["items"] if it.get("procedural") == "brows")
+        bo = brow_item.get("brows", {})
+        tb = np.array([t for i, f in enumerate(ctx["faces"]) if max(f) < nbody for t in fan(f)], np.int64)
+        body_d = {"P": np.asarray(P_body0, np.float64), "T": tb, "W": body_g["W"]}
+        rgba, cells, kinds = hr.atlas(bo.get("atlas_size", 2048), {k: bo[k] for k in ("colour", "grey", "grey_share")
+                                                                     if k in bo})
+        gb = dict(garments[brow_item["id"]], texture=os.path.join(assets, brow_item["material"]["albedo"]["path"]))
+        bp_, ba_ = hr.brow_samples(gb)
+        lm["brow_pts"], lm["brow_a"] = (bp_ - lm["mid"]) @ lm["R"].T, ba_
+        bdata, report["brows"] = hr.build_brows(brow_item, gb, body_d, ctx, lm, bo, cells, kinds)
+        print("[outfit] brows:", report["brows"], flush=True)
+        hair_cards = ({"atlas": rgba}, bdata, None, brow_item)
     if skin.get("layout"):
         # V0.3 skin (skin.py): the body's UVs packed anew (head and hands bigger), colour, normal and roughness maps
         # computed per texel from its point on the modelled body
@@ -1286,6 +1415,19 @@ def build(spec_path, out_dir, size, folds=None):
         images.append((skin_png, "image/png"))
         materials = [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0,
                                                                 "roughnessFactor": skin["roughness"]}}]
+    # the last say on the weights before they are written (weight_fit still refits the inner layers after): a garment's
+    # smoothing among its layer passes was overwritten by the steps after it (the boots' toes and ankles tore in the
+    # game's stance: 130 triangles of the 267 over the limit in hold_idle); {"mesh", "iterations"} over the whole mesh,
+    # or with "centre" and "radius_m" faded out from that point
+    for fs_ in spec.get("final_smooth", []):
+        g_ = body_g if fs_["mesh"] == "Body" else garments[fs_["mesh"]]
+        if "centre" in fs_:
+            n_ = smooth_weights_near(g_, [np.asarray(fs_["centre"], np.float64)], fs_.get("radius_m", 0.08),
+                                     fs_["iterations"])
+        else:
+            smooth_garment_weights(g_, fs_["iterations"])
+            n_ = len(g_["W"])
+        report.setdefault("final_smooth", []).append({"mesh": fs_["mesh"], "vertices": int(n_)})
     meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     report["body"] = {"faces_kept": len(keep_body), "mh_delete_list_vertices": int(dele[:nbody].sum())}
 
@@ -1293,14 +1435,16 @@ def build(spec_path, out_dir, size, folds=None):
     cards = {}
     if hair_cards:
         hdata, bdata, hair_item, brow_item = hair_cards
-        Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, hair_item["id"] + "_a.png"))
+        card_item = hair_item if hair_item is not None else brow_item
+        Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, card_item["id"] + "_a.png"))
         mat_hair = len(materials)
-        materials.append({"name": "hair", "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
+        materials.append({"name": card_item["id"].lower(), "pbrMetallicRoughness": {"baseColorTexture": {"index": len(images)},
                                                                    "metallicFactor": 0,
-                                                                   "roughnessFactor": hair_item["material"].get("roughness", 0.45)},
+                                                                   "roughnessFactor": card_item["material"].get("roughness", 0.45)},
                           "alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True})
         images.append((hr.png(hdata["atlas"]), "image/png"))
-        cards[hair_item["id"]] = (hdata, mat_hair)
+        if hair_item is not None:
+            cards[hair_item["id"]] = (hdata, mat_hair)
         if bdata is not None:
             Image.fromarray(hdata["atlas"]).save(os.path.join(out_tex, brow_item["id"] + "_a.png"))
             cards[brow_item["id"]] = (bdata, mat_hair)
@@ -1402,16 +1546,21 @@ def build(spec_path, out_dir, size, folds=None):
         cin[gid + "/VT"] = np.asarray(ctx["VT"] if gid == "Body" else g.get("VT_src", g["VT"]), np.float32)
     np.savez_compressed(os.path.join(out_dir, "cloth_input.npz"), **cin)
     tgt, jpos = ctx["tgt"], ctx["jpos"]
-    info = {"id": spec["id"], "sex": "M", "generator": spec["generator"], "generator_version": spec["generator_version"],
+    looks = {it["id"].lower(): it["material"]["render"] for it in spec["items"] if it.get("material", {}).get("render")}
+    info = {"id": spec["id"], "sex": spec.get("sex", "M"), "generator": spec["generator"], "generator_version": spec["generator_version"],
             "pelvis_scale": round(float(jpos["pelvis"][1] / tgt["pelvis"]["pos"][1]), 4),
             "meshes": [m["name"] for m in meshes],
-            "materials": {m["name"]: {"alpha": m.get("alphaMode") == "MASK"} for m in materials}}
+            "materials": {m["name"]: {"alpha": m.get("alphaMode") == "MASK", **looks.get(m["name"], {})} for m in materials}}
     json.dump(info, open(os.path.join(out_dir, spec["id"] + ".json"), "w"), indent=1)
     if spec.get("weight_fit"):
         # the skin's weights refitted where the blend brings it out through the shirt in the animations (weight_fit.py:
         # the glb's JOINTS_0/WEIGHTS_0 rewritten, positions and faces kept)
         import weight_fit
+        # "passes": the fit again from the weights the last pass left (a vertex no weights over its own and its
+        # partner's joints kept under can be held once its joints changed: the collar's skin in Walk_Carry_Loop)
         report["weight_fit"] = weight_fit.fit(path, spec["weight_fit"])
+        for _ in range(int(spec["weight_fit"].get("passes", 1)) - 1):
+            report.setdefault("weight_fit_more", []).append(weight_fit.fit(path, spec["weight_fit"]))
     report["triangles"] = int(sum(len(m["T"]) for m in meshes))
     report["glb_bytes"] = os.path.getsize(path)
     json.dump(report, open(os.path.join(out_dir, "outfit_report.json"), "w"), indent=1)

@@ -733,12 +733,18 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         cx, cy = e[0] + s * (lm["eye_radius"] * 0.95), e[1] - 0.002
         dx, dy = s * (qx - cx), qy - cy
         r = np.hypot(dx, dy)
-        ang = np.arctan2(dy, np.maximum(dx, 1e-6))
+        # each ray wavers and breaks, and runs its own length; the window is measured in 3D from the corner (measured
+        # in the face's plane only, the rays ran on straight back along the side of the head over the temple)
+        ang = np.arctan2(dy, np.maximum(dx, 1e-6)) + (fbm(Pt, 0.005, 57) - 0.5) * 0.35
         fan = np.zeros(n)
-        for a0 in np.radians([-38, -18, 2, 20, 36]):
-            fan += np.exp(-(((ang - a0) * r) / 0.00055) ** 2)
-        fan = np.minimum(fan, 1)
-        win = smooth_mask(r, 0.02, 0.026) * (1 - smooth_mask(r, 0.002, 0.005)) * (dx > 0)
+        reach = wr.get("crows_reach_m", 0.026)
+        for k, a0 in enumerate(np.radians([-38, -18, 2, 20, 36])):
+            lk = reach * (0.55 + 0.45 * ((k * 0.618 + (s > 0) * 0.31) % 1))
+            fan += np.exp(-(((ang - a0) * r) / 0.00055) ** 2) * smooth_mask(r, 0.6 * lk, lk)
+        fan = np.minimum(fan, 1) * np.clip((fbm(Pt, 0.004, 58) - 0.25) * 2.5, 0, 1)
+        corner = np.array([cx, cy, e[2] - 0.004])
+        d3 = np.linalg.norm(q - corner, axis=1)
+        win = (1 - smooth_mask(r, 0.002, 0.005)) * (dx > 0) * smooth_mask(d3, 0.6 * reach, reach)
         Hw -= wr.get("crows_m", 0.00005) * fan * win * front * bw(0.0006)
         # under the eye: two arcs parallel to the lower lid
         ry = np.hypot((qx - e[0]) / 1.4, qy - e[1])                 # ellipses round the lower lid (~0.6 eye radius)
@@ -880,8 +886,21 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
                                 bz.get("length_mm", 6.0) / 1000, bz.get("width_mm", 0.075) / 1000, mpp[on], seed=43)
             rep["brow_texels"] = int(len(on))
 
+    # micro relief between the pores (the skin is never flat at a fraction of a millimetre: fine bumps and a
+    # coarser undulation), stronger on the exposed, weathered skin; 0 by default
+    mc = det.get("micro", {})
+    Hm = np.zeros(n)
+    if mc.get("depth_mm", 0.0) > 0:
+        fine_c, coarse_c = mc.get("fine_mm", 0.35) / 1000, mc.get("coarse_mm", 1.6) / 1000
+        gain = 1 + np.clip(wh + wn + wd, 0, 1) * (mc.get("exposed_gain", 1.5) - 1)
+        Hm = (mc["depth_mm"] / 1000) * gain * (
+            (fbm(Pt, fine_c, 111, 2) - 0.5) * band(fine_c * 0.5, mpp)
+            + mc.get("coarse_share", 0.6) * (fbm(Pt, coarse_c, 113, 3) - 0.5) * band(coarse_c * 0.5, mpp))
+        Hm *= 1 - 0.7 * m_lips
+        rep["micro_texels"] = int((np.abs(Hm) > 0).sum())
+
     # height -> normal map; cavity for the colour and roughness
-    Hgt = np.nan_to_num(Hp + Hf + Hw - 0.00002 * cov - 0.00003 * (cov_s + cov_b))
+    Hgt = np.nan_to_num(Hp + Hf + Hw + Hm - 0.00002 * cov - 0.00003 * (cov_s + cov_b))
     rep["height_nan_texels"] = int((~np.isfinite(Hp + Hf + Hw)).sum())
     img = np.zeros(size * size)
     img[pix] = Hgt
@@ -913,11 +932,55 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     # colour
     cz = det.get("colour", {})
     tint = lambda m_, c_: (1 - m_[:, None]) + m_[:, None] * np.asarray(c_)
+    exposed_ = np.clip(wh + wn + wd, 0, 1)
     mott = fbm(Pt, 0.006, 31) - 0.5
     col *= (1 + cz.get("mottle", 0.10) * mott)[:, None] * np.array([1.0, 0.985, 0.98]) ** (mott[:, None] * 4)
+    # fine uneven pigment (1-2 mm: melanin and blood not evenly spread), each channel a little apart; 0 by default
+    if cz.get("fine_mottle", 0.0) > 0:
+        fm = np.c_[fbm(Pt, 0.0018, 121), fbm(Pt, 0.0018, 123), fbm(Pt, 0.0018, 125)] - 0.5
+        fm = 0.7 * fm.mean(1, keepdims=True) + 0.3 * fm
+        col *= 1 + cz["fine_mottle"] * fm * (0.5 + 0.5 * exposed_)[:, None]
     ears = np.minimum(np.linalg.norm(q - lm["ear_l"], axis=1), np.linalg.norm(q - lm["ear_r"], axis=1))
     m_red = np.clip(m_nose * 0.8 + m_cheek * 0.6 + smooth_mask(ears, 0.015, 0.035) * 0.6 * face + kn_col * 0.5, 0, 1)
     col *= tint(m_red * cz.get("red", 0.6), (1.0, 0.86, 0.85))
+    # the final look (all 0 by default, so older specs paint as before):
+    exposed = np.clip(wh + wn + wd, 0, 1)
+    # an outdoorsman's weathering: the face, neck and hands warmer and darker than the covered body; the ears' tops,
+    # the nose's bridge and the cheekbones (faces turned up and forward) catch the most sun
+    if cz.get("tan", 0.0) > 0:
+        up_ = np.clip(Nt @ R[1] * 0.5 + 0.5, 0, 1)
+        sunlit = np.clip(0.75 + 0.35 * up_ + 0.25 * m_nose + 0.2 * m_cheek, 0, 1.3)
+        col *= tint(exposed * np.clip(cz["tan"] * sunlit, 0, 1), cz.get("tan_colour", (0.9, 0.8, 0.7)))
+    # broad blotchy redness over the face (uneven blood under the skin)
+    if cz.get("blotch", 0.0) > 0:
+        bl = np.clip((fbm(Pt, 0.022, 71) - 0.42) * 3.5, 0, 1) * np.clip(fbm(Pt, 0.007, 73) * 1.4, 0, 1)
+        col *= tint(bl * np.clip(wh + wn, 0, 1) * cz["blotch"], (1.0, 0.85, 0.84))
+    # broken capillaries on the nose's wings and the cheeks: short wavy red threads
+    if cz.get("capillaries", 0.0) > 0:
+        th = np.abs(fbm(Pt, 0.004, 77) - 0.5)
+        cap = np.clip(1 - th / 0.035, 0, 1) ** 2 * np.clip((fbm(Pt, 0.01, 79) - 0.5) * 4, 0, 1)
+        col *= tint(cap * np.clip(m_nose + 0.7 * m_cheek, 0, 1) * cz["capillaries"], (1.0, 0.7, 0.72))
+    # lips: deeper rose-brown than MakeHuman's pale red, darker at the line where they meet
+    if cz.get("lips", 0.0) > 0:
+        meet = smooth_mask(np.abs(qy - lm["mouth"][1]), 0.0, 0.0025) * m_lips
+        col *= tint(m_lips * cz["lips"], cz.get("lips_colour", (0.86, 0.6, 0.58)))
+        col *= tint(meet * 0.6, (0.55, 0.4, 0.4))
+    # freckles, sun spots and a few moles on the exposed skin: spots in random 3D cells, seen where the surface passes
+    if cz.get("spots", 0.0) > 0:
+        for cell, rmin, rmax, keep, dark, seed in ((0.006, 0.00025, 0.0007, 0.55, (0.86, 0.76, 0.68), 81),
+                                                   (0.02, 0.0006, 0.0013, 0.12, (0.6, 0.45, 0.38), 83)):
+            g = np.floor(Pt / cell).astype(np.int64)
+            rr = cell_rand(g, seed, 5)
+            r_ = rmin + (rmax - rmin) * rr[:, 3]
+            cen = (g + 0.2 + 0.6 * rr[:, :3]) * cell
+            dd = np.linalg.norm(Pt - cen, axis=1)
+            spot = np.clip((r_ - dd) / (0.4 * r_), 0, 1) * (rr[:, 4] < keep) * exposed
+            col *= tint(spot * cz["spots"], dark)
+    # veins on the backs of the hands: soft blue-green lines under the skin
+    if cz.get("veins", 0.0) > 0:
+        th = np.abs(fbm(Pt * np.array([1.0, 0.35, 1.0]), 0.03, 91) - 0.5)
+        vn = np.clip(1 - th / 0.05, 0, 1) ** 1.5
+        col *= tint(vn * np.clip(wd * 1.5 - 0.5, 0, 1) * cz["veins"], (0.88, 0.9, 0.98))
     for e in (lm["eye_l"], lm["eye_r"]):
         de_ = np.hypot((qx - e[0]) / 1.4, (qy - e[1] + lm["eye_radius"] * 0.9))
         col *= tint(smooth_mask(de_, 0.004, 0.012) * front * cz.get("under_eye", 0.5), (0.9, 0.85, 0.88))
@@ -945,6 +1008,11 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     rough += (0.5 * m_beard + 0.5 * cov) * (rz.get("stubble", 0.65) - rough)
     rough += np.clip(m_scalp + m_brow, 0, 1) * (rz.get("hair", 0.6) - rough)
     rough += rz.get("pore", 0.08) * Cp + rz.get("cavity", 0.08) * cavity
+    # the highlight broken up: oilier and drier patches (2-6 mm) and the micro relief's crests a little glossier
+    if rz.get("noise", 0.0) > 0:
+        rough += rz["noise"] * 2 * (fbm(Pt, 0.004, 131) - 0.5)
+    if rz.get("micro", 0.0) > 0 and mc.get("depth_mm", 0.0) > 0:
+        rough -= rz["micro"] * np.clip(Hm / (mc["depth_mm"] / 1000 * 0.5), -1, 1)
     rough = np.clip(rough, 0.05, 1)
 
     def picture(vals):

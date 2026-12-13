@@ -19,7 +19,7 @@ set in the spec's "qa" block before the clips were measured:
               the vest's armhole, layers that do not show; it is information, not a check.
   hands       the deepest hand vertex inside the rod or the reel (signed distance to the real meshes, posed per frame:
               crank, rotor, bail, spool, drag knob), mm, per part
-  holds       while a grip holds (its weight >= 0.99): the right palm's gap to the seat; the left knob pinch (thumb
+  holds       while a grip holds (its weight >= 0.99; the knob >= 0.999): the right palm's gap to the seat; the left knob pinch (thumb
               and index on the knob) at every crank angle; fingers vs the turning rotor, bail and crank arm
   reach       |shoulder->wrist| / arm length; the legs likewise
   wrist       flexion / extension / radial / ulnar deviation of each hand against its forearm, deg
@@ -52,6 +52,63 @@ def wrist_angles(rig, local, side):
     return ac.wrist_angles(rig, local, side)
 
 
+def parallel(a, out):
+    """Every clip in its own process (--clips NAME --out OUT/qa_parts/NAME), at most a.jobs at once, then the reports
+    joined in the clips' order into OUT/anim_qa.json and anim_qa.md (as one process writes them)."""
+    import subprocess
+    import time
+    info = json.load(open(os.path.join(a.build, "clips.json")))
+    names = a.clips.split(",") if a.clips else list(info["clips"])
+    base = [sys.executable, "-I", os.path.abspath(__file__), a.spec, a.build, "--every", str(a.every)]
+    if a.skeleton:
+        base += ["--skeleton", a.skeleton]
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    running, todo, logs = [], list(names), {}
+    while todo or running:
+        while todo and len(running) < a.jobs:
+            n = todo.pop(0)
+            d = os.path.join(out, "qa_parts", n)
+            os.makedirs(d, exist_ok=True)
+            logs[n] = open(os.path.join(d, "qa.log"), "w", encoding="utf-8")
+            running.append((n, subprocess.Popen(base + ["--clips", n, "--out", d], stdout=logs[n],
+                                                stderr=subprocess.STDOUT, env=env)))
+        for n, pr in list(running):
+            if pr.poll() is not None:
+                running.remove((n, pr))
+                logs[n].close()
+        if running:
+            time.sleep(0.5)
+    report, fails, first = {}, [], {}
+    for n in names:
+        d = os.path.join(out, "qa_parts", n)
+        try:
+            part = json.load(open(os.path.join(d, "anim_qa.json")))
+        except (OSError, ValueError):
+            print(f"[qa] {n}: FAIL no report (see {d}/qa.log)")
+            fails.append(f"{n}: no report")
+            continue
+        first = first or part
+        report.update(part["clips"])
+        fails += part["fails"]
+        for line in open(os.path.join(d, "qa.log"), encoding="utf-8"):
+            if line.startswith(f"[qa] {n}:"):
+                print(line.rstrip())
+    write_report(out, dict(skeleton=first.get("skeleton", ""), limits=first.get("limits", {}), clips=report, fails=fails))
+    return 1 if fails else 0
+
+
+def write_report(out, res):
+    json.dump(res, open(os.path.join(out, "anim_qa.json"), "w"), indent=1, default=float)
+    with open(os.path.join(out, "anim_qa.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"# Angler V0.5 animation QA\n\nSkeleton/mesh: `{res['skeleton']}`\n\n")
+        for name, r in res["clips"].items():
+            fh.write(f"## {name}: {'PASS' if r['pass'] else 'FAIL'} ({r['frames']} frames)\n\n")
+            for w, ok in r["checks"]:
+                fh.write(f"- {'ok' if ok else '**FAIL**'}: {w}\n")
+            fh.write("\n")
+    print(f"[qa] {len(res['fails'])} failures -> {out}/anim_qa.md")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -60,11 +117,14 @@ def main():
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--out", default="")
     ap.add_argument("--clips", default="")
+    ap.add_argument("--jobs", type=int, default=1, help="clips checked in parallel, one process each")
     a = ap.parse_args()
     spec = json.load(open(resolve(a.spec)))
     lim = spec["qa"]
     out = a.out or a.build
     os.makedirs(out, exist_ok=True)
+    if a.jobs > 1:
+        sys.exit(parallel(a, out))
     info = json.load(open(os.path.join(a.build, "clips.json")))
     d = np.load(os.path.join(a.build, "frames.npz"))
     skel = a.skeleton or resolve(spec["skeleton"])
@@ -237,12 +297,15 @@ def main():
                 palm = hands["r"].palm_ids
                 dd, _ = ob.signed(PB[palm], 0.03)
                 r["right_palm_gap_mm"].append(float(np.percentile(dd[np.isfinite(dd)], 5) * 1000) if np.isfinite(dd).any() else 99.0)
-            if lw[0] >= 0.99:
+            if lw[0] >= 0.999:     # on the knob (a transit's first frame, 0.99x, already moves off: hand-into judges it)
                 pin = []
                 for b in ("thumb_03_l", "index_03_l"):
                     dd, who = ob.signed(PB[seg_own[b]], 0.03, names=["reel_Knob"])
                     pin.append(float(dd.min() * 1000))
                 r["knob_pinch_mm"].append(pin)
+                if os.environ.get("QA_PINCH_FRAMES"):
+                    print(f"[pinch] {name} f {f} t {float(fr['t'][f]):.3f} left_w {np.round(lw, 3).tolist()} "
+                          f"thumb {pin[0]:.2f} index {pin[1]:.2f} mm", flush=True)
                 mv = ["reel_Rotor", "reel_Bail", "reel_Crank", "reel_Spool", "reel_DragKnob", "reel_Body"]
                 dd, who = ob.signed(PB[hand_ids["l"]], 0.03, names=mv)
                 r["knob_fingers_vs_moving_mm"] = max(r["knob_fingers_vs_moving_mm"], float(-dd.min() * 1000))
@@ -251,6 +314,8 @@ def main():
             r["legs"] = max(r["legs"], float(max(fr["leg_l"][f], fr["leg_r"][f])))
             for s in "lr":
                 fl, dv = wrist_angles(rig, local, s)
+                if os.environ.get("QA_WRIST_FRAMES"):
+                    print(f"[wrist] {name} f {f} t {float(fr['t'][f]):.3f} {s} flex {fl:.1f} dev {dv:.1f}", flush=True)
                 w = r["wrist"][s]
                 w[0] = max(w[0], fl)
                 w[1] = max(w[1], -fl)
@@ -330,15 +395,7 @@ def main():
         print(f"[qa] {name}: {'PASS' if r['pass'] else 'FAIL'} " +
               "; ".join(w for w, ok in chk if not ok))
     res = dict(skeleton=skel, limits=lim, clips=report, fails=fails)
-    json.dump(res, open(os.path.join(out, "anim_qa.json"), "w"), indent=1, default=float)
-    with open(os.path.join(out, "anim_qa.md"), "w", encoding="utf-8") as fh:
-        fh.write(f"# Angler V0.5 animation QA\n\nSkeleton/mesh: `{skel}`\n\n")
-        for name, r in report.items():
-            fh.write(f"## {name}: {'PASS' if r['pass'] else 'FAIL'} ({r['frames']} frames)\n\n")
-            for w, ok in r["checks"]:
-                fh.write(f"- {'ok' if ok else '**FAIL**'}: {w}\n")
-            fh.write("\n")
-    print(f"[qa] {len(fails)} failures -> {out}/anim_qa.md")
+    write_report(out, res)
     sys.exit(1 if fails else 0)
 
 

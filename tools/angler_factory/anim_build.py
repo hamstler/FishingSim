@@ -125,6 +125,13 @@ class Builder:
         self.rod = ac.Rod(resolve(spec["rod"]["glb"]), resolve(spec["rod"].get("json", "")))
         self.reel = ac.Reel(resolve(spec["reel"]["glb"]), spec["reel"].get("level", "L1"))
         self.reel_in_rod = self.reel.place_on(self.rod.points["ReelMount"])
+        # the gear's own content in the cache keys: the rod and reel factories rebuild a model under the same path
+        # (rod_raiden_270 V0.6.1: a slimmer handle, the butt moved), and grips or poses from the old one must not stay
+        h = hashlib.sha1()
+        for f in (spec["rod"]["glb"], spec["rod"].get("json", ""), spec["reel"]["glb"]):
+            if f and os.path.exists(resolve(f)):
+                h.update(open(resolve(f), "rb").read())
+        self.gear_sig = h.hexdigest()[:12]
         self.fps = spec.get("fps", 30)
         self.anims = rq.Animations("M")
         self.idle_len = float(max(self.anims.g.read(s["input"]).max()
@@ -141,6 +148,8 @@ class Builder:
         self._phi = {}
         self._pole = {}
         self._torso = None
+        self._lat = None
+        self._swivel_over = {}          # the clip's own swivel settings (its spec entry's "swivel"), over the global ones
         self._body_cache = {}
         self._step_scale = 1.0          # the pose solver lets the elbow swing as far as the frames between its keys do
         self.terms = {}
@@ -187,7 +196,7 @@ class Builder:
     # ---------------- grips
     def load_grips(self, regrip):
         gs = self.spec["grips"]
-        key = hashlib.sha1(json.dumps([gs, self.spec["skeleton"], self.spec["rod"], self.spec["reel"]],
+        key = hashlib.sha1(json.dumps([gs, self.spec["skeleton"], self.spec["rod"], self.spec["reel"], self.gear_sig],
                                       sort_keys=True).encode()).hexdigest()[:12]
         path = os.path.join(self.out, "grips.npz")
         if os.path.exists(path) and not regrip:
@@ -376,7 +385,10 @@ class Builder:
         poles = tr("poles", t)      # right elbow (x, y, z offset from the shoulder), left elbow likewise
         arms = {}
         chest = W[rig.index["spine_03"]][:3, 3]
-        moving = float(np.max(left_w)) < 0.99
+        self._lat = ac.unit(W[rig.index["clavicle_r"]][:3, 3] - W[rig.index["clavicle_l"]][:3, 3])
+        # in a transit from the first frame the weights mix (0.991-0.995 there already moves the hand a few mm towards
+        # the next grip: land_hand's index went 2 mm into the knob on its way to the fish, unchecked as "held")
+        moving = float(np.max(left_w)) < 0.999
         # the swivel the pose solver left at its keys (between them interpolated): the frame-by-frame search
         # follows it, so the baked frames meet the very poses the solver judged
         self._guide = {s_: tr(f"swivel_{s_}", t, None) for s_ in "rl"}
@@ -543,6 +555,8 @@ class Builder:
         wl = self.spec["swivel"]
         prev = self._phi.get(side)
         tw_ref = self._phi.get(f"tw_{side}")
+        if self._swivel_over:
+            wl = {**wl, **self._swivel_over}
 
         def cost(phi):
             pv = np.cos(phi) * e1 + np.sin(phi) * e2
@@ -569,6 +583,14 @@ class Builder:
             c += wl.get("excess_weight", 0.0) * (max(0.0, abs(r1) - ex) ** 2 + max(0.0, abs(r2) - ex) ** 2)
             r = np.hypot(E[0] - chest[0], E[2] - chest[2])
             c += max(0.0, (wl["chest_r"] - r) / 0.03) ** 2
+            # the elbow out from the body (swivel.elbow_out_<side>: [metres outside the shoulder joint, tolerance m]):
+            # the user wants the right arm away from the body, the elbow out and the forearm coming in to the handle,
+            # where the least wrist bend alone kept it under the shoulder (the angler faces +Z, his left is +X)
+            eo = wl.get(f"elbow_out_{side}")
+            if eo and self._lat is not None:
+                # measured across the chest (the clavicles' line), so a turned torso or an overhead cast keeps its sense
+                out = float(np.dot(E - S, self._lat)) * (1.0 if side == "r" else -1.0)
+                c += max(0.0, (eo[0] - out) / eo[1]) ** 2
             if self._torso is not None and wl.get("forearm_radius"):
                 tree, Pt, Nt = self._torso
                 ts = np.array([0.0, 0.33, 0.66, 0.9])
@@ -638,6 +660,7 @@ class Builder:
         rig = self.rig
         sh = W[rig.index["upperarm_l"]][:3, 3]
         chest = W[rig.index["spine_03"]][:3, 3]
+        self._lat = ac.unit(W[rig.index["clavicle_r"]][:3, 3] - W[rig.index["clavicle_l"]][:3, 3])
         G = self.grips["left_butt"]["G"]
         rl = self.spec["butt_roll"]
         prev = self._roll
@@ -786,6 +809,8 @@ class Builder:
                 kin.append(self.spec.get("bail_hand"))      # the bail grip's own settings (clips that use it)
             if ps_own:
                 kin.append(ps_own)
+            if self._swivel_over:
+                kin.append(self._swivel_over)
             key = hashlib.sha1(json.dumps(kin, sort_keys=True).encode()).hexdigest()[:16]
             hit = self._solved.get(key)
             if hit is not None:
@@ -878,7 +903,7 @@ class Builder:
                                                     self.spec.get("rod_clearance"), self.spec.get("wrist_carry"),
                                                     self.spec["qa"], self.spec["grips"], self.spec["skeleton"],
                                                     self.spec.get("torso_share"), self.spec.get("clavicle"),
-                                                    self.spec.get("stance"), SOLVER_VERSION],
+                                                    self.spec.get("stance"), SOLVER_VERSION, self.gear_sig],
                                                    sort_keys=True).encode()).hexdigest()[:12]
         self._solved = {}
         if clip:
@@ -893,8 +918,12 @@ class Builder:
     # ---------------- clips
     def clip(self, name):
         c = self.spec["clips"][name]
+        # a clip may override swivel settings (e.g. no elbow pushed out in the casts, where the elbow goes up)
+        self._swivel_over = c.get("swivel") or {}
         fn = getattr(self, "clip_" + c.get("kind", name))
         tr, meta = fn(c)
+        if c.get("pre_move"):
+            self.pre_move(tr, c["pre_move"])
         if c.get("away") and "left_away" not in tr.keys:
             # the direction (rod frame) the left hand bows out to between two grips
             tr.key(0.0, left_away=c["away"])
@@ -904,6 +933,23 @@ class Builder:
         meta.setdefault("kind", c.get("kind", name))
         meta["status"] = c.get("status", "")
         return tr, meta
+
+    @staticmethod
+    def pre_move(tr, table):
+        """The seat's way an earlier round's solver kept asking for, folded into the clip's own path: rows [t, dx, dy,
+        dz, droll] (m, deg; between rows pchip, outside them the nearest row). Where the moves are large and change
+        fast (a cast's turn from the back stroke to the release), the solver's steadiness from key to key held it
+        ~1 cm a key behind and the wrist bent past its range; on this path it only fine-tunes."""
+        P = np.asarray(table, float)
+        f = PchipInterpolator(P[:, 0], P[:, 1:], axis=0) if len(P) > 1 else None
+
+        def off(t):
+            return P[0, 1:] if f is None else f(min(max(t, P[0, 0]), P[-1, 0]))
+        ts = sorted({k[0] for k in tr.keys.get("rod_at", [])} | {k[0] for k in tr.keys.get("rod_ypr", [])} |
+                    {float(t) for t in P[:, 0]})
+        at = [(t, np.asarray(tr("rod_at", t), float) + off(t)[:3]) for t in ts]
+        ypr = [(t, np.asarray(tr("rod_ypr", t), float) + np.array([0.0, 0.0, off(t)[3]])) for t in ts]
+        tr.keys["rod_at"], tr.keys["rod_ypr"] = at, ypr
 
     def pose(self, tr, t, name, **over):
         """Key every body channel at t from a named pose of the spec (overrides by keyword)."""
@@ -1037,8 +1083,13 @@ class Builder:
         sr = np.array(sc["seat_release"], float)
         tb = np.array(sc["torso_back"], float)
         trl = np.array(sc["torso_release"], float)
-        self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb)
-        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb)
+        # the weight: the pelvis back over the rear foot in the backswing, forwards over the front foot through the
+        # follow-through (pelvis_back/_release/_follow; absent = the stance's pelvis throughout)
+        pd = np.asarray(self.spec["pelvis_drop"], float)
+        pb = np.asarray(sc.get("pelvis_back", pd), float)
+        prl = np.asarray(sc.get("pelvis_release", pd), float)
+        self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
+        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
         # forward stroke: the swing's fraction f = u^2 (constant angular acceleration), keyed at 8 steps
         for i in range(1, 9):
             u = i / 8.0
@@ -1049,9 +1100,10 @@ class Builder:
             arc = np.asarray(sc.get("stroke_arc", [0.0, 0.0, 0.0]), float) * np.sin(np.pi * f)
             self.pose(tr, tt, "cast_ready", rod_at=sb + (sr - sb) * f + arc,
                       rod_ypr=pl["back"] + (pl["rel"] - pl["back"]) * f,
-                      torso=tb + (trl - tb) * f)
+                      torso=tb + (trl - tb) * f, pelvis=pb + (prl - pb) * f)
             tr.key(tt, load=-cs["load_release"] * c["power"] * u)
-        self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=sc["torso_follow"])
+        self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=sc["torso_follow"],
+                  pelvis=np.asarray(sc.get("pelvis_follow", pd), float))
         self.pose(tr, t_end, "wait")
         tr.key(0.0, load=0.0)
         tr.key(t_pause, load=0.0)
@@ -1062,7 +1114,15 @@ class Builder:
                right=RIGHT["hold"], left_lift=0.0)
         tr.key(t_rel, right=RIGHT["hold"])
         tr.key(t_rel + cs["index_open"], right=RIGHT["release"])
-        tr.key(t_follow, left=LEFT["butt"], left_lift=0.0)
+        if sc.get("left_follow"):
+            # the left hand lets the butt go after the release and drops by the hip (a free hand, world target),
+            # then takes the knob in the settle
+            tr.key(t_rel, left=LEFT["butt"], left_lift=0.0)
+            tr.key(t_follow, left=LEFT["free"], left_free=sc["left_follow"], left_lift=0.0)
+            tr.key(t_rel, left_free=sc["left_follow"])
+            tr.key(0.5 * (t_rel + t_follow), left_lift=cs["lift"])
+        else:
+            tr.key(t_follow, left=LEFT["butt"], left_lift=0.0)
         tr.key(t_end, right=RIGHT["release"], left=LEFT["knob"], bail=1.0, left_lift=0.0)
         tr.key(0.5 * (t_follow + t_end), left_lift=cs["lift"])
         gc = pl["gc"]
@@ -1137,7 +1197,12 @@ class Builder:
         tr = Track()
         self.pose(tr, 0.0, "wait")
         self.pose(tr, T["cock"], "wait", rod_ypr=np.array(self.spec["poses"]["wait"]["rod_ypr"]) + [0, -4, 0])
-        self.pose(tr, T["top"], "fight", torso=c["torso_top"])
+        if c.get("top_pose"):
+            # the strike's peak its own pose: the rod well above the fight's, the grip drawn in to the ribs, the
+            # torso back and the weight on the rear foot
+            self.pose(tr, T["top"], c["top_pose"])
+        else:
+            self.pose(tr, T["top"], "fight", torso=c["torso_top"])
         self.pose(tr, T["end"], "fight")
         tr.key(0.0, left=LEFT["knob"], right=RIGHT["seat"], theta=0.0, bail=0.0, drag=0.0, load=0.0, left_lift=0.0)
         tr.key(T["cock"], load=0.0, theta=0.0)
@@ -1201,7 +1266,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 7          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 8          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
         "free": [0, 0, 0, 0, 1]}
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}
@@ -1348,6 +1413,39 @@ def write_glb(b, baked, path, log=print):
     log(f"[build] {path}: {len(g.animations)} clips, {os.path.getsize(path) / 1e6:.1f} MB")
 
 
+def bake_parallel(a, names, parts):
+    """Each clip baked by its own process (this script with --part --clips NAME), at most a.jobs at once; the solver's
+    cache and the grips are read, never solved again here (a clip that misses its cache solves in its worker)."""
+    import subprocess
+    os.makedirs(parts, exist_ok=True)
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    running, todo, failed = [], list(names), []
+    while todo or running:
+        while todo and len(running) < a.jobs:
+            n = todo.pop(0)
+            for ext in (".npz", ".json"):
+                if os.path.exists(os.path.join(parts, n + ext)):
+                    os.remove(os.path.join(parts, n + ext))
+            log = open(os.path.join(parts, n + ".log"), "w", encoding="utf-8")
+            pr = subprocess.Popen([sys.executable, "-I", "-u", os.path.abspath(__file__), a.spec, a.out, "--clips", n,
+                                   "--part", "--device", a.device], stdout=log, stderr=subprocess.STDOUT, env=env)
+            running.append((n, pr, log))
+        for item in list(running):
+            n, pr, log = item
+            if pr.poll() is not None:
+                running.remove(item)
+                log.close()
+                if pr.returncode:
+                    failed.append(n)
+                for line in open(os.path.join(parts, n + ".log"), encoding="utf-8"):
+                    if line.startswith(f"[build] {n}:"):
+                        print(line.rstrip())
+        if running:
+            time.sleep(0.5)
+    if failed:
+        raise SystemExit(f"[build] baking failed: {', '.join(failed)} (see {parts}/<clip>.log)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -1356,18 +1454,44 @@ def main():
     ap.add_argument("--regrip", action="store_true")
     ap.add_argument("--no-glb", action="store_true")
     ap.add_argument("--solve-only", action="store_true", help="solve the clips' poses into OUT/pose_solve and stop")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="bake the clips in parallel, one process each (OUT/bake_parts), then join them here")
+    ap.add_argument("--part", action="store_true", help=argparse.SUPPRESS)  # a --jobs worker: OUT/bake_parts/<clip>.*
+    ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
+                    help="cuda: the elbow swivel and butt roll searches batched on the GPU (anim_gpu.py; falls back to "
+                         "cpu with a warning when CUDA is missing)")
     a = ap.parse_args()
     spec = json.load(open(resolve(a.spec)))
     os.makedirs(a.out, exist_ok=True)
-    b = Builder(spec, a.out, a.regrip)
+    B = Builder
+    if a.device != "cpu":
+        import anim_gpu
+        B = anim_gpu.builder_class(Builder, a.device)
+    b = B(spec, a.out, a.regrip)
     names = [n for n in (a.clips.split(",") if a.clips else spec["clips"].keys())]
     if a.solve_only:
         for n in names:
             b.clip(n)
         return
+    parts = os.path.join(a.out, "bake_parts")
+    if a.part:
+        # a worker of --jobs: its clips' frames and meta for the parent to join
+        os.makedirs(parts, exist_ok=True)
+        for n in names:
+            fr, meta, tr = bake(b, n)
+            np.savez(os.path.join(parts, n + ".npz"), **fr)
+            json.dump(meta, open(os.path.join(parts, n + ".json"), "w"), indent=1, default=float)
+        return
     baked, metas, arr = {}, {}, {}
+    if a.jobs > 1 and len(names) > 1:
+        bake_parallel(a, names, parts)
     for n in names:
-        fr, meta, tr = bake(b, n)
+        if a.jobs > 1 and len(names) > 1:
+            with np.load(os.path.join(parts, n + ".npz")) as z:
+                fr = {k: z[k] for k in z.files}
+            meta = json.load(open(os.path.join(parts, n + ".json")))
+        else:
+            fr, meta, tr = bake(b, n)
         baked[n] = (fr, meta)
         metas[n] = meta
         for k, v in fr.items():
