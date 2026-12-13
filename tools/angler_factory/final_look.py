@@ -27,7 +27,7 @@ import render  # noqa: E402
 HDRI = "X:/Gra/angler-factory-src/polyhaven"
 SHOTS = ["full_day", "three_day", "back_day", "portrait_day", "portrait_gold", "profile_day", "studio_face",
          "studio_front", "studio_three", "eye", "skin_cheek", "hands", "hand_close", "cloth_chest", "boots",
-         "hair_back", "hair_side", "collar", "collar_back", "armpit", "cuff_r", "cuff_l", "hem_waist", "hem_boot"]
+         "hair_back", "hair_side", "nape", "hair_top", "collar", "collar_back", "armpit", "cuff_r", "cuff_l", "hem_waist", "hem_boot"]
 NO_SUBDIV = {"Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue"}
 
 
@@ -303,6 +303,9 @@ def blender_main(npz, out, res, samples, cpu, shots, pose):
         hd = jp["Head"]
         shoot("hair_back", hd + Vector((0, 0, 0.02)), (-0.45, 1, 0.12), 0.8, 85, sq, fstop=4.0)
         shoot("hair_side", hd + Vector((0, 0.02, 0.0)), (-1, 0.25, 0.05), 0.75, 85, sq, fstop=4.0)
+        # the nape's hairline from behind and a little below, the crown from above and behind
+        shoot("nape", hd + Vector((0, 0.05, -0.04)), (-0.3, 1, -0.12), 0.42, 85, sq, fstop=5.6)
+        shoot("hair_top", hd + Vector((0, 0.01, 0.1)), (0.25, 0.6, 1), 0.62, 85, sq, fstop=4.0)
         nk = (jp["neck_01"] + jp["Head"]) / 2
         shoot("collar", nk + Vector((0, -0.04, -0.06)), (0.3, -1, 0.15), 0.5, 85, sq, fstop=5.6)
         shoot("collar_back", nk + Vector((0, 0.03, -0.06)), (-0.3, 1, 0.2), 0.5, 85, sq, fstop=5.6)

@@ -1356,6 +1356,12 @@ def build(spec_path, out_dir, size, folds=None):
         hat = garments.get(hair_item.get("hair", {}).get("hat", "Hat"))
         if hair_item.get("hair", {}).get("style") == "ponytail":
             # combed back into a ponytail: MakeHuman's shell gives the bundle's shape, the hair is cards
+            if os.environ.get("HAIR_DUMP"):
+                # the ponytail's inputs for working on hair.py alone (then the build stops)
+                import pickle
+                with open(os.environ["HAIR_DUMP"], "wb") as fh:
+                    pickle.dump((hair_item, gh, body_d, ctx, lm), fh)
+                sys.exit(0)
             hdata, report["hair"] = hr.build_ponytail(hair_item, gh, body_d, ctx, lm, hair_item["hair"])
         else:
             hdata, report["hair"] = hr.build_hair(hair_item, gh, hat, body_d, ctx, lm, hair_item.get("hair", {}))
