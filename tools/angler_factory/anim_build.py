@@ -608,6 +608,14 @@ class Builder:
         tree, P, N = torso
         self._torso = torso
         push = np.zeros(3)
+        # bake_smooth.rod_push_s: the first pass's pushes smoothed (largest in the window first) carried in before
+        # this frame's own search adds what is still missing (v06 round 53: the fresh push each frame stepped the rod
+        # 4-13 mm in a frame where the butt met the belly in fight_pump, both hands with it, jerk 100-200x the median)
+        frp_, fri_ = getattr(self, "_force_rod", None), getattr(self, "_frame", None)
+        if rc and frp_ is not None and fri_ is not None:
+            Mrod = Mrod.copy()
+            Mrod[:3, 3] = Mrod[:3, 3] + frp_[fri_]
+            push = push + frp_[fri_]
         if rc:
             for _ in range(rc["iters"]):
                 Q = self.rod_pts @ Mrod[:3, :3].T + Mrod[:3, 3]
@@ -621,6 +629,9 @@ class Builder:
                 step = (depth[k] + rc["margin_m"]) * N[jq[k]]
                 Mrod[:3, 3] = Mrod[:3, 3] + step
                 push = push + step
+        rr_ = getattr(self, "_rec_rod", None)
+        if rr_ is not None and fri_ is not None:
+            rr_.append(push.copy())
         Q_ = self.rod_line @ Mrod[:3, :3].T + Mrod[:3, 3]
         self._rodtree = cKDTree(Q_)
         # clavicles: shrug towards high hands
@@ -2325,7 +2336,7 @@ def bake(b, name, log=print):
         b._elbow_prev = {}
         b._frame = None
     fresh()
-    b._force = b._force_push = b._force_pelvis = b._rec = b._rec_push = None
+    b._force = b._force_push = b._force_pelvis = b._rec = b._rec_push = b._force_rod = b._rec_rod = None
     # how fast the elbow follows the solved swivel in this clip's frames (swivel_guide.clips, else the swivel's own)
     sg = b.spec.get("swivel_guide", {})
     b._guide_step = sg.get("clips", {}).get(name)
@@ -2350,12 +2361,14 @@ def bake(b, name, log=print):
     # their paths where a limit took hold or let go, and the push's fresh search zigzagged the left hand)
     bs = dict(b.spec.get("bake_smooth", {}))
     bs.update(b.spec["clips"].get(name, {}).get("bake_smooth", {}))
-    if bs.get("swivel_s") or bs.get("push_s") or bs.get("pelvis_s"):
+    if bs.get("swivel_s") or bs.get("push_s") or bs.get("pelvis_s") or bs.get("rod_push_s"):
         b._rec = {"r": [], "l": []}
         b._rec_push = []
+        b._rec_rod = []
         preroll()
         b._rec = {"r": [], "l": []}
         b._rec_push = []
+        b._rec_rod = []
         b._ref = {}
         b._rec_grid = {"r": [], "l": []} if bs.get("swivel_s") else None
         pel = []
@@ -2389,6 +2402,9 @@ def bake(b, name, log=print):
             # neighbour's larger move bent the knee more, 28 deg); where a limit sets in, the move is convex in time
             # and the average lies above it, and the limiter adds what a peak's average misses
             b._force_pelvis = smooth(np.asarray(pel, float), bs["pelvis_s"])
+        if bs.get("rod_push_s") and len(b._rec_rod) == n_:
+            b._force_rod = smooth(np.asarray(b._rec_rod, float), bs["rod_push_s"], closing=True)
+        b._rec_rod = None
         if bs.get("push_s") and bs.get("push_final", False):
             # a third pass: the second's whole pushes (the smoothed first ones plus what its own search still added)
             # smoothed again as the carry, the search adding only what is still missing (the second pass's search
@@ -2423,7 +2439,7 @@ def bake(b, name, log=print):
         out["leg_r"].append(e["legs"]["r"]["reach"])
         out["left_w"].append(np.asarray(e["left_w"], float))
         out["right_w"].append(np.asarray(e["right_shape"], float))
-    b._force = b._force_push = b._force_pelvis = None
+    b._force = b._force_push = b._force_pelvis = b._force_rod = b._rec_rod = None
     b._push_final = False
     b._frame = None
     out = {k: np.asarray(v) for k, v in out.items()}
