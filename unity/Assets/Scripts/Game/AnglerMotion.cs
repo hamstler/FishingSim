@@ -4846,6 +4846,176 @@ namespace FishingSim.Game
 
         private readonly List<(Vector3 A, Vector3 B, float R, string Name)> _caps = new();
 
+        // ------------------------------------------------------------------ the smoke's legs and left-hand review
+        private readonly List<Vector3> _nearVerts = new();
+        private readonly List<BoneWeight> _nearWeights = new();
+        private readonly List<Vector3> _reelVerts = new(), _reelNormals = new();
+
+        /// <summary>
+        /// The body against <paramref name="cam"/> (the smoke's legs review, Dostęp on 0.22.3): the nearest drawn vertex of
+        /// the body (its part and bone), the vertices nearer than the near plane in front of the camera (cut open in the
+        /// view), the rod's and the reel's nearest bounds, and what is hidden (the head's parts, coarser levels).
+        /// </summary>
+        public (float Nearest, int Inside, string Report) NearCamera(Camera cam)
+        {
+            var eye = cam.transform.position;
+            float near = cam.nearClipPlane, best = float.MaxValue;
+            int inside = 0;
+            string bestAt = "none";
+            var hidden = new List<string>();
+            var shown = new List<string>();
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (r.sharedMesh == null)
+                    continue;
+                if (!r.gameObject.activeInHierarchy)
+                {
+                    hidden.Add(r.gameObject.name + " (inactive)");
+                    continue;
+                }
+                if (_lodOff.Contains(r) || r.gameObject.name.Contains("_LOD"))
+                    continue;
+                if (FirstPerson && HideHead && _headParts.Contains(r))
+                {
+                    hidden.Add(r.gameObject.name + " (head)");
+                    continue;
+                }
+                if (!FirstPerson && !r.enabled)
+                {
+                    hidden.Add(r.gameObject.name + " (off)");
+                    continue;
+                }
+                shown.Add(r.gameObject.name);
+                SkinnedWorld(r, _nearVerts);
+                r.sharedMesh.GetBoneWeights(_nearWeights);
+                var bones = r.bones;
+                for (int v = 0; v < _nearVerts.Count; v++)
+                {
+                    var d = _nearVerts[v] - eye;
+                    float dist = d.magnitude;
+                    var local = cam.transform.InverseTransformDirection(d);
+                    if (local.z > 0f && local.z < near)
+                        inside++;
+                    if (dist < best)
+                    {
+                        best = dist;
+                        int bi = v < _nearWeights.Count ? _nearWeights[v].boneIndex0 : -1;
+                        bestAt = $"{r.gameObject.name} by {(bi >= 0 && bi < bones.Length && bones[bi] != null ? bones[bi].name : "?")}, {(local.z > 0f ? "in front" : "behind")}";
+                    }
+                }
+            }
+            string gear = "";
+            if (FirstPerson && Rod != null)
+            {
+                float rodD = float.MaxValue, reelD = float.MaxValue;
+                if (Rod.RodModelRoot is { } rm)
+                    foreach (var r in rm.GetComponentsInChildren<Renderer>(false))
+                        rodD = Mathf.Min(rodD, Mathf.Sqrt(r.bounds.SqrDistance(eye)));
+                if (Rod.ReelModelRoot is { } re)
+                    foreach (var r in re.GetComponentsInChildren<Renderer>(false))
+                        reelD = Mathf.Min(reelD, Mathf.Sqrt(r.bounds.SqrDistance(eye)));
+                gear = $", the rod's bounds {rodD:0.000} m, the reel's {reelD:0.000} m";
+            }
+            int lods = _lodOff.Count;
+            return (best, inside, $"nearest body vertex {best:0.000} m ({bestAt}), near plane {near:0.000} m, {inside} vertices inside it in front{gear}; drawn: {string.Join(", ", shown)}; hidden: {(hidden.Count == 0 ? "none" : string.Join(", ", hidden))}, {lods} coarser levels off");
+        }
+
+        /// <summary>Where a bone is in <paramref name="cam"/>'s view (viewport x, y; z the depth) and its height over <paramref name="ground"/>.</summary>
+        public string BoneInView(Camera cam, string bone, System.Func<float, float, float> ground)
+        {
+            if (Bone(bone) is not { } b)
+                return $"{bone} -";
+            var vp = cam.WorldToViewportPoint(b.position);
+            bool inFrame = vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+            return $"{bone} {(inFrame ? "in frame" : "out")} ({vp.x:0.00}, {vp.y:0.00}) {(b.position.y - ground(b.position.x, b.position.z)) * 100f:0.0} cm up";
+        }
+
+        /// <summary>
+        /// The left hand in the cast (the smoke's review, Dostęp on 0.22.3), one line a frame: the wrist in the reel's
+        /// frame (mm from the reel's foot, along the rod's x/y/z), its distance from the knob, whether it holds it, the
+        /// fingers' least clearance from the rod's capsules and from the reel's surface (negative: inside), the bail.
+        /// </summary>
+        public (Vector3 Wrist, string Report) LeftInCast(Camera cam)
+        {
+            if (_left == null || Rod == null)
+                return (Vector3.zero, "no left arm");
+            Transform frame = FirstPerson ? Rod.Frame! : _clipRod;
+            var foot = FirstPerson ? Rod.ReelFootPoint : (_clipReel != null ? _clipReel.position : frame.position);
+            var knob = FirstPerson ? Rod.GripLeft.position : _clipCrank.TransformPoint(_knobLocal);
+            var w = _left.Hand.position;
+            var rel = frame.InverseTransformDirection(w - foot) * 1000f;
+            float toKnob = Vector3.Distance(w, knob) * 1000f;
+            var vp = cam.WorldToViewportPoint(w);
+            bool inFrame = vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+            // the fingers' joints against the rod (butt, fore grip, blank capsules)
+            float capMin = float.MaxValue;
+            string capAt = "-";
+            if (RodCapsules(_caps))
+                foreach (var f in _left.Fingers)
+                    for (int j = 1; j < f.Bones.Length; j++)
+                        if (f.Bones[j] != null)
+                            foreach (var c in _caps)
+                            {
+                                var p = f.Bones[j].position;
+                                var ab = c.B - c.A;
+                                float t = Mathf.Clamp01(Vector3.Dot(p - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-9f));
+                                float d = Vector3.Distance(p, c.A + ab * t) - c.R;
+                                if (d < capMin)
+                                {
+                                    capMin = d;
+                                    capAt = $"{f.Bones[j].name} on the {c.Name}";
+                                }
+                            }
+            // and against the reel's surface: the nearest vertex, inside when the joint lies behind its normal
+            float reelMin = float.MaxValue;
+            string reelAt = "-";
+            var reelRoot = FirstPerson ? Rod.ReelModelRoot : _clipReel;
+            if (reelRoot != null)
+                foreach (var mf in reelRoot.GetComponentsInChildren<MeshFilter>(false))
+                {
+                    if (mf.sharedMesh == null)
+                        continue;
+                    var m = mf.transform.localToWorldMatrix;
+                    mf.sharedMesh.GetVertices(_reelVerts);
+                    mf.sharedMesh.GetNormals(_reelNormals);
+                    var bb = mf.GetComponent<Renderer>() is { } rr ? rr.bounds : new Bounds(mf.transform.position, Vector3.one);
+                    bb.Expand(0.04f);
+                    foreach (var f in _left.Fingers)
+                        for (int j = 1; j < f.Bones.Length; j++)
+                        {
+                            if (f.Bones[j] == null)
+                                continue;
+                            var p = f.Bones[j].position;
+                            if (!bb.Contains(p))
+                                continue;
+                            float bestD = float.MaxValue;
+                            int bi = -1;
+                            var lp = m.inverse.MultiplyPoint3x4(p);
+                            for (int v = 0; v < _reelVerts.Count; v++)
+                            {
+                                float d = (_reelVerts[v] - lp).sqrMagnitude;
+                                if (d < bestD) { bestD = d; bi = v; }
+                            }
+                            if (bi < 0)
+                                continue;
+                            var vw = m.MultiplyPoint3x4(_reelVerts[bi]);
+                            var nw = bi < _reelNormals.Count ? m.MultiplyVector(_reelNormals[bi]).normalized : Vector3.up;
+                            float signed = Vector3.Distance(p, vw) * (Vector3.Dot(p - vw, nw) < 0f ? -1f : 1f);
+                            if (signed < reelMin)
+                            {
+                                reelMin = signed;
+                                reelAt = $"{f.Bones[j].name} on {mf.gameObject.name}";
+                            }
+                        }
+                }
+            var wa = WristAngles(_left);
+            string report = $"wrist from the reel's foot ({rel.x:0}, {rel.y:0}, {rel.z:0}) mm, {toKnob:0} mm from the knob, on the knob {LeftOnKnob}, " +
+                $"{(inFrame ? "in" : "out of")} the frame ({vp.x:0.00}, {vp.y:0.00}, {vp.z:0.00} m), wrist flexion {wa.Flex:0} deviation {wa.Dev:0} deg, " +
+                $"fingers from the rod {(capMin == float.MaxValue ? "-" : (capMin * 1000f).ToString("0.0"))} mm ({capAt}), from the reel {(reelMin == float.MaxValue ? "> 40" : (reelMin * 1000f).ToString("0.0"))} mm ({reelAt}), " +
+                $"bail {(Rod.BailOpen ? "open" : "shut")}, pose {_pose}";
+            return (w, report);
+        }
+
         public (float Mm, string Where) ClothThroughRod()
         {
             if (!RodCapsules(_caps))
