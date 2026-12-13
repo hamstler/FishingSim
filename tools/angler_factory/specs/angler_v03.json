@@ -3,6 +3,14 @@
  "generator": "angler_factory/outfit.py",
  "generator_version": "0.3.0",
  "body_spec": "angler_v01.json",
+ "body_override": {
+  "hands": {
+   "scale": 0.9,
+   "finger_across": 0.93,
+   "finger_depth": 0.86
+  }
+ },
+ "body_override_status": "(W) the user's decision 2026-12-10 ('1A'): smaller hands. In the game (build 25, v03l, 1691 mm) the hand measured 196 mm wrist joint to the middle fingertip, the palm 100 mm at the knuckles, the middle finger 21x27 mm; target ~180, ~85, ~18x17, nails and joints unchanged. hand_measure.py on v03l: 200 mm, 94.8 mm, 21.5x22 mm. body.resize_hands: the whole hand x0.9 about the wrist joint (weight-blended, the wrist stays), then each finger thinner about its bones (across x0.93, depth x0.86; the thumb evenly x0.895); the hand's joints move with it, the skeleton keeps its bones, names and hierarchy",
  "status_codes": "(S) from a cited source, (W) the factory's own design choice",
  "source": "MakeHuman system assets (makehuman_system_assets_cc0.zip, CC0): clothes, skin, eyes, eyebrows, eyelashes, hair; fitted by tools/angler_factory/clothes.py; colours and patterns painted by tools/angler_factory/textures.py",
  "delete_body_under": [
