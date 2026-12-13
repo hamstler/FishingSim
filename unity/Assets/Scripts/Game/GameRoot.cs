@@ -2042,7 +2042,8 @@ namespace FishingSim.Game
             var hook = _rod.HookItem;
             string baitText = bait == null ? "brak przynęty" : bait.Reusable ? Short(bait.DisplayName) : $"{Short(bait.DisplayName)} ×{_profile.BaitCount(_profile.Bait)}";
             var style = new GUIStyle(_small!) { wordWrap = false, alignment = TextAnchor.UpperRight };
-            float tw = Mathf.Min(S(520), w * 0.3f), x = w - S(28) - tw, y = h - S(96);
+            var frame = HudDefault(HudItem.Tackle, w, h);
+            float tw = frame.width, x = frame.x, y = frame.y + S(4);
             Shadowed(new Rect(x, y, tw, S(22)), $"{Short(rod?.DisplayName)}  ·  {Short(reel?.DisplayName)}", style);
             Shadowed(new Rect(x, y + S(22), tw, S(22)), line == null ? "brak żyłki" : $"{Short(line.DisplayName)} {line.Diameter:0.00} mm  ·  {(hook != null ? Short(hook.DisplayName) : "brak haczyka")}", style);
             Shadowed(new Rect(x, y + S(44), tw, S(22)), $"{baitText}  ·  na szpuli {_rod.SpoolLeft:0} m", style);

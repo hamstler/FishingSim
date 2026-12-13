@@ -66,8 +66,9 @@ namespace FishingSim.Game
                 }
                 case HudItem.Tackle:
                 {
+                    // on the right edge above the right forearm (lower, the text lay on the flannel sleeve)
                     float tw = Mathf.Min(S(520), w * 0.3f);
-                    return new Rect(w - S(28) - tw, h - S(100), tw, S(72));
+                    return new Rect(w - S(28) - tw, h - S(300), tw, S(72));
                 }
                 case HudItem.Minimap:
                     return MinimapDefault(w);
