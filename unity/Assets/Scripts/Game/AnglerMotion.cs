@@ -121,6 +121,12 @@ namespace FishingSim.Game
 
         // the smoke's view checks: where the hands, the reel and the rod's tip are, how far the left fingers are from the knob
         public Vector3? LeftHandPoint => _left?.Hand.position;
+
+        /// <summary>The left hand's pinch on the knob (between the thumb's tip and the index finger's middle segment): the
+        /// grip seen in the view.</summary>
+        public Vector3? LeftKnucklePoint => _left is { Fingers.Length: 4, ThumbFinger: { } t } l
+            ? (t.Bones[3].position + Vector3.Lerp(l.Fingers[0].Bones[1].position, l.Fingers[0].Bones[2].position, 0.5f)) * 0.5f
+            : _left?.Hand.position;
         public Vector3? RightHandPoint => _right?.Hand.position;
         public Vector3? ReelPoint => _clipReel != null ? _clipReel.position : null;
         public Vector3? TipPoint => VisibleTip();
@@ -134,7 +140,7 @@ namespace FishingSim.Game
 
         private Animation _anim = null!;
         private Transform _model = null!, _host = null!, _clipRod = null!, _clipCrank = null!, _neck = null!, _head = null!;
-        private Transform? _clipKnobNode, _npcRod, _clipReel;
+        private Transform? _clipKnobNode, _npcRod, _clipReel, _crankPart;
         private Arm? _right, _left;
         private Camera? _camera;
         private readonly Dictionary<string, ClipInfo> _clips = new();
@@ -970,6 +976,7 @@ namespace FishingSim.Game
                     }
                 _gear = MakeGear(_npcRod, FactoryRod.ReelMount(NpcRodId), placed.GetValueOrDefault("Body"), placed.GetValueOrDefault("Rotor"),
                     placed.GetValueOrDefault("Crank"), placed.GetValueOrDefault("Bail"), frame, NpcRodId);
+                _crankPart = placed.GetValueOrDefault("Crank");
                 if (ModelLibrary.Find(reel.transform, "DragKnob") is { } knob && ModelLibrary.Find(_clipRod, "Reel_DragKnob") is { } dragNode)
                 {
                     knob.SetParent(dragNode, false);
@@ -2424,7 +2431,8 @@ namespace FishingSim.Game
                 var pole = Vector3.Lerp(Map(_left.Lower.position) + Vector3.down * ElbowDrop - transform.right * 0.15f, onPole, onKnob);
                 Reach(_left, wrist, rot, pole);
                 if (Rod.CrankPivot is { } crankNow)
-                    PinchKnob(_left, wrist, rot, pole, gameKnob, crankNow.position, crankNow.right, onKnob, KnobHalf);
+                    PinchKnob(_left, wrist, rot, pole, gameKnob, crankNow.position, crankNow.right, onKnob, KnobHalf,
+                        SpinOf(crankNow), g.up, g.position - Rod.ReelFootPoint);
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                 _thumbKnob = _left.Thumb != null ? Vector3.Distance(_left.Thumb.position, gameKnob) * 1000f : -1f;
             }
@@ -2754,6 +2762,16 @@ namespace FishingSim.Game
                 _axisBody = Body(a) / 1000f;
                 _downBody = Body(-up0) / 1000f;
                 _wristFromClip = 0f;
+                // the left hand's key pinch on the knob (the user's choice on 0.22.1) over the clip's own pinch
+                if (_left != null && SpinOf(_crankPart) is { } spin0)
+                {
+                    var knob0 = _clipCrank.TransformPoint(_knobLocal);
+                    float d0 = Vector3.Distance(_left.Hand.position, knob0);
+                    float on0 = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d0));
+                    var pole0 = Vector3.Lerp(_left.Lower.position, KnobPole(_left, spin0.CentreW, _clipCrank.position, _clipCrank.right), on0);
+                    PinchKnob(_left, _left.Hand.position, _left.Hand.rotation, pole0, spin0.CentreW, _clipCrank.position, _clipCrank.right, on0, _knobHalf,
+                        spin0, a, up0);
+                }
                 return;
             }
             var rod = _npcRod != null ? _npcRod : _clipRod;
@@ -2775,7 +2793,8 @@ namespace FishingSim.Game
                 float d = Vector3.Distance(lw, knob);
                 float onKnob = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d));
                 var lpole = Vector3.Lerp(_left.Lower.position, KnobPole(_left, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right), onKnob);
-                PinchKnob(_left, lw, _left.Hand.rotation, lpole, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right, onKnob, _knobHalf);
+                PinchKnob(_left, lw, _left.Hand.rotation, lpole, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right, onKnob, _knobHalf,
+                    SpinOf(_crankPart), a, up);
             }
         }
 
@@ -3145,8 +3164,19 @@ namespace FishingSim.Game
         /// times (the elbow follows the wrist). Blended with the clip by <paramref name="onKnob"/> (1 on the knob, 0 away).
         /// </summary>
         private void PinchKnob(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, Vector3 knob, Vector3 hub, Vector3 knobAxis,
-            float onKnob, float half)
+            float onKnob, float half, KnobSpin? spin = null, Vector3 rodAxis = default, Vector3 awayFromReel = default)
         {
+            if (spin != null && OldPinch)
+            {
+                spin.Pivot.localRotation = Quaternion.identity;
+                spin.Angle = 0f;
+                _keyOn = false;
+            }
+            else if (spin != null && rodAxis.sqrMagnitude > 1e-6f && awayFromReel.sqrMagnitude > 1e-6f)
+            {
+                KeyPinch(arm, wrist, rot, pole, spin, hub, rodAxis, awayFromReel, onKnob);
+                return;
+            }
             if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || onKnob <= 0.01f)
             {
                 _pinchIndex = _pinchThumb = -1f;
@@ -3207,6 +3237,451 @@ namespace FishingSim.Game
         }
 
         private float _pinchOn, _leftWrist;
+
+        // ------------------------------------------------------------------ the key pinch on the crank's knob
+
+        /// <summary>
+        /// The crank's knob on its own spindle (a factory reel's knob part, its KnobPivot): the knob's renderers moved
+        /// under a pivot that turns about the crank's axis through the knob, so a flat paddle stays in the hand as the
+        /// crank goes round (real knobs turn freely on their spindles). The paddle measured from its mesh in the pivot's
+        /// space: its middle, the face's normal and its width (both across the spindle), half its length along the
+        /// spindle, half its thickness and half its width.
+        /// </summary>
+        internal sealed class KnobSpin
+        {
+            public Transform Pivot = null!;
+            public Vector3 Centre, Face, Width, Half;
+            public float Angle;
+            public float Scale => Pivot.lossyScale.x;
+            public Vector3 CentreW => Pivot.TransformPoint(Centre);
+
+            /// <summary>Distance (m) from the paddle's surface, below 0 inside: a flat rectangle (along the spindle and
+            /// across) thickened by half the paddle's thickness, so its edges and ends are round as the foam's are.</summary>
+            public float Gap(Vector3 p)
+            {
+                var l = Pivot.InverseTransformPoint(p) - Centre;
+                float x = Mathf.Max(0f, Mathf.Abs(l.x) - Mathf.Max(0f, Half.x - Half.y));
+                float w = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(l, Width)) - Mathf.Max(0f, Half.z - Half.y));
+                float f = Vector3.Dot(l, Face);
+                return (Mathf.Sqrt(x * x + w * w + f * f) - Half.y) * Scale;
+            }
+        }
+
+        private static readonly Dictionary<Transform, KnobSpin?> Spins = new();
+
+        /// <summary>The crank's knob spindle (made once per crank); null for a reel without a knob of its own.</summary>
+        internal static KnobSpin? SpinOf(Transform? crank)
+        {
+            if (crank == null)
+                return null;
+            if (Spins.TryGetValue(crank, out var made) && (made == null || made.Pivot != null))
+                return made;
+            made = MakeSpin(crank);
+            Spins[crank] = made;
+            return made;
+        }
+
+        private static KnobSpin? MakeSpin(Transform crank)
+        {
+            if (ModelLibrary.Find(crank, "KnobPivot") is not { } kp || kp.parent != crank)
+                return null;
+            float knobR = new Vector2(kp.localPosition.y, kp.localPosition.z).magnitude;
+            if (knobR < 0.01f)
+                return null;
+            var toCrank = crank.worldToLocalMatrix;
+            var parts = new List<MeshRenderer>();
+            foreach (var r in crank.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.transform.parent != crank || r.GetComponent<MeshFilter>()?.sharedMesh is not { } mesh)
+                    continue;
+                var b = mesh.bounds;
+                var m = toCrank * r.transform.localToWorldMatrix;
+                float least = float.MaxValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = m.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                    least = Mathf.Min(least, new Vector2(c.y, c.z).magnitude);
+                }
+                if (least > 0.6f * knobR)
+                    parts.Add(r);
+            }
+            if (parts.Count == 0)
+                return null;
+            var pivot = new GameObject("KnobSpin").transform;
+            pivot.SetParent(crank, false);
+            pivot.localPosition = kp.localPosition;
+            pivot.localRotation = Quaternion.identity;
+            pivot.localScale = Vector3.one;
+            MeshFilter? best = null;
+            foreach (var r in parts)
+            {
+                r.transform.SetParent(pivot, true);
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf.sharedMesh.isReadable && (best == null || mf.sharedMesh.vertexCount > best.sharedMesh.vertexCount))
+                    best = mf;
+            }
+            var k = new KnobSpin { Pivot = pivot };
+            if (best == null)
+            {
+                // unreadable: the renderers' box, the face across the arm's radius
+                var b = parts[0].bounds;
+                k.Centre = pivot.InverseTransformPoint(b.center);
+                k.Face = Vector3.Cross(Vector3.right, new Vector3(0f, kp.localPosition.y, kp.localPosition.z).normalized).normalized;
+                k.Width = Vector3.Cross(k.Face, Vector3.right).normalized;
+                var e = pivot.InverseTransformVector(b.extents);
+                k.Half = new Vector3(Mathf.Abs(e.x), 0.0045f / k.Scale, 0.01f / k.Scale);
+            }
+            else
+            {
+                var to = pivot.worldToLocalMatrix * best.transform.localToWorldMatrix;
+                var verts = best.sharedMesh.vertices;
+                var pts = new Vector3[verts.Length];
+                double cyy = 0, czz = 0, cyz = 0, my = 0, mz = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    pts[i] = to.MultiplyPoint3x4(verts[i]);
+                    my += pts[i].y;
+                    mz += pts[i].z;
+                }
+                my /= pts.Length;
+                mz /= pts.Length;
+                foreach (var q in pts)
+                {
+                    cyy += (q.y - my) * (q.y - my);
+                    czz += (q.z - mz) * (q.z - mz);
+                    cyz += (q.y - my) * (q.z - mz);
+                }
+                float th = 0.5f * Mathf.Atan2((float)(2.0 * cyz), (float)(cyy - czz));
+                k.Width = new Vector3(0f, Mathf.Cos(th), Mathf.Sin(th));
+                k.Face = new Vector3(0f, -Mathf.Sin(th), Mathf.Cos(th));
+                var mid = new Vector3(0f, (float)my, (float)mz);
+                float wide = 0f;
+                foreach (var q in pts)
+                    wide = Mathf.Max(wide, Mathf.Abs(Vector3.Dot(q - mid, k.Width)));
+                float x0 = float.MaxValue, x1 = float.MinValue;
+                foreach (var q in pts)
+                    if (Mathf.Abs(Vector3.Dot(q - mid, k.Width)) > 0.6f * wide)
+                    {
+                        x0 = Mathf.Min(x0, q.x);
+                        x1 = Mathf.Max(x1, q.x);
+                    }
+                k.Centre = new Vector3((x0 + x1) * 0.5f, mid.y, mid.z);
+                float thick = 0f, width = 0f;
+                foreach (var q in pts)
+                    if (q.x >= x0 && q.x <= x1)
+                    {
+                        thick = Mathf.Max(thick, Mathf.Abs(Vector3.Dot(q - k.Centre, k.Face)));
+                        width = Mathf.Max(width, Mathf.Abs(Vector3.Dot(q - k.Centre, k.Width)));
+                    }
+                k.Half = new Vector3((x1 - x0) * 0.5f, thick, width);
+            }
+            Debug.Log($"ANGLER knob spindle on {crank.name}: {parts.Count} parts, the paddle's middle {Mm(k.Centre * k.Scale)} mm, " +
+                      $"half length {k.Half.x * k.Scale * 1000f:0.0}, thickness {k.Half.y * k.Scale * 2000f:0.0}, width {k.Half.z * k.Scale * 2000f:0.0} mm");
+            return k;
+        }
+
+        /// <summary>Turns the knob on its spindle so its face's normal lies as near <paramref name="want"/> as it can.</summary>
+        private static void SetSpin(KnobSpin k, Vector3 want)
+        {
+            var parent = k.Pivot.parent;
+            var axis = parent.rotation * Vector3.right;
+            var f0 = parent.rotation * k.Face;
+            var w = Vector3.ProjectOnPlane(want, axis);
+            if (w.sqrMagnitude < 1e-10f)
+                return;
+            // the face's own side always to the thumb (turned the other way up when nearer, the knob's frame flipped by
+            // half a turn and the hand seemed to jump 55 mm on it)
+            float a = Vector3.SignedAngle(f0, w, axis);
+            k.Angle = a;
+            k.Pivot.localRotation = Quaternion.AngleAxis(a, Vector3.right);
+        }
+
+        // the key pinch's tunables: the fingers' bends (deg at the three joints), the palm's tilt up, the thumb's pad
+        // (FISHSIM_KEY_* override them for the pose's tuning on a built game: x,y,z in degrees or a number)
+        private static readonly Vector3 KeyIndex = EnvV("FISHSIM_KEY_INDEX", new(40f, 55f, 25f)), KeyMiddle = EnvV("FISHSIM_KEY_MIDDLE", new(70f, 75f, 40f)),
+            KeyRing = EnvV("FISHSIM_KEY_RING", new(76f, 80f, 42f)), KeyLittle = EnvV("FISHSIM_KEY_LITTLE", new(80f, 82f, 42f));
+        private static readonly float KeyPalmUp = EnvF("FISHSIM_KEY_PALMUP", 0.45f), KeyPalmBack = EnvF("FISHSIM_KEY_PALMBACK", 1f);
+        private static readonly bool KeyRollOn = System.Environment.GetEnvironmentVariable("FISHSIM_KEY_ROLL") != "0";
+        private static readonly Vector3? KeyDirFixed = System.Environment.GetEnvironmentVariable("FISHSIM_KEY_DIR") is { Length: > 0 } ? EnvV("FISHSIM_KEY_DIR", Vector3.zero) : null;
+        private const float ThumbPad = 0.0075f;
+
+        private static Vector3 EnvV(string name, Vector3 fallback)
+        {
+            var v = System.Environment.GetEnvironmentVariable(name);
+            var parts = v?.Split(',');
+            if (parts is not { Length: 3 })
+                return fallback;
+            static float P(string x) => float.Parse(x, CultureInfo.InvariantCulture);
+            return new Vector3(P(parts[0]), P(parts[1]), P(parts[2]));
+        }
+
+        private static float EnvF(string name, float fallback) =>
+            System.Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? float.Parse(v, CultureInfo.InvariantCulture) : fallback;
+        private float _keyRoll;
+        private static readonly float[] KeyEase = { 1f, 1.1f, 0.9f, 1.2f, 0.8f, 1.3f, 0.7f, 0.6f };
+        private string _keyOtherWho = "";
+
+        /// <summary>Which finger segment came nearest the knob (the smoke's note).</summary>
+        public string KeyOtherWho => _keyOtherWho;
+
+        // the hand's line (in the crank's frame: out along its axis, up away from the reel, ahead towards the rod's tip),
+        // taken once from the forearm as it first holds the knob, then kept: the hand is fixed on the knob
+        private bool _keyDirTaken, _keyLogged;
+        private Vector3 _keyDir, _keyPalm;
+        private bool _keyRefTaken;
+        private Vector3 _keyRefAt;
+        private Quaternion _keyRefTurn;
+        private float _keyDriftMm, _keyDriftDeg, _keyFlex, _keyDev, _keyOther = float.MaxValue;
+
+        /// <summary>The key pinch this frame for the smoke: the thumb's pad and the index finger's side from the knob
+        /// (mm, below 0 inside), the other fingers' least clearance (mm), the wrist's flexion (+) / extension (-) and its
+        /// radial (+) / ulnar (-) deviation (deg), the hand's drift on the knob since <see cref="KeyReset"/> (mm, deg) and
+        /// how far the hand is on the knob (1 = held); Held false when not on a spindled knob.</summary>
+        public (bool Held, float Thumb, float Index, float Other, float Flex, float Dev, float DriftMm, float DriftDeg) KeyState =>
+            (_pinchOn > 0.999f && _keyOn, _pinchThumb, _pinchIndex, _keyOther * 1000f, _keyFlex, _keyDev, _keyDriftMm, _keyDriftDeg);
+
+        private bool _keyOn;
+        private Vector3 _keyKnob;
+
+        /// <summary>The knob's middle while the key pinch holds it (for the smoke's close-ups).</summary>
+        public Vector3? KeyKnob => _keyOn ? _keyKnob : null;
+
+        /// <summary>The smoke's before/after: the old fingertip pinch instead of the key pinch.</summary>
+        public static bool OldPinch;
+
+        /// <summary>Starts the drift's measure again (the next held frame is the reference).</summary>
+        public void KeyReset()
+        {
+            _keyRefTaken = false;
+            _keyDriftMm = _keyDriftDeg = 0f;
+        }
+
+        /// <summary>
+        /// The left hand on the crank's knob in a key pinch (the user's choice on 0.22.1, from photographs: a lateral
+        /// pinch): the flat knob between the thumb's pad, flat on its outer face, and the radial side of the curled index
+        /// finger's middle segment under it; the middle, ring and little fingers loosely curled under the index; the
+        /// hand round the knob from outside and a little under it, its back out and a little down, the wrist straight.
+        /// The hand is fixed on the knob: its turn constant in the crank's frame (the knob turning on its spindle under
+        /// the thumb as the crank goes round), so the elbow and the forearm carry it round the crank's circle.
+        /// Blended with the clip by <paramref name="onKnob"/>.
+        /// </summary>
+        private void KeyPinch(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, KnobSpin k, Vector3 hub, Vector3 rodAxis,
+            Vector3 awayFromReel, float onKnob)
+        {
+            _keyOn = false;
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || onKnob <= 0.01f)
+            {
+                _pinchIndex = _pinchThumb = -1f;
+                _pinchOn = 0f;
+                return;
+            }
+            foreach (var f in arm.Fingers)
+                Keep(f);
+            Keep(arm.ThumbFinger);
+            var crankAxis = k.Pivot.parent.rotation * Vector3.right;
+            var c = k.CentreW;
+            var outward = Vector3.Dot(c - hub, crankAxis) >= 0f ? crankAxis : -crankAxis;
+            var up = Vector3.ProjectOnPlane(awayFromReel, outward).normalized;
+            var fore = Vector3.Cross(up, outward);
+            if (Vector3.Dot(fore, rodAxis) < 0f)
+                fore = -fore;
+            if (!_keyDirTaken && onKnob > 0.999f)
+            {
+                // the forearm as the clip (and the elbow's pole) hold it on the knob
+                var d0 = (c - arm.Lower.position).normalized;
+                _keyDir = new Vector3(Vector3.Dot(d0, outward), Vector3.Dot(d0, up), Vector3.Dot(d0, fore));
+                // the palm towards the angler and a little up (the back of the hand out and a little down), as the body
+                // stands now: kept in the crank's frame from here on (the first person's rod stands steeper in its view
+                // than the world's: taken in the rod's frame the palm faced the ground there)
+                var p0 = Vector3.ProjectOnPlane(-transform.forward * KeyPalmBack + Vector3.up * KeyPalmUp, d0).normalized;
+                _keyPalm = new Vector3(Vector3.Dot(p0, outward), Vector3.Dot(p0, up), Vector3.Dot(p0, fore));
+                _keyDirTaken = true;
+                Debug.Log($"ANGLER key pinch {(FirstPerson ? "first person" : name)}: the hand's line {_keyDir.x:0.00} out, {_keyDir.y:0.00} up, {_keyDir.z:0.00} ahead");
+            }
+            var dirC = KeyDirFixed ?? (_keyDirTaken ? _keyDir : new Vector3(-0.8f, 0.2f, 0.55f));
+            var distal0 = (outward * dirC.x + up * dirC.y + fore * dirC.z).normalized;
+            var palmC = _keyDirTaken ? _keyPalm : new Vector3(0f, 0.45f, -1f);
+            var palmar0 = Vector3.ProjectOnPlane(outward * palmC.x + up * palmC.y + fore * palmC.z, distal0).normalized;
+            var t = arm.ThumbFinger;
+            var index = arm.Fingers[0];
+            float scale = k.Scale;
+            float forearm = Vector3.Distance(arm.Lower.position, arm.Hand.position);
+            var keyPole = c - distal0 * (forearm + 0.07f) + Vector3.down * 0.06f;
+            var handRest = arm.Hand.rotation;
+            var hand = handRest;
+            var face = up;
+            // the hand rolls about the knob's spindle with the knob (it turns freely on it: the hand stays fixed on the
+            // knob) to lie along the forearm: the wrist straight
+            for (int pass = 0; pass < 3; pass++)
+            {
+                var roll = Quaternion.AngleAxis(_keyRoll, outward);
+                var distal = roll * distal0;
+                var palmar = roll * palmar0;
+                arm.Hand.rotation = handRest;
+                var along = arm.Fingers[1].Bones[0].position - arm.Hand.position;
+                var palm = Palm(arm);
+                if (along.sqrMagnitude < 1e-10f)
+                    return;
+                hand = Quaternion.LookRotation(distal, palmar) * Quaternion.Inverse(Quaternion.LookRotation(along, palm)) * handRest;
+                arm.Hand.rotation = hand;
+                palm = Palm(arm);
+                Bend(index, palm, KeyIndex.x, KeyIndex.y, KeyIndex.z);
+                Bend(arm.Fingers[1], palm, KeyMiddle.x, KeyMiddle.y, KeyMiddle.z);
+                Bend(arm.Fingers[2], palm, KeyRing.x, KeyRing.y, KeyRing.z);
+                Bend(arm.Fingers[3], palm, KeyLittle.x, KeyLittle.y, KeyLittle.z);
+                // the thumb's side of the hand: the knob's face turned to it
+                var radial = Vector3.Cross(distal, palmar);
+                if (Vector3.Dot(radial, t.Bones[0].position - arm.Hand.position) < 0f)
+                    radial = -radial;
+                SetSpin(k, radial);
+                face = k.Pivot.rotation * k.Face;
+                if (Vector3.Dot(face, radial) < 0f)
+                    face = -face;
+                c = k.CentreW;
+                // the index finger's middle segment under the knob, its radial side on the knob's lower face: placed,
+                // then moved by what its nearest point still lacks (the segment slants across the face)
+                var m = Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, 0.5f);
+                var target = arm.Hand.position + (c - face * (FingerRadius[1] + k.Half.y * scale) - m);
+                Reach(arm, Vector3.Lerp(wrist, target, onKnob), Quaternion.Slerp(rot, hand, onKnob), Vector3.Lerp(pole, keyPole, onKnob));
+                for (int fix = 0; fix < 6; fix++)
+                {
+                    float gap = float.MaxValue, first = float.MaxValue;
+                    for (int i = 0; i <= 4; i++)
+                    {
+                        gap = Mathf.Min(gap, k.Gap(Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, i / 4f)) - FingerRadius[1]);
+                        first = Mathf.Min(first, k.Gap(Vector3.Lerp(index.Bones[0].position, index.Bones[1].position, i / 4f)) - FingerRadius[0]);
+                    }
+                    var slide = Vector3.zero;
+                    if (first < 0f)
+                    {
+                        // the knob in the crook between the first and the middle segment: the hand back from it
+                        var seg = Vector3.ProjectOnPlane(index.Bones[2].position - index.Bones[1].position, face).normalized;
+                        slide = -seg * (-first * 1.4f + 0.0002f);
+                    }
+                    if (Mathf.Abs(gap) < 1e-4f && slide == Vector3.zero)
+                        break;
+                    target += face * gap + slide;
+                    Reach(arm, Vector3.Lerp(wrist, target, onKnob), Quaternion.Slerp(rot, hand, onKnob), Vector3.Lerp(pole, keyPole, onKnob));
+                }
+                // the roll that lays the hand along the forearm the arm took
+                var faNow = arm.Hand.position - arm.Lower.position;
+                var pd = Vector3.ProjectOnPlane(distal0, outward);
+                var pf = Vector3.ProjectOnPlane(faNow, outward);
+                if (!KeyRollOn || pd.sqrMagnitude < 1e-6f || pf.sqrMagnitude < 1e-6f || onKnob < 0.999f)
+                    break;
+                float want = Vector3.SignedAngle(pd, pf, outward);
+                if (Mathf.Abs(Mathf.DeltaAngle(want, _keyRoll)) < 0.05f)
+                    break;
+                _keyRoll = want;
+            }
+            // the middle, ring and little fingers curled loosely under the index, stopped by the knob
+            {
+                var palm = Palm(arm);
+                var cw = k.CentreW;
+                var ax = k.Pivot.rotation * Vector3.right * (k.Half.x * scale);
+                var wd = k.Pivot.rotation * k.Width * (Mathf.Max(0f, k.Half.z - k.Half.y) * scale);
+                float r = k.Half.y * scale;
+                _solidCount = 0;
+                _solids[_solidCount++] = new Solid(cw + wd - ax, cw + wd + ax, r);
+                _solids[_solidCount++] = new Solid(cw - wd - ax, cw - wd + ax, r);
+                _solids[_solidCount++] = new Solid(cw - ax, cw + ax, r);
+                var bends = new[] { KeyMiddle, KeyRing, KeyLittle };
+                for (int fi = 1; fi < 4; fi++)
+                {
+                    var f = arm.Fingers[fi];
+                    var want = bends[fi - 1];
+                    // curled loosely under the index; where that bend would enter the knob, the nearest that does not
+                    foreach (float u in KeyEase)
+                    {
+                        Bend(f, palm, want.x * u, want.y * u, want.z * u);
+                        if (Clearance(f, 0) >= 0f)
+                            break;
+                    }
+                }
+            }
+            // the thumb's pad flat on the knob's outer face, its tip a little past the middle
+            float distalLen = Vector3.Distance(t.Bones[2].position, t.Bones[3].position);
+            var tb = Vector3.ProjectOnPlane(t.Bones[0].position - c, face).normalized;
+            float press = k.Half.y * scale + ThumbPad;
+            for (int fix = 0; fix < 4; fix++)
+            {
+                var lift = face * press;
+                PadThumb(t, c + lift + tb * (distalLen * 0.65f), c + lift - tb * (distalLen * 0.35f), -face);
+                float tg = float.MaxValue;
+                for (int i = 0; i <= 4; i++)
+                    tg = Mathf.Min(tg, k.Gap(Vector3.Lerp(t.Bones[2].position, t.Bones[3].position, i / 4f)) - ThumbPad);
+                if (Mathf.Abs(tg) < 1e-4f)
+                    break;
+                press -= tg;
+            }
+            if (onKnob < 0.999f)
+            {
+                foreach (var f in arm.Fingers)
+                    Blend(f, onKnob);
+                Blend(t, onKnob);
+            }
+            // the measures: contacts, the other fingers' clearance, the wrist, the hand's drift on the knob
+            float idx = float.MaxValue, thumb = float.MaxValue, other = float.MaxValue;
+            _keyOtherWho = "";
+            for (int i = 0; i <= 4; i++)
+            {
+                float u = i / 4f;
+                idx = Mathf.Min(idx, k.Gap(Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, u)) - FingerRadius[1]);
+                thumb = Mathf.Min(thumb, k.Gap(Vector3.Lerp(t.Bones[2].position, t.Bones[3].position, u)) - ThumbPad);
+            }
+            for (int fi = 0; fi < 4; fi++)
+                for (int sg = 0; sg < 3; sg++)
+                {
+                    if (fi == 0 && sg == 1)
+                        continue;
+                    var f = arm.Fingers[fi];
+                    for (int i = 0; i <= 3; i++)
+                    {
+                        float g0 = k.Gap(Vector3.Lerp(f.Bones[sg].position, f.Bones[sg + 1].position, i / 3f)) - FingerRadius[sg];
+                        if (g0 < other)
+                            (other, _keyOtherWho) = (g0, $"finger {fi} segment {sg}");
+                    }
+                }
+            _pinchIndex = idx * 1000f;
+            _pinchThumb = thumb * 1000f;
+            _keyOther = other;
+            _pinchOn = onKnob;
+            _keyOn = true;
+            _keyKnob = c;
+            var fa = (arm.Hand.position - arm.Lower.position).normalized;
+            var hd = (arm.Fingers[1].Bones[0].position - arm.Hand.position).normalized;
+            var ep = Vector3.ProjectOnPlane(Palm(arm), fa).normalized;
+            var er = Vector3.Cross(fa, ep);
+            if (Vector3.Dot(er, t.Bones[0].position - arm.Hand.position) < 0f)
+                er = -er;
+            _keyFlex = Mathf.Atan2(Vector3.Dot(hd, ep), Vector3.Dot(hd, fa)) * Mathf.Rad2Deg;
+            _keyDev = Mathf.Atan2(Vector3.Dot(hd, er), Vector3.Dot(hd, fa)) * Mathf.Rad2Deg;
+            _leftWrist = WristBend(arm);
+            _leftAxis = Vector3.Angle(arm.Hand.position - arm.Lower.position, -outward);
+            if (onKnob > 0.999f && !_keyLogged)
+            {
+                _keyLogged = true;
+                Vector3 C(Vector3 v) => new Vector3(Vector3.Dot(v, outward), Vector3.Dot(v, up), Vector3.Dot(v, fore));
+                var hdN = (arm.Fingers[1].Bones[0].position - arm.Hand.position).normalized;
+                Debug.Log($"ANGLER key pinch {(FirstPerson ? "first person" : name)} held (out, up, ahead): hand {C(hdN):F2}, palm {C(Palm(arm)):F2}, face {C(face):F2}, " +
+                          $"thumb tip {C(t.Bones[3].position - c) * 1000f:F0} mm, index middle {C(Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, 0.5f) - c) * 1000f:F0} mm, " +
+                          $"wrist {C(arm.Hand.position - c) * 1000f:F0} mm, elbow {C(arm.Lower.position - c) * 1000f:F0} mm, world up {C(Vector3.up):F2}, roll {_keyRoll:0} deg");
+            }
+            if (onKnob > 0.999f)
+            {
+                var at = k.Pivot.InverseTransformPoint(arm.Hand.position) * scale;
+                var turn = Quaternion.Inverse(k.Pivot.rotation) * arm.Hand.rotation;
+                if (!_keyRefTaken)
+                {
+                    (_keyRefAt, _keyRefTurn, _keyRefTaken) = (at, turn, true);
+                }
+                else
+                {
+                    _keyDriftMm = Mathf.Max(_keyDriftMm, Vector3.Distance(at, _keyRefAt) * 1000f);
+                    _keyDriftDeg = Mathf.Max(_keyDriftDeg, Quaternion.Angle(turn, _keyRefTurn));
+                }
+            }
+        }
 
         private string LeftFingers()
         {

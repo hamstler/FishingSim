@@ -847,11 +847,42 @@ namespace FishingSim.Game
             // the hand holding the rod stays still on it in every animation): drift from the grip, first person and world
             var gripWatch = new float[4];
             bool gripWatching = true;
+            // the left hand's key pinch on the knob (the user's choice on 0.22.1), first person [0] and world [1]: the
+            // thumb's and the index finger's contact (mm), the other fingers' clearance, the wrist, held frames
+            var keyFrames = new int[2];
+            var keyLo = new[] { new float[4], new float[4] };
+            var keyHi = new[] { new float[4], new float[4] };
+            for (int b = 0; b < 2; b++)
+                for (int q = 0; q < 4; q++)
+                {
+                    keyLo[b][q] = float.MaxValue;
+                    keyHi[b][q] = float.MinValue;
+                }
+            var keyOther = new[] { float.MaxValue, float.MaxValue };
+            first.KeyReset();
+            world.KeyReset();
             IEnumerator WatchGrip()
             {
                 while (gripWatching)
                 {
                     yield return new WaitForEndOfFrame();
+                    for (int b = 0; b < 2; b++)
+                    {
+                        var body = b == 0 ? first : world;
+                        if (b == 1 && !world.gameObject.activeInHierarchy)
+                            continue;
+                        var ks = body.KeyState;
+                        if (!ks.Held || AnglerMotion.OldPinch)
+                            continue;
+                        keyFrames[b]++;
+                        var vals = new[] { ks.Thumb, ks.Index, ks.Flex, ks.Dev };
+                        for (int q = 0; q < 4; q++)
+                        {
+                            keyLo[b][q] = Mathf.Min(keyLo[b][q], vals[q]);
+                            keyHi[b][q] = Mathf.Max(keyHi[b][q], vals[q]);
+                        }
+                        keyOther[b] = Mathf.Min(keyOther[b], ks.Other);
+                    }
                     var (fm, fd) = first.GripDrift();
                     var (wm, wd) = world.GripDrift();
                     if (fm >= 0f) { gripWatch[0] = Mathf.Max(gripWatch[0], fm); gripWatch[1] = Mathf.Max(gripWatch[1], fd); }
@@ -948,10 +979,17 @@ namespace FishingSim.Game
                 Rod.SmokeReel = false;
                 float stopped = Rod.CrankAngle;
                 yield return Wait(1.6f);
-                bool leftIn = InFrame(eye, first.LeftHandPoint);
-                Debug.Log($"SMOKE view3 1p waiting: crank {stopped:0.00} -> {Rod.CrankAngle:0.00} rad, left hand {Vp(eye, first.LeftHandPoint)}, fingers {first.KnobGapMm:0} mm from the knob");
+                // the hand at its pinch on the knob (the key pinch holds the wrist lower, under the reel: the user's photographs)
+                bool leftIn = InFrame(eye, first.LeftKnucklePoint);
+                Debug.Log($"SMOKE view3 1p waiting: crank {stopped:0.00} -> {Rod.CrankAngle:0.00} rad, left hand {Vp(eye, first.LeftHandPoint)} (pinch {Vp(eye, first.LeftKnucklePoint)}), fingers {first.KnobGapMm:0} mm from the knob");
                 yield return AnglerShot("view_1p_waiting_knob");
                 yield return HandZoomShot("view_1p_waiting_hand", first);
+                yield return KeyShot("view_1p_key_hold", first);
+                Rod.SmokeReel = true;
+                yield return Wait(0.3f);
+                yield return KeyShot("view_1p_key_reel", first);
+                Rod.SmokeReel = false;
+                yield return Wait(0.3f);
                 if (!leftIn || first.KnobGapMm > 45f)
                     Fail($"first person waiting: the left hand off the knob or out of the frame ({first.KnobGapMm:0} mm)");
 
@@ -1036,6 +1074,12 @@ namespace FishingSim.Game
                     Fail("third person: the hands or the reel out of the frame");
                 yield return CheckLine("third person waiting");
                 yield return AnglerShot("view_3p_waiting");
+                yield return KeyShot("view_3p_key_hold", world);
+                Rod.SmokeReel = true;
+                yield return Wait(0.3f);
+                yield return KeyShot("view_3p_key_reel", world);
+                Rod.SmokeReel = false;
+                yield return Wait(0.3f);
                 // the camera goes round the angler; he stays turned to his float
                 float bodyYaw = Player.transform.eulerAngles.y;
                 var orbit = Player.Orbit;
@@ -1189,6 +1233,29 @@ namespace FishingSim.Game
                 yield return AnglerShot("view_help");
                 Help(false);
                 gripWatching = false;
+                for (int b = 0; b < 2; b++)
+                {
+                    var body = b == 0 ? first : world;
+                    var ks = body.KeyState;
+                    string who = b == 0 ? "first person" : "world body";
+                    Debug.Log($"SMOKE view3 key pinch {who}: {keyFrames[b]} held frames (nearest other: {body.KeyOtherWho}), thumb {keyLo[b][0]:0.00}..{keyHi[b][0]:0.00} mm, " +
+                              $"index side {keyLo[b][1]:0.00}..{keyHi[b][1]:0.00} mm, other fingers at least {keyOther[b]:0.00} mm, " +
+                              $"wrist flexion {keyLo[b][2]:0}..{keyHi[b][2]:0} deg, deviation {keyLo[b][3]:0}..{keyHi[b][3]:0} deg, " +
+                              $"drift on the knob {ks.DriftMm:0.000} mm {ks.DriftDeg:0.000} deg");
+                    if (keyFrames[b] == 0)
+                    {
+                        Fail($"{who}: the left hand never held the knob in the key pinch");
+                        continue;
+                    }
+                    if (keyLo[b][0] < -0.3f || keyHi[b][0] > 1f || keyLo[b][1] < -0.3f || keyHi[b][1] > 1f)
+                        Fail($"{who}: the key pinch's contact off (thumb {keyLo[b][0]:0.0}..{keyHi[b][0]:0.0}, index {keyLo[b][1]:0.0}..{keyHi[b][1]:0.0} mm; limit 0..1 mm)");
+                    if (keyOther[b] < -0.3f)
+                        Fail($"{who}: a finger inside the knob ({keyOther[b]:0.0} mm)");
+                    if (keyLo[b][2] < -60f || keyHi[b][2] > 70f || keyLo[b][3] < -35f || keyHi[b][3] > 20f)
+                        Fail($"{who}: the left wrist out of its range (flexion {keyLo[b][2]:0}..{keyHi[b][2]:0}, deviation {keyLo[b][3]:0}..{keyHi[b][3]:0} deg)");
+                    if (ks.DriftMm > 1f || ks.DriftDeg > 1f)
+                        Fail($"{who}: the left hand moves on the knob ({ks.DriftMm:0.00} mm, {ks.DriftDeg:0.00} deg)");
+                }
                 Debug.Log($"SMOKE view3 right grip on the rod through every pose and change: first person {gripWatch[0]:0.000} mm {gripWatch[1]:0.000} deg, world body {gripWatch[2]:0.000} mm {gripWatch[3]:0.000} deg (limit 1 mm, 1 deg)");
                 if (gripWatch[0] > 1f || gripWatch[1] > 1f || gripWatch[2] > 1f || gripWatch[3] > 1f)
                     Fail("the right hand moves on the rod between the animations");
@@ -1240,6 +1307,51 @@ namespace FishingSim.Game
         }
 
         private static readonly System.Collections.Generic.HashSet<bool> _skinMeshDumped = new();
+
+        /// <summary>
+        /// The left hand on the knob from close ahead on its left (the framing of the user's photograph), first with the
+        /// old fingertip pinch (name_before) then with the key pinch (name): <paramref name="body"/>'s knob; the first
+        /// person's body is drawn in that camera too (AnglerMotion.AlsoOwnCamera).
+        /// </summary>
+        private IEnumerator KeyShot(string name, AnglerMotion body)
+        {
+            var main = Camera.main;
+            if (main == null)
+                yield break;
+            var cam = new GameObject("KeyCloseUp").AddComponent<Camera>();
+            cam.depth = main.depth + 5f;
+            cam.cullingMask = main.cullingMask;
+            cam.nearClipPlane = 0.01f;
+            cam.fieldOfView = 30f;
+            cam.allowHDR = true;
+            if (body.FirstPerson)
+                AnglerMotion.AlsoOwnCamera = cam;
+            foreach (bool old in new[] { true, false })
+            {
+                AnglerMotion.OldPinch = old;
+                for (int f = 0; f < 4; f++)
+                {
+                    yield return null;
+                    var knob = body.KeyKnob ?? (body.FirstPerson ? Rod.GripLeft.position : body.LeftHandPoint ?? Rod.GripLeft.position);
+                    var from = knob - Player.transform.right * 0.2f + Player.transform.forward * 0.26f + Vector3.up * 0.08f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(knob - from, Vector3.up));
+                }
+                yield return AnglerShot(old ? name + "_before" : name);
+            }
+            // the key pinch also from the knob's end (out along the crank's axis) and from above
+            var k0 = body.KeyKnob ?? Rod.GripLeft.position;
+            foreach (var (view, from) in new[] { ("_end", k0 - Player.transform.right * 0.3f + Vector3.up * 0.03f), ("_top", k0 + Vector3.up * 0.3f + Player.transform.forward * 0.04f) })
+            {
+                cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(k0 - from, view == "_top" ? Player.transform.forward : Vector3.up));
+                for (int f = 0; f < 3; f++)
+                    yield return null;
+                yield return AnglerShot(name + view);
+            }
+            AnglerMotion.OldPinch = false;
+            AnglerMotion.AlsoOwnCamera = null;
+            Destroy(cam.gameObject);
+            yield return null;
+        }
 
         private static IEnumerator AnglerShot(string name)
         {
