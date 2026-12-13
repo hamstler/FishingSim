@@ -270,7 +270,7 @@ namespace FishingSim.Game
                 var first = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(first, $"gearcast_{n}_1p");
                 Destroy(first);
-                Player.SetThirdPerson(true);
+                Player.ThirdPersonAllowed = true; Player.SetThirdPerson(true);
                 for (int i = 0; i < 40; i++)
                     yield return null;
                 yield return new WaitForEndOfFrame();

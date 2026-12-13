@@ -126,6 +126,16 @@ namespace FishingSim.Game
         public GroundbaitSpots Groundbait { get; } = new();
         /// <summary>The fish taken from each place: a swim fished hard goes quiet for a few hours.</summary>
         public SwimPressure Swim { get; } = new();
+
+        /// <summary>The other anglers' rigs in the water now and their names (Anglers fills it every frame): a cast landing
+        /// in someone else's swim spooks it and earns a word (OtherAnglers.Crowding).</summary>
+        public static readonly List<(Vector3 At, string Name)> OtherFloats = new();
+
+        /// <summary>An angler by the water landed a fish there: the swim counts it fished (as the player's catches).</summary>
+        public void OtherAnglerCaught(Vector3 at) => Swim.Add(at.x, at.z, Profile.Clock + 1f);
+
+        /// <summary>The last cast landed in another angler's swim (the HUD's word, the smoke).</summary>
+        public bool CrowdingAngler { get; private set; }
         /// <summary>Where a shoaling fish was caught, its shoal is still about for a while.</summary>
         public Shoals Shoal { get; } = new();
         private Vector3 _hookedAt;
@@ -459,7 +469,7 @@ namespace FishingSim.Game
         /// body's rod frame <paramref name="frame"/>, ending at its tip <paramref name="tip"/>, and the line out from the
         /// tip moved onto that tip, the move fading to nothing at the float. Null: the line as this rod holds it.
         /// </summary>
-        public void ShowLineFor(Transform? frame, Vector3? tip)
+        public void ShowLineFor(Transform? frame, Vector3? tip, IReadOnlyList<Transform>? guides = null)
         {
             if (frame == null || tip is not { } t || _frame == null || _tip == null)
             {
@@ -475,9 +485,42 @@ namespace FishingSim.Game
             }
             if (_inRodLine != null && _inRodLine.gameObject.activeSelf)
             {
-                _inRodLine.Warp(map, t - map.MultiplyPoint3x4(_tip.position), false);
+                if (guides is { Count: > 0 } && _inRodReelPoints > 0)
+                {
+                    // that body's rod bends as its clip bends it (TPP, Codex on 0.22.1: carried over rigidly the line ran
+                    // straight from the reel to the tip, centimetres off the bent blank's guides): the reel's points
+                    // carried with the rod's frame (the reel does not bend), then that rod's own guides and tip
+                    int n = 0;
+                    for (int i = 0; i < _inRodReelPoints && n < _inRodTwin.Length - 1; i++)
+                        _inRodTwin[n++] = map.MultiplyPoint3x4(_inRod[i]);
+                    for (int i = 0; i < guides.Count && n < _inRodTwin.Length - 1; i++)
+                        if (guides[i] != null)
+                            _inRodTwin[n++] = guides[i].position;
+                    _inRodTwin[n++] = t;
+                    _inRodLine.WarpTo(_inRodTwin, n);
+                }
+                else
+                    _inRodLine.Warp(map, t - map.MultiplyPoint3x4(_tip.position), false);
                 _inRodLine.ShowFor(false);
             }
+        }
+
+        // the line inside the rod for another body's rod (ShowLineFor), and how many of LinePath's points are the reel's
+        private Vector3[] _inRodTwin = new Vector3[40];
+        private int _inRodReelPoints;
+
+        /// <summary>The smoke: the blank bent as by this load (kg) whatever the line does; null = the game's.</summary>
+        public float? SmokeLoadKg { get; set; }
+
+        /// <summary>The smoke: the line inside the rod as the camera being drawn sees it, its greatest distance (mm) from
+        /// that rod's guides (the game rod's own, or <paramref name="otherGuides"/> while another body's rod is shown);
+        /// -1 without the line or guides.</summary>
+        public float InRodGuideMissMm(IReadOnlyList<Transform>? otherGuides)
+        {
+            if (_inRodLine == null || !_inRodLine.gameObject.activeSelf)
+                return -1f;
+            var rings = _inRodLine.TwinShown ? otherGuides : (_modelGuides.Count > 0 ? _modelGuides : _guides);
+            return rings is { Count: > 0 } ? _inRodLine.WorstMiss(rings) * 1000f : -1f;
         }
 
         /// <summary>Where <see cref="ShowLineFor"/> starts the line out of the tip for that body (the trace's T0).</summary>
@@ -534,6 +577,105 @@ namespace FishingSim.Game
         // behind the camera, and at a full charge the hands and the reel left the frame with the rod (the user's play
         // test: only the lake showed); the rod still goes back over the head
         private static readonly Vector3 CastHandsUp = new(0.06f, 0.08f, 0.02f);
+
+        // ------------------------------------------------------------------ the arm lifting the rod
+        // The user on 0.22.2: with the one fixed grip the cast must come from the whole arm, so the wrist does not break.
+        // The rod's lift (the cast's charge, the strike, the pump) turns it about the camera's right axis as before, but
+        // round the angler's joints instead of round its own root: a little about the wrist, then about the elbow (the
+        // forearm swings up), the rest about the shoulder (the whole arm rises), so the hand keeps its bend against the
+        // forearm but for the wrist's share. The joints are the right arm's at rest in the camera's frame
+        // (AnglerMotion.SetArmRest); the body's arm reaches the hand with its elbow at ArmElbowTarget (the resting elbow
+        // turned with the rod). The arm's angle is split LiftElbowShare about the elbow, the rest about the shoulder; the wrist takes at most
+        // LiftWristMax degrees (the user on 0.22.2: "przy podniesieniu ręki możesz rozsądkowo dostosować nadgarstek": the
+        // lift cocks the wrist from its rest, about 22 deg ulnar, by up to 30 deg, still 12 deg inside the radial limit).
+        // In first person the hand must stay in the view (the user on 0.22: at a full charge the hands
+        // left the frame and only the lake showed): the arm turns only as far as the hand stays inside the camera's frame
+        // (ArmFrameMargin, at least ArmFrameDepth ahead), so a full charge takes the rod back less than CastBack when the
+        // frame runs out (ArmLiftShown says how far).
+        /// <summary>Degrees the rod is carried up in the fight when not lifted (first person: the hands and the reel higher).</summary>
+        private const float FightCarry = 10f;
+
+        /// <summary>The wrist's share of a lift (the rest is the arm's; the wrist takes more only when the frame stops the arm).
+        /// None since 0.22.3 (the user: "the shirt goes through the rod" lifting it): the wrist cocked ulnar turned the butt
+        /// from 33 deg off the forearm to 7, through the sleeve, and the wrist to 69-77 % of its range; the arm lifts the rod
+        /// with the grip as it is.</summary>
+        private const float LiftWristShare = 0f;
+        private const float LiftElbowShare = 0.6f, LiftWristMax = 0f, ArmFrameMargin = 0.04f, ArmFrameDepth = 0.22f;
+        private Vector3 _armShoulder;
+        private bool _armKnown, _armLogged;
+        private float _liftShown;
+
+        /// <summary>Where the right elbow goes for the rod's lift now (world; null at rest or without the arm's joints).</summary>
+        public Vector3? ArmElbowTarget { get; private set; }
+
+        /// <summary>The rod's lift asked for now, degrees (negative = up), as eased; what the arm and the wrist gave it.</summary>
+        public float LiftNow => _liftShown;
+        public float ArmLiftShown { get; private set; }
+        public static float LiftWristLimit => LiftWristMax;
+
+        /// <summary>The right arm's joints at rest (world), from the angler's first-person body; kept in the camera's frame.</summary>
+        public void SetArmRest(Vector3 shoulder, Vector3 elbow, Vector3 wrist)
+        {
+            if (_rodRoot == null || _rodRoot.parent == null || Mathf.Abs(_liftShown) > 0.5f)
+                return;
+            var p = _rodRoot.parent;
+            _armShoulder = p.InverseTransformPoint(shoulder);
+            _armElbow = p.InverseTransformPoint(elbow);
+            _armWrist = p.InverseTransformPoint(wrist);
+            _armKnown = true;
+            if (!_armLogged)
+            {
+                _armLogged = true;
+                var cam = p.GetComponent<Camera>();
+                Debug.Log($"ARM lift: camera-local shoulder {_armShoulder:F3} elbow {_armElbow:F3} wrist {_armWrist:F3} rod root {_framePos:F3}, fov {(cam != null ? cam.fieldOfView : 0f):0}");
+            }
+        }
+
+        private Vector3 _armElbow, _armWrist;
+
+        private static Vector3 TurnAbout(Vector3 p, Vector3 about, float deg) => about + Quaternion.AngleAxis(deg, Vector3.right) * (p - about);
+
+        private void ArmLift(float lift)
+        {
+            var parent = _rodRoot.parent;
+            var cam = parent.GetComponent<Camera>();
+            var shoulderNow = _armShoulder;
+            var restRoot = _framePos;
+            float sign = lift < 0f ? -1f : 1f, want = Mathf.Abs(lift);
+            // the arm's share: all but the wrist's LiftWristShare of the lift (at most LiftWristMax), but only while the
+            // hand stays in view (a small lift went all to the wrist while the wrist could take 30 deg: smoke g)
+            float WristOf(float arm) => Mathf.Min(want - arm, LiftWristMax);
+            Vector3 HandAt(float arm)
+            {
+                float e = arm * LiftElbowShare * sign, sh = arm * sign - e;
+                return TurnAbout(TurnAbout(_armWrist, _armElbow, e), shoulderNow, sh);
+            }
+            bool Visible(float arm)
+            {
+                if (cam == null)
+                    return true;
+                var v = cam.WorldToViewportPoint(parent.TransformPoint(HandAt(arm)));
+                return v.z > ArmFrameDepth && v.x > ArmFrameMargin && v.x < 1f - ArmFrameMargin && v.y > ArmFrameMargin && v.y < 1f - ArmFrameMargin;
+            }
+            float armWant = want - Mathf.Min(want * LiftWristShare, LiftWristMax), arm = armWant;
+            if (!Visible(arm))
+            {
+                float lo = 0f, hi = arm;
+                for (int i = 0; i < 10; i++)
+                {
+                    float mid = 0.5f * (lo + hi);
+                    if (Visible(mid)) lo = mid; else hi = mid;
+                }
+                arm = lo;
+            }
+            float wristDeg = WristOf(arm) * sign, elbowDeg = arm * LiftElbowShare * sign, shoulderDeg = arm * sign - elbowDeg;
+            float total = wristDeg + elbowDeg + shoulderDeg;
+            var root = TurnAbout(TurnAbout(TurnAbout(restRoot, _armWrist, wristDeg), _armElbow, elbowDeg), shoulderNow, shoulderDeg);
+            _rodRoot.localPosition = root;
+            _rodRoot.localRotation = Quaternion.AngleAxis(total, Vector3.right) * _frameTurn;
+            ArmLiftShown = total;
+            ArmElbowTarget = Mathf.Abs(total) > 0.05f ? parent.TransformPoint(TurnAbout(_armElbow, shoulderNow, shoulderDeg)) : null;
+        }
 
         private Quaternion RestTurn(float lift) => _framed ? Quaternion.Euler(lift, 0f, 0f) * _frameTurn : RigRest(lift);
         private string _shownRod = "", _shownReel = "", _shownRodItem = "", _shownReelItem = "";
@@ -1518,6 +1660,7 @@ namespace FishingSim.Game
             }
             else
                 into[n++] = exit.position;
+            _inRodReelPoints = n;
             var guides = _modelGuides.Count > 0 ? _modelGuides : _guides;
             foreach (var g in guides)
                 if (n < into.Length - 1)
@@ -1990,6 +2133,8 @@ namespace FishingSim.Game
         /// </summary>
         public float BendLoad()
         {
+            if (SmokeLoadKg is { } forced)
+                return forced;
             if (State == RodState.Fight && Fight != null)
                 return Fight.Tension;
             if (State is RodState.Idle or RodState.Charging)
@@ -2162,6 +2307,17 @@ namespace FishingSim.Game
                 WaterRipples.Splash(p, Method == FishingMethod.Bottom ? 0.22f : 0.12f, Mathf.Clamp(0.01f + TackleWeightKg * 0.6f, 0.012f, 0.06f));
                 // the splash frightens the fish round it (less in rain and wind)
                 Disturbance.Add(Disturbance.Splash(Method, TackleWeightKg * 1000f, DepthHere) * NoiseMasking);
+                // in someone else's swim: their fish spooked, and a word from them
+                CrowdingAngler = false;
+                foreach (var (at, who) in OtherFloats)
+                    if (FishingSim.Core.Methods.OtherAnglers.Crowds(Vector2.Distance(new Vector2(at.x, at.z), new Vector2(p.x, p.z))))
+                    {
+                        CrowdingAngler = true;
+                        Disturbance.Add(0.25f);
+                        Said?.Invoke(string.IsNullOrEmpty(who) ? "To łowisko innego wędkarza: rzucasz mu prawie na spławik."
+                            : $"{who}: „Hej, to moje łowisko! Rzucasz mi prawie na spławik.”");
+                        break;
+                    }
                 Lure = Method == FishingMethod.Spinning && Bait != null
                     ? new LureMotion(FishingSim.Core.Methods.Method.FamilyOf(Bait.AffinityAs), LureTuning.From(Bait))
                     : null;
@@ -2220,6 +2376,9 @@ namespace FishingSim.Game
 
         /// <summary>Held by the smoke test: the cast button held (charging); let go, the rod swings and casts.</summary>
         public bool SmokeCharge { get; set; }
+
+        /// <summary>The smoke: the rod lifted as by the right mouse button (the pump in the fight).</summary>
+        public bool SmokeLift { get; set; }
 
         /// <summary>The cast's forward swing is under way (the smoke test photographs it).</summary>
         public bool Swinging => _swing >= 0f;
@@ -2522,9 +2681,26 @@ namespace FishingSim.Game
                 _lineLength = tipDistance;
             }
 
+            // a panel over the view (the F1 card, the map, the journal, the pause menu): no bite comes and one under way lets
+            // the bait go untouched (Codex on 0.22.1: a bite under the help card took a worm the angler never saw)
+            if (Blocked && State is RodState.Nibble or RodState.Bite)
+            {
+                _tilt = 0f;
+                _run = 0f;
+                _dip = 0f;
+                Species = null;
+                NewBiteTimer();
+                Set(RodState.Waiting);
+                return;
+            }
             // the bite clock runs while the bait waits (a lure only while it is drawn)
             if (State == RodState.Waiting)
             {
+                if (Blocked)
+                {
+                    _dip = Mathf.MoveTowards(_dip, 0f, dt * 3f);
+                    return;
+                }
                 if (Method == FishingMethod.Spinning && Lure != null && Rod != null)
                     // the lure's play drives the bite clock: its quality, a falling jig, the flash after a twitch, the colours
                     _biteTimer -= dt * Lure.BitePace * FishingSim.Core.Methods.Method.LureRodMatch(Rod.Kind) * 2f * ConditionPace * LureAppeal;
@@ -3136,13 +3312,23 @@ namespace FishingSim.Game
             // first quarter second so a quick click still shows the rod going back
             float charge = State == RodState.Charging && _swing < 0f
                 ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f * Mathf.Clamp01(_stateTime / 0.25f))) : 0f;
-            Lifting = Input.GetMouseButton(1) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
+            Lifting = (Input.GetMouseButton(1) || SmokeLift) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
             float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
-                : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift) : 0f;
+                : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift)
+                // in the fight the rod is carried a little higher by the whole arm (smoke f: reeling in the fight the left
+                // hand's knuckles sat under the frame's edge half of each turn of the crank)
+                : State == RodState.Fight ? -FightCarry : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
-            _rodRoot.localRotation = Quaternion.Slerp(_rodRoot.localRotation, RestTurn(lift), 1f - Mathf.Exp(-dt * rate));
-            if (_framed)
-                _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
+            _liftShown = Mathf.Lerp(_liftShown, lift, 1f - Mathf.Exp(-dt * rate));
+            if (_framed && _armKnown)
+                ArmLift(_liftShown);
+            else
+            {
+                _rodRoot.localRotation = Quaternion.Slerp(_rodRoot.localRotation, RestTurn(lift), 1f - Mathf.Exp(-dt * rate));
+                if (_framed)
+                    _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
+                ArmElbowTarget = null;
+            }
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
             bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) && _mouseArmed || SmokeReel) && !Blocked;
@@ -3305,6 +3491,7 @@ namespace FishingSim.Game
                 ropeLength = Mathf.Lerp(ropeLength, Mathf.Min(ropeLength, dist * 1.006f), _drawTight);
             _rope.Length = ropeLength;
             _rope.Wind = C(new Vector3(0.8f, 0f, 0.6f) * (Day != null ? Day.Wind * 3f : 0.6f));
+            _rope.TipDirection = _tip != null ? C(_tip.up) : C(Vector3.zero);
             _rope.Step(dt, C(a), C(b));
             var pts = _rope.Positions;
             for (int i = 0; i < pts.Length; i++)

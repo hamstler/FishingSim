@@ -122,9 +122,10 @@ namespace FishingSim.Game
         /// The camera over the angler's right shoulder (the user's play test of 0.22: right behind the back at 2.7 m the
         /// back hid the hands, the reel and the rod): from a pivot at the head, ThirdBack behind, ThirdSide to the right and
         /// ThirdLift up in the orbit's frame, looking along the orbit, which starts ThirdPitch down so the hands and the
-        /// reel at the waist are in the frame.
+        /// reel at the waist are in the frame. Codex on 0.22.1: from 0.85 m right and 0.3 m up the forearm and the trunk
+        /// still hid the crank, so the camera stands further out and higher, looking down past the shoulder.
         /// </summary>
-        private const float ThirdBack = 2.0f, ThirdSide = 0.85f, ThirdPivot = 1.5f, ThirdLift = 0.3f, ThirdPitch = 12f;
+        private const float ThirdBack = 2.0f, ThirdSide = 1.15f, ThirdPivot = 1.5f, ThirdLift = 0.55f, ThirdPitch = 16f;
 
         /// <summary>The orbit of the camera behind (degrees): its own turn, so it goes round the angler while he stands and
         /// fishes; the body turns with it only while walking or as a cast charges (BodyFollowsView).</summary>
@@ -149,8 +150,14 @@ namespace FishingSim.Game
 
         private float _thirdDistance = ThirdBack;
 
+        /// <summary>The view from behind is not the player's any more (the user on 0.22.3); only the smoke's views of the
+        /// world body (the body the anglers by the water wear) turn it on.</summary>
+        public static bool ThirdPersonAllowed;
+
         public void SetThirdPerson(bool on)
         {
+            if (on && !ThirdPersonAllowed)
+                on = false;
             if (on && ThirdCamera == null)
                 MakeThirdCamera();
             if (on && !ThirdPerson)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FishingSim.Game
@@ -120,6 +121,18 @@ namespace FishingSim.Game
             Build(_warped, count, _twinMesh);
         }
 
+        /// <summary>
+        /// The line as another camera shows it through its own points (another body's rod bends its own way: the line
+        /// inside it runs through that rod's guides, not the game rod's carried over rigidly).
+        /// </summary>
+        public void WarpTo(Vector3[] pts, int count)
+        {
+            count = Mathf.Clamp(count, 2, _capacity);
+            System.Array.Copy(pts, _warped, count);
+            _isWarped = true;
+            Build(_warped, count, _twinMesh);
+        }
+
         /// <summary>For the camera about to be culled: its own line (the player's eyes) or the warped twin (every other
         /// camera, while <see cref="Warp"/> has drawn one).</summary>
         public void ShowFor(bool own)
@@ -179,6 +192,31 @@ namespace FishingSim.Game
         }
 
         public int Count => _count;
+
+        /// <summary>The greatest distance (m) from any of <paramref name="rings"/> to the line the camera being drawn sees
+        /// (the twin while it is shown): the line runs through every guide.</summary>
+        public float WorstMiss(IReadOnlyList<Transform> rings)
+        {
+            var pts = _twinRenderer.enabled ? _warped : _pts;
+            int count = Mathf.Clamp(_count, 2, _capacity);
+            float worst = 0f;
+            foreach (var r in rings)
+            {
+                if (r == null)
+                    continue;
+                var p = r.position;
+                float best = float.MaxValue;
+                for (int i = 1; i < count; i++)
+                {
+                    var a = pts[i - 1];
+                    var ab = pts[i] - a;
+                    float u = ab.sqrMagnitude > 1e-12f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                    best = Mathf.Min(best, Vector3.Distance(p, a + ab * u));
+                }
+                worst = Mathf.Max(worst, best);
+            }
+            return worst;
+        }
 
         /// <summary>The first point of the line the camera being drawn sees (the twin while it is shown): the smoke's check
         /// that the line leaves the tip of the rod that camera shows.</summary>

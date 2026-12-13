@@ -59,6 +59,32 @@ namespace FishingSim.Game
         private int _loadedTextures = -1, _loadedPlants = -1;
         private bool NeedsMapReload => _loadedTextures != Settings.Textures || _loadedPlants != Settings.Plants;
         private string _message = "";
+
+        // ------------------------------------------------------------------ stutter diary
+        // Codex on 0.22.1 saw the picture stand still 12 s after a fast turn towards the camp and C: every frame over
+        // HitchSeconds after the first 8 s of play goes to the player's log with what the angler was doing, so a hitch
+        // on a player's PC can be told from a stalled screen capture (the Godot game's HitchLog did this).
+        private const float HitchSeconds = 0.25f;
+        private float _playFor;
+        private int _hitches;
+
+        /// <summary>The longest frame of play so far (s; the smoke's hitch check).</summary>
+        public static float WorstFrame { get; set; }
+
+        private void HitchNote()
+        {
+            float dt = Time.unscaledDeltaTime;
+            _playFor += dt;
+            if (_playFor < 8f)
+                return;
+            WorstFrame = Mathf.Max(WorstFrame, dt);
+            if (dt < HitchSeconds || _hitches >= 400)
+                return;
+            _hitches++;
+            var at = _player.transform.position;
+            Debug.Log($"HITCH {dt * 1000f:0} ms at {_day.Hour:0.00} h, {(_player.ThirdPerson ? "third" : "first")} person, yaw {_player.transform.eulerAngles.y:0}, " +
+                      $"at ({at.x:0}, {at.z:0}), rod {_rod.State}, panel {_panel}, memory {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB");
+        }
         private float _messageUntil;
         private string _error = "";
         private int _shopTab, _shopFilter;
@@ -460,12 +486,30 @@ namespace FishingSim.Game
                     _loadProgress = 0.15f * GroundLayers.Progress;
                     yield return ground.Current;
                 }
+                float modelsSince = Time.realtimeSinceStartup, restartAt = modelsSince + 60f;
                 while (true)
                 {
                     int done = ModelLibrary.SettledCount(ids);
                     _loadProgress = 0.15f + 0.25f * done / Mathf.Max(ids.Count, 1);
                     if (done >= ids.Count)
                         break;
+                    float now = Time.realtimeSinceStartup;
+                    // a model released or lost while waiting is asked for again; after LoadModelsTimeout the map is built
+                    // without what is still missing (named in the log) rather than the screen standing still
+                    if (now >= restartAt)
+                    {
+                        restartAt = now + 60f;
+                        var missing = ids.FindAll(i => !ModelLibrary.Settled(i) && File.Exists(ModelLibrary.FileOf(i)));
+                        Debug.LogWarning($"LOAD models still not ready after {now - modelsSince:0} s ({done}/{ids.Count}): {string.Join(", ", missing)}");
+                        foreach (var id in missing)
+                            ModelLibrary.Start(id);
+                    }
+                    if (now - modelsSince > LoadModelsTimeout)
+                    {
+                        Debug.LogError($"LOAD models timed out after {LoadModelsTimeout:0} s ({done}/{ids.Count}): the map is built without " +
+                            string.Join(", ", ids.FindAll(i => !ModelLibrary.Settled(i) && File.Exists(ModelLibrary.FileOf(i)))));
+                        break;
+                    }
                     yield return null;
                 }
                 LoadLog.Mark("models ready");
@@ -534,6 +578,8 @@ namespace FishingSim.Game
                 try
                 {
                     _anglers ??= new GameObject("Anglers").AddComponent<Anglers>();
+                    _anglers.Rod = _rod;
+                    _anglers.Avoid = _player.Solids;
                     _anglers.Build(_world.Lake);
                     _player.Solids.AddRange(_anglers.Solids);
                 }
@@ -696,6 +742,9 @@ namespace FishingSim.Game
         }
 
         private float _sweepAt;
+
+        /// <summary>The longest the map's loading waits for its models (s) before it builds without the missing ones.</summary>
+        private const float LoadModelsTimeout = 240f;
         private readonly HashSet<string> _keepModels = new(StringComparer.Ordinal);
 
         /// <summary>
@@ -713,6 +762,10 @@ namespace FishingSim.Game
                 _keepModels.Add(WantedRod(_profile));
                 _keepModels.Add(WantedReel(_profile));
             }
+            // the anglers by the water: their bodies and every one's own factory rod and reel (released while the map
+            // loaded, they never settled and the loading screen stood at 38 %: the 0.22.3 smoke)
+            foreach (var id in Anglers.ModelIds)
+                _keepModels.Add(id);
             foreach (var id in AnglerMotion.ModelIds)
                 _keepModels.Add(id);
             ModelLibrary.Sweep(_keepModels);
@@ -722,7 +775,11 @@ namespace FishingSim.Game
         {
             SweepModels();
             if (_screen != Screen.Play)
+            {
+                _playFor = 0f;
                 return;
+            }
+            HitchNote();
             // the tournament's clock stops while a panel (pause, shop, settings...) is open
             if (_panel == Panel.None)
                 TickTournament(Time.unscaledDeltaTime);
@@ -765,12 +822,9 @@ namespace FishingSim.Game
                 Say(_boat.ToggleAnchor());
             // in the view from behind, a charging cast turns the angler to where the camera looks (the cast's aim)
             _player.BodyFollowsView = _rod.State == RodState.Charging;
-            // the view from behind the angler and back (C; the user, version 0.22)
-            if (_panel == Panel.None && Input.GetKeyDown(KeyCode.C))
-            {
-                _player.SetThirdPerson(!_player.ThirdPerson);
-                Say(_player.ThirdPerson ? "Widok z trzeciej osoby (C: z oczu wędkarza)." : "Widok z oczu wędkarza (C: z trzeciej osoby).");
-            }
+            Anglers.ShowNames = _screen == Screen.Play && !_loading && _panel == Panel.None;
+            // no view from behind the angler (the user on 0.22.3: the camera always at the eyes; C did it in 0.22-0.22.2):
+            // the world body and its clips stay for the anglers by the water (Anglers) and the smoke's views
             if (_panel == Panel.None && _rod.State == RodState.Idle && Cursor.lockState == CursorLockMode.Locked)
                 UseTools();
             if (_panel == Panel.None && _rod.State != RodState.Landed)
@@ -1793,10 +1847,8 @@ namespace FishingSim.Game
             y += S(56);
         }
 
-        private void DrawHelp(float w, float h)
-        {
-            // the card as tall as its text (version 0.22: the last lines ran under the button)
-            const string Help =
+        /// <summary>The F1 card's text.</summary>
+        internal const string HelpText =
                 "<b>W A S D</b> – chodzenie, <b>Shift</b> – bieg, <b>mysz</b> – rozglądanie\n" +
                 "<b>LPM (przytrzymaj)</b> – siła rzutu, puść, żeby zarzucić\n" +
                 "<b>LPM</b> w wodzie – zwijanie zestawu (przynęta pracuje, spławik płynie do brzegu)\n" +
@@ -1810,8 +1862,13 @@ namespace FishingSim.Game
                 "<b>E</b> – sklepy, skup, wędzarnia, łódka, ognisko, tablica ogłoszeń, grzyby i jagody\n" +
                 "<b>G</b> – kopanie łopatą, <b>H</b> – siatka na owady, <b>L</b> – podrywka (akcesoria ze sklepu)\n" +
                 "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n" +
-                "<b>C</b> – widok z oczu wędkarza / z trzeciej osoby (zza pleców)\n\n" +
+                "\n" +
                 "Pasek ŻYŁKA pokazuje obciążenie żyłki z haczykiem, pasek WĘDKA obciążenie kija; biała kreska to punkt, w którym hamulec zaczyna oddawać żyłkę. Za mocny hamulec zrywa żyłkę, za słaby pozwala rybie odejść.";
+
+        private void DrawHelp(float w, float h)
+        {
+            // the card as tall as its text (version 0.22: the last lines ran under the button)
+            const string Help = HelpText;
             float textHeight = _text!.CalcHeight(new GUIContent(Help), S(760) - S(52));
             var r = Centre(w, h, S(760), Mathf.Min(h - S(16), S(44) + S(56) + textHeight + S(16) + S(48)));
             GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "STEROWANIE", _title);
@@ -1957,7 +2014,9 @@ namespace FishingSim.Game
         private void DrawIndicators(float w, float h)
         {
             float bw = Mathf.Min(S(380), w * 0.34f);
-            float cx = w / 2f, y = h - S(78);
+            // in first person the hands and the reel sit right of the middle at the bottom: the indicators move left of
+            // them (Codex on 0.22.1: the drag's figure lay on the spool and the bars across the left hand)
+            float cx = _player.ThirdPerson ? w / 2f : Mathf.Max(w * 0.31f, bw / 2f + S(150)), y = h - S(78);
             var big = new GUIStyle(_title!) { fontSize = Mathf.RoundToInt(28 * _scale), wordWrap = false, alignment = TextAnchor.UpperRight };
             var bigLeft = new GUIStyle(big) { alignment = TextAnchor.UpperLeft };
             var label = new GUIStyle(_label!) { wordWrap = false };
@@ -2702,6 +2761,9 @@ namespace FishingSim.Game
 
         private void DrawInventory(float w, float h)
         {
+            // the hint line shows only what this screen's cards hover (Codex on 0.22.1: the reel last hovered in the shop
+            // stayed under the equipped set: GUI.tooltip keeps its last value between screens)
+            GUI.tooltip = "";
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
             float gap = S(9), y = S(106), bottom = h - S(48), height = bottom - y;

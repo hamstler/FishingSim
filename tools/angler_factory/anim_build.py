@@ -1360,6 +1360,12 @@ class Builder:
         ts = sorted(set(ts) | set(round(v, 6) for v in more))
         self.load_solved(name)
         lim = np.array(self.spec["qa"]["wrist_deg"], float) * ps["margin"]
+        # pose_solver.neutral_wrist (a clip's own: the user on 0.22.2, "the whole arm casts, so the wrist does not break
+        # with the fixed grip"): {"sides": "r", "weight": w} adds w x ((flexion / its QA limit)^2 + (deviation / its QA
+        # limit)^2) of those wrists at every key, so the seat moves (the shoulder, the elbow and the trunk carry the rod)
+        # until the wrist sits in the middle of its range, not at its edge
+        nw = ps.get("neutral_wrist") or None
+        qa_lim = np.array(self.spec["qa"]["wrist_deg"], float)
         L_, loop_, cyc_ = meta["length"], meta.get("loop", False), meta.get("base_cycles", 0)
         rules_all = self.rule_limits(name) if ps.get("rules") else None
         # pose_solver.aim (the coordinator, 2026-12-12): in the static clips it names, the rod's direction joins the
@@ -1439,6 +1445,10 @@ class Builder:
                         r2 = dv / lim[2] if dv > 0 else -dv / lim[3]
                         c += ps["wrist_weight"] * (max(0.0, r1 - 1.0) ** 2 + max(0.0, r2 - 1.0) ** 2) + \
                             ps["bend_weight"] * (r1 * r1 + r2 * r2)
+                        if nw and s_ in nw.get("sides", "r"):
+                            n1 = fl / qa_lim[0] if fl > 0 else -fl / qa_lim[1]
+                            n2 = dv / qa_lim[2] if dv > 0 else -dv / qa_lim[3]
+                            c += float(nw["weight"]) * (n1 * n1 + n2 * n2)
                         reach = e["arms"][s_]["reach"]
                         c += ps["reach_weight"] * (max(0.0, reach - ps["reach_soft"]) / 0.02) ** 2
                         c += (self.terms["fore"][s_] / ps["fore_m"]) ** 2

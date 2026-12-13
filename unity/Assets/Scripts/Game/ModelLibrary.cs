@@ -107,6 +107,8 @@ namespace FishingSim.Game
                     {
                         Imports.Add(gltf);   // keeps the meshes, pictures and materials alive
                         ImportOf[id] = gltf;
+                        if (id.StartsWith("factory/"))
+                            ShareTextures(id, template, gltf);
                     }
                 }
                 else
@@ -118,6 +120,89 @@ namespace FishingSim.Game
             }
             Templates[id] = template;
             Loading.Remove(id);
+        }
+
+        // the factory's shared texture library (StreamingAssets/Models/textures, referenced by every rod's glb): one GPU
+        // copy per picture for all models, owned here (a model released does not take it with it)
+        private static readonly Dictionary<string, Texture2D> SharedTextures = new();
+        private static readonly string[] TextureSlots = { "_BaseColorMap", "_MainTex", "_BaseMap", "_NormalMap", "_BumpMap", "_MaskMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissiveColorMap", "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture" };
+
+        /// <summary>The factory textures in all the materials under <paramref name="template"/>: every picture (by its
+        /// name, size and format) replaced by the library's one shared copy and the model's own copy freed at once (each
+        /// rod's import read the same 30 pictures of 1024 px again: some 170 MB of VRAM per rod, seven anglers by the
+        /// water held over a gigabyte of duplicates: 0.22.3).</summary>
+        private static void ShareTextures(string id, GameObject template, GltfImport gltf)
+        {
+            // each picture named by its file (glTFast names them image_<n> by their place in this glb: image_3 was the cork
+            // in one rod and something else in the next); a picture embedded in the glb (no file) is left to the model
+            var root = gltf.GetSourceRoot();
+            var named = new HashSet<Texture2D>();
+            if (root?.Textures != null && root.Images != null)
+                for (int i = 0; i < root.Textures.Count && i < gltf.TextureCount; i++)
+                {
+                    int image = root.Textures[i].GetImageIndex();
+                    if (image < 0 || image >= root.Images.Count || string.IsNullOrEmpty(root.Images[image].uri) || gltf.GetTexture(i) is not { } tex)
+                        continue;
+                    tex.name = "factory:" + Path.GetFileNameWithoutExtension(root.Images[image].uri);
+                    named.Add(tex);
+                }
+            int shared = 0, added = 0;
+            var freed = new HashSet<Texture2D>();
+            // the import's own materials too (the ones the anglers' tackle looks replaced on the renderers held their
+            // copies: seven anglers kept seven of the cork's 2048 pictures, some 0.8 GB)
+            var materials = new HashSet<Material>();
+            foreach (var r in template.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                    if (m != null)
+                        materials.Add(m);
+            for (int i = 0; i < gltf.MaterialCount; i++)
+                if (gltf.GetMaterial(i) is { } gm)
+                    materials.Add(gm);
+            foreach (var m in materials)
+                {
+                    if (m == null)
+                        continue;
+                    foreach (var slot in TextureSlots)
+                    {
+                        if (!m.HasProperty(slot) || m.GetTexture(slot) is not Texture2D t || !named.Contains(t) && !SharedTextures.ContainsValue(t))
+                            continue;
+                        string key = $"{t.name}|{t.width}|{t.graphicsFormat}|{t.mipmapCount}";
+                        if (SharedTextures.TryGetValue(key, out var own) && own != null)
+                        {
+                            if (own == t)
+                                continue;
+                            m.SetTexture(slot, own);
+                            freed.Add(t);
+                            shared++;
+                            continue;
+                        }
+                        // the library's own copy: a GPU copy of this one (its CPU side freed before the copy, which
+                        // would otherwise upload over it)
+                        // made from its TextureFormat (some graphics formats glTFast's pictures report cannot be made
+                        // directly: "'87' is not supported for Sample usage")
+                        bool linear = !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(t.graphicsFormat);
+                        var copy = new Texture2D(t.width, t.height, t.format, t.mipmapCount, linear)
+                        {
+                            name = t.name, wrapMode = t.wrapMode, filterMode = t.filterMode, anisoLevel = t.anisoLevel,
+                        };
+                        copy.Apply(false, true);
+                        if (copy.graphicsFormat != t.graphicsFormat || copy.mipmapCount != t.mipmapCount)
+                        {
+                            Object.Destroy(copy);
+                            continue;
+                        }
+                        Graphics.CopyTexture(t, copy);
+                        SharedTextures[key] = copy;
+                        m.SetTexture(slot, copy);
+                        freed.Add(t);
+                        added++;
+                    }
+                }
+            foreach (var t in freed)
+                if (t != null && !SharedTextures.ContainsValue(t))
+                    Object.Destroy(t);
+            if (shared + added > 0)
+                Debug.Log($"MODELS {id}: {shared} pictures shared with the factory's other models, {added} new to the library ({SharedTextures.Count} in it)");
         }
 
         public static bool Has(string id) => Templates.TryGetValue(id, out var t) && t != null;

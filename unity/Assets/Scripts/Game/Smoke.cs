@@ -127,10 +127,12 @@ namespace FishingSim.Game
                         case "hooks": yield return HookShots(); break;
                         case "angler": yield return AnglerShots(); break;
                         case "view3": yield return ViewShots(); break;
+                        case "framing": yield return FramingShots(); break;
+                        case "anglers": yield return SessionAnglers(); break;
                         case "gear": yield return GearCheck(); break;
                         case "gearcast": yield return GearCast(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, gear, gearcast)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast)");
                             ok = false;
                             break;
                     }
@@ -336,10 +338,11 @@ namespace FishingSim.Game
             }
             InventoryForShot(-1);
             // the shop browsed from afar (prices only) and at its counter (the buy button live)
-            foreach (var (counter, shotName) in new[] { (false, "gui_shop_browse"), (true, "gui_shop_counter") })
+            // (and the reels: Codex on 0.22.1 saw a placeholder picture for the Kaminari Raiden 3000)
+            foreach (var (counter, shotName, shopTab) in new[] { (false, "gui_shop_browse", 0), (true, "gui_shop_counter", 0), (false, "gui_shop_reels", 1) })
             {
                 GameRoot.ShopAtCounterForShot = counter;
-                GameRoot.ShopShotTab = 0;
+                GameRoot.ShopShotTab = shopTab;
                 for (int i = 0; i < 3; i++)
                     yield return null;
                 yield return new WaitForEndOfFrame();
@@ -2663,9 +2666,10 @@ namespace FishingSim.Game
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.name == "Moon")
                     moon = l;
-            foreach (float hour in new[] { 19.5f, 20.3f, 21f, 23f, 0.1f })
+            // clear, then cloudy (Codex on 0.22.1: a cloudy evening after 19:00 went nearly black)
+            foreach (var (hour, cloudy) in new[] { (19.5f, false), (20.3f, false), (21f, false), (23f, false), (0.1f, false), (19.4f, true), (20.3f, true), (23f, true) })
             {
-                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.SetWeatherNow(cloudy ? Core.Weather.Cloudy : Core.Weather.Clear);
                 Day.Hour = hour;
                 Day.Apply();
                 for (int i = 0; i < 10; i++)
@@ -2690,7 +2694,7 @@ namespace FishingSim.Game
                         yield return ReadExposure();
                         yield return new WaitForEndOfFrame();
                         var shot = ScreenCapture.CaptureScreenshotAsTexture();
-                        string tag = $"night_{hour:00.0}_{(oldBand ? "old" : "new")}_{name}";
+                        string tag = $"night_{hour:00.0}{(cloudy ? "_cloudy" : "")}_{(oldBand ? "old" : "new")}_{name}";
                         SaveFull(shot, tag);
                         Debug.Log($"SMOKE night {tag}: EV {_readEv:0.00}, band {HdLook.Exposure.limitMin.value:0.0}..{HdLook.Exposure.limitMax.value:0.0}, mean {MeanOf(shot):0.0}");
                         Destroy(shot);
@@ -2708,7 +2712,7 @@ namespace FishingSim.Game
                     lo = Mathf.Min(lo, m);
                     hi = Mathf.Max(hi, m);
                 }
-                Debug.Log($"SMOKE night {hour:00.0} flicker: means {lo:0.0}..{hi:0.0} over 40 frames");
+                Debug.Log($"SMOKE night {hour:00.0}{(cloudy ? " cloudy" : "")} flicker: means {lo:0.0}..{hi:0.0} over 40 frames");
             }
             GameRoot.HideHud = false;
         }

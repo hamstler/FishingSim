@@ -29,6 +29,10 @@ namespace FishingSim.Game
         /// </summary>
         public static readonly float NightEvMin = NightEv(0, -2.7f), NightEvMax = NightEv(1, -1.0f);
 
+        /// <summary>Stops the night band opens by under a full cover (DayCycle; FISHSIM_NIGHT_CLOUD_EV for the smoke).</summary>
+        public static readonly float NightCloudEv = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NIGHT_CLOUD_EV"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cloudEv) ? cloudEv : 1.6f;
+
         private static float NightEv(int index, float fallback)
         {
             var parts = System.Environment.GetEnvironmentVariable("FISHSIM_NIGHT_EV")?.Split(',');

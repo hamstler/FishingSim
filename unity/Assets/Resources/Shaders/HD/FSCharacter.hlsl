@@ -83,7 +83,13 @@ void FSHairFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, flo
     out float3 tangentOut, out float anisotropy)
 {
     float4 c = FSSample(mainTex, uv0.xy) * tint;
-    alpha = c.a;
+    // thin strands keep their coverage in the smaller mips (their alpha averages out with the gaps there, below the
+    // cut: the ponytail and the loose ends vanished beyond a metre or two and the head read as bald): the alpha raised
+    // by a quarter per mip level below the picture's own size
+    float2 texel = uv0.xy * mainTex.texelSize.zw;
+    float2 tdx = ddx(texel), tdy = ddy(texel);
+    float mip = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy))));
+    alpha = saturate(c.a * (1.0 + mip * 0.25));
     clipAt = cutoff;
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
     tn.xy *= bumpScale;
