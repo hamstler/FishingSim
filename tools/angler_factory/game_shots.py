@@ -50,12 +50,26 @@ DIAG = [
     ("fight_3m", dict(aim="body", yaw=-40, dist=3.0, up=0.15, fov=42)),
 ]
 
+# --set s0: the realism stages' before/after (needs a build whose NpcLive reads "hour", "weather" and "female"): the same
+# shots at noon and in the golden hour under a clear sky, the man and the woman
+_noon, _gold = dict(hour=12.0, weather="clear"), dict(hour=18.6, weather="clear")
+S0 = []
+for _who, _fem in (("man", False), ("woman", True)):
+    for _when, _t in (("noon", _noon), ("gold", _gold)):
+        S0 += [(f"{_who}_{_when}_face_front", dict(_t, female=_fem, clip="hold_idle", u=0.5, mark="", aim="head", yaw=12,
+                                                    dist=0.55, up=-0.02, fov=30)),
+               (f"{_who}_{_when}_face_34", dict(aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+               (f"{_who}_{_when}_hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35)),
+               (f"{_who}_{_when}_hand_r_top", dict(aim="hand_r", yaw=20, dist=0.4, up=0.25, fov=35)),
+               (f"{_who}_{_when}_chest", dict(aim="body", yaw=20, dist=1.0, up=0.3, fov=40)),
+               (f"{_who}_{_when}_hold_3m", dict(aim="body", yaw=30, dist=3.0, up=0.15, fov=42))]
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--player", required=True)
     ap.add_argument("--models", default="", help="folder with the body files to put in (angler_v03.glb/.json, ...); empty: the build's own")
-    ap.add_argument("--set", default="", help="diag: the realism review shots")
+    ap.add_argument("--set", default="", help="diag: the realism review shots; s0: the realism stages' before/after (noon and golden hour, man and woman)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--body", default="", help="anglerka: the female body for every factory angler")
     ap.add_argument("--quality", default="4")
@@ -64,7 +78,7 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     dst = os.path.join(a.player, "FishingSim_Data", "StreamingAssets", "Models", "angler")
-    shots = DIAG if a.set == "diag" else SHOTS
+    shots = {"diag": DIAG, "s0": S0}.get(a.set, SHOTS)
     for f in (sorted(os.listdir(a.models)) if a.models else []):
         if f.endswith((".glb", ".json")):
             target = os.path.join(dst, f)

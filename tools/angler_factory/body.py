@@ -336,6 +336,20 @@ def make_body(spec, src):
     return ctx
 
 
+def bind_joints(ctx):
+    """Every joint's place in the mesh's own space (the bind pose: the inverse of write_glb's inverse bind matrix)."""
+    out = {}
+    for b in ctx["bones"]:
+        m = np.eye(4)
+        m[:3, :3] = b["rot"].as_matrix()
+        m[:3, 3] = ctx["jpos"][b["name"]]
+        inv = np.linalg.inv(m)
+        if ctx["Gname"] is not None:
+            inv = inv @ ctx["Gname"][b["name"]]
+        out[b["name"]] = np.linalg.inv(inv)[:3, 3]
+    return out
+
+
 HAND_FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 HANDS = {}
 

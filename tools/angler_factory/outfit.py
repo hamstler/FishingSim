@@ -1407,6 +1407,8 @@ def build(spec_path, out_dir, size, folds=None):
         VT_old = np.asarray(ctx["VT"], np.float64)
         VT_new, report["skin_layout"] = sk.repack(ctx, skin["layout"])
         skin_opt = dict(skin, hair=hair_item.get("hair", {})) if hair_item is not None else skin
+        if spec.get("hands") and ctx["bind_modelled"]:
+            skin_opt = dict(skin_opt, hands=spec["hands"])
         pngs, report["skin"] = sk.bake(ctx, P_body0, VT_old, VT_new, skin_opt, assets, lm, out_tex)
         ctx["VT"] = VT_new
         for b in pngs:
@@ -1434,7 +1436,17 @@ def build(spec_path, out_dir, size, folds=None):
             smooth_garment_weights(g_, fs_["iterations"])
             n_ = len(g_["W"])
         report.setdefault("final_smooth", []).append({"mesh": fs_["mesh"], "vertices": int(n_)})
-    meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
+    if spec.get("hands") and ctx["bind_modelled"]:
+        # realism stage 1 (hands.py): the hands subdivided and sculpted (knuckles, tendons, veins, nails) in the
+        # written mesh only; the hidden faces and the cloth's collider keep the body as modelled
+        import hands as hd
+        Ph, fh, th_, VTh, Wh, kh, report["hands"] = hd.sculpt(np.asarray(P_body, float), ctx["faces"], ctx["fuv"],
+                                                              ctx["VT"], body_g["W"], ctx["names"], bd.bind_joints(ctx),
+                                                              keep_body, spec["hands"])
+        print("[outfit] hands:", report["hands"], flush=True)
+        meshes = [bd.skinned_mesh(ctx, kh, Ph, Wh, "Body", 0, faces=fh, fuv=th_, VT=VTh)]
+    else:
+        meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     report["body"] = {"faces_kept": len(keep_body), "mh_delete_list_vertices": int(dele[:nbody].sum())}
 
     # V0.3 hair and brows (hair.py): grown before the skin's bake (they fail fast), one atlas and one material for both
