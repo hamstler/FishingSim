@@ -1171,6 +1171,7 @@ namespace FishingSim.Game
             int frameNo = 0, clothN = 0;
             float clothMm = 0f, clothFarMm = 0f;
             string clothAt = "none", clothFarAt = "none";
+            var clothSeen = new System.Collections.Generic.Dictionary<AnglerMotion, int>();
             while (Time.realtimeSinceStartup - t0 < 120f)
             {
                 frameNo++;
@@ -1197,17 +1198,21 @@ namespace FishingSim.Game
                     var m = ps[i].Motion;
                     cranks[i].Note(m, m.isActiveAndEnabled && m.PoseNow == AnglerMotion.Pose.Reel && !m.NpcSkipping);
                     if ((frameNo + i) % 15 == 0 && m.isActiveAndEnabled && !m.NpcSkipping)
+                        m.MeasureClothNext = true;
+                    if (m.ClothMeasuredFrame > (clothSeen.TryGetValue(m, out var seenAt) ? seenAt : -1))
                     {
-                        // the angler nearest the camera gives (within 8 m): judged there; the others (LOD1 clothes
-                        // drawn further off, no give) only reported
-                        var (mm, where) = m.ClothThroughRod();
-                        if (m.GiveActive)
+                        clothSeen[m] = m.ClothMeasuredFrame;
+                        // measured as the frame was drawn (after every pose step and the give); the angler nearest the
+                        // camera gives (within 8 m): judged there; the others (LOD1 clothes drawn further off, no give)
+                        // only reported
+                        var (mm, where) = m.ClothMeasured;
+                        if (m.ClothMeasuredGive)
                         {
                             clothN++;
                             if (mm > clothMm)
                             {
                                 clothMm = mm;
-                                clothAt = $"{ps[i].Name} {where}, pose {m.PoseNow}";
+                                clothAt = $"{ps[i].Name} {where}, pose {m.PoseNow}; the give: {m.GiveInfo}";
                             }
                         }
                         else if (mm > clothFarMm)

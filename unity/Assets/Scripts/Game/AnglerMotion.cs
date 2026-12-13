@@ -417,12 +417,24 @@ namespace FishingSim.Game
         /// <summary>Per camera: the first-person body only in the player's camera; the world's body there as a shadow only.</summary>
         private void OnCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            // the clothes give where the rod presses them, once a frame, before the first camera draws
-            if (_giveFrame != Time.frameCount)
+            // the clothes give where the rod presses them, once a frame, before the first camera that draws the body:
+            // the first-person body only for the eyes' camera, the world body only for the others (the third-person
+            // view, the float's camera; in first person nothing draws it and its give cost 0.3 ms a frame: smoke ag)
+            bool draws = _viewCamera == null || (FirstPerson ? camera == _viewCamera : this != PlayerWorld || camera != _viewCamera);
+            if (_giveFrame != Time.frameCount && draws)
             {
                 GiveWatch.Restart();
                 SleeveGive();
                 double ms = GiveWatch.Elapsed.TotalMilliseconds;
+                // the smoke's measure of the clothes against the rod, in the pose as it is drawn (measured from a
+                // coroutine the anglers' rods and arms were a step apart: 12 mm in against a give that saw 32 mm out)
+                if (MeasureClothNext)
+                {
+                    MeasureClothNext = false;
+                    ClothMeasured = ClothThroughRod();
+                    ClothMeasuredGive = GiveActive;
+                    ClothMeasuredFrame = Time.frameCount;
+                }
                 GiveMs += ms;
                 GiveMsBy[FirstPerson ? 0 : this == PlayerWorld ? 1 : 2] += ms;
                 if (GiveFrameSeen != Time.frameCount)
@@ -1630,6 +1642,12 @@ namespace FishingSim.Game
                         Go(Pose.Cast, 0.1f);
                     if (_pose == Pose.Cast && _castStage == CastStage.Charge)
                         Swing();
+                    // first person: the rod's stroke is the arm's (Fishing.ArmLift brings it back to rest in the view
+                    // within a tenth of a second), so once the line is out the body eases into the hold instead of
+                    // leaning through the clip's stroke and follow-through (that leaning moved the shoulder under a
+                    // still hand and bent the wrist to 64-84 % of its range: smoke ae/af/ag)
+                    else if (FirstPerson && _pose == Pose.Cast && _castStage != CastStage.Charge)
+                        Go(Pose.Hold, 0.2f);
                     break;
                 case RodState.Waiting or RodState.Nibble or RodState.Bite:
                     if (_lastState == RodState.Flying && entered && !rod.Reeling)
@@ -4820,6 +4838,17 @@ namespace FishingSim.Game
         /// <summary>The give ran for this body this frame (the first person, the world body, the nearest angler).</summary>
         public bool GiveActive { get; private set; }
 
+        /// <summary>The give's last frame for the smoke: cloth parts, bones near the rod, vertices tried, nearest gap (mm).</summary>
+        public string GiveInfo { get; private set; } = "";
+
+        /// <summary>The smoke asks for the clothes' depth in the rod as the next frame is drawn (ClothThroughRod).</summary>
+        public bool MeasureClothNext;
+        public (float Mm, string Where) ClothMeasured;
+        public bool ClothMeasuredGive;
+        public int ClothMeasuredFrame = -1;
+        private int _giveTried, _giveNearBones;
+        private float _giveGap;
+
         /// <summary>The sleeve's soft give before contact (m): it starts bending this far from the rod's surface.</summary>
         private const float GiveSoft = 0.008f, GiveMargin = 0.0015f, GiveBoneReach = 0.2f;
 
@@ -4898,6 +4927,9 @@ namespace FishingSim.Game
                     });
                 }
             }
+            _giveTried = 0;
+            _giveNearBones = 0;
+            _giveGap = float.MaxValue;
             foreach (var g in _gives)
             {
                 if (g.R == null)
@@ -4939,8 +4971,10 @@ namespace FishingSim.Game
                     {
                         if (!g.Near[b])
                             continue;
+                        _giveNearBones++;
                         foreach (int v in g.ByBone[b])
                         {
+                            _giveTried++;
                             var bw = g.Weights[v];
                             var m = Mix(g, bw);
                             var w = m.MultiplyPoint3x4(g.Rest[v]);
@@ -4953,6 +4987,7 @@ namespace FishingSim.Game
                                 var off = w - (c.A + ab * k);
                                 float d = off.magnitude;
                                 float x = d - (c.R + GiveMargin);
+                                _giveGap = Mathf.Min(_giveGap, x);
                                 if (x >= GiveSoft)
                                     continue;
                                 // C1 soft contact: (soft - x)^2 / 2 soft before it, the whole way out (plus soft/2) inside
@@ -4995,6 +5030,7 @@ namespace FishingSim.Game
                 if (g.Pushed.Count > 0)
                     SleeveGaveMm = Mathf.Max(SleeveGaveMm, most * 1000f);
             }
+            GiveInfo = $"{_gives.Count} cloth parts ({(on ? "on" : "off")}), {_giveNearBones} bones near the rod, {_giveTried} vertices tried, nearest {(_giveGap < 1e9f ? _giveGap * 1000f : 0f):0.0} mm from the rod's skin";
         }
 
         private static Matrix4x4 Mix(Give g, BoneWeight bw)
