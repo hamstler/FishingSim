@@ -291,3 +291,37 @@ Użytkownik wznowił prace nad modelami, żeby oba ciała trafiły do gry. Szkie
 - Uruchamia smoke `angler` gry: ciało gracza z 3,2 m (`angler_around_*`), potem wędkarza nad wodą w pozach klipów z bliska (`FISHSIM_NPC_LIVE`), w południe.
 
 **Zbliżenia w Cycles:** `final_look.py --clips GLB --pose cast_side_p70@0.46` daje pozy z klipów gry. Ujęcia `hair_back`, `hair_side`, `collar`, `collar_back`, `armpit`, `cuff_r`, `cuff_l`, `hem_waist`, `hem_boot` celują w stawy pozy.
+
+**Wyniki QA** (`qa_summary.txt` w każdym buildzie):
+
+| | wędkarz `final_v13b` | wędkarka `anglerka_v08` |
+|---|---|---|
+| see_qa | PASS (0 dziur) | PASS (0 dziur) |
+| cloth_qa, klipy gry | PASS | PASS |
+| cloth_qa, animacje wieśniaków | PASS | PASS |
+| qa, klipy gry | PASS (rozciągnięcia, wyrzucone wierzchołki, podeszwy) | PASS |
+| qa, animacje wieśniaków | FAIL tylko na podeszwach: TreeChopping i Yes −6,2 / −6,0 mm (limit −5); klęczenie i Farm_PlantSeed 23–27 mm głębiej niż model odniesienia | FAIL tylko na `ground_vs_reference` w siedzeniu (podeszwy 24 mm, odniesienie 53 mm) |
+
+- Rozciągnięcia mieszczą się wszędzie w limicie albo w wyniku modelu odniesienia.
+- Pozostałe FAIL dotyczą animacji wieśniaków, których to ciało w grze nie gra (rąbanie, klęczenie, siedzenie na pniu). Grę obejmują klipy wędkarskie i Walk_Loop/Idle_Loop, a tam wszystko przechodzi.
+
+**Szczegóły:**
+- `final_v13b` to build `final_v13` plus drugi przebieg `weight_fit` (`passes: 2` w specu daje to samo). Wycięto 11 ścian skóry z przodu barków i 4 ściany koszuli pod kamizelką.
+- `anglerka_v08`: drugi przebieg nic nie zmienia (plik identyczny). Wycięto 6 ścian skóry pod lewą pachą.
+- LOD w formacie gry (`angler_import.body`) w trójkątach:
+
+  | | LOD0 | LOD1 | LOD2 |
+  |---|---|---|---|
+  | wędkarz | 180 211 | 76 676 | 25 300 |
+  | wędkarka | 175 922 | 72 394 | 23 517 |
+
+- Pliki: `X:/Gra/angler-factory-builds/game_import/v13b`, `game_import/ka08`.
+
+**Rendery i zdjęcia z gry:**
+- Zbliżenia Cycles: `final_look/v13b` i `final_look/after_ka08`. Porównanie przed/po: `final_look/anglerka_before_after.jpg`.
+- Zdjęcia z gry: `game_shots/sheet_man.jpg` i `game_shots/sheet_anglerka.jpg` (FishingSim 0.22.1, południe, jakość 4).
+
+**Do poprawy u wędkarki** (widać na zbliżeniach):
+- Karty pasm kończą się na karku prostą, twardą linią, jak przy podgolonym karku.
+- Z boku między czaszką a początkiem kucyka widać szczelinę.
+- W grze włosy łapią szary połysk na czubku.
