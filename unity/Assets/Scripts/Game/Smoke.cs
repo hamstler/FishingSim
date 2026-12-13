@@ -65,6 +65,24 @@ namespace FishingSim.Game
             ? only.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
             : null;
 
+        /// <summary>
+        /// Before view3 and anglers in a run of several parts: the rod back to idle in the angler's hands, no smoke
+        /// input held, the player's own view (the gear parts before them left the rod mid-cast, in third person).
+        /// </summary>
+        private IEnumerator ResetForPart()
+        {
+            Rod.SmokeReel = false;
+            Rod.SmokeCharge = false;
+            Rod.SmokeLift = false;
+            Rod.SmokeNoBites = false;
+            Rod.Reset();
+            Player.SetThirdPerson(false);
+            Player.Place(Player.World.Lake.StartPoint, 180f);
+            for (int i = 0; i < 30; i++)
+                yield return null;
+            Debug.Log($"SMOKE part reset: rod {Rod.State}, tackle ready {Rod.SmokeTackleReady}, third person {Player.ThirdPerson}");
+        }
+
         private IEnumerator Start()
         {
             float started = Time.realtimeSinceStartup;
@@ -127,9 +145,9 @@ namespace FishingSim.Game
                         case "rig": yield return RigShots(); break;
                         case "hooks": yield return HookShots(); break;
                         case "angler": yield return AnglerShots(); break;
-                        case "view3": yield return ViewShots(); break;
+                        case "view3": yield return ResetForPart(); yield return ViewShots(); break;
                         case "framing": yield return FramingShots(); break;
-                        case "anglers": yield return SessionAnglers(); break;
+                        case "anglers": yield return ResetForPart(); yield return SessionAnglers(); break;
                         case "gear": yield return GearCheck(); break;
                         case "gearcast": yield return GearCast(); break;
                         case "lures": yield return LureCheck(); break;

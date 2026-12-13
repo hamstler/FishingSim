@@ -1745,6 +1745,9 @@ namespace FishingSim.Game
 
         private RestLock _restLeft;
 
+        /// <summary>The rest lock's state for the smoke's steadiness check.</summary>
+        public string RestInfo => $"pose {_pose} fade {_fade:0.00} crank turning {Rod?.CrankTurning} angle {Rod?.CrankAngle:0.000} restFor {_restFor:0.00} left lock {_restLeft.Blend:0.00} held {_restLeft.Held} key {_keyOn} pinch {_pinchOn:0.00} swivel {_leftSwivel:0.00} clavicle {ClavicleShift.magnitude * 1000f:0.0} mm";
+
         // the right hand's one grip on the game's rod (first person): taken once the angler has stood at rest 0.4 s,
         // in the rod's frame, with the fingers' turns; taken again when the rod's model changes
         private bool _gripTaken;

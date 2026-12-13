@@ -1142,6 +1142,8 @@ namespace FishingSim.Game
             var outs = new int[ps.Count];
             var wasIn = new bool[ps.Count];
             float worstMiss = 0f, worstWrist = 0f;
+            int endFrames = 0;
+            (float Depth, string At) shallowEnd = (99f, "");
             string worstWristAt = "-";
             for (int i = 0; i < ps.Count; i++)
             {
@@ -1188,6 +1190,16 @@ namespace FishingSim.Game
                     if (wasIn[i] && !m.LineIn) outs[i]++;
                     wasIn[i] = m.LineIn;
                 }
+                // every angler's line ends on the water (Dostęp on 0.22.3: a second white line seemed to run into the grass)
+                for (int i = 0; i < ps.Count; i++)
+                    if (ps[i].InWater)
+                    {
+                        endFrames++;
+                        var e = ps[i].End;
+                        float depth = lake.DepthAt(e.x, e.z);
+                        if (depth < shallowEnd.Depth)
+                            shallowEnd = (depth, $"{ps[i].Name} {ps[i].Motion.PoseNow} at ({e.x:0.0}, {e.z:0.0}), {Vector3.Distance(e, ps[i].Shore):0.0} m from its shore point");
+                    }
                 var w = watched.Motion;
                 if (watched.Line.gameObject.activeSelf && w.ClipGuides.Count > 0)
                     worstMiss = Mathf.Max(worstMiss, watched.Line.WorstMiss(w.ClipGuides));
@@ -1287,6 +1299,9 @@ namespace FishingSim.Game
                       $"{tris / 1000} k triangles at their finest level (LODs further off; {AnglerMotion.LodDropped} parts of the finest level left out)");
             if (worstMiss > 0.001f)
                 Fail($"the line misses a guide by {worstMiss * 1000f:0.0} mm");
+            Debug.Log($"SMOKE anglers line ends: {endFrames} angler-frames with the rig out, shallowest water under the line's end {shallowEnd.Depth:0.00} m ({shallowEnd.At})");
+            if (endFrames == 0 || shallowEnd.Depth < 0.05f)
+                Fail($"an angler's line ends off the water: {shallowEnd.Depth:0.00} m deep ({shallowEnd.At}, {endFrames} frames)");
             if (worstWrist > 0.6f)
                 Fail($"a wrist at {worstWrist * 100f:0} % of its range ({worstWristAt})");
             Debug.Log($"SMOKE anglers elbows in {elbowFrames} angler-frames of holding, reeling, waiting, fight hold and drag: lowest elbow " +
@@ -1332,6 +1347,12 @@ namespace FishingSim.Game
                 pw.gameObject.SetActive(false);
                 hidden.Add(pw.gameObject);
             }
+            // the player's own rod with its lines (the line inside the rod is not under the camera: hiding the camera's
+            // children left it drawn from the hidden rod across every picture, Dostęp on 0.22.3)
+            Rod.ShowRod(false);
+            Debug.Log($"SMOKE anglers pictures: the player's lines drawn {Rod.SmokeLinesShown}");
+            if (Rod.SmokeLinesShown)
+                Fail("the player's line is drawn over the anglers' pictures with the rod hidden");
             IEnumerator Shot(string name, Vector3 eye, Vector3 target)
             {
                 for (int i = 0; i < 20; i++)
@@ -1426,6 +1447,7 @@ namespace FishingSim.Game
             }
             foreach (var g in hidden)
                 g.SetActive(true);
+            Rod.ShowRod(true);
             Player.enabled = true;
             Player.Place(lake.StartPoint, 180f);
             if (failed)
@@ -1782,8 +1804,14 @@ namespace FishingSim.Game
                 var armStart = new Vector3[3];
                 var armDrift = new float[3];
                 yield return Wait(0.6f);
+                float infoAt = 0f;
                 for (float t3 = 0f; t3 < 3f; t3 += Time.deltaTime)
                 {
+                    if (t3 >= infoAt)
+                    {
+                        infoAt += 0.5f;
+                        Debug.Log($"SMOKE view3 1p rest at {t3:0.0} s: {first.RestInfo}");
+                    }
                     // the right sleeve in the camera's frame (the user on 0.22.1: the shirt trembled in the corner)
                     first.SleevePoints(sleeve);
                     var camT = Camera.main != null ? Camera.main.transform : null;

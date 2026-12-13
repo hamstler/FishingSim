@@ -114,6 +114,8 @@ namespace FishingSim.Game
             public Transform? Rig;
             public LineRibbon Line = null!;
             public bool WasIn = true;
+            /// <summary>The rig lies on the water this frame (cast out, not in the air or at the tip).</summary>
+            public bool InWater;
             public float FlightT = -1f, Bob;
             public int Catches;
             public readonly List<Transform> Guides = new();
@@ -448,6 +450,7 @@ namespace FishingSim.Game
                     }
                     a.End.y = 0f;
                 }
+                a.InWater = inWater;
                 if (a.Rig != null)
                 {
                     bool showRig = show && (m.Fishes == AnglerMotion.Method.Float || !inWater);

@@ -1858,6 +1858,9 @@ namespace FishingSim.Game
         }
 
         /// <summary>The rod shows only in play (the menu's flying camera carries it otherwise).</summary>
+        /// <summary>The line to the rig or the line inside the rod is drawn (the smoke's pictures hide them).</summary>
+        internal bool SmokeLinesShown => (_inRodLine != null && _inRodLine.gameObject.activeInHierarchy) || (_line != null && _line.gameObject.activeInHierarchy);
+
         public void ShowRod(bool show)
         {
             if (_rodRoot != null)
