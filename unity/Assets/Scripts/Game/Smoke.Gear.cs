@@ -212,6 +212,7 @@ namespace FishingSim.Game
                 ("s_barbel_360", "fr_r028_fjordline_strzala_4000", "worm"),
             };
             GameRoot.HideHud = false;
+            InventoryForShot(-1);   // run after other parts the inventory panel stood over every shot
             Day.SetWeatherNow(Core.Weather.Clear);
             Day.Hour = 11f;
             Day.Apply();

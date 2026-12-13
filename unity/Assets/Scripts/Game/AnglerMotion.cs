@@ -3445,7 +3445,7 @@ namespace FishingSim.Game
 
         // the hand's line (in the crank's frame: out along its axis, up away from the reel, ahead towards the rod's tip),
         // taken once from the forearm as it first holds the knob, then kept: the hand is fixed on the knob
-        private bool _keyDirTaken, _keyLogged;
+        private bool _keyDirTaken, _keyLogged, _keyThumbLogged;
         private Vector3 _keyDir, _keyPalm;
         private bool _keyRefTaken;
         private Vector3 _keyRefAt;
@@ -3622,16 +3622,39 @@ namespace FishingSim.Game
             float distalLen = Vector3.Distance(t.Bones[2].position, t.Bones[3].position);
             var tb = Vector3.ProjectOnPlane(t.Bones[0].position - c, face).normalized;
             float press = k.Half.y * scale + ThumbPad;
-            for (int fix = 0; fix < 4; fix++)
+            // a smaller hand's thumb may not lie where it is aimed (its joints' limits): the pad's aim is moved by the gap
+            // found, and the tip slides back along the knob when lifting no longer helps
+            float slideTip = 0f;
+            var trace = _keyThumbLogged ? null : new System.Text.StringBuilder();
+            for (int fix = 0; fix < 10; fix++)
             {
                 var lift = face * press;
-                PadThumb(t, c + lift + tb * (distalLen * 0.65f), c + lift - tb * (distalLen * 0.35f), -face);
+                var along = tb * slideTip;
+                PadThumb(t, c + lift + along + tb * (distalLen * 0.65f), c + lift + along - tb * (distalLen * 0.35f), -face);
                 float tg = float.MaxValue;
+                int worst = 0;
                 for (int i = 0; i <= 4; i++)
-                    tg = Mathf.Min(tg, k.Gap(Vector3.Lerp(t.Bones[2].position, t.Bones[3].position, i / 4f)) - ThumbPad);
-                if (Mathf.Abs(tg) < 1e-4f)
+                {
+                    float g = k.Gap(Vector3.Lerp(t.Bones[2].position, t.Bones[3].position, i / 4f)) - ThumbPad;
+                    if (g < tg)
+                    {
+                        tg = g;
+                        worst = i;
+                    }
+                }
+                trace?.Append($" {tg * 1000f:0.00}@{worst}");
+                if (tg >= 0f && tg < 1e-4f)
                     break;
                 press -= tg;
+                // tb points from the knob's middle towards the thumb's root: a tip that cannot lie flat (a thumb too short to
+                // reach the aim) is aimed nearer its root, a joint that sinks in is aimed further out
+                if (fix >= 2 && tg < 0f)
+                    slideTip += (worst >= 2 ? -tg : tg) * 2f;
+            }
+            if (trace != null && onKnob > 0.999f)
+            {
+                _keyThumbLogged = true;
+                Debug.Log($"ANGLER key pinch {(FirstPerson ? "first person" : name)} thumb fit (mm @ point 0 joint .. 4 tip):{trace}, press {press * 1000f:0.0} mm, slide {slideTip * 1000f:0.0} mm");
             }
             if (onKnob < 0.999f)
             {
