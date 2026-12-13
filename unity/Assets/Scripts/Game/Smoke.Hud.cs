@@ -290,7 +290,10 @@ namespace FishingSim.Game
                 if (miss > Mathf.Max(3f, area.width * 0.02f) || drawn?.y >= area.center.y) HudFail("the float's place on the minimap");
                 if (!onWater) HudFail("the float is not on water in the minimap's picture");
                 Player.Look(90f, 0f);
-                yield return Seconds(0.5f);
+                // the next picture is painted with the new heading (a busy PC can take a few frames: up to 3 s)
+                float turnUntil = Time.realtimeSinceStartup + 3f;
+                while (Mathf.Abs(Mathf.DeltaAngle(mm.ShownYaw, 90f)) > 4f && Time.realtimeSinceStartup < turnUntil)
+                    yield return null;
                 if (Mathf.Abs(Mathf.DeltaAngle(mm.ShownYaw, 90f)) > 4f)
                     HudFail($"the minimap did not turn with the view ({mm.ShownYaw:0} for 90)");
                 Player.Look(180f, 0f);
@@ -359,26 +362,46 @@ namespace FishingSim.Game
         {
             var cam = Player.Camera;
             var body = AnglerMotion.PlayerFirst;
-            var points = new System.Collections.Generic.List<(string, Vector3)> { ("reel foot", Rod.ReelFootPoint) };
+            // (name, point, its half thickness in metres: the arm's samples are as wide as the sleeve round them)
+            var points = new System.Collections.Generic.List<(string, Vector3, float)> { ("reel foot", Rod.ReelFootPoint, 0f) };
             if (body != null)
             {
-                if (body.ReelPoint is { } reel) points.Add(("reel", reel));
-                if (body.LeftHandPoint is { } hand) points.Add(("left hand", hand));
-                if (body.LeftKnucklePoint is { } knuckle) points.Add(("left knuckles", knuckle));
+                if (body.ReelPoint is { } reel) points.Add(("reel", reel, 0f));
+                if (body.LeftHandPoint is { } hand) points.Add(("left hand", hand, 0f));
+                if (body.LeftKnucklePoint is { } knuckle) points.Add(("left knuckles", knuckle, 0f));
+                // the right hand, forearm and the sleeve up to the elbow and on along the upper arm
+                var handR = ModelLibrary.Find(body.transform, "hand_r");
+                var elbowR = ModelLibrary.Find(body.transform, "lowerarm_r");
+                var shoulderR = ModelLibrary.Find(body.transform, "upperarm_r");
+                if (handR != null && elbowR != null)
+                {
+                    points.Add(("right hand", handR.position, 0.045f));
+                    for (int k = 1; k <= 4; k++)
+                        points.Add(($"right forearm {k * 25}%", Vector3.Lerp(handR.position, elbowR.position, k * 0.25f), 0.06f));
+                    if (shoulderR != null)
+                        points.Add(("right sleeve above the elbow", Vector3.Lerp(elbowR.position, shoulderR.position, 0.35f), 0.07f));
+                }
+                else
+                    HudFail($"no right arm bones for the overlap check ({when})");
             }
             float margin = 26f * UnityEngine.Screen.height / 1080f;
             var report = new System.Text.StringBuilder();
-            foreach (var (name, p) in points)
+            foreach (var (name, p, thick) in points)
             {
                 var sp = cam.WorldToScreenPoint(p);
                 if (sp.z <= 0f)
                     continue;
                 var gp = new Vector2(sp.x, UnityEngine.Screen.height - sp.y);
+                // the part's own width on the screen joins the margin
+                var side = cam.WorldToScreenPoint(p + cam.transform.right * thick);
+                float reach = margin + Mathf.Abs(side.x - sp.x);
+                if (gp.x < -reach || gp.y < -reach || gp.x > UnityEngine.Screen.width + reach || gp.y > UnityEngine.Screen.height + reach)
+                    continue;
                 report.Append($"{name} ({gp.x:0}, {gp.y:0}) ");
                 for (int i = 0; i < HudLayout.Count; i++)
                 {
                     var r = root.HudRect((HudItem)i);
-                    var grown = new Rect(r.x - margin, r.y - margin, r.width + 2f * margin, r.height + 2f * margin);
+                    var grown = new Rect(r.x - reach, r.y - reach, r.width + 2f * reach, r.height + 2f * reach);
                     if (grown.Contains(gp))
                         HudFail($"{(HudItem)i} at {r} covers the {name} at {gp} ({when})");
                 }
