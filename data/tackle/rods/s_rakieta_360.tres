@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Rakieta Spod 3,6 m · spodówka"
+Kind = 3
+CastMult = 1.237
+MaxLoad = 12.47
+ShockAbsorb = 0.185
+Action = 0.203
+Price = 490
+RequiredLevel = 5
+Description = "Mocny kij do rakiet zanętowych w rozsądnej cenie. Wędka ma akcję szybką: pracuje górna część blanku."
+BlankColor = Color(0.06, 0.06, 0.06, 1)
+BlankFinish = 1
+WhipColor = Color(0.95, 0.85, 0.2, 1)
+FoamGrip = true
+Length = 3.6
+Model = "factory/rod_rakieta_360"

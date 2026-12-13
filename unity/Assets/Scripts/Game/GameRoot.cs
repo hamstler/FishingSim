@@ -25,7 +25,7 @@ namespace FishingSim.Game
         // the account first (a still picture: nothing of the world is drawn), then the fishery's loading screen (still
         // too), then play; another fishery is chosen in the game (Panel.Travel), like in modern fishing games
         private enum Screen { Login, Loading, Play }
-        private enum Panel { None, Pause, Shop, Settings, Help, Keepnet, Records, Smokehouse, Cooking, Notices, Tournaments, Travel, Inventory, Map }
+        private enum Panel { None, Pause, Shop, Settings, Help, Keepnet, Records, Smokehouse, Cooking, Notices, Tournaments, Travel, Inventory, Map, HudLayout }
 
         private Screen _screen = Screen.Login;
         private Panel _panel = Panel.None;
@@ -59,6 +59,32 @@ namespace FishingSim.Game
         private int _loadedTextures = -1, _loadedPlants = -1;
         private bool NeedsMapReload => _loadedTextures != Settings.Textures || _loadedPlants != Settings.Plants;
         private string _message = "";
+
+        // ------------------------------------------------------------------ stutter diary
+        // Codex on 0.22.1 saw the picture stand still 12 s after a fast turn towards the camp and C: every frame over
+        // HitchSeconds after the first 8 s of play goes to the player's log with what the angler was doing, so a hitch
+        // on a player's PC can be told from a stalled screen capture (the Godot game's HitchLog did this).
+        private const float HitchSeconds = 0.25f;
+        private float _playFor;
+        private int _hitches;
+
+        /// <summary>The longest frame of play so far (s; the smoke's hitch check).</summary>
+        public static float WorstFrame { get; set; }
+
+        private void HitchNote()
+        {
+            float dt = Time.unscaledDeltaTime;
+            _playFor += dt;
+            if (_playFor < 8f)
+                return;
+            WorstFrame = Mathf.Max(WorstFrame, dt);
+            if (dt < HitchSeconds || _hitches >= 400)
+                return;
+            _hitches++;
+            var at = _player.transform.position;
+            Debug.Log($"HITCH {dt * 1000f:0} ms at {_day.Hour:0.00} h, {(_player.ThirdPerson ? "third" : "first")} person, yaw {_player.transform.eulerAngles.y:0}, " +
+                      $"at ({at.x:0}, {at.z:0}), rod {_rod.State}, panel {_panel}, memory {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB");
+        }
         private float _messageUntil;
         private string _error = "";
         private int _shopTab, _shopFilter;
@@ -210,6 +236,7 @@ namespace FishingSim.Game
                 smoke.Player = _player;
                 smoke.Day = _day;
                 smoke.Boat = _boat;
+                smoke.Help = open => { if (open) OpenPanel(Panel.Help); else ClosePanel(); };
             }
             // the Marketing Video Factory's recorder (tools/marketing): plays a video's shots on the game and quits
             if (Marketing.VideoDirector.Enabled)
@@ -334,8 +361,8 @@ namespace FishingSim.Game
             LoadLog.End("prepare");
         }
 
-        private static string WantedRod(Profile p) => Tackle.Rod(p.Rod) is { } r && r.Model.Length > 0 ? r.Model : "rods/float_ostoja";
-        private static string WantedReel(Profile p) => Tackle.Reel(p.Reel) is { } r && r.Model.Length > 0 ? r.Model : "reels/small_hokuto";
+        private static string WantedRod(Profile p) => ShownGear.Rod(Tackle.Rod(p.Rod));
+        private static string WantedReel(Profile p) => ShownGear.Reel(Tackle.Reel(p.Reel));
 
         private IEnumerator MakeArms()
         {
@@ -356,6 +383,9 @@ namespace FishingSim.Game
                     GripArms.SeatOnScreen = AnglerMotion.FirstPersonSeat;
                     GripArms.FrameOnly(_player.Camera, _rod);
                     body = AnglerMotion.CreatePlayer(_player.Camera, _rod);
+                    // the same body as the world sees it: the clips 1:1 (shadow, other cameras)
+                    if (body != null)
+                        AnglerMotion.CreatePlayerWorld(_player.Camera, _rod);
                 }
                 catch (Exception e)
                 {
@@ -456,12 +486,30 @@ namespace FishingSim.Game
                     _loadProgress = 0.15f * GroundLayers.Progress;
                     yield return ground.Current;
                 }
+                float modelsSince = Time.realtimeSinceStartup, restartAt = modelsSince + 60f;
                 while (true)
                 {
                     int done = ModelLibrary.SettledCount(ids);
                     _loadProgress = 0.15f + 0.25f * done / Mathf.Max(ids.Count, 1);
                     if (done >= ids.Count)
                         break;
+                    float now = Time.realtimeSinceStartup;
+                    // a model released or lost while waiting is asked for again; after LoadModelsTimeout the map is built
+                    // without what is still missing (named in the log) rather than the screen standing still
+                    if (now >= restartAt)
+                    {
+                        restartAt = now + 60f;
+                        var missing = ids.FindAll(i => !ModelLibrary.Settled(i) && File.Exists(ModelLibrary.FileOf(i)));
+                        Debug.LogWarning($"LOAD models still not ready after {now - modelsSince:0} s ({done}/{ids.Count}): {string.Join(", ", missing)}");
+                        foreach (var id in missing)
+                            ModelLibrary.Start(id);
+                    }
+                    if (now - modelsSince > LoadModelsTimeout)
+                    {
+                        Debug.LogError($"LOAD models timed out after {LoadModelsTimeout:0} s ({done}/{ids.Count}): the map is built without " +
+                            string.Join(", ", ids.FindAll(i => !ModelLibrary.Settled(i) && File.Exists(ModelLibrary.FileOf(i)))));
+                        break;
+                    }
                     yield return null;
                 }
                 LoadLog.Mark("models ready");
@@ -530,6 +578,8 @@ namespace FishingSim.Game
                 try
                 {
                     _anglers ??= new GameObject("Anglers").AddComponent<Anglers>();
+                    _anglers.Rod = _rod;
+                    _anglers.Avoid = _player.Solids;
                     _anglers.Build(_world.Lake);
                     _player.Solids.AddRange(_anglers.Solids);
                 }
@@ -670,7 +720,7 @@ namespace FishingSim.Game
         /// <summary>The world's camera on (play) or off (the still login and loading screens: only the backdrop clears).</summary>
         private void ShowWorld(bool on)
         {
-            _player.Camera.enabled = on;
+            _player.ViewOn = on;
             _backdrop.enabled = !on;
             AudioListener.volume = on ? 1f : 0f;
         }
@@ -691,10 +741,49 @@ namespace FishingSim.Game
             _messageUntil = Time.unscaledTime + 4.5f;
         }
 
+        private float _sweepAt;
+
+        /// <summary>The longest the map's loading waits for its models (s) before it builds without the missing ones.</summary>
+        private const float LoadModelsTimeout = 240f;
+        private readonly HashSet<string> _keepModels = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Every 5 s the factory rods and reels no one uses are released (ModelLibrary.Sweep): the shop browses 200+
+        /// models, each loaded when looked at; kept are the tackle in hand and the anglers' gear.
+        /// </summary>
+        private void SweepModels()
+        {
+            if (Time.unscaledTime < _sweepAt)
+                return;
+            _sweepAt = Time.unscaledTime + 5f;
+            _keepModels.Clear();
+            if (_profile != null)
+            {
+                _keepModels.Add(WantedRod(_profile));
+                _keepModels.Add(WantedReel(_profile));
+                // the lure on the line (its four levels)
+                if (FactoryLure.ModelOf(Tackle.Bait(_profile.Bait)) is { } lure)
+                    foreach (var level in FactoryLure.Levels(lure))
+                        _keepModels.Add(level);
+            }
+            // the anglers by the water: their bodies and every one's own factory rod and reel (released while the map
+            // loaded, they never settled and the loading screen stood at 38 %: the 0.22.3 smoke)
+            foreach (var id in Anglers.ModelIds)
+                _keepModels.Add(id);
+            foreach (var id in AnglerMotion.ModelIds)
+                _keepModels.Add(id);
+            ModelLibrary.Sweep(_keepModels);
+        }
+
         private void Update()
         {
+            SweepModels();
             if (_screen != Screen.Play)
+            {
+                _playFor = 0f;
                 return;
+            }
+            HitchNote();
             // the tournament's clock stops while a panel (pause, shop, settings...) is open
             if (_panel == Panel.None)
                 TickTournament(Time.unscaledDeltaTime);
@@ -708,7 +797,7 @@ namespace FishingSim.Game
                 _autosave = 0f;
                 _profile.Save();
             }
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Controls.Down(Act.Pause) && !ControlsCapturing)
             {
                 if (_rod.State == RodState.Landed)
                     return;
@@ -717,7 +806,7 @@ namespace FishingSim.Game
                 else
                     ClosePanel();
             }
-            if (Input.GetKeyDown(KeyCode.I))
+            if (Controls.Down(Act.Inventory))
             {
                 if (_panel == Panel.Inventory)
                     ClosePanel();
@@ -731,37 +820,42 @@ namespace FishingSim.Game
             _people.Tick(Time.deltaTime, _day.Hour);
             _boat.Tick(Time.deltaTime, _panel == Panel.None && _rod.State == RodState.Idle);
             FindInteraction();
-            if (_panel == Panel.None && _interact != null && Input.GetKeyDown(KeyCode.E))
+            if (_panel == Panel.None && _interact != null && Controls.Down(Act.Interact))
                 _interact();
-            if (_panel == Panel.None && Boat.Aboard && Input.GetKeyDown(KeyCode.X))
+            if (_panel == Panel.None && Boat.Aboard && Controls.Down(Act.Anchor))
                 Say(_boat.ToggleAnchor());
+            // in the view from behind, a charging cast turns the angler to where the camera looks (the cast's aim)
+            _player.BodyFollowsView = _rod.State == RodState.Charging;
+            Anglers.ShowNames = _screen == Screen.Play && !_loading && _panel == Panel.None;
+            // no view from behind the angler (the user on 0.22.3: the camera always at the eyes; C did it in 0.22-0.22.2):
+            // the world body and its clips stay for the anglers by the water (Anglers) and the smoke's views
             if (_panel == Panel.None && _rod.State == RodState.Idle && Cursor.lockState == CursorLockMode.Locked)
                 UseTools();
             if (_panel == Panel.None && _rod.State != RodState.Landed)
             {
-                if (Input.GetKeyDown(KeyCode.T) && (_rod.State == RodState.Idle))
+                if (Controls.Down(Act.Shop) && (_rod.State == RodState.Idle))
                     OpenPanel(Panel.Shop);
-                else if (Input.GetKeyDown(KeyCode.T))
+                else if (Controls.Down(Act.Shop))
                     Say("Najpierw wyjmij zestaw z wody.");
-                if (Input.GetKeyDown(KeyCode.K))
+                if (Controls.Down(Act.Keepnet))
                     OpenPanel(Panel.Keepnet);
-                if (Input.GetKeyDown(KeyCode.F1))
+                if (Controls.Down(Act.Help))
                     OpenPanel(Panel.Help);
-                if (Input.GetKeyDown(KeyCode.J))
+                if (Controls.Down(Act.Records))
                     OpenPanel(Panel.Records);
                 if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
                     SetCursor(true);
             }
-            if (Input.GetKeyDown(KeyCode.M))
+            if (Controls.Down(Act.Map))
             {
                 if (_panel == Panel.Map) ClosePanel();
                 else if (_panel == Panel.None && _rod.State != RodState.Landed) OpenPanel(Panel.Map);
             }
             if (_rod.State == RodState.Landed)
             {
-                if (Input.GetKeyDown(KeyCode.E) && CanKeep(out _))
+                if (Controls.Down(Act.Keep) && CanKeep(out _))
                     Decide(true);
-                if (Input.GetKeyDown(KeyCode.R))
+                if (Controls.Down(Act.Release))
                     Decide(false);
             }
             // the cursor shows only with a panel open or the fish landed; time runs on (the lake does not pause)
@@ -779,7 +873,7 @@ namespace FishingSim.Game
             var p = _player.transform.position;
             if (Boat.Aboard)
             {
-                _hint = $"E – wysiądź · X – {(_boat.Anchored ? "podnieś kotwicę" : "rzuć kotwicę")} · W/S/A/D – wiosłuj";
+                _hint = $"{Controls.Key(Act.Interact)} – wysiądź · {Controls.Key(Act.Anchor)} – {(_boat.Anchored ? "podnieś kotwicę" : "rzuć kotwicę")} · {Controls.Key(Act.Forward)}/{Controls.Key(Act.Back)}/{Controls.Key(Act.Left)}/{Controls.Key(Act.Right)} – wiosłuj";
                 _interact = () =>
                 {
                     if (_boat.StepOut(out var at, out string why))
@@ -801,19 +895,19 @@ namespace FishingSim.Game
                     best = dist;
                     var door = d;
                     _nearDoor = d;
-                    _hint = $"E – {d.Name}";
+                    _hint = $"{Controls.Key(Act.Interact)} – {d.Name}";
                     _interact = () => UseDoor(door);
                 }
             }
             if (Vector3.Distance(_boat.transform.position, p) < Mathf.Min(best, 3.4f))
             {
                 best = Vector3.Distance(_boat.transform.position, p);
-                _hint = "E – wsiądź do łódki";
+                _hint = $"{Controls.Key(Act.Interact)} – wsiądź do łódki";
                 _interact = () =>
                 {
                     _boat.Board();
                     _player.Riding = _boat;
-                    Say("W łódce: W/S wiosłuj, A/D skręcaj, X kotwica, E wysiądź.");
+                    Say($"W łódce: {Controls.Key(Act.Forward)}/{Controls.Key(Act.Back)} wiosłuj, {Controls.Key(Act.Left)}/{Controls.Key(Act.Right)} skręcaj, {Controls.Key(Act.Anchor)} kotwica, {Controls.Key(Act.Interact)} wysiądź.");
                 };
             }
             foreach (var fire in _camp.Fires)
@@ -823,14 +917,14 @@ namespace FishingSim.Game
                 {
                     best = dist;
                     var f = fire;
-                    _hint = f.Lit ? $"E – gotuj ({f.Name})" : $"E – rozpal ({f.Name})";
+                    _hint = f.Lit ? $"{Controls.Key(Act.Interact)} – gotuj ({f.Name})" : $"{Controls.Key(Act.Interact)} – rozpal ({f.Name})";
                     _interact = () =>
                     {
                         if (!f.Lit)
                         {
                             f.BurnUntil = _profile.Clock + Campfire.BurnHours;
                             _sound.Play(Core.Audio.OneShot.Ignite);
-                            Say("Ogień płonie. E – gotowanie.");
+                            Say($"Ogień płonie. {Controls.Key(Act.Interact)} – gotowanie.");
                         }
                         else
                         {
@@ -843,12 +937,12 @@ namespace FishingSim.Game
             if (Vector3.Distance(_camp.Board, p) < Mathf.Min(best, 2.6f))
             {
                 best = Vector3.Distance(_camp.Board, p);
-                _hint = "E – tablica ogłoszeń";
+                _hint = $"{Controls.Key(Act.Interact)} – tablica ogłoszeń";
                 _interact = () => OpenPanel(Panel.Notices);
             }
             if (_camp.NearPatch(p, _profile.Clock) is { } patch && Vector3.Distance(patch.At, p) < best)
             {
-                _hint = $"E – zbierz ({Core.Camp.Foraging.NameOf(Core.Camp.Foraging.IdOf(patch.Kind))})";
+                _hint = $"{Controls.Key(Act.Interact)} – zbierz ({Core.Camp.Foraging.NameOf(Core.Camp.Foraging.IdOf(patch.Kind))})";
                 _interact = () => Say(_camp.Pick(patch, _profile, _day.Weather == Weather.Rain));
             }
         }
@@ -858,7 +952,7 @@ namespace FishingSim.Game
         {
             var p = _player.transform.position;
             var ahead = p + Vector3.ProjectOnPlane(_player.Forward, Vector3.up).normalized * 2.5f;
-            if (Input.GetKeyDown(KeyCode.G))
+            if (Controls.Down(Act.Dig))
             {
                 if (!_profile.HasAccessory("lopata")) Say("Potrzebna łopata (sklep, akcesoria).");
                 else if (Boat.Aboard) Say("Z łódki nie pokopiesz.");
@@ -868,7 +962,7 @@ namespace FishingSim.Game
                     Say(_camp.Dig(_world.Lake, p, _day.Hour, _day.Weather, _profile));
                 }
             }
-            if (Input.GetKeyDown(KeyCode.H))
+            if (Controls.Down(Act.InsectNet))
             {
                 if (!_profile.HasAccessory("siatka_na_owady")) Say("Potrzebna siatka na owady (sklep, akcesoria).");
                 else
@@ -877,7 +971,7 @@ namespace FishingSim.Game
                     Say(_camp.Sweep(_world.Lake, p, _day.Hour, _day.Weather, _profile));
                 }
             }
-            if (Input.GetKeyDown(KeyCode.L))
+            if (Controls.Down(Act.LiftNet))
             {
                 if (!_profile.HasAccessory("podrywka")) Say("Potrzebna podrywka (sklep, akcesoria).");
                 else
@@ -1285,7 +1379,8 @@ namespace FishingSim.Game
                         case Panel.Shop: DrawShop(w, h); break;
                         case Panel.Inventory: DrawInventory(w, h); break;
                         case Panel.Settings: DrawSettings(w, h); break;
-                        case Panel.Help: DrawHelp(w, h); break;
+                        case Panel.Help: DrawControlsHelp(w, h); break;
+                        case Panel.HudLayout: DrawHudEditor(w, h); break;
                         case Panel.Keepnet: DrawKeepnet(w, h); break;
                         case Panel.Records: DrawRecords(w, h); break;
                         case Panel.Smokehouse: DrawSmokehouse(w, h); break;
@@ -1624,7 +1719,7 @@ namespace FishingSim.Game
             GUI.Label(new Rect(x, y, S(600), S(40)), "PAUZA", _title);
             GUI.Label(new Rect(x, y + S(38), S(600), S(24)), $"{_user}  ·  poziom {_profile.Level}  ·  {_profile.Money} zł", _small);
             y += S(86);
-            string[] labels = { "Wróć do gry", "Wybór łowiska", "Sklep wędkarski (T)", "Siatka z rybami (K)", "Rekordy (J)", "Sterowanie (F1)", "Ustawienia", "Menu główne", "Wyjdź z gry" };
+            string[] labels = { "Wróć do gry", "Wybór łowiska", $"Sklep wędkarski ({Controls.Key(Act.Shop)})", $"Siatka z rybami ({Controls.Key(Act.Keepnet)})", $"Rekordy ({Controls.Key(Act.Records)})", "Sterowanie (F1)", "Ustawienia", "Menu główne", "Wyjdź z gry" };
             for (int i = 0; i < labels.Length; i++)
             {
                 if (i == 7)
@@ -1656,9 +1751,9 @@ namespace FishingSim.Game
 
         private void DrawSettings(float w, float h)
         {
-            var r = Centre(w, h, S(780), S(840));
+            var r = Centre(w, h, S(980), S(840));
             GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "USTAWIENIA", _title);
-            string[] tabs = { "GRAFIKA", "OŚWIETLENIE", "EFEKTY", "EKRAN" };
+            string[] tabs = { "GRAFIKA", "OŚWIETLENIE", "EFEKTY", "EKRAN", "STEROWANIE", "INTERFEJS" };
             float tw = (r.width - S(8) * (tabs.Length - 1)) / tabs.Length;
             for (int i = 0; i < tabs.Length; i++)
                 if (GUI.Button(new Rect(r.x + i * (tw + S(8)), r.y + S(52), tw, S(38)), tabs[i], i == _settingsTab ? _tabOn : _tab))
@@ -1702,6 +1797,13 @@ namespace FishingSim.Game
                     Row(ref y, r, "Winieta", OnOff(Settings.Vignette), _ => Settings.Vignette = !Settings.Vignette);
                     hint = "Mgła wolumetryczna leży nisko nad wodą i w zagłębieniach, rano gęstnieje i świeci od słońca. Efekty widać od razu po kliknięciu.";
                     break;
+                case 4:
+                    DrawControlsTab(r, y);      // GameRoot.Hud.cs
+                    break;
+                case 5:
+                    hint = DrawInterfaceTab(r, y);
+                    y += S(240);
+                    break;
                 default:
                     Row(ref y, r, "Limit FPS", Settings.FpsLimits[Settings.Fps] == 0 ? "bez limitu" : Settings.FpsLimits[Settings.Fps].ToString(), d => Settings.Fps = Step(Settings.Fps, d, Settings.FpsLimits.Length - 1));
                     Row(ref y, r, "Synchronizacja pionowa", Settings.VSync ? "włączona" : "wyłączona", _ => Settings.VSync = !Settings.VSync);
@@ -1734,6 +1836,8 @@ namespace FishingSim.Game
         private void ApplyGraphics()
         {
             Settings.Apply(_player.Camera);
+            if (_player.ThirdCamera != null)
+                Settings.Apply(_player.ThirdCamera);
             if (_world.WaterMaterial != null)
                 _world.WaterMaterial.SetFloat("_SsrSteps", Settings.SsrSteps);
         }
@@ -1755,11 +1859,8 @@ namespace FishingSim.Game
             y += S(56);
         }
 
-        private void DrawHelp(float w, float h)
-        {
-            var r = Centre(w, h, S(760), S(660));
-            GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "STEROWANIE", _title);
-            GUI.Label(new Rect(r.x, r.y + S(56), r.width, r.height - S(120)),
+        /// <summary>The F1 card's text.</summary>
+        internal const string HelpText =
                 "<b>W A S D</b> – chodzenie, <b>Shift</b> – bieg, <b>mysz</b> – rozglądanie\n" +
                 "<b>LPM (przytrzymaj)</b> – siła rzutu, puść, żeby zarzucić\n" +
                 "<b>LPM</b> w wodzie – zwijanie zestawu (przynęta pracuje, spławik płynie do brzegu)\n" +
@@ -1772,9 +1873,18 @@ namespace FishingSim.Game
                 "<b>I</b> – ekwipunek i montaż zestawu, <b>T</b> – katalog sklepu (kupujesz przy ladzie, E), <b>K</b> – siatka (sprzedaż w skupie), <b>J</b> – rekordy, <b>M</b> – mapa łowiska, <b>Tab</b> – szczegóły, <b>Esc</b> – pauza\n" +
                 "<b>E</b> – sklepy, skup, wędzarnia, łódka, ognisko, tablica ogłoszeń, grzyby i jagody\n" +
                 "<b>G</b> – kopanie łopatą, <b>H</b> – siatka na owady, <b>L</b> – podrywka (akcesoria ze sklepu)\n" +
-                "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n\n" +
-                "Pasek ŻYŁKA pokazuje obciążenie żyłki z haczykiem, pasek WĘDKA obciążenie kija; biała kreska to punkt, w którym hamulec zaczyna oddawać żyłkę. Za mocny hamulec zrywa żyłkę, za słaby pozwala rybie odejść.",
-                _text);
+                "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n" +
+                "\n" +
+                "Pasek ŻYŁKA pokazuje obciążenie żyłki z haczykiem, pasek WĘDKA obciążenie kija; biała kreska to punkt, w którym hamulec zaczyna oddawać żyłkę. Za mocny hamulec zrywa żyłkę, za słaby pozwala rybie odejść.";
+
+        private void DrawHelp(float w, float h)
+        {
+            // the card as tall as its text (version 0.22: the last lines ran under the button)
+            const string Help = HelpText;
+            float textHeight = _text!.CalcHeight(new GUIContent(Help), S(760) - S(52));
+            var r = Centre(w, h, S(760), Mathf.Min(h - S(16), S(44) + S(56) + textHeight + S(16) + S(48)));
+            GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "STEROWANIE", _title);
+            GUI.Label(new Rect(r.x, r.y + S(56), r.width, textHeight), Help, _text);
             if (GUI.Button(new Rect(r.x, r.yMax - S(48), S(220), S(46)), "Zamknij", _button))
                 ClosePanel();
         }
@@ -1786,6 +1896,8 @@ namespace FishingSim.Game
             string weather = _day.Weather switch { Weather.Clear => "pogodnie", Weather.Cloudy => "pochmurno", _ => "deszcz" };
             var place = _world.Lake?.Location.DisplayName ?? "";
             float x0 = S(28), y0 = S(22);
+            _hudBase = GUI.matrix;
+            var clockPlace = Place(HudItem.Clock, w, h);     // the parts the player moved (GameRoot.Hud.cs)
             var clock = new GUIStyle(_title!) { fontSize = Mathf.RoundToInt(34 * _scale), wordWrap = false };
             Shadowed(new Rect(x0, y0, S(140), S(44)), $"{hh:00}:{mm:00}", clock);
             Shadowed(new Rect(x0 + S(112), y0 + S(4), S(360), S(24)), weather + (_day.Wind > 0.55f ? ", wietrznie" : ""), new GUIStyle(_text!) { wordWrap = false });
@@ -1793,6 +1905,7 @@ namespace FishingSim.Game
             Shadowed(new Rect(x0, y0 + S(52), S(520), S(22)), $"poziom {_profile.Level}  ·  {_profile.Money} zł  ·  siatka {_profile.Keepnet.Count}", new GUIStyle(_small!) { wordWrap = false });
             if (_profile.ActiveMeal is { } meal)
                 Shadowed(new Rect(x0, y0 + S(74), S(520), S(22)), $"{meal.Name}: {(_profile.MealUntil - _profile.Clock):0.0} godz.", new GUIStyle(_small!) { wordWrap = false });
+            clockPlace.Dispose();
 
             DrawTournamentClock(w);
             if (Boat.Aboard && _profile.HasAccessory("echosonda"))
@@ -1806,30 +1919,36 @@ namespace FishingSim.Game
                 GUI.color = old;
             }
 
-            if (_panel == Panel.None && _rod.RodVisible)
+            if ((_panel == Panel.None || _panel == Panel.HudLayout) && _rod.RodVisible)
             {
                 // a soft shade along the foot of the screen keeps the bars and numbers readable over bright water
                 var shade = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, 0.55f);
                 GUI.DrawTexture(new Rect(0, h - S(170), w, S(170)), _fadeUp!);
                 GUI.color = shade;
-                DrawIndicators(w, h);
-                DrawTackleLines(w, h);
+                using (Place(HudItem.Bars, w, h))
+                    DrawIndicators(w, h);
+                using (Place(HudItem.Tackle, w, h))
+                    DrawTackleLines(w, h);
             }
+            DrawHudExtras(w, h);
             if (_hint.Length > 0 && _panel == Panel.None && _rod.State == RodState.Idle)
             {
                 // "[E] what it does": the key in a small box, the rest as text
-                string key = _hint.Length > 2 && _hint[1] == ' ' ? _hint.Substring(0, 1) : "";
-                string what = key.Length > 0 ? _hint.Substring(_hint.IndexOf('–') >= 0 ? _hint.IndexOf('–') + 1 : 2).Trim() : _hint;
+                // the key is whatever is bound (Controls), so it is read up to the dash, not as one letter
+                int dash = _hint.IndexOf(" – ", StringComparison.Ordinal);
+                string key = dash > 0 && dash <= 8 ? _hint.Substring(0, dash) : "";
+                string what = key.Length > 0 ? _hint.Substring(dash + 3).Trim() : _hint;
                 var style = new GUIStyle(_text!) { wordWrap = false };
                 float tw = Mathf.Min(style.CalcSize(new GUIContent(what)).x, w * 0.8f);
                 float total = tw + (key.Length > 0 ? S(44) : 0f);
                 float hx = (w - total) / 2f, hy = h * 0.62f;
                 if (key.Length > 0)
                 {
-                    GUI.Box(new Rect(hx, hy, S(32), S(32)), GUIContent.none, _panelStyle);
-                    GUI.Label(new Rect(hx, hy + S(4), S(32), S(26)), key, new GUIStyle(_text!) { alignment = TextAnchor.UpperCenter, font = _fontBold });
-                    hx += S(44);
+                    float kw = Mathf.Max(S(32), new GUIStyle(_text!) { font = _fontBold }.CalcSize(new GUIContent(key)).x + S(14));
+                    GUI.Box(new Rect(hx, hy, kw, S(32)), GUIContent.none, _panelStyle);
+                    GUI.Label(new Rect(hx, hy + S(4), kw, S(26)), key, new GUIStyle(_text!) { alignment = TextAnchor.UpperCenter, font = _fontBold });
+                    hx += kw + S(12);
                 }
                 Shadowed(new Rect(hx, hy + S(4), tw + S(4), S(28)), what, style);
             }
@@ -1916,7 +2035,9 @@ namespace FishingSim.Game
         private void DrawIndicators(float w, float h)
         {
             float bw = Mathf.Min(S(380), w * 0.34f);
-            float cx = w / 2f, y = h - S(78);
+            // in first person the hands and the reel sit right of the middle at the bottom: the indicators move left of
+            // them (Codex on 0.22.1: the drag's figure lay on the spool and the bars across the left hand)
+            float cx = _player.ThirdPerson ? w / 2f : Mathf.Max(w * 0.31f, bw / 2f + S(150)), y = h - S(78);
             var big = new GUIStyle(_title!) { fontSize = Mathf.RoundToInt(28 * _scale), wordWrap = false, alignment = TextAnchor.UpperRight };
             var bigLeft = new GUIStyle(big) { alignment = TextAnchor.UpperLeft };
             var label = new GUIStyle(_label!) { wordWrap = false };
@@ -1953,19 +2074,23 @@ namespace FishingSim.Game
                 GUI.color = old;
                 Bar(new Rect(barX, y + S(20), bw, S(5)), rod, Load(rod));
                 Shadowed(new Rect(barX, y + S(28), bw * 0.5f, S(18)), "WĘDKA", label);
-                if (Input.GetKey(KeyCode.Tab) && fight && _rod.Fight is { } tf)
+                if (Controls.Held(Act.Details) && fight && _rod.Fight is { } tf)
                     Shadowed(new Rect(barX, y - S(44), bw, S(22)),
                         $"ryba {tf.Distance:0} m · siła {tf.Stamina * 100f:0}% · {(tf.Slipping ? "hamulec oddaje żyłkę" : tf.Running ? "odjazd" : "zmęczona")}",
                         new GUIStyle(_small!) { wordWrap = false, alignment = TextAnchor.UpperCenter });
             }
-            // the drag, right of the bars
-            float rx = barX + bw + S(22);
-            Shadowed(new Rect(rx, y - S(16), S(160), S(18)), "HAMULEC", label);
+            // the drag, over the bars' right end (moved on its own: HudItem.Drag)
+            var dragPlace = Place(HudItem.Drag, w, h);
+            var dragAt = HudDefault(HudItem.Drag, w, h);
+            float rx = dragAt.x + S(4);
+            float dy = dragAt.y + S(18);
+            Shadowed(new Rect(rx, dy - S(16), S(160), S(18)), "HAMULEC", label);
             string verdict = _rod.DragKg > _rod.EffectiveLimit * 0.85f ? "  <color=#F2806E>za mocno</color>" : _rod.DragKg < _rod.EffectiveLimit * 0.2f ? "  <color=#A6CBEF>luźno</color>" : "";
-            Shadowed(new Rect(rx, y - S(2), S(120), S(40)), $"{_rod.DragSetting * 100f:0}%", bigLeft);
-            Shadowed(new Rect(rx, y + S(30), S(260), S(20)), $"{_rod.DragKg:0.0} kg{verdict}", new GUIStyle(_small!) { wordWrap = false });
-            if (_rod.Reeling || Time.unscaledTime < Fishing.ReelSpeedShownUntil || Input.GetKey(KeyCode.R) && _rod.State != RodState.Landed)
-                Shadowed(new Rect(barX, y + S(46), bw, S(20)), $"zwijanie {Fishing.ReelSpeedSetting * 100f:0}% · {_rod.CrankTurns:0.0} obr/s · {_rod.RetrieveRate:0.00} m/s  (R + kółko)",
+            Shadowed(new Rect(rx, dy - S(2), S(120), S(40)), $"{_rod.DragSetting * 100f:0}%", bigLeft);
+            Shadowed(new Rect(rx, dy + S(30), S(260), S(20)), $"{_rod.DragKg:0.0} kg{verdict}", new GUIStyle(_small!) { wordWrap = false });
+            dragPlace.Dispose();
+            if (_rod.Reeling || Time.unscaledTime < Fishing.ReelSpeedShownUntil || Controls.Held(Act.ReelSpeed) && _rod.State != RodState.Landed)
+                Shadowed(new Rect(barX, y + S(46), bw, S(20)), $"zwijanie {Fishing.ReelSpeedSetting * 100f:0}% · {_rod.CrankTurns:0.0} obr/s · {_rod.RetrieveRate:0.00} m/s  ({Controls.Key(Act.ReelSpeed)} + kółko)",
                     new GUIStyle(_small!) { wordWrap = false, alignment = TextAnchor.UpperCenter });
         }
 
@@ -1980,7 +2105,8 @@ namespace FishingSim.Game
             var hook = _rod.HookItem;
             string baitText = bait == null ? "brak przynęty" : bait.Reusable ? Short(bait.DisplayName) : $"{Short(bait.DisplayName)} ×{_profile.BaitCount(_profile.Bait)}";
             var style = new GUIStyle(_small!) { wordWrap = false, alignment = TextAnchor.UpperRight };
-            float tw = Mathf.Min(S(520), w * 0.3f), x = w - S(28) - tw, y = h - S(96);
+            var frame = HudDefault(HudItem.Tackle, w, h);
+            float tw = frame.width, x = frame.x, y = frame.y + S(4);
             Shadowed(new Rect(x, y, tw, S(22)), $"{Short(rod?.DisplayName)}  ·  {Short(reel?.DisplayName)}", style);
             Shadowed(new Rect(x, y + S(22), tw, S(22)), line == null ? "brak żyłki" : $"{Short(line.DisplayName)} {line.Diameter:0.00} mm  ·  {(hook != null ? Short(hook.DisplayName) : "brak haczyka")}", style);
             Shadowed(new Rect(x, y + S(44), tw, S(22)), $"{baitText}  ·  na szpuli {_rod.SpoolLeft:0} m", style);
@@ -2008,10 +2134,10 @@ namespace FishingSim.Game
             if (!keep)
                 GUI.Label(new Rect(r.x, r.yMax - S(100), r.width, S(30)), $"<color=#ff8a6a>{why}</color>", _text);
             GUI.enabled = keep;
-            if (GUI.Button(new Rect(r.x, r.yMax - S(50), r.width * 0.48f, S(48)), "Do siatki (E)", _accentButton))
+            if (GUI.Button(new Rect(r.x, r.yMax - S(50), r.width * 0.48f, S(48)), $"Do siatki ({Controls.Key(Act.Keep)})", _accentButton))
                 Decide(true);
             GUI.enabled = true;
-            if (GUI.Button(new Rect(r.x + r.width * 0.52f, r.yMax - S(50), r.width * 0.48f, S(48)), "Wypuść (R)", _button))
+            if (GUI.Button(new Rect(r.x + r.width * 0.52f, r.yMax - S(50), r.width * 0.48f, S(48)), $"Wypuść ({Controls.Key(Act.Release)})", _button))
                 Decide(false);
         }
 
@@ -2596,8 +2722,11 @@ namespace FishingSim.Game
             string? spool = item is LineData line
                 ? $"line_{line.Kind.ToString().ToLowerInvariant()}_{Mathf.RoundToInt(line.LineColor.R * 255f):x2}{Mathf.RoundToInt(line.LineColor.G * 255f):x2}{Mathf.RoundToInt(line.LineColor.B * 255f):x2}"
                 : null;
+            // a factory rod or reel: its own model's picture first (the item ids' old pictures show the Meshy models)
+            bool factoryModel = item is RodData or ReelData && thumbnail.StartsWith("factory/", StringComparison.Ordinal);
             if (item != null && _gearAtlas != null &&
-                (_gearRegions.TryGetValue(item.ItemId, out var uv) || spool != null && _gearRegions.TryGetValue(spool, out uv)
+                (factoryModel && _gearRegions.TryGetValue(thumbnail, out var uv)
+                 || _gearRegions.TryGetValue(item.ItemId, out uv) || spool != null && _gearRegions.TryGetValue(spool, out uv)
                  || _gearRegions.TryGetValue(thumbnail, out uv)))
                 GUI.DrawTextureWithTexCoords(rect, _gearAtlas, uv);
             else
@@ -2765,6 +2894,11 @@ namespace FishingSim.Game
             int columns = _inventoryList ? 1 : Mathf.Clamp(Mathf.FloorToInt((view.width - S(18)) / S(77)), 5, 10);
             float cell = (view.width - S(18)) / columns;
             float rowHeight = _inventoryList ? S(53) : cell * .88f;
+            // the hint line names the tile under the cursor now (GUI.tooltip kept the last tile hovered on any screen:
+            // the shop's reel showed under the inventory)
+            bool hoverInView = view.Contains(Event.current.mousePosition);
+            if (Event.current.type == EventType.Repaint)
+                _inventoryHover = "";
             _scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, cell * columns, Mathf.CeilToInt(owned.Count / (float)columns) * rowHeight));
             for (int i = 0; i < owned.Count; i++)
             {
@@ -2776,6 +2910,8 @@ namespace FishingSim.Game
                     || _inventoryInspect != null && RodSeries(item) is { } tileSeries && RodSeries(_inventoryInspect) == tileSeries;
                 if (GUI.Button(tile, new GUIContent("", item.DisplayName), active ? _inventorySelected : _inventoryCard))
                     _inventoryInspect = item;
+                if (Event.current.type == EventType.Repaint && hoverInView && tile.Contains(Event.current.mousePosition))
+                    _inventoryHover = item.DisplayName;
                 float icon = tile.height - S(8);
                 float iconX = _inventoryList ? tile.x + S(6) : tile.center.x - icon / 2;
                 InventoryIcon(new Rect(iconX, tile.y + S(4), icon, icon), item, EquipmentCategory(item));
@@ -2797,7 +2933,7 @@ namespace FishingSim.Game
                 int category = EquipmentCategory(selectedItem);
                 var preview = new Rect(detail.x + pad, y + pad, detail.width - 2f * pad, height * .29f);
                 bool hasPreview = false;
-                if (selectedItem is RodData or ReelData or HookData)
+                if (selectedItem is RodData or ReelData or HookData || selectedItem is BaitData ownLure && FactoryLure.ModelOf(ownLure) != null)
                 {
                     _tacklePreview ??= new TacklePreview();
                     hasPreview = _tacklePreview.Draw(preview, selectedItem, PreviewLine(selectedItem));
@@ -2850,10 +2986,12 @@ namespace FishingSim.Game
                 GUI.Label(new Rect(detail.x + pad, y + pad, detail.width - 2f * pad, S(62)), "Wybierz przedmiot", _text);
 
             string hint = !idle ? "Wyjmij zestaw z wody, aby zmienić części." :
-                !ready ? "Wybierz wszystkie części i dostępną przynętę." : GUI.tooltip;
+                !ready ? "Wybierz wszystkie części i dostępną przynętę." : _inventoryHover;
             GUI.Label(new Rect(rail.x + pad, bottom + S(9), w - pad * 2f, S(26)), hint, _text);
             DrawWorkshopNav(w);
         }
+
+        private string _inventoryHover = "";
 
         private bool inDraftAny(TackleItem item) => _rigDraft.Any(d => d?.ItemId == item.ItemId);
 
@@ -2932,8 +3070,8 @@ namespace FishingSim.Game
             string query = _shopSearch.Trim().ToLowerInvariant();
             int sizeOf(TackleItem it)
             {
-                var m = System.Text.RegularExpressions.Regex.Match(it.DisplayName, @"\b(\d{4,5})\b");
-                return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                // "Hokuto Szczyt C2500S", "Wolny Bieg ABF-500": the size inside a model name too (SpoolCapacity)
+                return it is ReelData reel ? (int)Core.Physics.SpoolCapacity.SizeFromName(reel.DisplayName, reel.LineCapacity) : 0;
             }
             bool fits(TackleItem it) => _shopFilter == 0 || it switch
             {
@@ -2987,7 +3125,7 @@ namespace FishingSim.Game
             }
             var display = new Rect(detail.x + pad, detail.y + pad, detail.width - pad * 2f, detail.height * .30f);
             bool model = false;
-            if (selected is RodData or ReelData or HookData)
+            if (selected is RodData or ReelData or HookData || selected is BaitData shopLure && FactoryLure.ModelOf(shopLure) != null)
             {
                 _tacklePreview ??= new TacklePreview();
                 // the angler's own hook as it is: its bend opened by the wear (stage C)
@@ -3027,6 +3165,27 @@ namespace FishingSim.Game
         // reels sold in several sizes: r_<brand>_<model>_<size>[hs|pro] (one card per model and variant, sizes as chips)
         private static readonly System.Text.RegularExpressions.Regex ReelSeriesId = new(@"^(r_.+)_(\d{4,5})(hs|pro)?$");
         private static readonly System.Text.RegularExpressions.Regex SizeInName = new(@"\s+\d{4,5}(?=\s|$)");
+        // Project Precision's reels: fr_r<catalogue row>_<brand>_<model>..._<size> ("C2500S", "8000-H", "ABF-500"); a row
+        // made in several sizes is one card (FactorySeries)
+        private static readonly System.Text.RegularExpressions.Regex FactoryReelRow = new(@"^(fr_r\d{3})_");
+        private static readonly System.Text.RegularExpressions.Regex FactorySizeInName = new(@"\s+[A-Za-z]*-?\d{2,5}[A-Za-z-]*(?=\s|$)");
+        private static readonly System.Text.RegularExpressions.Regex FactorySizeWord = new(@",?\s*rozmiar\s*$");
+        private static Dictionary<string, int>? _factoryRows;
+
+        /// <summary>The catalogue row of a factory reel sold in more than one size (null for one sold in one size).</summary>
+        private static string? FactorySeries(TackleItem item)
+        {
+            if (FactoryReelRow.Match(item.ItemId) is not { Success: true } m)
+                return null;
+            if (_factoryRows == null)
+            {
+                _factoryRows = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var r in Tackle.Reels)
+                    if (FactoryReelRow.Match(r.ItemId) is { Success: true } rm)
+                        _factoryRows[rm.Groups[1].Value] = _factoryRows.GetValueOrDefault(rm.Groups[1].Value) + 1;
+            }
+            return _factoryRows.GetValueOrDefault(m.Groups[1].Value) > 1 ? m.Groups[1].Value : null;
+        }
         private static readonly System.Text.RegularExpressions.Regex HookSizeInName = new(@"\s+(?:#\d+|\d+/0)(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthInName = new(@"\s+\d+(?:[.,]\d+)?\s*m(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthWord = new(@"\s*\((?:krótka|średnia|długa|krótki|średni|długi)\)");
@@ -3036,6 +3195,7 @@ namespace FishingSim.Game
         {
             RodData when SeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value,
             ReelData when ReelSeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value + "#" + m.Groups[3].Value,
+            ReelData when FactorySeries(item) is { } row => row,
             HookData hook when hook.Series.Length > 0 => "hook:" + hook.Series,
             _ => null,
         };
@@ -3057,6 +3217,8 @@ namespace FishingSim.Game
         /// <summary>A series' name without the length ("Ostoja Jesion · drewniana spławikówka").</summary>
         private static string SeriesTitle(TackleItem item) =>
             RodSeries(item) == null ? item.DisplayName
+            : item is ReelData && item.ItemId.StartsWith("fr_", StringComparison.Ordinal)
+                ? FactorySizeWord.Replace(FactorySizeInName.Replace(item.DisplayName, "", 1), "").Trim()
             : item is ReelData ? SizeInName.Replace(item.DisplayName, "", 1).Trim()
             : item is HookData ? HookSizeInName.Replace(item.DisplayName, "", 1).Trim()
             : LengthWord.Replace(LengthInName.Replace(item.DisplayName, ""), "").Trim();

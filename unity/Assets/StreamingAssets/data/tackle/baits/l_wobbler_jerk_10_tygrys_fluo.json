@@ -30,5 +30,7 @@
  "SinkScale": 1,
  "SinkOffset": 0.55,
  "DepthScale": 0.4,
- "DepthOffset": 0
+ "DepthOffset": 0,
+ "Model": "factory/lure_jerk_100",
+ "Colourway": "tygrys_fluo"
 }

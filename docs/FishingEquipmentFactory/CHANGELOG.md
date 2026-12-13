@@ -1,5 +1,33 @@
 # Changelog fabryki
 
+## Przynęty fabryki w grze, przynęty 0.8.1 (2026-12-13, gałąź `claude/factory-lures`)
+
+- **Przynęty w sklepie:** 149 przynęt na modelach fabryki (46 rozmiarów: hero i LOD1–3 w kolorystyce danej pozycji).
+  - `BaitData.Model` / `Colourway`, `tools/unity/factory_lures.py`, nowy `Game/FactoryLure.cs`.
+  - Muchy zostają bez modelu.
+- **W wodzie:** model wisi na żyłce przy spinningu. Paletki obrotówek się kręcą, wahadłówki i woblery kołyszą się zależnie od prędkości ściągania (`Fishing.ShowLure`).
+- **Sklep i ekwipunek:** podgląd 3D i miniatury każdej pozycji (`render_factory_thumbnails.py --lures`).
+- **Pamięć:** nieużywane modele przynęt są zwalniane jak wędki i kołowrotki.
+- **Przeliczenie 0.8:** 69 z 69 geometrii przeliczonych przez kolejkę.
+- **Cztery przypadki LOD:** szorstkość metalu na LOD3, poprawione warianty `_far`, opcjonalne rozmycie normalnych blach (domyślnie wyłączone) nie wystarczyły. Zamknięte mapą poziomów `lod_map`: każdy próg pokazuje ostatni poziom w tolerancji, w razie potrzeby hero. Teraz wszystkie cztery mieszczą się w tolerancji (VISUAL_QA v0.8.1).
+- **Poprawka z 0.22.1 (Codex):** pasek podpowiedzi ekwipunku nie pokazuje już nazwy przedmiotu oglądanego w sklepie.
+- Testy smoke: `lures` sprawdza każdą przynętę, `gearcast` robi zbliżenie przynęty po rzucie.
+- Szczegóły: UNITY_INTEGRATION, „Przynęty fabryki w sklepie i w wodzie”.
+
+## Sklep na sprzęcie fabryki (2026-12-13, gałąź `claude/factory-shop`)
+
+- **Wędki:** 198 wędek z `rod_catalog` w sklepie.
+  - 81 dotychczasowych id zmienia tylko model, ich liczby zostają.
+  - 117 jest nowych, z `game_rod_data` katalogu.
+- **Kołowrotki:** 32 kołowrotki o stałej szpuli (`fr_*`, nóżka 1.3) zastępują 87 pozycji na modelach Meshy.
+  - Posiadane i założone stare kołowrotki przechodzą przy wczytaniu zapisu na najbliższe z fabryki (`RetiredGear`, `Profile.MigrateRetired`).
+  - Zestaw startowy: Ostoja Jesion 500.
+- **Pozycja w dłoni:** gra pokazuje model fabryki tej pozycji, nie stałą parę wędkarza. Para zostaje dla starych przedmiotów Meshy i jako zapas, gdy brak plików.
+- **Pamięć:** `ModelLibrary.Sweep` zwalnia nieużywane modele fabryki.
+- **Miniatury:** dołożone do atlasu sklepu (`render_factory_thumbnails.py`, `add_factory_thumbnails.py`).
+- **Testy smoke:** `gear` sprawdza każdą pozycję, `gearcast` robi trzy zestawy z zakupem i rzutem.
+- Szczegóły: UNITY_INTEGRATION, „Sklep: cała fabryka w grze”.
+
 ## Rodziny kołowrotków z katalogu, partia 3 (2026-12-10, gałąź `claude/reel-references-834a13`)
 
 - **12 nowych rozmiarów**, wszystkie przechodzą automatyczne progi (12 z 12):

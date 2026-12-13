@@ -18,5 +18,5 @@ BlankFinish = 5
 WhipColor = Color(0.36, 0.24, 0.12, 1)
 FoamGrip = false
 Length = 2.1
-Model = "rods/spin_hokuto"
+Model = "factory/rod_yuki_210"
 ModelTint = Color(1, 0.95, 0.88, 1)

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Rzeczna Odległościówka 4,2 m · odległościówka (średnia)",
+ "Kind": 0,
+ "CastMult": 1.313,
+ "MaxLoad": 3.99,
+ "ShockAbsorb": 0.255,
+ "Action": 0.421,
+ "Price": 170,
+ "RequiredLevel": 1,
+ "Description": "Odległościówka na rzekę i duże jeziora: przelotowy i wagglery. Ciężar wyrzutu 10–30 g.",
+ "BlankColor": {
+  "R": 0.06,
+  "G": 0.1,
+  "B": 0.06,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 4.2,
+ "Model": "factory/rod_rzeczna_odl_420"
+}

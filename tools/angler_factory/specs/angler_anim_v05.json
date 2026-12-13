@@ -78,7 +78,7 @@
   "left_free": {"flex": {"thumb": [5, 10, 5], "index": [12, 18, 10], "middle": [15, 22, 12], "ring": [18, 26, 14], "pinky": [22, 30, 16]}, "status": "(W) a relaxed hand"}
  },
  "clips": {
-  "hold_idle": {"kind": "hold", "length": 5.0, "sway_deg": 0.8, "status": "(W) the rod held ready, the left hand on the knob"},
+  "hold_idle": {"kind": "hold", "length": 5.0, "sway_deg": 0.0, "status": "(W) the rod held ready, the left hand on the knob"},
   "reel_loop": {"kind": "reel", "length": 5.0, "turns": 5.0, "load": 0.05, "status": "(P) 1 turn/s forwards: 3.75 m of line on a full spool; play faster or slower for the game's 0.25-3 turns/s"},
   "cast_prep": {"max_gap_s": 0.1, "pose_solver": {"maxfev": 400, "starts": [[0, 0, 0, 0], [0, 0, 0, -8], [0, -0.02, 0.02, 0]]}, "kind": "cast_prep", "lift": 0.05, "away": [-0.8, 0.4, -0.2], "reach_pose": "reach_bail_prep", "times": {"pick": 0.35, "hook": 0.65, "hook_hold": 0.8, "hold": 1.05, "bail_on": 1.45, "bail_open": 1.7, "butt": 2.15, "end": 2.4}, "status": "(W) crank on to the pick angle, the index picks the line off the roller, the left index flips the bail open, the left hand to the butt"},
   "cast_overhead_p35": {"max_gap_s": 0.2, "kind": "cast", "away": [-0.8, 0.4, -0.2], "power": 0.35},

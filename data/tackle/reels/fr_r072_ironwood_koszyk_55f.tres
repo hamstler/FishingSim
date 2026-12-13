@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Koszyk 55F · feederowy z przednim hamulcem, rozmiar 8000"
+DragMax = 15.0
+ReelSpeed = 3.292
+LineCapacity = 260.0
+Price = 1025
+RequiredLevel = 7
+Description = "Ironwood Koszyk 55F (Project Precision), feederowy z przednim hamulcem: przełożenie 4,5:1, 79 cm żyłki na obrót korbki, hamulec do 15 kg, 260 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r072_ironwood_koszyk_55f"
+ModelScale = 1.0

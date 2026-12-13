@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Borealis Szron S15 · mały spinningowy (podlodowy), rozmiar 4000",
+ "DragMax": 3.5,
+ "ReelSpeed": 3.571,
+ "LineCapacity": 155.0,
+ "Price": 100,
+ "RequiredLevel": 2,
+ "Description": "Borealis Szron S15 (Project Precision), mały spinningowy (podlodowy): przełożenie 6,2:1, 86 cm żyłki na obrót korbki, hamulec do 3,5 kg, 155 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r097_borealis_szron_s15",
+ "ModelScale": 1.0
+}

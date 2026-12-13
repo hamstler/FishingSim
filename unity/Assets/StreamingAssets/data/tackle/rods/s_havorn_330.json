@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Havørn Sea Trout 3,3 m · trociowy (długa)",
+ "Kind": 1,
+ "CastMult": 1.15,
+ "MaxLoad": 9.98,
+ "ShockAbsorb": 0.195,
+ "Action": 0.421,
+ "Price": 350,
+ "RequiredLevel": 3,
+ "Description": "Długi kij na troć z plaży: daleki rzut wahadłówką pod wiatr. Ciężar wyrzutu 10–40 g.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.12,
+  "B": 0.16,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.3,
+ "Model": "factory/rod_havorn_330"
+}

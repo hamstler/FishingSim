@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 3.3,
- "Model": "rods/carp_borealis",
+ "Model": "factory/rod_aurora_330",
  "ModelTint": {
   "R": 0.75,
   "G": 0.62,

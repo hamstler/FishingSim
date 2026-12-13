@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Kinu Carp 3,3 m · lekka karpiówka (średnia)"
+Kind = 3
+CastMult = 1.118
+MaxLoad = 7.48
+ShockAbsorb = 0.271
+Action = 0.661
+Price = 520
+RequiredLevel = 4
+Description = "Lekka, paraboliczna karpiówka z korkiem: karpie na krótkim dystansie. Wędka ma akcję średnią: blank ugina się do połowy."
+BlankColor = Color(0.26, 0.2, 0.12, 1)
+BlankFinish = 0
+WhipColor = Color(0.86, 0.82, 0.74, 1)
+FoamGrip = false
+Length = 3.3
+Model = "factory/rod_kinu_330"

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Fjordline Skerry 2,7 m · morski spinning",
+ "Kind": 1,
+ "CastMult": 1.055,
+ "MaxLoad": 19.96,
+ "ShockAbsorb": 0.127,
+ "Action": 0.208,
+ "Price": 980,
+ "RequiredLevel": 7,
+ "Description": "Ciężki morski spinning z kamieni i falochronów: pilkery i duże gumy. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 30–90 g.",
+ "BlankColor": {
+  "R": 0.12,
+  "G": 0.2,
+  "B": 0.24,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.85,
+  "G": 0.85,
+  "B": 0.88,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 2.7,
+ "Model": "factory/rod_skerry_270"
+}

@@ -18,6 +18,6 @@ BlankFinish = 0
 WhipColor = Color(0.72, 0.58, 0.28, 1)
 FoamGrip = true
 Length = 3.9
-Model = "rods/feeder_ostoja"
+Model = "factory/rod_river_feeder_390"
 ModelTint = Color(0.55, 0.8, 0.55, 1)
 TipColor = Color(0.95, 0.8, 0.22, 1)

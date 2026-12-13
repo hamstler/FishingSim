@@ -21,6 +21,10 @@ namespace FishingSim.Game
         private static readonly Dictionary<string, Task> Loading = new();
         private static readonly Dictionary<string, Bounds> BoundsCache = new();
         private static readonly List<GltfImport> Imports = new();
+        private static readonly Dictionary<string, GltfImport> ImportOf = new();
+        // the factory gear's copies alive and when each model was last asked for (Sweep releases the unused ones)
+        private static readonly Dictionary<string, List<GameObject>> Live = new();
+        private static readonly Dictionary<string, float> Touched = new();
         private static Transform? _cache;
 
         public static string Root => Path.Combine(Application.streamingAssetsPath, "Models");
@@ -67,6 +71,7 @@ namespace FishingSim.Game
         /// <summary>Starts loading one model (null when it is loaded, missing or loading already).</summary>
         public static Task? Start(string id)
         {
+            Touched[id] = Time.realtimeSinceStartup;
             if (Templates.ContainsKey(id))
                 return null;
             if (Loading.TryGetValue(id, out var running))
@@ -88,7 +93,9 @@ namespace FishingSim.Game
             {
                 var bytes = await Task.Run(() => File.ReadAllBytes(FileOf(id)));
                 var gltf = new GltfImport();
-                var settings = new ImportSettings { AnimationMethod = AnimationMethod.Legacy, GenerateMipMaps = true, AnisotropicFilterLevel = 8 };
+                // the factory anglers' pictures are kept readable for a moment: CompressPictures block-compresses them
+                var settings = new ImportSettings { AnimationMethod = AnimationMethod.Legacy, GenerateMipMaps = true, AnisotropicFilterLevel = 8,
+                                                    TexturesReadable = id.StartsWith("angler/") };
                 if (await gltf.LoadGltfBinary(bytes, new Uri(FileOf(id)), settings))
                 {
                     template = new GameObject(id);
@@ -99,7 +106,12 @@ namespace FishingSim.Game
                         template = null;
                     }
                     else
+                    {
                         Imports.Add(gltf);   // keeps the meshes, pictures and materials alive
+                        ImportOf[id] = gltf;
+                        if (id.StartsWith("factory/"))
+                            ShareTextures(id, template, gltf);
+                    }
                 }
                 else
                     Debug.LogWarning($"Model {id} could not be read");
@@ -108,8 +120,93 @@ namespace FishingSim.Game
             {
                 Debug.LogWarning($"Model {id}: {e.Message}");
             }
+            if (template != null && id.StartsWith("angler/"))
+                await CompressPictures(id, template);
             Templates[id] = template;
             Loading.Remove(id);
+        }
+
+        // the factory's shared texture library (StreamingAssets/Models/textures, referenced by every rod's glb): one GPU
+        // copy per picture for all models, owned here (a model released does not take it with it)
+        private static readonly Dictionary<string, Texture2D> SharedTextures = new();
+        private static readonly string[] TextureSlots = { "_BaseColorMap", "_MainTex", "_BaseMap", "_NormalMap", "_BumpMap", "_MaskMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissiveColorMap", "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture" };
+
+        /// <summary>The factory textures in all the materials under <paramref name="template"/>: every picture (by its
+        /// name, size and format) replaced by the library's one shared copy and the model's own copy freed at once (each
+        /// rod's import read the same 30 pictures of 1024 px again: some 170 MB of VRAM per rod, seven anglers by the
+        /// water held over a gigabyte of duplicates: 0.22.3).</summary>
+        private static void ShareTextures(string id, GameObject template, GltfImport gltf)
+        {
+            // each picture named by its file (glTFast names them image_<n> by their place in this glb: image_3 was the cork
+            // in one rod and something else in the next); a picture embedded in the glb (no file) is left to the model
+            var root = gltf.GetSourceRoot();
+            var named = new HashSet<Texture2D>();
+            if (root?.Textures != null && root.Images != null)
+                for (int i = 0; i < root.Textures.Count && i < gltf.TextureCount; i++)
+                {
+                    int image = root.Textures[i].GetImageIndex();
+                    if (image < 0 || image >= root.Images.Count || string.IsNullOrEmpty(root.Images[image].uri) || gltf.GetTexture(i) is not { } tex)
+                        continue;
+                    tex.name = "factory:" + Path.GetFileNameWithoutExtension(root.Images[image].uri);
+                    named.Add(tex);
+                }
+            int shared = 0, added = 0;
+            var freed = new HashSet<Texture2D>();
+            // the import's own materials too (the ones the anglers' tackle looks replaced on the renderers held their
+            // copies: seven anglers kept seven of the cork's 2048 pictures, some 0.8 GB)
+            var materials = new HashSet<Material>();
+            foreach (var r in template.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                    if (m != null)
+                        materials.Add(m);
+            for (int i = 0; i < gltf.MaterialCount; i++)
+                if (gltf.GetMaterial(i) is { } gm)
+                    materials.Add(gm);
+            foreach (var m in materials)
+                {
+                    if (m == null)
+                        continue;
+                    foreach (var slot in TextureSlots)
+                    {
+                        if (!m.HasProperty(slot) || m.GetTexture(slot) is not Texture2D t || !named.Contains(t) && !SharedTextures.ContainsValue(t))
+                            continue;
+                        string key = $"{t.name}|{t.width}|{t.graphicsFormat}|{t.mipmapCount}";
+                        if (SharedTextures.TryGetValue(key, out var own) && own != null)
+                        {
+                            if (own == t)
+                                continue;
+                            m.SetTexture(slot, own);
+                            freed.Add(t);
+                            shared++;
+                            continue;
+                        }
+                        // the library's own copy: a GPU copy of this one (its CPU side freed before the copy, which
+                        // would otherwise upload over it)
+                        // made from its TextureFormat (some graphics formats glTFast's pictures report cannot be made
+                        // directly: "'87' is not supported for Sample usage")
+                        bool linear = !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(t.graphicsFormat);
+                        var copy = new Texture2D(t.width, t.height, t.format, t.mipmapCount, linear)
+                        {
+                            name = t.name, wrapMode = t.wrapMode, filterMode = t.filterMode, anisoLevel = t.anisoLevel,
+                        };
+                        copy.Apply(false, true);
+                        if (copy.graphicsFormat != t.graphicsFormat || copy.mipmapCount != t.mipmapCount)
+                        {
+                            Object.Destroy(copy);
+                            continue;
+                        }
+                        Graphics.CopyTexture(t, copy);
+                        SharedTextures[key] = copy;
+                        m.SetTexture(slot, copy);
+                        freed.Add(t);
+                        added++;
+                    }
+                }
+            foreach (var t in freed)
+                if (t != null && !SharedTextures.ContainsValue(t))
+                    Object.Destroy(t);
+            if (shared + added > 0)
+                Debug.Log($"MODELS {id}: {shared} pictures shared with the factory's other models, {added} new to the library ({SharedTextures.Count} in it)");
         }
 
         public static bool Has(string id) => Templates.TryGetValue(id, out var t) && t != null;
@@ -135,12 +232,89 @@ namespace FishingSim.Game
             var go = Object.Instantiate(template, parent, false);
             go.name = id;
             go.SetActive(true);
+            Touched[id] = Time.realtimeSinceStartup;
+            if (Releasable(id))
+            {
+                if (!Live.TryGetValue(id, out var live))
+                    Live[id] = live = new List<GameObject>();
+                live.Add(go);
+            }
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 r.receiveShadows = true;
             }
             return go;
+        }
+
+        /// <summary>
+        /// The models Sweep may release: Project Precision's rods and reels (198 rods and the reels, 3-7 MB each: the
+        /// shop browses them all, so keeping every one loaded for the session would grow without end). The rest (fish,
+        /// buildings, props, people) belong to the fishery and stay.
+        /// </summary>
+        public static bool Releasable(string id) => id.StartsWith("factory/rod_", StringComparison.Ordinal)
+                                                    || id.StartsWith("factory/reel_", StringComparison.Ordinal)
+                                                    || id.StartsWith("factory/lure_", StringComparison.Ordinal);
+
+        /// <summary>How many models Sweep has released (the smoke reads it).</summary>
+        public static int Released { get; private set; }
+
+        /// <summary>The releasable models loaded now (the smoke reads it).</summary>
+        public static int LoadedReleasable
+        {
+            get
+            {
+                int n = 0;
+                foreach (var kv in Templates)
+                    if (kv.Value != null && Releasable(kv.Key))
+                        n++;
+                return n;
+            }
+        }
+
+        private static readonly List<string> Unused = new();
+
+        /// <summary>
+        /// Releases the factory gear no one uses: not in <paramref name="keep"/> (the tackle in hand, the anglers' gear),
+        /// no copy alive, not asked for in the last <paramref name="idleSeconds"/>. Its template, meshes, materials and
+        /// pictures go (GltfImport.Dispose); asked for again it loads again.
+        /// </summary>
+        public static void Sweep(ICollection<string> keep, float idleSeconds = 20f)
+        {
+            float now = Time.realtimeSinceStartup;
+            Unused.Clear();
+            foreach (var kv in Templates)
+            {
+                if (kv.Value == null || !Releasable(kv.Key) || keep.Contains(kv.Key))
+                    continue;
+                if (Touched.TryGetValue(kv.Key, out float t) && now - t < idleSeconds)
+                    continue;
+                if (Live.TryGetValue(kv.Key, out var live))
+                {
+                    live.RemoveAll(g => g == null);
+                    if (live.Count > 0)
+                        continue;
+                }
+                Unused.Add(kv.Key);
+            }
+            foreach (var id in Unused)
+                Release(id);
+        }
+
+        private static void Release(string id)
+        {
+            if (Templates.TryGetValue(id, out var template) && template != null)
+                Object.Destroy(template);
+            Templates.Remove(id);
+            BoundsCache.Remove(id);
+            Live.Remove(id);
+            if (ImportOf.TryGetValue(id, out var gltf))
+            {
+                Imports.Remove(gltf);
+                ImportOf.Remove(id);
+                gltf.Dispose();
+            }
+            Released++;
         }
 
         /// <summary>The template itself (for reading its animation clips).</summary>
@@ -240,6 +414,92 @@ namespace FishingSim.Game
                         if (m.HasProperty(name))
                             m.SetTexture(name, null);
                 }
+        }
+
+        // the pictures' slots in glTFast's and the game's materials
+        private static readonly string[] PictureSlots = { "_BaseColorMap", "_MainTex", "_BaseMap", "_NormalMap", "_BumpMap", "_MaskMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissiveColorMap", "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture" };
+
+        /// <summary>
+        /// The factory anglers' pictures block compressed (glTFast uploads PNG/JPEG as plain RGBA: the 4K skin atlas
+        /// alone took 3 x 85 MB with its mips per body; compressed 11 MB colour, 22 MB normal map, 22 MB occlusion,
+        /// roughness and thickness): colour BC1 (BC3 with an alpha: hair, lashes, the skin's thickness in the
+        /// metal-roughness picture's alpha), normal maps BC3 as DXT5nm (x in alpha, y in green: FSUnpackNormal reads
+        /// both). Encoded on worker threads by <see cref="TexCache"/> and kept in its cache (keyed by the glb's size), so
+        /// later starts only read them back; the readable originals are freed.
+        /// </summary>
+        private static async Task CompressPictures(string id, GameObject template)
+        {
+            try
+            {
+                double start = LoadLog.Now;
+                long stamp = TexCache.Stamp(FileOf(id));
+                var mats = new List<Material>();
+                foreach (var r in template.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && !mats.Contains(m))
+                            mats.Add(m);
+                var normals = new HashSet<Texture2D>();
+                foreach (var m in mats)
+                    foreach (var slot in PictureSlots)
+                        if (m.HasProperty(slot) && m.GetTexture(slot) is Texture2D t
+                            && (slot.Contains("Normal") || slot.Contains("normal") || slot.Contains("Bump")))
+                            normals.Add(t);
+                var done = new Dictionary<Texture2D, Texture2D>();
+                long before = 0, after = 0;
+                foreach (var m in mats)
+                    foreach (var slot in PictureSlots)
+                    {
+                        if (!m.HasProperty(slot) || m.GetTexture(slot) is not Texture2D t)
+                            continue;
+                        if (!done.TryGetValue(t, out var c))
+                        {
+                            before += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(t);
+                            c = await Compressed(id, done.Count, stamp, t, normals.Contains(t));
+                            after += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(c);
+                            done[t] = c;
+                        }
+                        if (c != t)
+                            m.SetTexture(slot, c);
+                    }
+                int n = 0;
+                foreach (var kv in done)
+                    if (kv.Value != kv.Key)
+                    {
+                        Object.Destroy(kv.Key);
+                        n++;
+                    }
+                Debug.Log($"MODELS {id}: {n} of {done.Count} pictures block compressed, {before / 1048576} -> {after / 1048576} MB, {(LoadLog.Now - start) / 1000.0:0.0} s");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Model {id}: pictures left uncompressed ({e.Message})");
+            }
+        }
+
+        private static async Task<Texture2D> Compressed(string id, int index, long stamp, Texture2D t, bool normal)
+        {
+            if (!t.isReadable || t.width % 4 != 0 || t.height % 4 != 0
+                || t.format is not (TextureFormat.RGBA32 or TextureFormat.RGB24 or TextureFormat.ARGB32))
+                return t;
+            bool linear = !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(t.graphicsFormat);
+            string key = $"model_{id}_{index}_{t.name}_{t.width}x{t.height}_{stamp}_{(normal ? "nm" : "c")}";
+            var e = await Task.Run(() => TexCache.Read(key));
+            if (e == null)
+            {
+                var px = t.GetPixels32(0);
+                int w = t.width, h = t.height;
+                bool alpha = normal;
+                if (normal)
+                    for (int i = 0; i < px.Length; i++)
+                        px[i] = new Color32(255, px[i].g, 0, px[i].r);
+                else
+                    for (int i = 0; i < px.Length && !alpha; i++)
+                        alpha = px[i].a < 250;
+                var top = px;
+                e = await Task.Run(() => TexCache.Encode(top, w, h, linear, alpha));
+                TexCache.WriteLater(key, e);
+            }
+            return TexCache.Make(e, t.name, t.wrapMode, t.anisoLevel);
         }
 
         /// <summary>A transform anywhere under <paramref name="root"/> with this name.</summary>

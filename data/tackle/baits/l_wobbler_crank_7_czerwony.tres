@@ -25,3 +25,5 @@ SinkScale = 1
 SinkOffset = 0
 DepthScale = 2.4
 DepthOffset = 0
+Model = "factory/lure_crank_70"
+Colourway = "czerwony"

@@ -151,3 +151,92 @@ Plan podpięcia (po akceptacji wyglądu):
     Skutek uboczny: woda z bliska jest jaśniejsza, a dno znika wcześniej niż przedtem;
   - „robak przy łuku" okazał się fałszywym alarmem: dendrobena (`worm`) jest z założenia zakładana za głowę
     (head_twice); rosówka (`rosowka`, nawleczona) na hak5 i aberdeen #8 kryje trzonek.
+
+## Sklep: cała fabryka w grze (2026-12-13, gałąź `claude/factory-shop`)
+
+- **Skąd modele.** `tools/unity/factory_gear.py --models` kopiuje do `StreamingAssets/Models/factory` (katalog w `.gitignore`, więc modele nie trafiają do historii git):
+  - 198 wędek z `X:/Gra/equipment-factory-builds/rod_catalog` (sam model główny `<id>.glb` + json; wspólne obrazy do `Models/textures`);
+  - kołowrotki z `family_stem13/game` (29, nóżka 1.3) i `family_b_stem13/game` (3× R097 Borealis Szron, przebudowane z nóżką 1.3).
+  - (P) Para z klipów wędkarza (`rod_raiden_270`, `reel_r001_hokuto_szczyt_c2500s`) nie jest nadpisywana: klipy rozwiązano na tych plikach co do milimetra. Ich pozycje sklepu pokazują wersję, którą gra już ma.
+- **Pozycje sklepu** (`--items`, pisze i `.tres`, i `.json`, bo `build_local.ps1` bez `-SkipConvert` przelicza json z `.tres`):
+  - 81 dotychczasowych wędek `s_*` zachowuje swoje liczby (balans gry) i zmienia tylko `Model` na `factory/rod_<seria>_<cm>` (każde id ma swój odpowiednik w katalogu 1:1, więc wędki nie wymagają migracji);
+  - 117 nowych wędek `s_*` z `game_rod_data` katalogu (D); cena i poziom (P): mediana trzech najbliższych dotychczasowych wędek tego samego rodzaju (log udźwigu + 0,8 log długości) × mnożnik marki;
+  - kołowrotki `fr_<rid>`: nazwa z `kolowrotki_100.csv` (D, marki wymyślone), hamulec, przełożenie i pojemność z wiersza katalogu (D); `ReelSpeed` = cm żyłki na obrót / 24 (W: gra liczy obrót korbki jako `ReelSpeed` × 0,24 m); pojemność = metry żyłki 0,25 mm przeliczone z wiersza katalogu (lb → mm: 0,09·√lb) (W), a gdy wiersz jej nie podaje, pojemność kołowrotka o najbliższej średnicy szpuli (P); cena (W) z dopasowania log-liniowego cen wycofanych kołowrotków do log hamulca i log pojemności × marka, poziom z ceny tym samym sposobem.
+- **Wycofane z Meshy** (decyzja użytkownika z 2026-12-09):
+  - 87 kołowrotków (`r_*` oraz `mlynek1000`, `beben_sumowy`, `fjordline_freespool6000`) znika ze sklepu (`Profile.Reels`: tylko `fr_*` i `r_kaminari_raiden_3000`). Ich json zostaje, więc stare zapisy dalej się czytają.
+  - `RetiredGear.Reels` (wygenerowany) mapuje każdy wycofany na najbliższy w hamulcu i pojemności `fr_*`. `Profile.Upgrade` → `MigrateRetired` przy każdym wczytaniu zamienia posiadane i założone.
+  - Zestaw startowy: kołowrotek `fr_r070_ostoja_jesion_500` (35 zł, Lv1, hamulec 3 kg), wędka `s_jesion_240` jest już na modelu fabryki.
+- **Co pokazuje gra** (`ShownGear` w FactoryReel.cs):
+  - pozycja z modelem fabryki: jej własny model w dłoni, na podpórce i w podglądzie sklepu;
+  - pozycja z modelem Meshy: para wędkarza (jak dotąd);
+  - brak pliku fabryki (np. build CI, który kopiuje tylko `assets/models`): para wędkarza albo model Meshy rodzaju wędki.
+- **Pamięć.** `ModelLibrary.Sweep` co 5 s zwalnia modele fabryki, których nikt nie trzyma i o które nikt nie prosił od 20 s (szablon, siatki, materiały i obrazy przez `GltfImport.Dispose`). Zostają: wędka i kołowrotek w dłoni oraz sprzęt wędkarzy NPC. Sklep ładuje model dopiero, gdy pozycja jest oglądana. `FactoryReel.FrameOf` czyta json raz.
+- **Miniatury.** `tools/unity/render_factory_thumbnails.py` (Blender, to samo studio co miniatury Meshy; kołowrotki z wykończeniami z nazw siatek jak `FactoryReel.FinishOf`) → `tools/unity/add_factory_thumbnails.py` dokłada je do atlasu `Inventory/gear.png` pod kluczami `factory/<id>`; `GameRoot.InventoryIcon` szuka najpierw miniatury modelu fabryki.
+- **Paczka wydania.** `Models/factory` i `Models/textures` idą do `czesc2` (z budynkami i rybami); czesc1 miał już 1,3 GB w 0.19.
+- **Sklep.** Filtr rozmiaru kołowrotków czyta rozmiar jak `SpoolCapacity.SizeFromName` (także „C2500S”, „ABF-500”). Kołowrotki fabryki z jednego wiersza katalogu są jedną kartą z rozmiarami do wyboru, jak serie Meshy.
+- **Kontrola.** `FISHSIM_SMOKE_ONLY=gear` (Smoke.Gear.cs) bierze do ręki każdą pozycję sklepu i sprawdza:
+  - wczytanie modelu fabryki;
+  - LOD-y kołowrotka;
+  - długość wędki względem `RodData.Length`;
+  - skalę kołowrotka;
+  - korbkę po LEWEJ;
+  - chwyt: palce prawej dłoni na rękojeści i lewa dłoń na gałce, limit 0,5 mm (odstępy ze znakiem, ujemny = opuszka wciśnięta w powierzchnię).
+- **Wynik** (build Unity 6000.6.4f1 na tej gałęzi, 2026-12-13, `FISHSIM_SMOKE_ONLY=gear,gearcast,inventory`, pełny smoke: SMOKE OK):
+  - (W) 230 z 230 pozycji: model fabryki się wczytuje; kołowrotki mają 3 LOD-y i skalę 1,000 (najdłuższy wymiar 95–242 mm); korbka po LEWEJ (8–23 mm w lewo od środka kołowrotka w oku gracza); długość wędek zgodna z `RodData.Length` (±3 cm).
+  - (W) Chwyt: najbliższa opuszka prawej dłoni 0,0–0,4 mm od rękojeści (3 palce w styku), opuszka palca wskazującego lewej dłoni 0,0 mm od gałki na każdym kołowrotku.
+  - (W) Kciuk prawej dłoni ma −3 mm (wchodzi w rękojeść). Tak samo jest na parze Raiden w buildach angler-game, więc to cecha pozy, nie nowego sprzętu.
+  - (W) Pamięć: po 231 pozycjach w pamięci zostają 4 modele fabryki (229 zwolnionych); przydzielona pamięć 1975 → 2167 MB, płasko od ok. 80. pozycji.
+  - (W) Trzy zestawy kupione w sklepie i rzucone: spławik (s_bologna_400 + Hokuto Szczyt 1000, robak) 17,8 m; spinning (s_esox_270 + Ironwood Bitwa 1000, obrotówka) 24,0 m; grunt (s_barbel_360 + Fjordline Strzała 4000, koszyczek) 41,8 m.
+  - (W) Rozmiar buildu Windows: 4881 MB (angler-game 0.22.1) → 5822 MB (+941 MB; `Models/factory` 896 MB).
+- **Ograniczenie widoku z trzeciej osoby:** ciało świata (klawisz C, cienie, inne kamery) gra klipy na ich własnej parze Raiden + Hokuto C2500S, bo klipy rozwiązano tylko na niej. Z pierwszej osoby gracz trzyma kupiony sprzęt, z trzeciej widać parę z klipów. Do zrobienia po stronie angler-game.
+- **Nie zrobione:**
+  - (P) Kołowrotki multiplikatorowe, centrepiny, spincasty, podlodowe inline i jiggery z katalogu nie są w sklepie: `FactoryReel.Assemble` umie złożyć tylko kołowrotek o stałej szpuli (Rotor/Bail/Spool/Crank), a gra montuje kołowrotek tylko pod wędką.
+  - Przynęty z fabryki: etap 2, sekcja „Przynęty fabryki w sklepie i w wodzie”.
+
+## Przynęty fabryki w sklepie i w wodzie (2026-12-13, gałąź `claude/factory-lures`, etap 2)
+
+- **Skąd modele.** `tools/unity/factory_lures.py --models` kopiuje do `StreamingAssets/Models/factory` (w `.gitignore`) każdy rozmiar z `X:/Gra/equipment-factory-builds/lures/game`, który ubiera przynajmniej jedną pozycję sklepu:
+  - cztery GLB: `<id>.glb` (hero) i `<id>_lod1..3.glb`;
+  - obrazy kolorystyk, których gra używa: `lure_textures/<id>/<klucz>/<Część>_albedo[_lodN].png` i `_orm`;
+  - `<id>.json` z długością, częściami pieczonymi i czynnikami małych części dla każdej kolorystyki.
+  - Wynik: 46 rozmiarów, 790 obrazów, 320 MB.
+- **Pozycje sklepu.** `--items` wpisuje do `data/tackle/baits/l_*.tres` i do ich json w `StreamingAssets` dwa nowe pola `BaitData`: `Model = "factory/lure_<rozmiar>"` i `Colourway = "<klucz>"`. Liczby gry (cena, poziom, `SizeCm`, `WeightG`, zachowanie w wodzie) się nie zmieniają. Które pozycje ubiera który rozmiar, mówi `colourways[].game_item` w specach serii fabryki (D).
+  - (W) 149 przynęt ma model fabryki. 14 much (`l_fly_*`) zostaje bez modelu: fabryka much nie robi.
+- **`Game/FactoryLure.cs`.**
+  - `ModelOf(bait)` zwraca model przynęty, gdy plik jest na dysku; inaczej `null` i zostaje dotychczasowa przynęta z `LureModels`.
+  - `Spawn(id, kolorystyka, rodzic, lods)` składa korzeń z `LODGroup`. Poziomy przełączają się przy wysokości na ekranie 0,06 / 0,02 / 0,006 / 0,0008; brakujący poziom oddaje swój zakres następnemu, dokładniejszemu.
+  - `Dress` kopiuje materiały: części pieczone dostają obrazy kolorystyki (na LOD2–3 te z `_lodN`, jeśli fabryka je upiekła), małe części (`game_<wykończenie>`) jej czynniki. Warianty `game_<klucz>_far` biorą kolor i metaliczność klucza, a szorstkość nie mniejszą niż własna GLB. Kopie materiałów giną razem z przynętą.
+  - `MapOf` / `LodCountOf`: który poziom pokazuje każdy próg (json `lod_map` z tabeli `LOD_MAP` w `factory_lures.py`; domyślnie 0123). Próg, który pokazuje ten sam poziom co poprzedni, wydłuża jego zakres, a model powstaje raz. Cztery przypadki LOD z 0.8: VISUAL_QA v0.8.1, „Zamknięcie”.
+  - `BoundsOf`, `NoseOf`, `TieOf`: obrys hero, nos (najdłuższa oś, skierowana do `pt_LineTie`) i punkt zawiązania żyłki w układzie korzenia.
+- **W wodzie** (`Fishing.ShowLure`, wołane z `UpdateLine` przy spinningu):
+  - przynęta wisi na końcu żyłki punktem `pt_LineTie`, nosem wzdłuż ostatniego odcinka żyłki;
+  - w wodzie, przy prędkości powyżej 0,03 m/s (wygładzonej), paletki (`BladeSpin`) obracają się wokół własnej osi Z. Wahadłówki kołyszą się na boki o ±28° z częstotliwością 4,5 Hz, woblery o ±9° z częstotliwością 7 Hz, mocniej przy szybszym ściąganiu;
+  - bez modelu fabryki zostaje przynęta z `LureModels`.
+- **Sklep i ekwipunek.** `TacklePreview` pokazuje obracany model hero w kolorystyce pozycji. `GameRoot.InventoryIcon` bierze miniaturę spod klucza = id pozycji (`l_*`).
+- **Pamięć.** `ModelLibrary.Releasable` obejmuje też `factory/lure_*`. `GameRoot.SweepModels` zostawia cztery poziomy przynęty założonej w zestawie, a resztę zwalnia jak wędki i kołowrotki: po 20 s bez prośby o model.
+- **Miniatury.** `render_factory_thumbnails.py -- --lures` renderuje każdą pozycję w jej kolorystyce:
+  - pomija kształty kości z importera, a blachy pokazuje od strony pomalowanego lica;
+  - gdy pomalowana strona patrzy w jedną stronę, kamera patrzy wzdłuż jej normalnej, a obrotówki ustawia trochę bokiem.
+  - `add_factory_thumbnails.py` dokłada miniatury do atlasu `Inventory/gear.png` pod id pozycji.
+- **Kontrola.** Część `lures` smoke'u (Smoke.Gear.cs) sprawdza każdą przynętę ze sklepu:
+  - czy model się wczytuje: dwie próby, 45 s i 30 s; przy błędzie log pokazuje stan każdego poziomu;
+  - LOD-y;
+  - długość: najdłuższy bok obrysu hero wobec `SizeCm`, dozwolone 0,5–2,2;
+  - obecność `pt_LineTie`;
+  - pamięć po przejściu przez sklep.
+  - Do tego zdjęcia rzędów przynęt; `gearcast` robi zbliżenie przynęty w wodzie po rzucie (`gearcast_<n>_lure`).
+- **Poprawka z 0.22.1 (Codex):** pasek podpowiedzi ekwipunku pokazywał nazwę ostatniego kafelka najechanego gdziekolwiek, bo Unity trzyma `GUI.tooltip` między ekranami. Po obejrzeniu Raidena 3000 w sklepie widać było „Raiden 3000” przy założonym Hokuto Sora. Teraz `GameRoot.DrawInventory` liczy własne `_inventoryHover`, tylko z kafelka pod kursorem w widoku ekwipunku.
+  - Smoke nie rusza myszą, więc tego nie sprawdza.
+  - Zastępcza miniatura Raidena 3000 zniknęła już na `claude/factory-shop`.
+- **Wynik:** build Unity 6000.6.4f1 na tej gałęzi, 2026-12-13:
+  - (W) pełny smoke: SMOKE OK;
+  - (W) `FISHSIM_SMOKE_ONLY=lures,gearcast`: SMOKE OK. Ze 172 przynęt w sklepie 149 jest na modelach fabryki, wszystkie się wczytują i wszystkie przechodzą (0 błędów). Każda ma tyle LOD-ów, ile przewiduje jej mapa (4, a po zamknięciu: pilker 1, willow, wahadłówka wąska i spinnerbait po 2; build z `lod_map`: SMOKE OK, 0 błędów) i ma `pt_LineTie`, a długość hero to 0,81–1,64 `SizeCm`. 23 bez modelu to 14 much i 9 starych przynęt robionych ręcznie;
+  - (W) pierwszy przebieg zgłosił 17 gum o długości ×0,31–0,54. Winny był test, nie modele: `BoundsOf` czytał tylko `MeshFilter`, a korpus gumy to `SkinnedMeshRenderer`. Po poprawce gumy mają ×0,99–1,07;
+  - (W) pamięć: 2029 → 2103 MB po 172 przynętach; w pamięci zostały 3 modele fabryki, 401 zwolnionych;
+  - (W) `gearcast`: spinning s_esox_270 + Ironwood Bitwa 1000 + obrotówka `l_spinner_headed_12_srebrna` (model `factory/lure_spinner_headed_12#srebrna`) rzucona na 24,9 m, przynęta 1,1 cm od końca żyłki; spławik 17,7 m, grunt 42,8 m;
+  - (W) zdjęcia rzędów przynęt (`lures_row_0/1`) i ekwipunek z miniaturą kupionej obrotówki;
+  - (W) rozmiar buildu Windows: 5822 MB (factory-shop) → 6130 MB (+308 MB), `Models/factory` 1206 MB.
+- **Nie zrobione:**
+  - muchy (fabryka ich nie robi);
+  - przynęty w grze widziane z różnych odległości pod wodą: smoke robi tylko zbliżenia;
+  - multiplikatory, centrepiny i reszta pominiętych typów kołowrotków (na później, decyzja Dostępu).

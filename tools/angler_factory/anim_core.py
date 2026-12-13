@@ -28,7 +28,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+ROOT = os.environ.get("ANIM_ROOT") or os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "assets"))
 import quaternius as qt  # noqa: E402
 import rig_qa as rq  # noqa: E402
@@ -91,6 +91,9 @@ def M4(R=None, t=None):
 
 
 # ------------------------------------------------------------------ the skeleton
+SIGNED_CHUNK = 40_000       # points per signed-distance call on the CPU (as anim_gpu.CHUNK on the card)
+
+
 class Rig:
     def __init__(self, glb):
         self.path = glb
@@ -329,8 +332,13 @@ class Surface:
 
     def signed(self, P, reach=0.05, k=10):
         """Signed distance of points P (n,3; same frame) and the closest points; points farther than `reach` from
-        the bounding box get +inf."""
+        the bounding box get +inf. Asked in parts of SIGNED_CHUNK points: the batched clearance search sends up to
+        2.2 M at once, and the (n, 80, 3) readings of one call took a CPU bake worker past 6 GB in 30 s (v06 round 33,
+        land_hand), as they had the card's memory in round 32."""
         P = np.asarray(P, np.float64)
+        if len(P) > SIGNED_CHUNK:
+            parts = [self.signed(P[i:i + SIGNED_CHUNK], reach, k) for i in range(0, len(P), SIGNED_CHUNK)]
+            return np.concatenate([q[0] for q in parts]), np.concatenate([q[1] for q in parts])
         d = np.full(len(P), np.inf)
         Qout = np.zeros_like(P)
         near = np.all((P > self.lo - reach) & (P < self.hi + reach), axis=1)
@@ -548,6 +556,16 @@ class Rod:
                     self.point_seg[nm] = (s, named[nm][:3, 3] - self.seg_origin[s])
         self.handle_surface = None
         self.envelope = Envelope([(V, F) for n, (V, F, s) in self.parts.items() if s < 0])
+
+    def radius_at(self, y):
+        """The rod's radius at y along the blank (m): within the handle the envelope's median round the axis (the
+        handle's meshes are shells with vertices only at their rings: their vertices near y read the bore), beyond it
+        the first section's blank (its vertices within 3 mm of y)."""
+        if self.envelope.y0 <= y <= self.envelope.y1:
+            return float(np.median(self.envelope.radius(np.full(24, y), np.linspace(0.0, 2 * np.pi, 24, False))))
+        V = self.parts["Seg0_blank"][0] + self.seg_origin[0]
+        m = np.abs(V[:, 1] - y) < 0.003
+        return float(np.percentile(np.hypot(V[m, 0], V[m, 2]), 95)) if m.any() else 0.006
 
     def seg_frames(self, bend):
         """Each segment's 4x4 in the rod frame for joint angles bend[0..9] (rad, about X, cumulative)."""
@@ -917,3 +935,65 @@ def thumb_to(rig, local, hand, target, obst=None, contact=0.0008, pad_bone_frac=
     W = rig.world(local)
     P, _ = rig.skin(W, hand.body, ids)
     return dict(x=[round(float(v), 4) for v in sol.x], pad=P.mean(0), err_mm=float(np.linalg.norm(P.mean(0) - target) * 1000))
+
+
+def memory_guard(limit_gb=None, what="process"):
+    """Stop this process with an error once the physical memory it uses (its working set) passes limit_gb
+    (ANIM_MEM_LIMIT_GB, default 6; 0 = off), or its committed private memory passes ANIM_COMMIT_LIMIT_GB (12):
+    v06 round 32's bake workers grew to 21-23 GB each (GPU intermediates spilled into the host's RAM) and the PC
+    (32 GB) stopped responding. (torch with CUDA commits ~4.5 GB a process it mostly never touches, so the working
+    set is the measure of what a process takes from the PC.) A daemon thread checks twice a second; the peaks are
+    printed at exit."""
+    import os, sys, threading, time
+    if limit_gb is None:
+        limit_gb = float(os.environ.get("ANIM_MEM_LIMIT_GB", "6"))
+    commit_gb = float(os.environ.get("ANIM_COMMIT_LIMIT_GB", "12"))
+    if limit_gb <= 0:
+        return
+    try:
+        import psutil
+    except ImportError:
+        print("[mem] psutil missing: no memory limit", file=sys.stderr)
+        return
+    pr = psutil.Process()
+    peak = [0, 0]
+
+    def used():
+        m = pr.memory_info()
+        return m.rss, (getattr(m, "private", 0) or m.vms)
+
+    def watch():
+        while True:
+            ws, pv = used()
+            peak[0], peak[1] = max(peak[0], ws), max(peak[1], pv)
+            if ws > limit_gb * 2 ** 30 or pv > commit_gb * 2 ** 30:
+                sys.stderr.write(f"[mem] {what}: working set {ws / 2 ** 30:.1f} GB (limit {limit_gb:g}), private "
+                                 f"{pv / 2 ** 30:.1f} GB (limit {commit_gb:g}): stopped (ANIM_MEM_LIMIT_GB, "
+                                 f"ANIM_COMMIT_LIMIT_GB)\n")
+                sys.stderr.flush()
+                os._exit(3)
+            time.sleep(0.5)
+    threading.Thread(target=watch, daemon=True).start()
+    import atexit
+    atexit.register(lambda: print(f"[mem] {what}: peak working set {peak[0] / 2 ** 30:.2f} GB, private "
+                                  f"{peak[1] / 2 ** 30:.2f} GB", file=sys.stderr))
+
+
+def free_ram_gb():
+    """Available physical memory (GB), None without psutil."""
+    try:
+        import psutil
+        return psutil.virtual_memory().available / 2 ** 30
+    except ImportError:
+        return None
+
+
+def free_gpu_gb():
+    """Free memory of the first NVIDIA card (GB, from nvidia-smi), None without it."""
+    import subprocess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10).stdout
+        return float(out.split()[0]) / 1024.0
+    except Exception:
+        return None

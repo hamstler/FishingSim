@@ -30,5 +30,7 @@
  "SinkScale": 0.6,
  "SinkOffset": 0,
  "DepthScale": 0.6,
- "DepthOffset": 0
+ "DepthOffset": 0,
+ "Model": "factory/lure_spoon_wide_8",
+ "Colourway": "zlota"
 }

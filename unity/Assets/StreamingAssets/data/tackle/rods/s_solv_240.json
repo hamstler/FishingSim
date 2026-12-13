@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Sølv 2,4 m · spinning uniwersalny (średnia)",
+ "Kind": 1,
+ "CastMult": 0.988,
+ "MaxLoad": 5.99,
+ "ShockAbsorb": 0.128,
+ "Action": 0.213,
+ "Price": 295,
+ "RequiredLevel": 3,
+ "Description": "Lekki, srebrzysty uniwersał: okonie, sandacze i średnie szczupaki. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 7–30 g.",
+ "BlankColor": {
+  "R": 0.42,
+  "G": 0.44,
+  "B": 0.48,
+  "A": 1.0
+ },
+ "BlankFinish": 2,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.06,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 2.4,
+ "Model": "factory/rod_solv_240"
+}

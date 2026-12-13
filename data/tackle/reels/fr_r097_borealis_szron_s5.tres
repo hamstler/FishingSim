@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Szron S5 · mały spinningowy (podlodowy), rozmiar 1000"
+DragMax = 1.5
+ReelSpeed = 2.337
+LineCapacity = 35.0
+Price = 25
+RequiredLevel = 1
+Description = "Borealis Szron S5 (Project Precision), mały spinningowy (podlodowy): przełożenie 5,1:1, 56 cm żyłki na obrót korbki, hamulec do 1,5 kg, 35 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r097_borealis_szron_s5"
+ModelScale = 1.0

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Leniwiec CI Big · big pit z wolnym biegiem, rozmiar 14000"
+DragMax = 20.0
+ReelSpeed = 4.583
+LineCapacity = 1080.0
+Price = 1725
+RequiredLevel = 8
+Description = "Ironwood Leniwiec CI Big (Project Precision), big pit z wolnym biegiem: przełożenie 4,6:1, 110 cm żyłki na obrót korbki, hamulec do 20 kg, 1080 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r014_ironwood_leniwiec_ci_big"
+ModelScale = 1.0

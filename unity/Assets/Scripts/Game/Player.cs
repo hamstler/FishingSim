@@ -79,7 +79,7 @@ namespace FishingSim.Game
             transform.position = at;
             _ground = at.y;
             _bobPhase = _bobAmount = _stepDistance = 0f;
-            _yaw = yawDegrees;
+            _yaw = _orbitYaw = yawDegrees;
             _pitch = 5f;
             Apply();
         }
@@ -87,13 +87,154 @@ namespace FishingSim.Game
         /// <summary>Turns the view (degrees; pitch down positive) without moving.</summary>
         public void Look(float yawDegrees, float pitchDegrees)
         {
-            _yaw = yawDegrees;
+            _yaw = _orbitYaw = yawDegrees;
             _pitch = pitchDegrees;
             Apply();
         }
 
         public Vector3 Eye => Camera.transform.position;
         public Vector3 Forward => Camera.transform.forward;
+
+        // ------------------------------------------------------------------ the view from behind (key C)
+
+        /// <summary>
+        /// The view from behind the angler (the user, version 0.22: a key to switch to third person). The first-person
+        /// camera keeps its place at the eyes, so everything that reads it (the rod held under it, the cast's aim, the
+        /// first-person body, the sound) works as before; a second camera behind the back and a little to the left draws
+        /// the frame instead. Every camera but the eyes' sees the player's world body (AnglerMotion.CreatePlayerWorld:
+        /// the clips 1:1 on their own rod and reel), so in this view the whole angler shows with its animations.
+        /// </summary>
+        public bool ThirdPerson { get; private set; }
+
+        /// <summary>The camera behind the angler (null until third person is first switched on).</summary>
+        public Camera? ThirdCamera { get; private set; }
+
+        /// <summary>The world shown (play) or not (the login and loading screens): GameRoot.ShowWorld.</summary>
+        public bool ViewOn
+        {
+            get => _viewOn;
+            set { _viewOn = value; ShowView(); }
+        }
+
+        private bool _viewOn;
+
+        /// <summary>
+        /// The camera over the angler's right shoulder (the user's play test of 0.22: right behind the back at 2.7 m the
+        /// back hid the hands, the reel and the rod): from a pivot at the head, ThirdBack behind, ThirdSide to the right and
+        /// ThirdLift up in the orbit's frame, looking along the orbit, which starts ThirdPitch down so the hands and the
+        /// reel at the waist are in the frame. Codex on 0.22.1: from 0.85 m right and 0.3 m up the forearm and the trunk
+        /// still hid the crank, so the camera stands further out and higher, looking down past the shoulder.
+        /// </summary>
+        private const float ThirdBack = 2.0f, ThirdSide = 1.15f, ThirdPivot = 1.5f, ThirdLift = 0.55f, ThirdPitch = 16f;
+
+        /// <summary>The orbit of the camera behind (degrees): its own turn, so it goes round the angler while he stands and
+        /// fishes; the body turns with it only while walking or as a cast charges (BodyFollowsView).</summary>
+        private float _orbitYaw, _orbitPitch = ThirdPitch;
+
+        /// <summary>Set each frame by GameRoot: the body turns to the view behind (a cast charging aims where the view
+        /// looks). Walking turns it too.</summary>
+        public bool BodyFollowsView { get; set; }
+
+        /// <summary>The orbit's turn (degrees: yaw, pitch down) for the smoke.</summary>
+        public Vector2 Orbit => new(_orbitYaw, _orbitPitch);
+
+        /// <summary>Turns the camera behind about the angler (the smoke).</summary>
+        public void SetOrbit(float yaw, float pitch)
+        {
+            _orbitYaw = yaw;
+            _orbitPitch = Mathf.Clamp(pitch, -30f, 60f);
+        }
+
+        /// <summary>The nearest the camera comes to the ground or a wall (m).</summary>
+        private const float ThirdClearance = 0.3f;
+
+        private float _thirdDistance = ThirdBack;
+
+        /// <summary>The view from behind is not the player's any more (the user on 0.22.3); only the smoke's views of the
+        /// world body (the body the anglers by the water wear) turn it on.</summary>
+        public static bool ThirdPersonAllowed;
+
+        public void SetThirdPerson(bool on)
+        {
+            if (on && !ThirdPersonAllowed)
+                on = false;
+            if (on && ThirdCamera == null)
+                MakeThirdCamera();
+            if (on && !ThirdPerson)
+            {
+                _orbitYaw = _yaw;
+                _orbitPitch = ThirdPitch;
+            }
+            ThirdPerson = on;
+            _thirdDistance = new Vector3(ThirdSide, ThirdLift, ThirdBack).magnitude;
+            ShowView();
+            PlaceThirdCamera(0f);
+        }
+
+        private void MakeThirdCamera()
+        {
+            var go = new GameObject("CameraThird");
+            go.transform.SetParent(transform.parent, false);
+            var cam = go.AddComponent<Camera>();
+            cam.CopyFrom(Camera);
+            cam.nearClipPlane = 0.05f;
+            cam.enabled = false;
+            go.AddComponent<PostFx>();
+            Settings.Apply(cam);
+            ThirdCamera = cam;
+        }
+
+        /// <summary>One of the two cameras draws (and is the scene's main camera: the forest, the water and the fish
+        /// follow Camera.main); the eyes' camera keeps its AudioListener either way.</summary>
+        private void ShowView()
+        {
+            bool third = ThirdPerson && ThirdCamera != null;
+            Camera.enabled = _viewOn && !third;
+            Camera.gameObject.tag = third ? "Untagged" : "MainCamera";
+            if (ThirdCamera != null)
+            {
+                ThirdCamera.enabled = _viewOn && third;
+                ThirdCamera.gameObject.tag = third ? "MainCamera" : "Untagged";
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (ThirdPerson)
+                PlaceThirdCamera(Mathf.Min(Time.deltaTime, 0.05f));
+        }
+
+        /// <summary>The camera behind the angler, turned as the eyes look: pulled in where the ground, a building's
+        /// collider or the rising slope behind would come between it and the angler.</summary>
+        private void PlaceThirdCamera(float dt)
+        {
+            if (ThirdCamera == null || World == null || World.Lake == null)
+                return;
+            var turn = Quaternion.Euler(_orbitPitch, _orbitYaw, 0f);
+            var pivot = transform.position + Vector3.up * ThirdPivot;
+            var offset = turn * new Vector3(ThirdSide, ThirdLift, -ThirdBack);
+            float full = offset.magnitude;
+            var back = offset / full;
+            float want = full;
+            if (UnityEngine.Physics.SphereCast(pivot, 0.2f, back, out var hit, full, ~0, QueryTriggerInteraction.Ignore))
+                want = Mathf.Max(0.6f, hit.distance - 0.1f);
+            // the ground under the way back (the terrain's height function: not every slope has a collider)
+            for (int i = 1; i <= 8; i++)
+            {
+                float d = want * i / 8f;
+                var p = pivot + back * d;
+                if (p.y < FloorAt(p.x, p.z) + ThirdClearance)
+                {
+                    want = Mathf.Max(0.6f, d - want / 8f);
+                    break;
+                }
+            }
+            // in at once (never through a wall), out slowly
+            _thirdDistance = dt <= 0f || want < _thirdDistance ? want : Mathf.MoveTowards(_thirdDistance, want, dt * 3f);
+            var at = pivot + back * _thirdDistance;
+            at.y = Mathf.Max(at.y, FloorAt(at.x, at.z) + ThirdClearance);
+            ThirdCamera.transform.SetPositionAndRotation(at, turn);
+        }
 
         private float FloorAt(float x, float z)
         {
@@ -114,8 +255,17 @@ namespace FishingSim.Game
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                _yaw += Input.GetAxisRaw("Mouse X") * Sensitivity;
-                _pitch = Mathf.Clamp(_pitch - Input.GetAxisRaw("Mouse Y") * Sensitivity, -80f, 80f);
+                float mx = Input.GetAxisRaw("Mouse X") * Sensitivity, my = Input.GetAxisRaw("Mouse Y") * Sensitivity;
+                if (ThirdPerson)
+                {
+                    _orbitYaw += mx;
+                    _orbitPitch = Mathf.Clamp(_orbitPitch - my, -30f, 60f);
+                }
+                else
+                {
+                    _yaw += mx;
+                    _pitch = Mathf.Clamp(_pitch - my, -80f, 80f);
+                }
             }
             if (Riding != null)
             {
@@ -128,13 +278,22 @@ namespace FishingSim.Game
             var move = Vector3.zero;
             if (!Frozen)
             {
-                if (Input.GetKey(KeyCode.W)) move.z += 1f;
-                if (Input.GetKey(KeyCode.S)) move.z -= 1f;
-                if (Input.GetKey(KeyCode.D)) move.x += 1f;
-                if (Input.GetKey(KeyCode.A)) move.x -= 1f;
+                if (Controls.Held(Act.Forward)) move.z += 1f;
+                if (Controls.Held(Act.Back)) move.z -= 1f;
+                if (Controls.Held(Act.Right)) move.x += 1f;
+                if (Controls.Held(Act.Left)) move.x -= 1f;
             }
-            float speed = Input.GetKey(KeyCode.LeftShift) ? 4.6f : 2.3f;
-            Walk(Quaternion.Euler(0f, _yaw, 0f) * move.normalized * speed * dt, dt);
+            float speed = Controls.Held(Act.Run) ? 4.6f : 2.3f;
+            if (ThirdPerson && (move != Vector3.zero || BodyFollowsView))
+                TurnToOrbit(dt);
+            Walk(Quaternion.Euler(0f, ThirdPerson ? _orbitYaw : _yaw, 0f) * move.normalized * speed * dt, dt);
+        }
+
+        /// <summary>The body (and the eyes, which aim the cast) turns to where the camera behind looks.</summary>
+        private void TurnToOrbit(float dt)
+        {
+            _yaw = Mathf.LerpAngle(_yaw, _orbitYaw, 1f - Mathf.Exp(-dt * 14f));
+            Apply();
         }
 
         /// <summary>One step of walking by <paramref name="flat"/> (also the smoke test's walk up a house's stairs).</summary>

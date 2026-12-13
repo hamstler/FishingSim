@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace FishingSim.Game
 {
@@ -31,7 +33,21 @@ namespace FishingSim.Game
     [DefaultExecutionOrder(1000)]
     public sealed class AnglerMotion : MonoBehaviour
     {
-        public const string BodyId = "angler/angler_v03", ClipsId = "angler/angler_anim_v05";
+        public const string MaleBodyId = "angler/angler_v03", MaleClipsId = "angler/angler_anim_v05";
+        public const string FemaleBodyId = "angler/anglerka_v01", FemaleClipsId = "angler/anglerka_v01_anim";
+
+        /// <summary>
+        /// The female angler (anglerka_v05: her own skeleton, 11 cm shorter, and her own clips solved on it) in place of the
+        /// man for every factory angler: FISHSIM_ANGLER_BODY=anglerka, else PlayerPrefs "angler_body" = "anglerka"; the man
+        /// when her files are missing. Read once.
+        /// </summary>
+        public static bool Female => _female ??=
+            (System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER_BODY") ?? PlayerPrefs.GetString("angler_body", "")) == "anglerka"
+            && File.Exists(ModelLibrary.FileOf(FemaleBodyId)) && File.Exists(ModelLibrary.FileOf(FemaleClipsId));
+        private static bool? _female;
+
+        public static string BodyId => Female ? FemaleBodyId : MaleBodyId;
+        public static string ClipsId => Female ? FemaleClipsId : MaleClipsId;
         public const string FactoryRodId = "factory/rod_raiden_270", FactoryReelId = "factory/reel_r001_hokuto_szczyt_c2500s";
         public const string MeshyRodId = "rods/spin_kaminari", BenchReelId = "factory/reel_spin_3000";
 
@@ -61,6 +77,22 @@ namespace FishingSim.Game
 
         /// <summary>What the factory anglers load (GameRoot.ModelsFor through Anglers.ModelIds, MakeArms).</summary>
         public static string[] ModelIds => new[] { BodyId, ClipsId, ReelId, NpcRodId };
+
+        /// <summary>Both bodies with their clips are there (the anglers by the water wear either: Anglers, 0.22.3).</summary>
+        public static bool BothBodies => Wanted && File.Exists(ModelLibrary.FileOf(MaleBodyId)) && File.Exists(ModelLibrary.FileOf(MaleClipsId))
+            && File.Exists(ModelLibrary.FileOf(FemaleBodyId)) && File.Exists(ModelLibrary.FileOf(FemaleClipsId));
+
+        /// <summary>One body loaded and ready to spawn.</summary>
+        public static bool ReadyAs(bool female) => Wanted && ModelLibrary.Has(female ? FemaleBodyId : MaleBodyId) && ModelLibrary.Has(female ? FemaleClipsId : MaleClipsId);
+
+        // this angler's own body, clips and gear (the anglers by the water: each its own; the player's: the statics)
+        private string _bodyId = MaleBodyId, _clipsId = MaleClipsId;
+        private string? _rodId, _reelId;
+        private string MyRod => _rodId ?? NpcRodId;
+        private string MyReel => _reelId ?? ReelId;
+        public bool IsFemale => _bodyId == FemaleBodyId;
+        public string RodModel => MyRod;
+        public string ReelModel => MyReel;
 
         /// <summary>FISHSIM_ANGLER=old keeps the Meshy / MakeHuman figures (the fallback when the files are missing).</summary>
         public static bool Wanted => System.Environment.GetEnvironmentVariable("FISHSIM_ANGLER") != "old";
@@ -100,6 +132,48 @@ namespace FishingSim.Game
         /// <summary>The first-person body of the player (else an angler by the water).</summary>
         public bool FirstPerson { get; private set; }
 
+        /// <summary>The player's first-person body (null: none made).</summary>
+        public static AnglerMotion? PlayerFirst { get; private set; }
+
+        // the smoke's view checks: where the hands, the reel and the rod's tip are, how far the left fingers are from the knob
+        public Vector3? LeftHandPoint => _left?.Hand.position;
+
+        /// <summary>The head's bone (the smoke's look through the world body's eyes).</summary>
+        public Transform HeadBone => _head;
+
+        /// <summary>The smoke: the head drawn collapsed (a camera in the world body's eyes, FISHSIM_SMOKE_ONLY=framing).</summary>
+        public void SmokeCollapseHead(bool on) => _head.localScale = Vector3.one * (on ? 0.001f : 1f);
+
+        /// <summary>The left hand's pinch on the knob (between the thumb's tip and the index finger's middle segment): the
+        /// grip seen in the view.</summary>
+        public Vector3? LeftKnucklePoint => _left is { Fingers.Length: 4, ThumbFinger: { } t } l
+            ? (t.Bones[3].position + Vector3.Lerp(l.Fingers[0].Bones[1].position, l.Fingers[0].Bones[2].position, 0.5f)) * 0.5f
+            : _left?.Hand.position;
+        public Vector3? RightHandPoint => _right?.Hand.position;
+        public Vector3? ReelPoint => _clipReel != null ? _clipReel.position : null;
+        public Vector3? TipPoint => VisibleTip();
+        public float KnobGapMm => _indexKnob < 0f ? _thumbKnob : _thumbKnob < 0f ? _indexKnob : Mathf.Min(_indexKnob, _thumbKnob);
+
+        /// <summary>
+        /// The smoke's grip numbers (mm, the solve's own: GripReport): the nearest right fingertip to the handle, how many
+        /// right fingers touch it, the right thumb's tip, the left index's pad and thumb off the knob (-1: no fingers).
+        /// </summary>
+        public (float RightTip, int Touching, float Thumb, float PinchIndex, float PinchThumb) GripNumbers()
+        {
+            if (_right == null || _right.Fingers.Length != 4)
+                return (-1f, 0, -1f, -1f, -1f);
+            float tip = float.MaxValue;
+            int touching = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                tip = Mathf.Min(tip, _tipGap[i]);
+                if (_right.Fingers[i].Touch)
+                    touching++;
+            }
+            return (tip, touching, _thumbGap, _pinchIndex, _pinchThumb);
+        }
+        public Transform? Bone(string name) => ModelLibrary.Find(_model, name);
+
         /// <summary>The anglers by the water run their own cycle (cast, retrieve, sometimes a fish).</summary>
         public bool Auto { get; set; }
 
@@ -107,7 +181,7 @@ namespace FishingSim.Game
 
         private Animation _anim = null!;
         private Transform _model = null!, _host = null!, _clipRod = null!, _clipCrank = null!, _neck = null!, _head = null!;
-        private Transform? _clipKnobNode, _npcRod, _clipReel;
+        private Transform? _clipKnobNode, _npcRod, _clipReel, _crankPart;
         private Arm? _right, _left;
         private Camera? _camera;
         private readonly Dictionary<string, ClipInfo> _clips = new();
@@ -142,7 +216,52 @@ namespace FishingSim.Game
         // the anglers' own cycle
         private float _autoLeft = 3f;
         private int _autoFish;
+
+        // ------------------------------------------------------------------ the anglers by the water (0.22.3)
+
+        /// <summary>How an angler by the water fishes: a lure cast and retrieved, a float or a bottom rig cast and waited on.</summary>
+        public enum Method { Spinning, Float, Bottom }
+
+        /// <summary>This angler's method (Anglers sets it): spinning casts and retrieves; float and bottom wait with the rig out.</summary>
+        public Method Fishes { get; set; } = Method.Spinning;
+
+        /// <summary>The rig is out and the angler waits on it (float, bottom).</summary>
+        public bool Waiting => _waiting;
+        private bool _waiting;
+
+        /// <summary>The rig is in (hanging under the tip), false from the cast's swing until it is reeled in or landed.</summary>
+        public bool LineIn { get; private set; } = true;
+
+        /// <summary>A fish on (from the strike to the landing).</summary>
+        public bool Fighting => _autoFish == 2;
+
+        /// <summary>The pose now, the cast's swing (the rig leaves) and the seconds left of the step now (the retrieve's end).</summary>
+        public Pose PoseNow => _pose;
+        public bool Swinging => _pose == Pose.Cast && _castStage != CastStage.Charge;
+        public float StepLeft => _autoLeft;
+
+        /// <summary>An angler by the water landed a fish (Anglers: the swim counts it fished).</summary>
+        public event System.Action<AnglerMotion>? Landed;
+
+        /// <summary>The anglers' own code time this session (ms, Update + LateUpdate) and the frames it covers.</summary>
+        public static double NpcMs;
+        public static int NpcFrames;
+        private static int _npcFrameSeen = -1;
+        private static readonly System.Diagnostics.Stopwatch NpcWatch = new();
+
+        // an angler by the water far away: its hands' grip laid over the clip every few frames (the hands are specks there),
+        // its animation stopped beyond NpcStillAt
+        private const float NpcEveryOtherAt = 45f, NpcSparseAt = 90f, NpcStillAt = 160f;
+        private float _camDistance;
+        public float CamDistance => _camDistance;
+        private bool NpcSkipsGrip => Auto && Rod == null && !FirstPerson && this != PlayerWorld
+            && (_camDistance > NpcSparseAt ? (Time.frameCount + _npcPhase) % 6 != 0
+                : _camDistance > NpcEveryOtherAt && (Time.frameCount + _npcPhase) % 2 != 0);
+        private int _npcPhase;
         private System.Random _rng = new(1);
+
+        /// <summary>An angler whose hands this frame are only the clip's (far off: the grip laid over every few frames).</summary>
+        public bool NpcSkipping => NpcSkipsGrip || _camDistance > NpcEveryOtherAt;
 
         // deviations (mm) for the report
         private float _gearOffset, _rightToGrip, _logAt, _step;
@@ -151,6 +270,10 @@ namespace FishingSim.Game
         /// up lifts the camera-held seat forwards (at -10 deg 12 cm left it 32 mm out of reach and the grip fell back to the
         /// palm on top, the forearm up over the rod; 22 cm holds it to -25 deg).</summary>
         private static float MaxStep = Tune("FISHSIM_FP_STEP", 0.22f);
+
+        /// <summary>How fast the first-person body's step towards the handle eases in and out (m/s).</summary>
+        private const float StepRate = 0.3f;
+        private Vector3 _stepDir = Vector3.forward;
 
         /// <summary>
         /// The share of the right arm's length the first-person shoulder keeps from the hand on the handle: the body steps
@@ -168,7 +291,12 @@ namespace FishingSim.Game
         /// point on the screen as the older arms' (0.197 m down at 0.45 m ahead), nearer the eyes, so the right arm can
         /// bend (0.45 m ahead the seat lay 0.58 m from the shoulder, beyond the arm's 0.52 m).
         /// </summary>
-        public static Vector3 FirstPersonSeat => new(0f, -0.197f * SeatZ / 0.45f, SeatZ);
+        public static Vector3 FirstPersonSeat => new(0f, -0.197f * SeatZ / 0.45f - SeatDrop, SeatZ);
+
+        /// <summary>How much lower than the screen point above the seat sits (m; FISHSIM_FP_SEAT_DROP, live seat_drop):
+        /// the first-person seat 0.18 m under the eyes put the reel at the chest and lifted both elbows towards the
+        /// shoulders, seen from the side (the user on game round 54); the factory's clips hold it at the hip.</summary>
+        private static float SeatDrop = Tune("FISHSIM_FP_SEAT_DROP", 0f);
 
         /// <summary>The seat's depth ahead of the camera (m; tuned live 2026-12-10 against the user's drawing: 0.37-0.42 all
         /// bring the forearm in from the right, 0.42 with the elbow weight 0.8 runs it down to the lower right corner).</summary>
@@ -187,6 +315,7 @@ namespace FishingSim.Game
                     field = v;
             }
             Set(j, "seat_z", ref SeatZ);
+            Set(j, "seat_drop", ref SeatDrop);
             Set(j, "eye_back", ref EyeBack);
             Set(j, "reach", ref FirstPersonReach);
             Set(j, "step", ref MaxStep);
@@ -196,7 +325,7 @@ namespace FishingSim.Game
             Set(j, "slant_max", ref FirstPersonSlantMax);
             Set(j, "rho_min", ref FirstPersonRoll.x);
             Set(j, "rho_max", ref FirstPersonRoll.y);
-            return $"seat_z {SeatZ:0.000} eye_back {EyeBack:0.000} reach {FirstPersonReach:0.00} step {MaxStep:0.00} elbow_w {FirstPersonElbow:0.00} " +
+            return $"seat_z {SeatZ:0.000} seat_drop {SeatDrop:0.000} eye_back {EyeBack:0.000} reach {FirstPersonReach:0.00} step {MaxStep:0.00} elbow_w {FirstPersonElbow:0.00} " +
                 $"out {FirstPersonElbowOut.x:0.00}..{FirstPersonElbowOut.y:0.00} slant_max {FirstPersonSlantMax:0} rho {FirstPersonRoll.x:0}..{FirstPersonRoll.y:0}";
         }
 
@@ -225,35 +354,226 @@ namespace FishingSim.Game
             if (motion == null)
                 return null;
             motion._camera = camera;
+            motion._viewCamera = camera;
             motion.Rod = rod;
             motion.Measure();
+            PlayerFirst = motion;
             return motion;
+        }
+
+        /// <summary>
+        /// The player's body as the world sees it (its shadow in the player's own view, every other camera: the float's
+        /// view, the smoke's photos): the clips 1:1 on their own rod and reel like an angler by the water, driven by the
+        /// player's rod (<see cref="Follow"/>). The first-person body (<see cref="CreatePlayer"/>) holds the game's rod
+        /// where the view frames it, which a real hold cannot (the clips' reel seat is 0.45 m under the eyes, 48 deg under
+        /// the view's middle with a 35 deg half height): it draws only in the player's camera and casts no shadow, and
+        /// this one draws everywhere else and only its shadow there (the user on game round 54: the elbows lifted to the
+        /// shoulders, seen from the side; the extended control's G1: the pose seen is the clip's).
+        /// </summary>
+        public static AnglerMotion? CreatePlayerWorld(Camera camera, Fishing rod)
+        {
+            if (!Ready || camera.transform.parent == null)
+                return null;
+            var motion = Make(camera.transform.parent, "AnglerWorldBody", firstPerson: false);
+            if (motion == null)
+                return null;
+            motion.Rod = rod;
+            motion._viewCamera = camera;
+            motion.Measure();
+            motion.DressTackle();
+            motion.FitKnob();
+            // levels of detail like the anglers by the water: without them the body, its hair and clothes drew all three
+            // levels at once (the coarse hands through the full ones, ~180k triangles of hair)
+            motion.MakeLods();
+            motion.Ground();
+            PlayerWorld = motion;
+            return motion;
+        }
+
+        /// <summary>The player's body as the world sees it (null: none made).</summary>
+        public static AnglerMotion? PlayerWorld { get; private set; }
+
+        /// <summary>The player's camera for the two player bodies' split (null: an angler by the water, drawn as usual).</summary>
+        private Camera? _viewCamera;
+
+        private Renderer[]? _allRenderers;
+
+        /// <summary>
+        /// The first-person body's coarser levels (Body_LOD1/2, Hair_LOD1/2, ...), never drawn: the view is always close.
+        /// The per-camera switch below turned them back on with the rest, and their blocky fingers came through the full
+        /// hand as sharp triangles between the fingers (the user on 0.22.1).
+        /// </summary>
+        private readonly HashSet<Renderer> _lodOff = new();
+
+        /// <summary>How many coarser-level renderers the player's camera drew last (the smoke: must be 0).</summary>
+        public int LodShownInView { get; private set; }
+        private Renderer[]? _gameRodRenderers;
+        private int _gameRodCount = -1;
+
+        private void OnEnable() => RenderPipelineManager.beginCameraRendering += OnCameraRendering;
+
+        private void OnDisable() => RenderPipelineManager.beginCameraRendering -= OnCameraRendering;
+
+        /// <summary>Per camera: the first-person body only in the player's camera; the world's body there as a shadow only.</summary>
+        private void OnCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            // the clothes give where the rod presses them, once a frame, before the first camera that draws the body:
+            // the first-person body only for the eyes' camera, the world body only for the others (the third-person
+            // view, the float's camera; in first person nothing draws it and its give cost 0.3 ms a frame: smoke ag)
+            bool draws = _viewCamera == null || (FirstPerson ? camera == _viewCamera : this != PlayerWorld || camera != _viewCamera);
+            if (_giveFrame != Time.frameCount && draws)
+            {
+                GiveWatch.Restart();
+                SleeveGive();
+                double ms = GiveWatch.Elapsed.TotalMilliseconds;
+                // the smoke's measure of the clothes against the rod, in the pose as it is drawn (measured from a
+                // coroutine the anglers' rods and arms were a step apart: 12 mm in against a give that saw 32 mm out)
+                if (MeasureClothNext)
+                {
+                    MeasureClothNext = false;
+                    ClothMeasured = ClothThroughRod();
+                    ClothMeasuredGive = GiveActive;
+                    ClothMeasuredFrame = Time.frameCount;
+                }
+                GiveMs += ms;
+                GiveMsBy[FirstPerson ? 0 : this == PlayerWorld ? 1 : 2] += ms;
+                // by what the player's rod does: holding and waiting, the fight, the cast
+                var st = PlayerFirst != null && PlayerFirst.Rod != null ? PlayerFirst.Rod.State : RodState.Idle;
+                int bucket = st == RodState.Fight ? 1 : st is RodState.Charging or RodState.Flying ? 2 : 0;
+                GiveMsState[bucket] += ms;
+                if (GiveFrameSeen != Time.frameCount)
+                {
+                    GiveFrameSeen = Time.frameCount;
+                    GiveFrames++;
+                    GiveFramesState[bucket]++;
+                }
+            }
+            if (_viewCamera == null)
+                return;
+            _allRenderers ??= GetComponentsInChildren<Renderer>(true);
+            bool own = camera == _viewCamera || (AlsoOwnCamera != null && camera == AlsoOwnCamera);
+            foreach (var r in _allRenderers)
+            {
+                if (r == null)
+                    continue;
+                if (FirstPerson)
+                {
+                    r.enabled = own && !_lodOff.Contains(r);
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                }
+                else
+                    r.shadowCastingMode = own ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            }
+            if (camera == _viewCamera)
+            {
+                int lods = 0;
+                foreach (var r in _allRenderers)
+                    if (r != null && r.enabled && r.gameObject.name.Contains("_LOD")
+                        && (FirstPerson || r.GetComponentInParent<LODGroup>() == null))
+                        lods++;
+                LodShownInView = lods;
+            }
+            // the head stays hidden in the player's own view (the camera is inside it)
+            if (FirstPerson && own && HideHead)
+                foreach (var r in _headParts)
+                    r.enabled = false;
+            // the game's rod, held where the view frames it, belongs to the first-person body: the other cameras see the
+            // world's body with its own rod (game round 55: two rods crossed in the side views)
+            if (FirstPerson && PlayerWorld != null && Rod?.RodRoot is { } rodRoot)
+            {
+                int count = rodRoot.childCount;
+                if (_gameRodRenderers == null || count != _gameRodCount)
+                {
+                    _gameRodRenderers = rodRoot.GetComponentsInChildren<Renderer>(true);
+                    _gameRodCount = count;
+                }
+                foreach (var r in _gameRodRenderers)
+                    if (r != null)
+                        r.forceRenderingOff = !own && !GameRodEverywhere;
+            }
+            // the line: from the rod each camera sees (game round 59: from the hidden game rod's tip it hung 1-4 m off the
+            // world body's rod in the side views)
+            if (FirstPerson && Rod != null)
+            {
+                var world = PlayerWorld;
+                bool other = !own && !GameRodEverywhere && world != null && world._model.gameObject.activeSelf;
+                Rod.ShowLineFor(other ? world!._clipRod : null, other ? world!.VisibleTip() : null, other ? world!._clipGuides : null);
+            }
         }
 
         /// <summary>An angler by the water at <paramref name="root"/> (feet on the ground, facing +Z), with the game's rod
         /// model and the factory reel on the clips' nodes; null without the models.</summary>
-        public static AnglerMotion? CreateNpc(Transform root, int seed)
+        public static AnglerMotion? CreateNpc(Transform root, int seed) => CreateNpc(root, seed, Female, null, null);
+
+        /// <summary>
+        /// The angler's own look (the anglers by the water: other players' figures): the shirt, the vest and the trousers
+        /// tinted (their own material copies, the weave kept), the hat shown or not (only the man's body has one).
+        /// </summary>
+        public void Outfit(Color shirt, Color vest, Color trousers, bool hat)
         {
-            if (!Ready)
+            var copies = new Dictionary<Material, Material>();
+            foreach (var r in _model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.gameObject.name.StartsWith("Hat"))
+                {
+                    r.gameObject.SetActive(hat);
+                    continue;
+                }
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null)
+                        continue;
+                    Color? tint = m.name switch { "angler/shirt" => shirt, "angler/vest" => vest, "angler/trousers" => trousers, _ => null };
+                    if (tint is not Color c || !m.HasProperty("_Color"))
+                        continue;
+                    if (!copies.TryGetValue(m, out var copy))
+                    {
+                        copy = new Material(m) { name = m.name + "/own" };
+                        copy.SetColor("_Color", m.GetColor("_Color") * c);
+                        copies[m] = copy;
+                    }
+                    mats[i] = copy;
+                    changed = true;
+                }
+                if (changed)
+                    r.sharedMaterials = mats;
+            }
+        }
+
+        /// <summary>The reel's spool node (the line leaves it: Anglers draws the line from there through the guides).</summary>
+        public Transform? SpoolNode => _clipRod != null ? ModelLibrary.Find(_clipRod, "Reel_Spool") : null;
+
+        /// <summary>An angler by the water in one of the two bodies with its own rod and reel (factory ids; null: the
+        /// clips' pair). The clips' own hands hold whatever gear it has (re-solving the grip for another rod swung the
+        /// elbow forwards and up): the factory 2.70 m rods share the clips' rod's sections and handle within millimetres.</summary>
+        public static AnglerMotion? CreateNpc(Transform root, int seed, bool female, string? rodId, string? reelId)
+        {
+            if (!ReadyAs(female))
                 return null;
-            var motion = Make(root, "FactoryAngler", firstPerson: false);
+            var motion = Make(root, "FactoryAngler", firstPerson: false, female, rodId, reelId);
             if (motion == null)
                 return null;
             motion.Auto = true;
             motion._rng = new System.Random(seed * 7919 + 17);
             motion._autoLeft = 1f + (float)motion._rng.NextDouble() * 5f;
+            motion._npcPhase = seed;
             motion.Measure();
             motion.DressTackle();
             motion.FitKnob();
-            motion.MakeLods();
             motion.Ground();
+            motion.MakeLods(fromLod1: true);
             return motion;
         }
 
-        private static AnglerMotion? Make(Transform parent, string name, bool firstPerson)
+        private static AnglerMotion? Make(Transform parent, string name, bool firstPerson, bool? asFemale = null, string? rodId = null, string? reelId = null)
         {
-            var body = ModelLibrary.Spawn(BodyId);
-            var clipsTemplate = ModelLibrary.Template(ClipsId);
+            bool female = asFemale ?? Female;
+            string bodyId = female ? FemaleBodyId : MaleBodyId, clipsId = female ? FemaleClipsId : MaleClipsId;
+            var body = ModelLibrary.Spawn(bodyId);
+            var clipsTemplate = ModelLibrary.Template(clipsId);
             if (body == null || clipsTemplate == null)
             {
                 if (body != null) Destroy(body);
@@ -276,6 +596,10 @@ namespace FishingSim.Game
             body.transform.SetParent(holder.transform, false);
             var motion = holder.AddComponent<AnglerMotion>();
             motion.FirstPerson = firstPerson;
+            motion._bodyId = bodyId;
+            motion._clipsId = clipsId;
+            motion._rodId = rodId;
+            motion._reelId = reelId;
             motion._model = body.transform;
             motion._host = host;
             var rod = Instantiate(clipRod.gameObject, host, false);
@@ -286,6 +610,7 @@ namespace FishingSim.Game
             motion._clipCrank = ModelLibrary.Find(rod.transform, "Reel_Crank") ?? rod.transform;
             motion._clipKnobNode = ModelLibrary.Find(rod.transform, "Reel_Knob");
             motion._neck = ModelLibrary.Find(body.transform, "neck_01") ?? body.transform;
+            motion._pelvis = ModelLibrary.Find(body.transform, "pelvis");
             motion._head = ModelLibrary.Find(body.transform, "Head") ?? motion._neck;
 
             motion._anim = host.GetComponent<Animation>() ?? host.gameObject.AddComponent<Animation>();
@@ -293,10 +618,11 @@ namespace FishingSim.Game
             // always: the hands' grip is laid over the clips' pose every frame the angler is seen, and a culled Animation
             // would leave that grip on the bones to be laid over again
             motion._anim.cullingType = AnimationCullingType.AlwaysAnimate;
-            var json = ModelLibrary.Json(ClipsId);
+            var json = ModelLibrary.Json(clipsId);
             var root = json != null ? JObject.Parse(json) : null;
             var info = root?["clips"] as JObject;
-            motion._clipGear = SameGear(root, NpcRodId, ReelId);
+            // an angler by the water keeps the clips' hands on any factory gear (asked for by rodId / reelId)
+            motion._clipGear = SameGear(root, motion.MyRod, motion.MyReel) || rodId != null || reelId != null;
             motion._clipReelId = ClipReelOf(root);
             foreach (AnimationState s in src)
             {
@@ -334,7 +660,24 @@ namespace FishingSim.Game
                 motion._clips[clip.name] = c;
                 motion._all.Add(c);
             }
-            if (ModelLibrary.Json(ReelId) is { } reelJson)
+            // the rest clips' still copies: the hold and the fight's hold stand on one frame (the user on 0.22.1: no
+            // trembling at all, the rest poses static)
+            foreach (var restClip in RestClips)
+                if (motion._clips.TryGetValue(restClip, out var hold) && hold.State.clip is { } holdClip)
+                {
+                    string stillName = restClip + StillSuffix;
+                    motion._anim.AddClip(holdClip, stillName);
+                    var st = motion._anim[stillName];
+                    st.speed = 0f;
+                    st.wrapMode = WrapMode.ClampForever;
+                    st.blendMode = AnimationBlendMode.Blend;
+                    st.weight = 0f;
+                    st.enabled = false;
+                    var still = new ClipInfo { Name = stillName, State = st, Length = hold.Length };
+                    motion._clips[stillName] = still;
+                    motion._all.Add(still);
+                }
+            if (ModelLibrary.Json(motion.MyReel) is { } reelJson)
             {
                 var r = JObject.Parse(reelJson);
                 static Vector3 Rel(JArray at, JArray from) =>
@@ -355,7 +698,7 @@ namespace FishingSim.Game
                 }
             }
 
-            ReadBodyFacts(body);
+            ReadBodyFacts(body, bodyId);
             Dress(body);
             foreach (var r in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
@@ -369,7 +712,10 @@ namespace FishingSim.Game
                     HideUnderSleeves(r);
                 bool lod = r.gameObject.name.Contains("_LOD");
                 if (firstPerson && lod)
+                {
                     r.enabled = false;
+                    motion._lodOff.Add(r);
+                }
                 // the head's parts, drawn in first person only when the head is shown (the hair alone is ~100k triangles)
                 if (firstPerson && !lod && System.Array.IndexOf(HeadParts, r.gameObject.name) >= 0)
                     motion._headParts.Add(r);
@@ -392,17 +738,27 @@ namespace FishingSim.Game
         private static Vector4 _iris = new(0.293f, 0.291f, 0.707f, 0.703f);
         private static float _irisRadius = 0.11f;
         private static bool _ownCornea;
+        // the hair's shine from the body's json (materials.hair.smooth / aniso): long uncovered hair combed back showed the
+        // anisotropic highlight as one grey sheet on the crown (the woman); the man's hat hides it
+        private static float _hairSmooth = 0.55f, _hairAniso = 0.8f;
 
-        private static void ReadBodyFacts(GameObject body)
+        // the body Dress is dressing now (its materials are cached per body: the two bodies share slot names)
+        private static string _dressing = MaleBodyId;
+
+        private static void ReadBodyFacts(GameObject body, string bodyId)
         {
+            _dressing = bodyId;
             _ownCornea = ModelLibrary.Find(body.transform, "Cornea") != null;
-            if (ModelLibrary.Json(BodyId) is not { } text)
+            if (ModelLibrary.Json(bodyId) is not { } text)
                 return;
             var j = JObject.Parse(text);
             if (j["iris"] is JArray a && a.Count == 4)
                 _iris = new Vector4((float)a[0], (float)a[1], (float)a[2], (float)a[3]);
             if (j["iris_radius"] != null)
                 _irisRadius = (float)j["iris_radius"]!;
+            var hair = j["materials"]?["hair"];
+            _hairSmooth = hair?.Value<float?>("smooth") ?? 0.55f;
+            _hairAniso = hair?.Value<float?>("aniso") ?? 0.8f;
         }
 
         /// <summary>The bodies without the skin under the sleeves, by the imported mesh.</summary>
@@ -489,7 +845,7 @@ namespace FishingSim.Game
                 return null;
             var arm = new Arm { Upper = upper, Lower = lower, Hand = hand, Index = ModelLibrary.Find(_model, "index_03_" + side), Thumb = ModelLibrary.Find(_model, "thumb_03_" + side) };
             // the fingers' turns at rest from the body's template (straight, T-pose: the clips never play on it)
-            var template = ModelLibrary.Template(BodyId)?.transform;
+            var template = ModelLibrary.Template(_bodyId)?.transform;
             var fingers = new List<Finger>();
             foreach (var name in new[] { "index", "middle", "ring", "pinky" })
                 if (MakeFinger(name, side, template) is { } f)
@@ -596,7 +952,7 @@ namespace FishingSim.Game
         private static Material? MaterialFor(Material src)
         {
             string slot = src.name.Replace(" (Instance)", "").Trim().ToLowerInvariant();
-            if (Mats.TryGetValue(slot, out var done) && done != null)
+            if (Mats.TryGetValue(_dressing + "/" + slot, out var done) && done != null)
                 return done;
             Texture? Tex(params string[] names)
             {
@@ -670,8 +1026,8 @@ namespace FishingSim.Game
                     m.SetFloat("_Alpha", 0.06f);
                     break;
                 case "FS/Hair":
-                    m.SetFloat("_Smooth", slot == "hair" ? 0.55f : 0.35f);
-                    m.SetFloat("_Aniso", slot == "hair" ? 0.8f : 0.3f);
+                    m.SetFloat("_Smooth", slot == "hair" ? _hairSmooth : 0.35f);
+                    m.SetFloat("_Aniso", slot == "hair" ? _hairAniso : 0.3f);
                     m.SetFloat("_Cutoff", cutoff > 0f ? cutoff : slot == "hair" ? 0.45f : 0.4f);
                     m.SetFloat("_BumpScale", normal != null ? 1f : 0f);
                     m.SetFloat("_Cull", 0f);
@@ -696,7 +1052,7 @@ namespace FishingSim.Game
                 m.SetFloat("_Cutoff", 0.4f);
                 m.SetFloat("_Cull", 0f);
             }
-            return Mats[slot] = HdLook.Ready(m);
+            return Mats[_dressing + "/" + slot] = HdLook.Ready(m);
         }
 
         /// <summary>
@@ -709,7 +1065,7 @@ namespace FishingSim.Game
         {
             if (_knobFromJson)
             {
-                Debug.Log($"ANGLER the knob from {ReelId}'s json: held at {Mm(_knobGrip)} mm in the crank's space, " +
+                Debug.Log($"ANGLER the knob from {MyReel}'s json: held at {Mm(_knobGrip)} mm in the crank's space, " +
                     $"{_knobHalf * 2000f:0} mm long");
                 return;
             }
@@ -740,18 +1096,26 @@ namespace FishingSim.Game
         }
 
         /// <summary>The game's rod model on the clips' rod sections and the factory reel's parts on its nodes.</summary>
+        /// <summary>The clips' rod's guide rings (the line inside that rod runs through them: Fishing.ShowLineFor).</summary>
+        private readonly List<Transform> _clipGuides = new();
+        public IReadOnlyList<Transform> ClipGuides => _clipGuides;
+
         private void DressTackle()
         {
             _clipReel = ModelLibrary.Find(_clipRod, "Reel");
-            bool factoryRod = FactoryRod.Is(NpcRodId);
-            if (ModelLibrary.Spawn(NpcRodId, _clipRod) is { } rod)
+            bool factoryRod = FactoryRod.Is(MyRod);
+            _clipGuides.Clear();
+            if (ModelLibrary.Spawn(MyRod, _clipRod) is { } rod)
             {
                 _npcRod = rod.transform;
+                // its line points (factory rods: LineGuidePoint<i> under the sections, so they bend with the clip's rod)
+                if (factoryRod)
+                    _clipGuides.AddRange(FactoryRod.Guides(rod.transform));
                 rod.transform.localPosition = Vector3.zero;
                 rod.transform.localRotation = Quaternion.identity;
                 // a factory rod keeps its own materials and guides
                 if (!factoryRod)
-                    TackleLook.DressRod(rod, NpcRodId, null);
+                    TackleLook.DressRod(rod, MyRod, null);
                 // the clips' rod: 2.70 m, ten sections of 0.212 m from 0.25 m over the butt (Fishing's frame); the
                 // factory Raiden 2.70 m has these very sections, a Meshy rod's are stretched to them
                 for (int i = 0; i < 10; i++)
@@ -765,27 +1129,29 @@ namespace FishingSim.Game
                             TackleLook.FitLength(seg, 0.212f, i == 9);
                     }
             }
-            if (ModelLibrary.Spawn(ReelId) is { } reel)
+            if (ModelLibrary.Spawn(MyReel) is { } reel)
             {
                 // the clips' reel nodes stand at the pivots of the reel they were made with: another reel's parts go to
                 // their own pivots (within a few mm) and its foot onto the rod's seat (the rod's json ReelMount, else the
                 // clips' reel's); the same reel stays as it is (the Hokuto's crank pivot lies 1.5 mm and its bail's 2.5 mm
                 // from the bench reel's: measured against the bench they turned off their own pivots)
-                var frame = FactoryReel.FrameOf(ReelId);
-                bool other = ReelId != _clipReelId;
+                var frame = FactoryReel.FrameOf(MyReel);
+                bool other = MyReel != _clipReelId;
                 var bench = other ? FactoryReel.FrameOf(_clipReelId) : frame;
                 static Vector3 M(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : Vector3.zero;
                 if (frame != null && bench != null && other && _clipReel != null)
                 {
-                    var seat = FactoryRod.ReelMount(NpcRodId) ?? _clipReel.localPosition + M(bench.foot);
+                    var seat = FactoryRod.ReelMount(MyRod) ?? _clipReel.localPosition + M(bench.foot);
                     var was = _clipReel.localPosition;
                     _clipReel.localPosition = seat - M(frame.foot);
-                    Debug.Log($"ANGLER reel {ReelId}: its foot on the seat at {Mm(seat)} mm, the reel moved " +
+                    Debug.Log($"ANGLER reel {MyReel}: its foot on the seat at {Mm(seat)} mm, the reel moved " +
                         $"{Mm(_clipReel.localPosition - was)} mm from the clips' reel {_clipReelId}");
                 }
+                var placed = new Dictionary<string, Transform>();
                 foreach (var part in new[] { "Body", "Spool", "Rotor", "Bail", "Crank" })
                     if (ModelLibrary.Find(reel.transform, part) is { } p && ModelLibrary.Find(_clipRod, "Reel_" + part) is { } node)
                     {
+                        placed[part] = p;
                         var off = frame != null && bench != null && other
                             ? M(Pivot(frame, part)) - M(Pivot(bench, part)) : Vector3.zero;
                         p.SetParent(node, false);
@@ -798,6 +1164,9 @@ namespace FishingSim.Game
                                 _knobGrip += off;
                         }
                     }
+                _gear = MakeGear(_npcRod, FactoryRod.ReelMount(MyRod), placed.GetValueOrDefault("Body"), placed.GetValueOrDefault("Rotor"),
+                    placed.GetValueOrDefault("Crank"), placed.GetValueOrDefault("Bail"), frame, MyRod);
+                _crankPart = placed.GetValueOrDefault("Crank");
                 if (ModelLibrary.Find(reel.transform, "DragKnob") is { } knob && ModelLibrary.Find(_clipRod, "Reel_DragKnob") is { } dragNode)
                 {
                     knob.SetParent(dragNode, false);
@@ -809,6 +1178,168 @@ namespace FishingSim.Game
                         r.sharedMaterial = m;
                 Destroy(reel);
             }
+        }
+
+        // ------------------------------------------------------------------ the gear's assembly (the trace)
+
+        /// <summary>
+        /// The reel against the rod and its moving parts against their pivots, by the factory's points (the coordinator,
+        /// 2026-12-12, after the user saw a reel off its rod: docs/montaz_3_wedki_3_kolowrotki.jpg): the reel's foot
+        /// (ReelFoot) on the rod's ReelMount and the reel turned as the rod (the mount is a translation:
+        /// anim_core.place_on), the crank on its HandlePivot turning only about the crank's axis, the knob (KnobPivot) at
+        /// its radius and offset along that axis, the bail on its BailPivot turning only about its axis on the rotor.
+        /// The rendered parts are measured, not the drive nodes: a part that left its node shows.
+        /// </summary>
+        internal sealed class GearRig
+        {
+            public Transform Rod = null!, Body = null!;
+            public Transform? Rotor, Crank, Bail, Knob;
+            public Vector3 Seat, Foot, Hub, BailAt, BailAxis;
+            public Vector3? Grip, RearGrip;
+            public float KnobRadius, KnobAlong;
+        }
+
+        private GearRig? _gear;
+
+        internal static GearRig? MakeGear(Transform? rod, Vector3? seat, Transform? body, Transform? rotor, Transform? crank,
+            Transform? bail, FactoryReel.Frame? f, string rodId = "")
+        {
+            if (rod == null || seat == null || body == null || f == null || f.foot is not { Length: 3 })
+                return null;
+            static Vector3 M(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : Vector3.zero;
+            var pb = M(f.pivots?.Body);
+            var g = new GearRig
+            {
+                Rod = rod, Body = body, Rotor = rotor, Crank = crank, Bail = bail, Seat = seat.Value,
+                Foot = M(f.foot) - pb, Hub = M(f.pivots?.Crank) - pb,
+                BailAt = M(f.pivots?.Bail) - M(f.pivots?.Rotor),
+                BailAxis = M(f.bail_axis is { Length: 3 } ? f.bail_axis : new[] { 1f, 0f, 0f }).normalized,
+                Grip = FactoryRod.GripPoint(rodId), RearGrip = FactoryRod.RearGripPoint(rodId),
+            };
+            if (crank != null && ModelLibrary.Find(crank, "KnobPivot") is { } knob && f.knob is { Length: 3 })
+            {
+                g.Knob = knob;
+                var v = M(f.knob) - M(f.pivots?.Crank);
+                g.KnobAlong = v.x;
+                g.KnobRadius = new Vector2(v.y, v.z).magnitude;
+            }
+            return g;
+        }
+
+        /// <summary>The assembly's errors this frame: foot from the seat (mm), the reel's turn against the rod (deg), the
+        /// crank from its pivot (mm) and off its axis (deg), the knob from its circle (mm), the bail from its pivot (mm) and
+        /// off its axis (deg); NaN where the part is missing.</summary>
+        internal static (float Mount, float MountDeg, float Crank, float CrankDeg, float Knob, float Bail, float BailDeg) GearError(GearRig g)
+        {
+            float nan = float.NaN;
+            float mount = Vector3.Distance(g.Body.TransformPoint(g.Foot), g.Rod.TransformPoint(g.Seat)) * 1000f;
+            float mountDeg = Quaternion.Angle(g.Rod.rotation, g.Body.rotation);
+            float crank = nan, crankDeg = nan, knob = nan, bail = nan, bailDeg = nan;
+            var hub = g.Body.TransformPoint(g.Hub);
+            var axis = g.Body.TransformDirection(Vector3.right).normalized;
+            if (g.Crank != null)
+            {
+                crank = Vector3.Distance(g.Crank.position, hub) * 1000f;
+                crankDeg = Vector3.Angle(g.Crank.TransformDirection(Vector3.right), axis);
+            }
+            if (g.Knob != null)
+            {
+                var v = g.Knob.position - hub;
+                float along = Vector3.Dot(v, axis), radius = (v - along * axis).magnitude;
+                knob = new Vector2(radius - g.KnobRadius, along - g.KnobAlong).magnitude * 1000f;
+            }
+            if (g.Bail != null && g.Rotor != null)
+            {
+                bail = Vector3.Distance(g.Bail.position, g.Rotor.TransformPoint(g.BailAt)) * 1000f;
+                bailDeg = Vector3.Angle(g.Bail.TransformDirection(g.BailAxis), g.Rotor.TransformDirection(g.BailAxis));
+            }
+            return (mount, mountDeg, crank, crankDeg, knob, bail, bailDeg);
+        }
+
+        /// <summary>The gear this body shows: its own (an angler by the water, the world's body) or the game's rod in the
+        /// hands (first person, when it is the factory gear).</summary>
+        private GearRig? GearNow()
+        {
+            if (!FirstPerson)
+                return _gear;
+            if (Rod == null)
+                return null;
+            var (rod, rodId, body, rotor, crank, bail, reelId) = Rod.GearParts;
+            if (_fpGear != null && _fpGear.Rod == rod && _fpGear.Body == body && _fpGear.Crank == crank)
+                return _fpGear;
+            _fpGear = FactoryRod.Is(rodId) && FactoryReel.Is(reelId)
+                ? MakeGear(rod, FactoryRod.ReelMount(rodId), body, rotor, crank, bail, FactoryReel.FrameOf(reelId), rodId) : null;
+            return _fpGear;
+        }
+
+        private GearRig? _fpGear;
+
+        /// <summary>
+        /// The bail kept on the rotor: the clips key the bail's node in the reel's frame (the rotor's turn and the bail's
+        /// own swing together), so a crossfade or the frames' interpolation blends the two separately and the bail tipped off
+        /// its axis (game round 56, rule M0: 12.8 deg in a hold-to-cast crossfade, 4.9 deg closing in bail_close_crank). The
+        /// rendered bail takes only the swing about its axis from the animated node, carried by the rendered rotor, on its
+        /// BailPivot. Read from the node each frame (never from the part), so nothing builds up.
+        /// </summary>
+        private void HoldBail()
+        {
+            if (_gear is not { Bail: { } bail, Rotor: { } rotor } g || bail.parent == null)
+                return;
+            var rel = Quaternion.Inverse(rotor.rotation) * bail.parent.rotation;
+            var a = g.BailAxis;
+            var v = new Vector3(rel.x, rel.y, rel.z);
+            var proj = Vector3.Dot(v, a) * a;
+            var twist = new Quaternion(proj.x, proj.y, proj.z, rel.w);
+            float n = Mathf.Sqrt(twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w);
+            twist = n > 1e-6f ? new Quaternion(twist.x / n, twist.y / n, twist.z / n, twist.w / n) : Quaternion.identity;
+            bail.SetPositionAndRotation(rotor.TransformPoint(g.BailAt), rotor.rotation * twist);
+        }
+
+        /// <summary>The drawing's points (docs/montaz_3_wedki_3_kolowrotki.jpg) where this body's gear stands now, in
+        /// world space: the rod's GripPoint, RearGripPoint and ReelMount, the reel's own foot (ReelFoot: on ReelMount when
+        /// mounted), the knob (KnobPivot), the crank's axis (HandlePivot) and the bail's (BailPivot); for the smoke's
+        /// close-ups, labelled by tools/angler_factory/gear_points.py.</summary>
+        public List<(string Name, Vector3 At)> GearPoints()
+        {
+            var list = new List<(string, Vector3)>();
+            if (GearNow() is not { } g)
+                return list;
+            if (g.Grip is { } grip) list.Add(("GripPoint", g.Rod.TransformPoint(grip)));
+            if (g.RearGrip is { } rear) list.Add(("RearGripPoint", g.Rod.TransformPoint(rear)));
+            list.Add(("ReelMount", g.Rod.TransformPoint(g.Seat)));
+            list.Add(("ReelFoot", g.Body.TransformPoint(g.Foot)));
+            if (g.Knob != null) list.Add(("KnobPivot", g.Knob.position));
+            if (g.Crank != null) list.Add(("HandlePivot", g.Crank.position));
+            if (g.Bail != null) list.Add(("BailPivot", g.Bail.position));
+            return list;
+        }
+
+        /// <summary>The body's skin and clothes drawn or not (the smoke's close-ups of the gear alone: the arm on the crank's
+        /// side hid the points).</summary>
+        public void ShowBody(bool show)
+        {
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                r.forceRenderingOff = !show;
+        }
+
+        /// <summary>The rod model's frame of this body's gear (the close-ups' camera), null without the factory gear.</summary>
+        public Transform? GearRod => GearNow()?.Rod;
+
+        /// <summary>A camera that sees the player's bodies as the player does (the first-person body and the game's rod),
+        /// for the smoke's close-ups of the gear in the hands.</summary>
+        public static Camera? AlsoOwnCamera;
+
+        /// <summary>The smoke's before/after: the game's rod drawn in every camera again, as before game round 56.</summary>
+        public static bool GameRodEverywhere;
+
+        /// <summary>The gear's errors in a log line (the smoke).</summary>
+        public string MountReport()
+        {
+            if (GearNow() is not { } g)
+                return "gear: not the factory gear";
+            var e = GearError(g);
+            return $"gear: foot {e.Mount:0.00} mm from the rod's ReelMount, turned {e.MountDeg:0.00} deg; crank {e.Crank:0.00} mm " +
+                   $"{e.CrankDeg:0.00} deg off its axis; knob {e.Knob:0.00} mm off its circle; bail {e.Bail:0.00} mm {e.BailDeg:0.00} deg";
         }
 
         /// <summary>A point in mm for the logs.</summary>
@@ -838,7 +1369,11 @@ namespace FishingSim.Game
 
         /// <summary>LOD0/1/2 of the body (the importer's _LOD1/_LOD2 meshes) and of the factory reel (_L0/_L1/_L2);
         /// the rod's model stays on every level.</summary>
-        private void MakeLods()
+        /// <param name="fromLod1">An angler by the water: its finest hair (122-130k vertices a head, the skinning
+        /// buffers were most of the seven anglers' +0.65 GB of VRAM, 0.22.3) left out and the first level's hair drawn
+        /// from the start; the body, the clothes and the reel keep their finest level near the camera (the clothes' LOD1
+        /// read as sharp facets and gaps in the vest at 0.4 m: the solver session's check of build v).</param>
+        private void MakeLods(bool fromLod1 = false)
         {
             var levels = new[] { new List<Renderer>(), new List<Renderer>(), new List<Renderer>() };
             foreach (var r in GetComponentsInChildren<Renderer>(true))
@@ -857,6 +1392,26 @@ namespace FishingSim.Game
                     levels[2].Add(r);
                 }
             }
+            if (fromLod1)
+            {
+                // the parts with a coarser copy go; the ones without (eyes, lashes, teeth) move down a level
+                var coarse = new HashSet<string>();
+                foreach (var r in levels[1])
+                    if (r.gameObject.name.StartsWith("Hair"))
+                        coarse.Add(BaseName(r.gameObject.name));
+                foreach (var r in levels[0].ToArray())
+                {
+                    if (levels[1].Contains(r) || !coarse.Contains(BaseName(r.gameObject.name)))
+                        continue;
+                    r.enabled = false;
+                    r.gameObject.SetActive(false);
+                    levels[0].Remove(r);
+                    LodDropped++;
+                }
+                foreach (var r in levels[1])
+                    if (coarse.Contains(BaseName(r.gameObject.name)) && !levels[0].Contains(r))
+                        levels[0].Add(r);
+            }
             var group = gameObject.AddComponent<LODGroup>();
             group.SetLODs(new[]
             {
@@ -866,6 +1421,17 @@ namespace FishingSim.Game
             });
             group.RecalculateBounds();
         }
+
+        private static string BaseName(string n)
+        {
+            foreach (var suffix in new[] { "_LOD1", "_LOD2", "_L0", "_L1", "_L2" })
+                if (n.EndsWith(suffix))
+                    return n.Substring(0, n.Length - suffix.Length);
+            return n;
+        }
+
+        /// <summary>How many finest-level parts the anglers by the water left out (the smoke reports it).</summary>
+        public static int LodDropped;
 
         /// <summary>Feet on the ground: the boots' lowest point in the standing pose at the ground (BakeMesh).</summary>
         private void Ground()
@@ -1008,7 +1574,7 @@ namespace FishingSim.Game
             static string S(Transform? t) => t != null ? $"{t.lossyScale.x:0.000}/{t.lossyScale.y:0.000}/{t.lossyScale.z:0.000}" : "none";
             var seg = _clipRod != null ? ModelLibrary.Find(_clipRod, "Model0") : null;
             var reel = _clipReel != null ? SizeIn(_clipReel, _clipReel) : Vector3.zero;
-            return $"npc rod {NpcRodId} scale {S(_npcRod)} (section 0 {S(seg)}), reel {ReelId} scale {S(_clipReel)}, " +
+            return $"npc rod {MyRod} scale {S(_npcRod)} (section 0 {S(seg)}), reel {MyReel} scale {S(_clipReel)}, " +
                 $"reel {reel.x:0} x {reel.y:0} x {reel.z:0} mm (across x along x down), host {S(_host)}; " +
                 $"hand {HandLength * 1000f:0} mm, palm {PalmWidth * 1000f:0} mm";
         }
@@ -1059,10 +1625,21 @@ namespace FishingSim.Game
             switch (s)
             {
                 case RodState.Charging:
-                    if (_pose != Pose.Cast)
+                    // the button held: the preparation (the line picked off the roller, the bail flipped open, the left
+                    // hand to the butt) quicker than the clip, then the rod goes back over the shoulder and waits there;
+                    // let go, the stroke (version 0.22 went straight to the back pose and stood: the user's play test saw
+                    // the angler standing still while the cast charged)
+                    if (rod.Swinging)
+                    {
+                        if (_pose != Pose.Cast)
+                            Go(Pose.Cast, 0.12f);
+                        if (_castStage == CastStage.Charge)
+                            Swing();
+                    }
+                    else if (entered || _pose is not (Pose.Cast or Pose.CastPrep))
+                        Go(Pose.CastPrep, 0.15f);
+                    else if (_pose == Pose.CastPrep && Clip("cast_prep") is { } prep && _t * PrepSpeed >= prep.Length - 0.05f)
                         Go(Pose.Cast, 0.15f);
-                    if (rod.Swinging && _castStage == CastStage.Charge)
-                        Swing();
                     break;
                 case RodState.Flying:
                     // a release too quick to be seen charging still shows the stroke; the follow-through ends in the hold
@@ -1070,6 +1647,12 @@ namespace FishingSim.Game
                         Go(Pose.Cast, 0.1f);
                     if (_pose == Pose.Cast && _castStage == CastStage.Charge)
                         Swing();
+                    // first person: the rod's stroke is the arm's (Fishing.ArmLift brings it back to rest in the view
+                    // within a tenth of a second), so once the line is out the body eases into the hold instead of
+                    // leaning through the clip's stroke and follow-through (that leaning moved the shoulder under a
+                    // still hand and bent the wrist to 64-84 % of its range: smoke ae/af/ag)
+                    else if (FirstPerson && _pose == Pose.Cast && _castStage != CastStage.Charge)
+                        Go(Pose.Hold, 0.2f);
                     break;
                 case RodState.Waiting or RodState.Nibble or RodState.Bite:
                     if (_lastState == RodState.Flying && entered && !rod.Reeling)
@@ -1127,12 +1710,366 @@ namespace FishingSim.Game
         /// <summary>The release: the forward stroke runs to the release in the game's swing (Fishing.SwingSeconds).</summary>
         private void Swing()
         {
-            _castStage = CastStage.Swing;
             var c = Clip("cast_overhead_p70");
             float stroke = c != null && c.Release > c.Back && c.Back > 0f ? c.Release - c.Back : 0.54f;
-            _castSpeed = Mathf.Clamp(stroke / Fishing.SwingSeconds, 1f, 3f);
-            _castU = 0f;
+            // let go before the rod was all the way back: the stroke goes on from where it is (through the rest of the way
+            // back, a little quicker), not from a jump to the back pose
+            float start = 0f;
+            if (_castStage == CastStage.Charge && c != null)
+            {
+                float back = c.Back > 0f ? c.Back : 0.67f;
+                start = back * Mathf.SmoothStep(0f, 1f, _castU) - back;
+            }
+            _castStage = CastStage.Swing;
+            _castSpeed = Mathf.Clamp((stroke - start) / Fishing.SwingSeconds, 1f, 4f);
+            _castU = start;
         }
+
+        /// <summary>
+        /// The rest clips played as one still frame (the user on 0.22.1: "the trembling of the hands is not needed at
+        /// all, the animations should be clean, most of them static"; the factory's hold_idle swayed the rod 6.7 deg and
+        /// the forearm 16 deg in 5 s with the base's breathing).
+        /// </summary>
+        private static readonly string[] RestClips = { "hold_idle", "fight_hold" };
+
+        private const string StillSuffix = "_still";
+
+        /// <summary>A hand held fixed on the gear at rest (in the rod's frame from an anchor: the handle or the knob).</summary>
+        private struct RestLock
+        {
+            public Vector3 Offset;
+            public Quaternion Turn;
+            public bool Held;
+            public float Blend;
+        }
+
+        private RestLock _restLeft;
+
+        // the right hand's one grip on the game's rod (first person): taken once the angler has stood at rest 0.4 s,
+        // in the rod's frame, with the fingers' turns; taken again when the rod's model changes
+        private bool _gripTaken;
+        private Transform? _gripModel;
+        private Vector3 _gripWrist, _gripPole, _gripMiss;
+        private Quaternion _gripTurn;
+        private readonly List<Quaternion> _gripFingers = new();
+        private float _restFor;
+
+        private void KeepFingers(Arm arm)
+        {
+            _gripFingers.Clear();
+            foreach (var f in arm.Fingers)
+                for (int j = 0; j < 3; j++)
+                    _gripFingers.Add(f.Bones[j].localRotation);
+            if (arm.ThumbFinger is { } t)
+                for (int j = 0; j < 3; j++)
+                    _gripFingers.Add(t.Bones[j].localRotation);
+        }
+
+        private void RestoreFingers(Arm arm)
+        {
+            int k = 0;
+            foreach (var f in arm.Fingers)
+                for (int j = 0; j < 3 && k < _gripFingers.Count; j++)
+                    f.Bones[j].localRotation = _gripFingers[k++];
+            if (arm.ThumbFinger is { } t)
+                for (int j = 0; j < 3 && k < _gripFingers.Count; j++)
+                    t.Bones[j].localRotation = _gripFingers[k++];
+        }
+
+        /// <summary>
+        /// The right hand on its rod: the hand's place (mm) and turn (deg) in the rod's frame now against the grip taken
+        /// (first person: the one grip; the world's body: the hold's), for the smoke; (-1, -1) before a grip is taken.
+        /// </summary>
+        public (float Mm, float Deg) GripDrift()
+        {
+            if (_right == null || Rod == null)
+                return (-1f, -1f);
+            if (FirstPerson)
+            {
+                if (!_gripTaken || Rod.Frame is not { } g)
+                    return (-1f, -1f);
+                var inv = Quaternion.Inverse(g.rotation);
+                return (Vector3.Distance(inv * (_right.Hand.position - g.position), _gripWrist) * 1000f,
+                    Quaternion.Angle(inv * _right.Hand.rotation, _gripTurn));
+            }
+            if (!_rodHeld)
+                return (-1f, -1f);
+            var now = _right.Hand.worldToLocalMatrix * _clipRod.localToWorldMatrix;
+            var dp = (Vector3)(now.GetColumn(3) - _rodFromHand.GetColumn(3));
+            var qa = Quaternion.LookRotation(now.GetColumn(2), now.GetColumn(1));
+            var qb = Quaternion.LookRotation(_rodFromHand.GetColumn(2), _rodFromHand.GetColumn(1));
+            return (dp.magnitude * 1000f, Quaternion.Angle(qa, qb));
+        }
+
+        /// <summary>The right sleeve's vertices (the shirt's, weighted most to the right arm) in the camera's frame, for
+        /// the smoke's stillness check.</summary>
+        public int SleevePoints(List<Vector3> into)
+        {
+            into.Clear();
+            SkinnedMeshRenderer? shirt = null;
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.gameObject.name == "Shirt")
+                    shirt = r;
+            if (shirt == null || shirt.sharedMesh == null || !shirt.sharedMesh.isReadable || Camera.main == null)
+                return 0;
+            if (_sleeveIdx == null)
+            {
+                var bones = shirt.bones;
+                var w = shirt.sharedMesh.boneWeights;
+                var list = new List<int>();
+                for (int v = 0; v < w.Length; v++)
+                {
+                    var b = bones[w[v].boneIndex0];
+                    if (b != null && (b.name.StartsWith("lowerarm_r") || b.name.StartsWith("hand_r") || b.name.StartsWith("upperarm_r")))
+                        list.Add(v);
+                }
+                _sleeveIdx = list.ToArray();
+            }
+            _sleeveBaked ??= new Mesh();
+            shirt.BakeMesh(_sleeveBaked, false);
+            var verts = _sleeveBaked.vertices;
+            var cam = Camera.main.transform;
+            foreach (int v in _sleeveIdx)
+                into.Add(cam.InverseTransformPoint(shirt.transform.TransformPoint(verts[v])));
+            return into.Count;
+        }
+
+        private int[]? _sleeveIdx;
+        private Mesh? _sleeveBaked;
+
+        /// <summary>
+        /// At rest the hand stays where it took hold (the fingers re-closed round the handle each frame over a hand that
+        /// moved with the clip, and twitched): the wrist and its turn kept in the rod's frame from <paramref name="anchor"/>,
+        /// eased in and out over 0.3 s; the arm follows from the shoulder. Taken when the rest begins.
+        /// </summary>
+        private static (Vector3, Quaternion) Steady(ref RestLock l, Transform frame, Vector3 anchor, Vector3 wrist, Quaternion rot, bool rest, float dt)
+        {
+            var inv = Quaternion.Inverse(frame.rotation);
+            var offset = inv * (wrist - anchor);
+            var turn = inv * rot;
+            if (rest && !l.Held)
+            {
+                if (l.Blend <= 0f)
+                {
+                    l.Offset = offset;
+                    l.Turn = turn;
+                }
+                l.Held = true;
+            }
+            else if (!rest)
+                l.Held = false;
+            l.Blend = Mathf.MoveTowards(l.Blend, rest ? 1f : 0f, dt / 0.3f);
+            if (l.Blend <= 0f)
+                return (wrist, rot);
+            float k = Mathf.SmoothStep(0f, 1f, l.Blend);
+            return (anchor + frame.rotation * Vector3.Lerp(offset, l.Offset, k), frame.rotation * Quaternion.Slerp(turn, l.Turn, k));
+        }
+
+        /// <summary>Standing still with the rod: the hold settled (no fade), the reel not turning.</summary>
+        private bool AtRest => _pose == Pose.Hold && _fade <= 0.01f && Rod != null && !Rod.CrankTurning;
+
+        /// <summary>The fingertips and the wrist (right hand, then left; thumbs included) for the smoke's steadiness check.</summary>
+        public int FingerTips(Vector3[] into)
+        {
+            int n = 0;
+            foreach (var arm in new[] { _right, _left })
+            {
+                if (arm == null)
+                    continue;
+                foreach (var f in arm.Fingers)
+                    if (f.Bones[3] != null && n < into.Length)
+                        into[n++] = f.Bones[3].position;
+                if (arm.ThumbFinger is { } t && t.Bones[3] != null && n < into.Length)
+                    into[n++] = t.Bones[3].position;
+                // and the wrist
+                if (n < into.Length)
+                    into[n++] = arm.Hand.position;
+            }
+            return n;
+        }
+
+        // the hands' triangles of the body (vertex triples) and their edges' rest lengths, for HandStretch
+        private SkinnedMeshRenderer? _stretchBody;
+        private int[]? _handTris;
+        private float[]? _handRest;
+        private string[]? _handBone;
+        private Mesh? _stretchBaked;
+
+        private static bool IsHandBone(string n) => n.StartsWith("hand_") || n.StartsWith("thumb_") || n.StartsWith("index_")
+            || n.StartsWith("middle_") || n.StartsWith("ring_") || n.StartsWith("pinky_");
+
+        /// <summary>
+        /// The hands' skin as drawn now against the bind pose (the user on 0.22.1: sharp triangles between the fingers on
+        /// the handle): triangles with a vertex weighted mostly to a hand or finger bone whose edge is over 1.8x its rest
+        /// length and longer by over 2 mm. Returns how many, the worst edge ratio, and the worst few described (bones of
+        /// the corners, ratio, rest and drawn length in mm).
+        /// </summary>
+        /// <summary>Edges of the wrist's band (a corner on the forearm) over 1.8x at the last <see cref="HandStretch"/>.</summary>
+        public int WristStretched { get; private set; }
+
+        public (int Count, float Worst, string Report) HandStretch()
+        {
+            if (_stretchBody == null)
+                foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (r.gameObject.name == "Body")
+                        _stretchBody = r;
+            var body = _stretchBody;
+            if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable)
+                return (-1, 0f, "no readable body");
+            var mesh = body.sharedMesh;
+            if (_handTris == null)
+            {
+                var bones = body.bones;
+                var weights = mesh.boneWeights;
+                var verts = mesh.vertices;
+                var tris = mesh.triangles;
+                var top = new string[verts.Length];
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    var w = weights[v];
+                    top[v] = bones[w.boneIndex0] != null ? bones[w.boneIndex0].name : "";
+                }
+                var list = new List<int>();
+                var rest = new List<float>();
+                for (int t = 0; t + 2 < tris.Length; t += 3)
+                {
+                    int a0 = tris[t], b0 = tris[t + 1], c0 = tris[t + 2];
+                    if (!IsHandBone(top[a0]) && !IsHandBone(top[b0]) && !IsHandBone(top[c0]))
+                        continue;
+                    list.Add(a0); list.Add(b0); list.Add(c0);
+                    rest.Add(Vector3.Distance(verts[a0], verts[b0]));
+                    rest.Add(Vector3.Distance(verts[b0], verts[c0]));
+                    rest.Add(Vector3.Distance(verts[c0], verts[a0]));
+                }
+                _handTris = list.ToArray();
+                _handRest = rest.ToArray();
+                _handBone = top;
+            }
+            _stretchBaked ??= new Mesh();
+            body.BakeMesh(_stretchBaked, false);
+            var now = _stretchBaked.vertices;
+            int count = 0;
+            float worst = 0f;
+            var bad = new List<(float ratio, string text)>();
+            WristStretched = 0;
+            for (int t = 0; t < _handTris.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    // the wrist's band (a corner on the forearm, under the cuff) counted apart
+                    bool wrist = !IsHandBone(_handBone![_handTris[t]]) || !IsHandBone(_handBone[_handTris[t + 1]]) || !IsHandBone(_handBone[_handTris[t + 2]]);
+                    int i0 = _handTris[t + e], i1 = _handTris[t + (e + 1) % 3];
+                    float r0 = _handRest![t + e], d = Vector3.Distance(now[i0], now[i1]);
+                    float ratio = d / Mathf.Max(r0, 1e-5f);
+                    if (d - r0 > 0.0005f && !wrist)
+                        worst = Mathf.Max(worst, ratio);
+                    if (ratio > 1.8f && d - r0 > 0.002f && wrist)
+                    {
+                        WristStretched++;
+                        continue;
+                    }
+                    if (ratio > 1.8f && d - r0 > 0.002f)
+                    {
+                        count++;
+                        int i2 = _handTris[t + (e + 2) % 3];
+                        bad.Add((ratio, $"{_handBone![i0]}/{_handBone[i1]}/{_handBone[i2]} x{ratio:0.00} {r0 * 1000f:0.0}->{d * 1000f:0.0} mm (v{i0}-v{i1})"));
+                    }
+                }
+            bad.Sort((x, y) => y.ratio.CompareTo(x.ratio));
+            var report = string.Join("; ", bad.GetRange(0, Mathf.Min(8, bad.Count)).ConvertAll(b => b.text));
+            return (count, worst, report);
+        }
+
+        /// <summary>
+        /// The body's skinning as drawn now, for looking at the hands' skin outside the game: with <paramref name="mesh"/>
+        /// the rest vertices, triangles and four weights a vertex; always each bone's skinning matrix (the renderer's
+        /// space from the bind pose) and the drawn vertices. JSON.
+        /// </summary>
+        public void DumpSkin(string path, bool mesh)
+        {
+            if (_stretchBody == null)
+                HandStretch();
+            var body = _stretchBody;
+            if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable)
+                return;
+            var m = body.sharedMesh;
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder(1 << 20);
+            void Floats(string key, IEnumerable<float> values)
+            {
+                sb.Append('"').Append(key).Append("\":[");
+                bool firstValue = true;
+                foreach (var f in values)
+                {
+                    if (!firstValue)
+                        sb.Append(',');
+                    sb.Append(f.ToString("0.######", inv));
+                    firstValue = false;
+                }
+                sb.Append("],");
+            }
+            IEnumerable<float> Vecs(Vector3[] vs)
+            {
+                foreach (var v in vs) { yield return v.x; yield return v.y; yield return v.z; }
+            }
+            sb.Append('{');
+            var bones = body.bones;
+            var binds = m.bindposes;
+            sb.Append("\"bones\":[");
+            for (int i = 0; i < bones.Length; i++)
+                sb.Append(i > 0 ? "," : "").Append('"').Append(bones[i] != null ? bones[i].name : "").Append('"');
+            sb.Append("],");
+            var mats = new List<float>();
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var k = bones[i] != null ? body.transform.worldToLocalMatrix * bones[i].localToWorldMatrix * binds[i] : Matrix4x4.identity;
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                        mats.Add(k[r, c]);
+            }
+            Floats("skin", mats);
+            _stretchBaked ??= new Mesh();
+            body.BakeMesh(_stretchBaked, false);
+            Floats("drawn", Vecs(_stretchBaked.vertices));
+            if (mesh)
+            {
+                Floats("rest", Vecs(m.vertices));
+                var tri = m.triangles;
+                sb.Append("\"tris\":[").Append(string.Join(",", tri)).Append("],");
+                var w = m.boneWeights;
+                sb.Append("\"joints\":[");
+                for (int v = 0; v < w.Length; v++)
+                    sb.Append(v > 0 ? "," : "").Append(w[v].boneIndex0).Append(',').Append(w[v].boneIndex1).Append(',')
+                        .Append(w[v].boneIndex2).Append(',').Append(w[v].boneIndex3);
+                sb.Append("],");
+                var ws = new List<float>(w.Length * 4);
+                foreach (var b in w) { ws.Add(b.weight0); ws.Add(b.weight1); ws.Add(b.weight2); ws.Add(b.weight3); }
+                Floats("weights", ws);
+            }
+            if (Camera.main is { } cam)
+            {
+                var view = cam.worldToCameraMatrix * body.transform.localToWorldMatrix;
+                var proj = cam.projectionMatrix;
+                var vm = new List<float>();
+                var pm = new List<float>();
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                    {
+                        vm.Add(view[r, c]);
+                        pm.Add(proj[r, c]);
+                    }
+                Floats("view", vm);
+                Floats("proj", pm);
+                Floats("screen", new float[] { cam.pixelWidth, cam.pixelHeight });
+            }
+            sb.Append("\"first_person\":").Append(FirstPerson ? "true" : "false").Append('}');
+            System.IO.File.WriteAllText(path, sb.ToString());
+        }
+
+        /// <summary>How many of <see cref="FingerTips"/> are the right hand's.</summary>
+        public int RightTipCount => _right == null ? 0 : _right.Fingers.Length + (_right.ThumbFinger != null ? 1 : 0) + 1;
+
+        /// <summary>The player's cast preparation runs this much faster than its clip (2.5 s: a cast would wait for it).</summary>
+        private const float PrepSpeed = 2.2f;
 
         /// <summary>The anglers by the water: hold, cast, retrieve, sometimes a fish, now and then the drag.</summary>
         private void AutoStep(float dt)
@@ -1141,6 +2078,25 @@ namespace FishingSim.Game
             _autoLeft -= dt;
             switch (_pose)
             {
+                case Pose.Hold when _waiting:
+                    // the float or the bottom rig out: a bite (a strike and the fight) or nothing (reeled in for a new cast)
+                    if (_autoLeft <= 0f)
+                    {
+                        _waiting = false;
+                        if (_autoFish == 1)
+                        {
+                            _autoFish = 2;
+                            _autoLeft = R(8f, 14f);
+                            Go(Pose.Strike, 0.08f);
+                        }
+                        else
+                        {
+                            _turnRate = R(0.8f, 1.5f);
+                            _autoLeft = R(6f, 11f);
+                            Go(Pose.Reel, 0.25f);
+                        }
+                    }
+                    break;
                 case Pose.Hold:
                     if (_autoLeft <= 0f)
                     {
@@ -1160,13 +2116,22 @@ namespace FishingSim.Game
                 case Pose.Cast:
                     if (_castStage == CastStage.Charge && _castU >= 1f)
                     {
+                        LineIn = false;
                         _castStage = CastStage.Swing;
                         _castSpeed = 1f;
                         _castU = 0f;
                     }
                     break;
                 case Pose.BailCloseCrank:
-                    if (OneShotDone("bail_close_crank", 0.1f))
+                    if (OneShotDone("bail_close_crank", 0.1f) && Fishes != Method.Spinning)
+                    {
+                        // the float or the feeder out: waited on (a bite now and then)
+                        _waiting = true;
+                        _autoLeft = R(20f, 55f);
+                        _autoFish = _rng.NextDouble() < 0.35 ? 1 : 0;
+                        Go(Pose.Hold, 0.3f);
+                    }
+                    else if (OneShotDone("bail_close_crank", 0.1f))
                     {
                         _turnRate = R(0.7f, 1.6f);
                         _autoLeft = R(8f, 18f);
@@ -1184,6 +2149,11 @@ namespace FishingSim.Game
                     else if (_autoLeft <= 0f)
                     {
                         _autoLeft = _autoFish == 2 ? 0f : R(3f, 8f);
+                        if (_autoFish != 2)
+                        {
+                            _autoFish = 0;
+                            LineIn = true;
+                        }
                         Go(_autoFish == 2 ? Pose.Land : Pose.Hold, 0.3f);
                     }
                     else if (_autoFish == 2 && _rng.NextDouble() < dt * 0.25)
@@ -1206,6 +2176,9 @@ namespace FishingSim.Game
                 case Pose.Land:
                     if (OneShotDone("land_hand", 0.1f))
                     {
+                        if (_autoFish == 2)
+                            Landed?.Invoke(this);
+                        LineIn = true;
                         _autoFish = 0;
                         _autoLeft = R(4f, 9f);
                         Go(Pose.Hold, 0.4f);
@@ -1243,13 +2216,20 @@ namespace FishingSim.Game
             switch (_pose)
             {
                 case Pose.Hold:
-                    Set(0, Clip("hold_idle"), _t, 1f);
+                    // static: one frame of the clip (its breathing and the rod's sway left out)
+                    Set(0, Clip("hold_idle" + StillSuffix) ?? Clip("hold_idle"), 0f, 1f);
+                    break;
+                case Pose.FightHold:
+                    Set(0, Clip("fight_hold" + StillSuffix) ?? Clip("fight_hold"), 0f, 1f);
                     break;
                 case Pose.Reel:
                     Set(0, Clip("reel_loop"), ReelTime(dt), 1f);
                     break;
                 case Pose.Cast:
                     EvaluateCast(dt);
+                    break;
+                case Pose.CastPrep when Rod != null:
+                    Set(0, Clip("cast_prep"), _t * PrepSpeed, 1f);
                     break;
                 case Pose.FightPump when Rod != null:
                     // the lift held at its top while the right mouse button is down (Fishing: RMB in the fight)
@@ -1329,7 +2309,7 @@ namespace FishingSim.Game
             {
                 var v = g.InverseTransformPoint(Rod.GripLeft.position) - g.InverseTransformPoint(hub.position);
                 float a = Mathf.Atan2(v.z, v.y);
-                float turn = Mathf.Repeat((a - _clipKnobAngle0) * _clipKnobSign / (2f * Mathf.PI), 1f);
+                float turn = Mathf.Repeat((a - _clipKnobAngle0) * _clipKnobSign / (2f * Mathf.PI) + Rod.CrankLeadTurns, 1f);
                 float t = (Mathf.Floor(_reelT * tps) + turn) / tps;
                 if (t < _reelT - 0.5f / tps) t += 1f / tps;
                 if (t > _reelT + 0.5f / tps) t -= 1f / tps;
@@ -1379,6 +2359,27 @@ namespace FishingSim.Game
 
         private void Update()
         {
+            bool npc = Auto && Rod == null && !FirstPerson && this != PlayerWorld;
+            if (npc)
+            {
+                NpcWatch.Restart();
+                if (_npcFrameSeen != Time.frameCount)
+                {
+                    _npcFrameSeen = Time.frameCount;
+                    NpcFrames++;
+                }
+                if (Camera.main is { } cam)
+                    _camDistance = Vector3.Distance(cam.transform.position, transform.position);
+                if (_anim != null)
+                    _anim.enabled = _camDistance < NpcStillAt;
+            }
+            UpdateBody();
+            if (npc)
+                NpcMs += NpcWatch.Elapsed.TotalMilliseconds;
+        }
+
+        private void UpdateBody()
+        {
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             if (Rod != null)
             {
@@ -1391,13 +2392,217 @@ namespace FishingSim.Game
             Evaluate(dt);
         }
 
+        // ------------------------------------------------------------------ the world body's legs: walking
+
+        /// <summary>The legs the walk moves (the villagers' skeleton: the angler's rest turns are the same bone for bone).</summary>
+        private static readonly string[] GaitBones = { "thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "foot_r", "ball_r",
+            "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r" };
+
+        /// <summary>How much of the walk each of <see cref="GaitBones"/> takes: the legs and the free left arm all of it, the
+        /// right arm (the rod in its hand, the tip up ahead) a little sway.</summary>
+        private static readonly float[] GaitShare = { 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.18f };
+
+        /// <summary>The villagers' walk covers this many metres a second played at its own speed (People: 1.15 m/s).</summary>
+        private const float WalkClipSpeed = 1.15f;
+
+        private GameObject? _gaitProbe;
+        private AnimationClip? _walk;
+        private Transform[]? _gaitFrom, _gaitTo;
+        private Transform? _gaitPelvisFrom, _gaitPelvisTo;
+        private Vector3 _gaitPelvisRest, _gaitLast;
+        private float _gaitPhase, _gaitWeight, _gaitTried = -1f;
+        private bool _gaitPlaced;
+
+        /// <summary>The share of the walk now on the legs (0 standing, 1 walking): the smoke's step check.</summary>
+        public float GaitWeight => _gaitWeight;
+
+        /// <summary>The walk's phase (s into the villagers' Walk_Loop).</summary>
+        public float GaitPhase => _gaitPhase;
+
+        /// <summary>
+        /// The player's world body walking (the user's play test of version 0.22: in third person W, S, A and Shift slid the
+        /// angler along with stiff legs). The fishing clips stand; while the eyes move over the ground, the legs (thighs,
+        /// calves, feet, toes) take the villagers' Walk_Loop (characters/anims_male or _female: the same skeleton and rest
+        /// turns), at the pace of the steps, backwards when walking back, eased in and out; the pelvis takes its bob. The
+        /// arms keep the rod as the clip holds it.
+        /// </summary>
+        private void Gait(float dt)
+        {
+            if (_viewCamera == null || dt <= 0f)
+                return;
+            var at = _viewCamera.transform.position;
+            var v = (at - _gaitLast) / dt;
+            _gaitLast = at;
+            v.y = 0f;
+            if (!_gaitPlaced || v.sqrMagnitude > 100f)
+            {
+                // the first frame and a teleport (a map change, the boat): no step
+                _gaitPlaced = true;
+                v = Vector3.zero;
+            }
+            float speed = v.magnitude;
+            _gaitWeight = Mathf.MoveTowards(_gaitWeight, speed > 0.25f ? 1f : 0f, dt * 4f);
+            if (_gaitWeight <= 0f || !GaitReady())
+            {
+                if (_gaitBobbed && _gaitPelvisTo != null && _gaitPelvisTo.localPosition == _gaitPelvisWrote)
+                    _gaitPelvisTo.localPosition -= _gaitBob;
+                _gaitBobbed = false;
+                return;
+            }
+            float ahead = Vector3.Dot(v, transform.forward);
+            float rate = Mathf.Clamp(speed / WalkClipSpeed, 0.7f, 2.4f) * (ahead < -0.3f * speed ? -1f : 1f);
+            _gaitPhase = Mathf.Repeat(_gaitPhase + dt * rate, _walk!.length);
+            _walk.SampleAnimation(_gaitProbe!, _gaitPhase);
+            // the arms walk only in the hold (the cast, the reel and the fight keep both hands on the gear)
+            float arms = _pose == Pose.Hold ? _gaitWeight : 0f;
+            for (int i = 0; i < _gaitTo!.Length; i++)
+                if (_gaitTo[i] != null && _gaitFrom![i] != null)
+                    _gaitTo[i].localRotation = Quaternion.Slerp(_gaitTo[i].localRotation, _gaitFrom[i].localRotation,
+                        (i < 8 ? _gaitWeight : arms) * GaitShare[i]);
+            if (_gaitPelvisFrom != null && _gaitPelvisTo != null)
+            {
+                // the clip's pelvis this frame (last frame's bob taken off again if no clip wrote it since)
+                var now = _gaitPelvisTo.localPosition;
+                var baseAt = _gaitBobbed && now == _gaitPelvisWrote ? now - _gaitBob : now;
+                _gaitBob = (_gaitPelvisFrom.localPosition - _gaitPelvisRest) * (1.05f * _gaitWeight);
+                _gaitPelvisWrote = baseAt + _gaitBob;
+                _gaitPelvisTo.localPosition = _gaitPelvisWrote;
+                _gaitBobbed = true;
+            }
+        }
+
+        private Vector3 _gaitBob, _gaitPelvisWrote;
+        private bool _gaitBobbed;
+
+        // the rod in the right hand: its place from the hand, taken once from the still hold
+        private Matrix4x4 _rodFromHand;
+        private Vector3 _gripLocal;
+        private bool _rodHeld;
+        private float _rodInHand;
+
+        /// <summary>How far the rod's handle is from the right hand (mm) where the hand holds it: the smoke's check that the
+        /// rod goes with the hand while walking (-1: not measured yet).</summary>
+        public float RodGripGapMm { get; private set; } = -1f;
+
+        /// <summary>
+        /// The world body's rod goes with its right hand in the hold (the user on 0.22: walking in third person the rod
+        /// stood still while the hands moved, the clip keying the rod and the arms apart): where the hand holds it in the
+        /// still hold, taken once, and the rod put there from the hand every frame of the hold (eased in and out of the
+        /// other poses, whose clips keep it).
+        /// </summary>
+        private void HoldRodInHand()
+        {
+            if (_right == null)
+                return;
+            var hand = _right.Hand;
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            if (!_rodHeld && AtRest)
+            {
+                _rodFromHand = hand.worldToLocalMatrix * _clipRod.localToWorldMatrix;
+                _gripLocal = _clipRod.InverseTransformPoint(hand.position);
+                _rodHeld = true;
+            }
+            if (!_rodHeld)
+                return;
+            // in every pose and every blend between them (the user on 0.22.1: the hand holding the rod is to stay still on
+            // it in every animation; the clips all hold it the same way, 0.0 mm and 0.0 deg from the hold's grip, but
+            // blending two clips mixed the arm's bones and the rod's own keys apart, and the hand slid on the handle)
+            _rodInHand = Mathf.MoveTowards(_rodInHand, 1f, dt / 0.25f);
+            if (_rodInHand > 0f)
+            {
+                var m = hand.localToWorldMatrix * _rodFromHand;
+                var pos = m.GetColumn(3);
+                var rot = Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1));
+                float k = Mathf.SmoothStep(0f, 1f, _rodInHand);
+                _clipRod.SetPositionAndRotation(Vector3.Lerp(_clipRod.position, pos, k), Quaternion.Slerp(_clipRod.rotation, rot, k));
+            }
+            RodGripGapMm = Vector3.Distance(_clipRod.TransformPoint(_gripLocal), hand.position) * 1000f;
+        }
+
+        private bool GaitReady()
+        {
+            if (_walk != null)
+                return true;
+            if (_gaitTried >= 0f && Time.unscaledTime - _gaitTried < 2f)
+                return false;
+            _gaitTried = Time.unscaledTime;
+            string id = Female ? "characters/anims_female" : "characters/anims_male";
+            if (!ModelLibrary.Settled(id))
+            {
+                ModelLibrary.Start(id);
+                return false;
+            }
+            var probe = ModelLibrary.Spawn(id, transform);
+            if (probe == null)
+                return false;
+            probe.name = "GaitProbe";
+            foreach (var r in probe.GetComponentsInChildren<Renderer>(true))
+                r.enabled = false;
+            var anim = probe.GetComponentInChildren<Animation>(true);
+            AnimationClip? walk = null;
+            if (anim != null)
+            {
+                anim.enabled = false;
+                foreach (AnimationState st in anim)
+                    if (st.clip != null && st.clip.name.Contains("Walk_Loop") && !st.clip.name.Contains("Carry"))
+                        walk = st.clip;
+            }
+            if (anim == null || walk == null)
+            {
+                Destroy(probe);
+                return false;
+            }
+            _gaitFrom = new Transform[GaitBones.Length];
+            _gaitTo = new Transform[GaitBones.Length];
+            for (int i = 0; i < GaitBones.Length; i++)
+            {
+                _gaitFrom[i] = ModelLibrary.Find(probe.transform, GaitBones[i])!;
+                _gaitTo[i] = ModelLibrary.Find(_model, GaitBones[i])!;
+            }
+            _gaitPelvisFrom = ModelLibrary.Find(probe.transform, "pelvis");
+            _gaitPelvisTo = ModelLibrary.Find(_model, "pelvis");
+            _gaitPelvisRest = _gaitPelvisFrom != null ? _gaitPelvisFrom.localPosition : Vector3.zero;
+            _gaitProbe = anim.gameObject;
+            _walk = walk;
+            Debug.Log($"ANGLER gait: {walk.name} {walk.length:0.00} s from {id}, legs {System.Array.FindAll(_gaitTo, t => t != null).Length}/{GaitBones.Length}");
+            return true;
+        }
+
         // ------------------------------------------------------------------ first person: the hands on the game's rod
 
         private void LateUpdate()
         {
             if (!FirstPerson)
             {
-                GripNpc();
+                if (this == PlayerWorld && Rod != null && _viewCamera != null)
+                {
+                    // the player's world body: shown with the game's rod (not while a tool or empty hands are out), its eyes
+                    // under the camera as the first-person body's (level, the feet stay on the ground)
+                    bool showWorld = Rod.RodVisible && GripArms.ShowAngler;
+                    if (_model.gameObject.activeSelf != showWorld)
+                        _model.gameObject.SetActive(showWorld);
+                    if (!showWorld)
+                        return;
+                    var eyesW = _neck.position + transform.rotation * new Vector3(0f, 0.12f, 0.09f);
+                    var shiftW = _viewCamera.transform.position - transform.forward * EyeBack - eyesW;
+                    shiftW.y = 0f;
+                    _model.position += shiftW;
+                    Gait(Mathf.Min(Time.deltaTime, 0.1f));
+                    HoldRodInHand();
+                }
+                bool npc = Auto && Rod == null && this != PlayerWorld;
+                if (npc)
+                {
+                    if (!_anim.enabled)
+                        return;
+                    NpcWatch.Restart();
+                }
+                HoldBail();
+                if (!NpcSkipsGrip)
+                    GripNpc();
+                Trace();
+                if (npc)
+                    NpcMs += NpcWatch.Elapsed.TotalMilliseconds;
                 return;
             }
             if (Rod == null || _camera == null)
@@ -1410,6 +2615,9 @@ namespace FishingSim.Game
             _head.localScale = Vector3.one * (HideHead ? 0.001f : 1f);
             foreach (var r in _headParts)
                 r.enabled = !HideHead;
+            // last frame's reach top-up undone first (see the right hand's grip)
+            _model.position -= _gripMiss;
+            _gripMiss = Vector3.zero;
             // the body under the eyes: the eyes (12 cm over the neck joint, 9 cm ahead) 6 cm behind the camera
             var eyes = _neck.position + transform.rotation * new Vector3(0f, 0.12f, 0.09f);
             var want = _camera.transform.position - transform.forward * EyeBack;
@@ -1434,13 +2642,18 @@ namespace FishingSim.Game
                 var gap = target - _right.Upper.position;
                 float excess = gap.magnitude - FirstPersonReach * length;
                 var level = new Vector3(gap.x, 0f, gap.z);
+                // the step eases at StepRate (m/s; a frame's time capped at 50 ms): taken whole each frame it switched
+                // between none and 10 cm in one frame as the reach crossed its limit, and both hands jumped 6-7 cm against
+                // the shoulders (the anatomy rules' D, game round 48: 2092 m/s^3 in the hold)
+                float stepWant = 0f;
                 if (excess > 0f && level.sqrMagnitude > 1e-6f)
                 {
-                    _step = Mathf.Min(excess / Mathf.Max(level.magnitude / gap.magnitude, 0.3f), MaxStep);
-                    _model.position += level.normalized * _step;
+                    stepWant = Mathf.Min(excess / Mathf.Max(level.magnitude / gap.magnitude, 0.3f), MaxStep);
+                    _stepDir = level.normalized;
                 }
-                else
-                    _step = 0f;
+                _step = Mathf.MoveTowards(_step, stepWant, StepRate * Mathf.Clamp(Time.deltaTime, 0f, 0.05f));
+                if (_step > 0f)
+                    _model.position += _stepDir * _step;
             }
             if (_right != null)
             {
@@ -1455,15 +2668,58 @@ namespace FishingSim.Game
                     float top = HandleTopOf(Rod.RodModelRoot, g, Vector3.Dot(foot - g.position, g.up), -(foot - g.position), radius);
                     (wrist, rot, var pole) = GripRight(_right, g.position, g.up, foot, radius, wrist, Map(_right.Lower.position), FirstPersonElbow, 0f,
                         FirstPersonElbowOut.x, FirstPersonElbowOut.y, FirstPersonSlantMax, FirstPersonRoll.x, FirstPersonRoll.y);
-                    Reach(_right, wrist, rot, pole);
-                    _stemSlide = StemSlide(_right, g.position, g.up, foot, radius);
-                    Reach(_right, wrist + g.up * _stemSlide, rot, pole);
-                    CloseOnHandle(_right, g.position, g.up, foot, radius, top);
+                    _restFor = AtRest ? _restFor + Time.deltaTime : 0f;
+                    if (_gripTaken && _gripModel != Rod.RodModelRoot)
+                        _gripTaken = false;
+                    if (_gripTaken)
+                    {
+                        // the one grip, fixed on the rod: the hand and its fingers as they closed at rest, the arm reaching
+                        // it from the shoulder (the rod and the hand move as one, the wrist, elbow and shoulder do the rest)
+                        // the elbow's pole kept as it was when the grip was taken, in the body's frame (searched again each
+                        // frame it swung the elbow and the sleeve trembled in the view's corner: the user on 0.22.1)
+                        var gripAt = g.position + g.rotation * _gripWrist;
+                        // the rod lifted (the cast, the strike, the pump) by the whole arm: the elbow where the game's rod
+                        // turned the resting arm's (Fishing.ArmLift), so the wrist keeps its bend
+                        Reach(_right, gripAt, g.rotation * _gripTurn, Rod.ArmElbowTarget ?? _right.Upper.position + transform.rotation * _gripPole);
+                        if (AtRest && _restFor > 0.4f)
+                            Rod.SetArmRest(_right.Upper.position, _right.Lower.position, _right.Hand.position);
+                        RestoreFingers(_right);
+                        // out of the arm's reach (the step eases in over frames): the body follows the few millimetres the
+                        // hand falls short, so the hand never leaves its grip
+                        var miss = gripAt - _right.Hand.position;
+                        if (miss.sqrMagnitude > 1e-10f)
+                        {
+                            _model.position += miss;
+                            _gripMiss = miss;
+                        }
+                    }
+                    else
+                    {
+                        Reach(_right, wrist, rot, pole);
+                        _stemSlide = StemSlide(_right, g.position, g.up, foot, radius);
+                        Reach(_right, wrist + g.up * _stemSlide, rot, pole);
+                        CloseOnHandle(_right, g.position, g.up, foot, radius, top);
+                        if (_restFor > 0.4f)
+                        {
+                            var inv = Quaternion.Inverse(g.rotation);
+                            _gripWrist = inv * (_right.Hand.position - g.position);
+                            _gripTurn = inv * _right.Hand.rotation;
+                            _gripPole = Quaternion.Inverse(transform.rotation) * (pole - _right.Upper.position);
+                            KeepFingers(_right);
+                            _gripModel = Rod.RodModelRoot;
+                            _gripTaken = true;
+                        }
+                    }
                 }
                 else
                     // the elbow down and out (the clip's elbow carried up with the rod came up into the view)
                     Reach(_right, wrist, rot, Map(_right.Lower.position) + Vector3.down * ElbowDrop + transform.right * ElbowOut);
+                if (Rod.RodModelRoot != null)
+                    ClearButt(_right, Rod.RodModelRoot, g);
+                EaseRightWrist(_right);
+                PinCastWrist(g);
                 _rightToGrip = Vector3.Distance(_right.Hand.position, Rod.GripRight.position) * 1000f;
+                RightWrist = WristAngles(_right);
             }
             if (_left != null)
             {
@@ -1475,16 +2731,27 @@ namespace FishingSim.Game
                 float onKnob = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d));
                 var wrist = Vector3.Lerp(Map(clipWrist), gameKnob + turn * (clipWrist - clipKnob), onKnob);
                 var rot = turn * _left.Hand.rotation;
+                (wrist, rot) = Steady(ref _restLeft, g, gameKnob, wrist, rot, AtRest && onKnob > 0.99f, Mathf.Min(Time.deltaTime, 0.1f));
                 var onPole = Rod.CrankPivot is { } crank0
                     ? KnobPole(_left, gameKnob, crank0.position, crank0.right)
                     : _left.Upper.position + transform.TransformDirection(LowElbowLeft);
                 var pole = Vector3.Lerp(Map(_left.Lower.position) + Vector3.down * ElbowDrop - transform.right * 0.15f, onPole, onKnob);
                 Reach(_left, wrist, rot, pole);
                 if (Rod.CrankPivot is { } crankNow)
-                    PinchKnob(_left, wrist, rot, pole, gameKnob, crankNow.position, crankNow.right, onKnob, KnobHalf);
+                    PinchKnob(_left, wrist, rot, pole, gameKnob, crankNow.position, crankNow.right, onKnob, KnobHalf,
+                        SpinOf(crankNow), g.up, g.position - Rod.ReelFootPoint);
+                // off the knob the clip's hand is carried onto the game's rod, which in first person stands where the
+                // frame lets it (a full charge 71 deg up where the clip's rod is 129 deg back): the hand kept the clip's
+                // turn and the wrist bent 123 deg (smoke i); it is held within WristShare of its range
+                ShoulderOnCrank(_left);
+                EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
+                LeftWrist = WristAngles(_left);
+                LeftOnKnob = onKnob > 0.99f;
+                NoteArms();
                 _thumbKnob = _left.Thumb != null ? Vector3.Distance(_left.Thumb.position, gameKnob) * 1000f : -1f;
             }
+            Trace();
             if (Time.unscaledTime >= _logAt && SmokeLog)
             {
                 _logAt = Time.unscaledTime + 1f;
@@ -1497,6 +2764,146 @@ namespace FishingSim.Game
 
         /// <summary>Prints the deviations every second (the smoke).</summary>
         public static bool SmokeLog;
+
+        // ------------------------------------------------------------------ the elbow trace (the smoke)
+
+        /// <summary>
+        /// The smoke's elbow trace: every frame's arm joints in world space once the hands are placed (the first person's
+        /// runtime grips, an angler's clips and their crossfades), written by <see cref="WriteTraces"/> as
+        /// elbow_trace_fp.csv and elbow_trace_npc.csv, which tools/angler_factory/game_trace.py measures against the
+        /// clips' own limits (the anatomy rules C and D, spec qa.motion).
+        /// </summary>
+        public static bool TraceFirstPerson;
+
+        /// <summary>The one angler by the water whose frames the trace takes (null: none).</summary>
+        public static AnglerMotion? TraceNpc;
+
+        private static readonly string[] TraceNames =
+            { "pelvis", "spine_03", "neck_01", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r" };
+        private Transform[]? _traceBones;
+        private System.Text.StringBuilder? _trace;
+
+        private void Trace()
+        {
+            if (FirstPerson || this == PlayerWorld ? !TraceFirstPerson : TraceNpc != this)
+                return;
+            if (_traceBones == null)
+            {
+                var bones = new Transform[TraceNames.Length];
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    var b = ModelLibrary.Find(_model, TraceNames[i]);
+                    if (b == null)
+                        return;
+                    bones[i] = b;
+                }
+                _traceBones = bones;
+                _trace = new System.Text.StringBuilder("t,frame,pose,clips");
+                foreach (var n in TraceNames)
+                    _trace.Append($",{n}_x,{n}_y,{n}_z");
+                // the extended control (2026-12-12): the rod's frame (its origin and its axis towards the tip: the game's
+                // rod in first person, the clip's rod node for an angler by the water), the camera and where the hands fall
+                // on its screen (first person; 0..1 from the left and the bottom)
+                _trace.Append(",spine_03_qx,spine_03_qy,spine_03_qz,spine_03_qw,rod_x,rod_y,rod_z,rodup_x,rodup_y,rodup_z,cam_x,cam_y,cam_z,hr_vx,hr_vy,hl_vx,hl_vy");
+                // the gear's assembly (GearError): the reel on the rod, the crank, the knob and the bail on their pivots
+                _trace.Append(",mount_mm,mount_deg,crank_mm,crank_deg,knob_mm,bail_mm,bail_deg");
+                // the line's tip (the physics': Fishing's Tip, where the line leaves the rod) and the tip this body shows
+                // (first person: the game rod model's tip ring; the world body: its own rod's), and the gap between (mm)
+                _trace.Append(",tipp_x,tipp_y,tipp_z,tipv_x,tipv_y,tipv_z,tip_mm\n");
+            }
+            var sb = _trace!;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            sb.Append(Time.time.ToString("0.00000", ci)).Append(',').Append(Time.frameCount).Append(',').Append(_pose).Append(',');
+            bool first = true;
+            foreach (var c in _all)
+                if (c.State.enabled && c.State.weight > 0.005f)
+                {
+                    sb.Append(first ? "" : "|").Append(c.Name).Append(':').Append(c.State.weight.ToString("0.000", ci))
+                      .Append('@').Append(c.State.time.ToString("0.0000", ci));
+                    first = false;
+                }
+            foreach (var b in _traceBones)
+            {
+                var p = b.position;
+                sb.Append(',').Append(p.x.ToString("0.00000", ci)).Append(',').Append(p.y.ToString("0.00000", ci)).Append(',').Append(p.z.ToString("0.00000", ci));
+            }
+            var q = _traceBones[1].rotation;
+            sb.Append(',').Append(q.x.ToString("0.00000", ci)).Append(',').Append(q.y.ToString("0.00000", ci)).Append(',')
+              .Append(q.z.ToString("0.00000", ci)).Append(',').Append(q.w.ToString("0.00000", ci));
+            var rodT = FirstPerson ? Rod?.Frame : _clipRod;
+            void V3(Vector3 v) => sb.Append(',').Append(v.x.ToString("0.00000", ci)).Append(',').Append(v.y.ToString("0.00000", ci)).Append(',').Append(v.z.ToString("0.00000", ci));
+            if (rodT != null)
+            {
+                V3(rodT.position);
+                V3(rodT.up);
+            }
+            else
+                sb.Append(",nan,nan,nan,nan,nan,nan");
+            if (FirstPerson && _camera != null)
+            {
+                V3(_camera.transform.position);
+                var vr = _camera.WorldToViewportPoint(_traceBones[10].position);
+                var vl = _camera.WorldToViewportPoint(_traceBones[6].position);
+                sb.Append(',').Append(vr.z > 0f ? vr.x.ToString("0.0000", ci) : "nan").Append(',').Append(vr.z > 0f ? vr.y.ToString("0.0000", ci) : "nan")
+                  .Append(',').Append(vl.z > 0f ? vl.x.ToString("0.0000", ci) : "nan").Append(',').Append(vl.z > 0f ? vl.y.ToString("0.0000", ci) : "nan");
+            }
+            else
+                sb.Append(",nan,nan,nan,nan,nan,nan,nan");
+            if (GearNow() is { } gear)
+            {
+                var e = GearError(gear);
+                foreach (var x in new[] { e.Mount, e.MountDeg, e.Crank, e.CrankDeg, e.Knob, e.Bail, e.BailDeg })
+                    sb.Append(',').Append(float.IsNaN(x) ? "nan" : x.ToString("0.0000", ci));
+            }
+            else
+                sb.Append(",nan,nan,nan,nan,nan,nan,nan");
+            // the line's start as this body's cameras draw it: the game rod's tip in first person, the line carried onto
+            // the world body's own tip for the other cameras (Fishing.ShowLineFor)
+            var tipV = VisibleTip();
+            var tipP = Rod == null ? (Vector3?)null : FirstPerson ? Rod.TipPoint
+                : this == PlayerWorld && tipV is { } shown ? Rod.LineStartFor(shown) : null;
+            if (tipP is { } tp)
+                V3(tp);
+            else
+                sb.Append(",nan,nan,nan");
+            if (tipV is { } tv)
+                V3(tv);
+            else
+                sb.Append(",nan,nan,nan");
+            sb.Append(',').Append(tipP is { } a && tipV is { } b2 ? (Vector3.Distance(a, b2) * 1000f).ToString("0.00", ci) : "nan");
+            sb.Append('\n');
+        }
+
+        private Transform? _tipShown;
+
+        /// <summary>The rod tip this body shows: a factory rod's RodTip, else the dressed tip ring (LineRingTip, else
+        /// TipTop) of the game rod in first person (its frame: the model's sections hang on the game's joints), of its own
+        /// rod (the clip's rod node with its model) otherwise; null without one.</summary>
+        private Vector3? VisibleTip()
+        {
+            Transform? root = FirstPerson ? Rod?.Frame : _clipRod;
+            if (root == null)
+                return null;
+            if (_tipShown == null || !_tipShown.IsChildOf(root) || !_tipShown.gameObject.activeInHierarchy)
+                _tipShown = Shown(ModelLibrary.Find(root, "RodTip")) ?? Shown(ModelLibrary.Find(root, "LineRingTip"))
+                    ?? Shown(ModelLibrary.Find(root, "TipTop"));
+            return _tipShown != null ? _tipShown.position : null;
+
+            static Transform? Shown(Transform? t) => t != null && t.gameObject.activeInHierarchy ? t : null;
+        }
+
+        /// <summary>Writes every traced body's frames into dir (elbow_trace_fp.csv, elbow_trace_npc.csv).</summary>
+        public static void WriteTraces(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            foreach (var m in FindObjectsByType<AnglerMotion>(FindObjectsSortMode.None))
+                if (m._trace != null && m._trace.Length > 0)
+                {
+                    var path = Path.Combine(dir, $"elbow_trace_{(m.FirstPerson ? "fp" : m == PlayerWorld ? "world" : "npc")}.csv");
+                    File.WriteAllText(path, m._trace.ToString());
+                    Debug.Log($"SMOKE angler elbow trace: {path}");
+                }
+        }
 
         private static void Reach(Arm arm, Vector3 wrist, Quaternion handRot, Vector3 pole)
         {
@@ -1670,6 +3077,24 @@ namespace FishingSim.Game
                 _axisBody = Body(a) / 1000f;
                 _downBody = Body(-up0) / 1000f;
                 _wristFromClip = 0f;
+                ClearButt(_right, _npcRod != null ? _npcRod : _clipRod, _clipRod);
+                EaseRightWrist(_right);
+                // the left hand's key pinch on the knob (the user's choice on 0.22.1) over the clip's own pinch
+                if (_left != null && SpinOf(_crankPart) is { } spin0)
+                {
+                    var knob0 = _clipCrank.TransformPoint(_knobLocal);
+                    float d0 = Vector3.Distance(_left.Hand.position, knob0);
+                    float on0 = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d0));
+                    var pole0 = Vector3.Lerp(_left.Lower.position, KnobPole(_left, spin0.CentreW, _clipCrank.position, _clipCrank.right), on0);
+                    PinchKnob(_left, _left.Hand.position, _left.Hand.rotation, pole0, spin0.CentreW, _clipCrank.position, _clipCrank.right, on0, _knobHalf,
+                        spin0, a, up0);
+                    ShoulderOnCrank(_left);
+                    EaseLeftWrist(_left, on0 > 0.99f && d0 < _leftPinch + LeaveSlack);
+                    LeftWrist = WristAngles(_left);
+                    RightWrist = WristAngles(_right);
+                    LeftOnKnob = on0 > 0.99f;
+                    NoteArms();
+                }
                 return;
             }
             var rod = _npcRod != null ? _npcRod : _clipRod;
@@ -1682,6 +3107,8 @@ namespace FishingSim.Game
             _stemSlide = StemSlide(_right, o, a, foot, radius);
             Reach(_right, wrist + a * _stemSlide, rot, pole);
             CloseOnHandle(_right, o, a, foot, radius, top);
+            ClearButt(_right, rod, _clipRod);
+            EaseRightWrist(_right);
             var up = -Vector3.ProjectOnPlane(foot - o, a).normalized;
             HandleView = (o + a * Vector3.Dot(foot - o, a), a, up, _clipCrank.TransformPoint(_knobGrip), _clipCrank.right);
             if (_left != null)
@@ -1691,7 +3118,13 @@ namespace FishingSim.Game
                 float d = Vector3.Distance(lw, knob);
                 float onKnob = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d));
                 var lpole = Vector3.Lerp(_left.Lower.position, KnobPole(_left, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right), onKnob);
-                PinchKnob(_left, lw, _left.Hand.rotation, lpole, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right, onKnob, _knobHalf);
+                PinchKnob(_left, lw, _left.Hand.rotation, lpole, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right, onKnob, _knobHalf,
+                    SpinOf(_crankPart), a, up);
+                ShoulderOnCrank(_left);
+                EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
+                LeftWrist = WristAngles(_left);
+                LeftOnKnob = onKnob > 0.99f;
+                NoteArms();
             }
         }
 
@@ -1707,6 +3140,13 @@ namespace FishingSim.Game
         private bool _hReady, _gripSolved;
         // the grip's roll about the handle, its slant across the palm, the elbow's swivel (deg), and how it came out
         private float _l1, _l2;
+        private float _rhoGoal, _gamGoal, _swGoal;
+        private bool _seeking;
+
+        /// <summary>The grip search's turns per second (deg): the handle roll, the slant across the palm and the elbow's
+        /// swivel; the swivel's 90 deg/s stays under the anatomy rules' C2 (4 deg in a 1/30 s frame = 120 deg/s).</summary>
+        private const float GripRollRate = 150f, GripSlantRate = 75f, GripSwivelRate = 90f;
+
         private float _rho, _gam, _sw, _gripCost, _flex, _dev, _elbowDrop, _elbowIn, _nextFull, _reachOver, _wristFromClip, _axisRise;
         private Vector3 _wristRel, _axisBody, _downBody, _elbowRel;
         // the grip's cost by term: wrist flexion, its sideways bend, the elbow, the thumb's side, out of reach, off the clip
@@ -1716,6 +3156,8 @@ namespace FishingSim.Game
         {
             public Vector3 O, A, Down, Side, Shoulder, ClipWrist, ClipElbow, Out;
             public float FootY, Radius, L1, L2, ElbowWeight, ClipWeight, OutMin, OutMax;
+            /// <summary>The butt's end along the axis from <see cref="O"/> (m; NaN: not judged).</summary>
+            public float ButtY;
         }
 
         private void HandFrame(Arm arm)
@@ -1774,6 +3216,17 @@ namespace FishingSim.Game
             float tElbow = c.ElbowWeight * (Mathf.Max(0f, 0.17f - drop) * 600f + Mathf.Max(0f, outward - c.OutMax) * 400f + Mathf.Max(0f, c.OutMin - outward) * 400f)
                 + c.ClipWeight * Vector3.Distance(elbow, c.ClipElbow) * 400f;
             float tThumb = Mathf.Max(0f, thumbUp - 40f) * 2f, tOver = over * 3000f, tWrist = Vector3.Distance(wrist, c.ClipWrist) * 60f;
+            // the butt behind the hand clear of the forearm with its sleeve (the user on 0.22.3: "the shirt goes through
+            // the rod"): 3 a millimetre inside (the grip is chosen once and then kept, so this picks how the hand holds)
+            if (!float.IsNaN(c.ButtY))
+            {
+                float yTop = Vector3.Dot(wrist - c.O, c.A) - 0.06f;
+                if (c.ButtY < yTop - 0.01f)
+                {
+                    float gap = SegmentGap(elbow, wrist, c.O + c.A * yTop, c.O + c.A * c.ButtY) - (ForearmClear + c.Radius);
+                    tOver += Mathf.Max(0f, -gap) * 3000f;
+                }
+            }
             if (record)
             {
                 _terms[0] = tFlex;
@@ -1800,7 +3253,7 @@ namespace FishingSim.Game
         /// </summary>
         private (Vector3 Wrist, Quaternion Rot, Vector3 Pole) GripRight(Arm arm, Vector3 o, Vector3 a, Vector3 foot, float radius,
             Vector3 clipWrist, Vector3 clipElbow, float elbowWeight, float clipWeight, float outMin = -0.08f, float outMax = 0.06f,
-            float slantMax = 45f, float rhoMin = -170f, float rhoMax = 40f)
+            float slantMax = 45f, float rhoMin = -170f, float rhoMax = 40f, float buttY = float.NaN)
         {
             if (!_hReady)
                 HandFrame(arm);
@@ -1818,26 +3271,49 @@ namespace FishingSim.Game
                 ClipWeight = clipWeight,
                 OutMin = outMin,
                 OutMax = outMax,
+                ButtY = buttY,
             };
             Vector3 w, pl, e;
             Quaternion q;
             float fl, dv;
             if (_gripSolved)
                 _gripCost = GripCost(c, _rho, _gam, _sw, out _, out _, out _, out _, out _, out _);
+            // the grip's turns are limited per second, not per frame (the anatomy rules' C2: a game frame of 7 ms took the
+            // whole 7.5 deg swivel step, and a full search's new answer was taken at once: the first-person right elbow
+            // jumped 5 cm up in one frame while holding, game round 47); a frame's time is capped at 50 ms (a hitch)
+            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            float stepRho = Mathf.Min(5f, GripRollRate * dt), stepGam = Mathf.Min(2.5f, GripSlantRate * dt), stepSw = Mathf.Min(7.5f, GripSwivelRate * dt);
             if (!_gripSolved || (_gripCost > 40f && Time.unscaledTime >= _nextFull))
             {
-                float best = float.MaxValue;
+                float best = float.MaxValue, gr = _rho, gg = _gam, gs = _sw;
                 for (float rho = rhoMin; rho <= rhoMax; rho += 10f)
                     for (float gam = 15f; gam <= slantMax; gam += 5f)
                         for (float sw = 0f; sw < 360f; sw += 15f)
                         {
                             float cost = GripCost(c, rho, gam, sw, out _, out _, out _, out _, out _, out _);
                             if (cost < best)
-                                (best, _rho, _gam, _sw) = (cost, rho, gam, sw);
+                                (best, gr, gg, gs) = (cost, rho, gam, sw);
                         }
-                _gripCost = best;
+                if (_gripSolved)
+                {
+                    // a grip already held turns towards the new answer at the rates above
+                    (_rhoGoal, _gamGoal, _swGoal, _seeking) = (gr, gg, gs, true);
+                }
+                else
+                {
+                    (_rho, _gam, _sw) = (gr, gg, gs);
+                    _gripCost = best;
+                    _seeking = false;
+                }
                 _gripSolved = true;
                 _nextFull = Time.unscaledTime + 1f;
+            }
+            if (_seeking)
+            {
+                _rho = Mathf.MoveTowards(_rho, _rhoGoal, stepRho);
+                _gam = Mathf.MoveTowards(_gam, _gamGoal, stepGam);
+                _sw = Mathf.Repeat(_sw + Mathf.Clamp(Mathf.DeltaAngle(_sw, _swGoal), -stepSw, stepSw), 360f);
+                _seeking = Mathf.Abs(_rho - _rhoGoal) > 0.01f || Mathf.Abs(_gam - _gamGoal) > 0.01f || Mathf.Abs(Mathf.DeltaAngle(_sw, _swGoal)) > 0.01f;
             }
             else
             {
@@ -1848,7 +3324,7 @@ namespace FishingSim.Game
                         {
                             if (i == 0 && j == 0 && k == 0)
                                 continue;
-                            float rho = Mathf.Clamp(_rho + 5f * i, rhoMin, rhoMax), gam = Mathf.Clamp(_gam + 2.5f * j, 10f, slantMax + 2.5f), sw = Mathf.Repeat(_sw + 7.5f * k, 360f);
+                            float rho = Mathf.Clamp(_rho + stepRho * i, rhoMin, rhoMax), gam = Mathf.Clamp(_gam + stepGam * j, 10f, slantMax + 2.5f), sw = Mathf.Repeat(_sw + stepSw * k, 360f);
                             float cost = GripCost(c, rho, gam, sw, out _, out _, out _, out _, out _, out _);
                             if (cost < best)
                                 (best, br, bg, bs) = (cost, rho, gam, sw);
@@ -1879,6 +3355,373 @@ namespace FishingSim.Game
         }
 
         /// <summary>The palm's normal (towards the palm's side) from the hand's knuckles.</summary>
+        /// <summary>The right wrist this frame (first person): flexion (+) / extension (-) and radial (+) / ulnar (-) deviation,
+        /// deg, the hand's line to the index knuckle against the forearm (as the key pinch's measure).</summary>
+        public (float Flex, float Dev) RightWrist { get; private set; }
+
+        /// <summary>The left wrist this frame (flexion + / extension -, radial + / ulnar -, deg) and whether the hand is on the
+        /// knob (the game's key pinch) or off it (the clip's hand: the butt, the bail, the drag knob, the net).</summary>
+        public (float Flex, float Dev) LeftWrist { get; private set; }
+        public bool LeftOnKnob { get; private set; }
+
+        /// <summary>Each elbow this frame: how far (m) under its shoulder and the upper arm's angle from the vertical (deg):
+        /// the user's "elbows by natural anatomy" (an elbow hangs low by the body: at least 15 cm under the shoulder, the
+        /// arm within 45 deg of the vertical, but in the cast and a lifted fight).</summary>
+        public (float Drop, float Angle) LeftElbow { get; private set; }
+        public (float Drop, float Angle) RightElbow { get; private set; }
+
+        /// <summary>The right hand (it holds the reel seat) under the head bone (m, the body's frame) and the rod's pitch
+        /// (deg up from the body's level) from the seat to the tip-top, this frame.</summary>
+        public float SeatHeight { get; private set; }
+        public float HeadOverFeet { get; private set; }
+        public float RodPitch { get; private set; }
+
+        /// <summary>The left elbow's inner angle (deg, 180 = straight) and the back of the left hand's angle from the sky
+        /// (deg, 0 = the back straight up) this frame.</summary>
+        public float LeftElbowBend { get; private set; }
+
+        /// <summary>Where the crank's knob is round its circle while the key pinch holds it (deg from the reel's up).</summary>
+        public float CrankPhase { get; private set; }
+        public float BackTilt { get; private set; }
+
+        private Transform? _pelvis;
+
+        /// <summary>The body's up: the elbows are measured against it (the vertical of the user's rule; measured against
+        /// the torso's own lean (pelvis to neck) the fishing stoop read every arm as raised further).</summary>
+        private Vector3 TorsoUp => transform.up;
+
+        private (float Drop, float Angle) ElbowOf(Arm arm)
+        {
+            var v = arm.Lower.position - arm.Upper.position;
+            var up = TorsoUp;
+            return (-Vector3.Dot(v, up), Vector3.Angle(v, -up));
+        }
+
+        private void NoteArms()
+        {
+            if (_left != null)
+            {
+                LeftElbow = ElbowOf(_left);
+                LeftElbowBend = Vector3.Angle(_left.Upper.position - _left.Lower.position, _left.Hand.position - _left.Lower.position);
+                LeftReach = Vector3.Distance(_left.Upper.position, _left.Hand.position);
+                if (_left.Fingers.Length == 4)
+                    BackTilt = Vector3.Angle(-Palm(_left), Vector3.up);
+                // the forearm's turn about the knob's spindle (the hand follows its swing next frame: KeyFollow)
+                var pd = Vector3.ProjectOnPlane(_keyDistal0W, _keyOutwardW);
+                var pf = Vector3.ProjectOnPlane(_left.Hand.position - _left.Lower.position, _keyOutwardW);
+                if (_keyOn && _pinchOn >= 0.999f && KeyFollow && !KeyRollOn && pd.sqrMagnitude > 1e-6f && pf.sqrMagnitude > 1e-6f)
+                {
+                    _rollWant = Vector3.SignedAngle(pd, pf, _keyOutwardW);
+                    if (!_rollMeanSet)
+                        _rollMean = _rollWant;
+                    else
+                        _rollMean += Mathf.DeltaAngle(_rollMean, _rollWant) * Mathf.Min(1f, Time.deltaTime / 2f);
+                    _rollMeanSet = true;
+                }
+                else
+                    _rollMeanSet = false;
+            }
+            if (_right != null)
+            {
+                RightElbow = ElbowOf(_right);
+                // under the head (the head bone, about the eyes' height), in the body's frame
+                SeatHeight = Vector3.Dot(_head.position - _right.Hand.position, transform.up);
+                HeadOverFeet = Vector3.Dot(_head.position - transform.position, transform.up);
+            }
+            Vector3? tip = _clipGuides.Count > 1 && _clipGuides[^1].gameObject.activeInHierarchy ? _clipGuides[^1].position : Rod?.TipPoint;
+            if (tip is Vector3 t && _right != null)
+            {
+                var d = t - _right.Hand.position;
+                float upPart = Vector3.Dot(d, transform.up);
+                RodPitch = Mathf.Atan2(upPart, (d - transform.up * upPart).magnitude) * Mathf.Rad2Deg;
+            }
+        }
+
+        /// <summary>The lowest an eased elbow may sit under its shoulder (m) and the widest its upper arm may stand from the
+        /// vertical (deg): a turn of the elbow that breaks either is never taken (it lifted the left elbow to the shoulder,
+        /// the arm out flat to the knob: the user's NPC picture, 0.22.3); the clip's own elbow beyond them is kept.</summary>
+        private const float ElbowMinDrop = 0.15f, ElbowMaxAngle = 45f;
+
+        /// <summary>The share of each wrist's range (flexion 70, extension 60, radial 20, ulnar 35 deg: the clip factory's QA)
+        /// a hand carried off its clip pose may use (the user's rule on 0.22.2: the wrist in the middle of its range).</summary>
+        private const float WristShare = 0.6f;
+
+        private static float RomShare((float Flex, float Dev) w) =>
+            Mathf.Max(Mathf.Max(w.Flex, 0f) / 70f, Mathf.Max(-w.Flex, 0f) / 60f, Mathf.Max(w.Dev, 0f) / 20f, Mathf.Max(-w.Dev, 0f) / 35f);
+
+        // the left elbow's turn about the shoulder-wrist line that eases the wrist (deg, follows the best at SwivelSpeed)
+        private float _leftSwivel;
+        private const float SwivelMax = 90f, SwivelStep = 5f, SwivelSpeed = 240f;
+
+        /// <summary>
+        /// The left wrist held in the middle of its range (0.22.3 points 15 and 16: the user's key pinch and "move the whole
+        /// arm"): the hand stays where it is (on the knob, on the butt) and the elbow turns about the shoulder-wrist line
+        /// to the place where the wrist bends least (the forearm then points along the hand); off the knob, what the elbow
+        /// cannot take the hand gives up (turned towards the forearm, within <see cref="WristShare"/> of the range).
+        /// </summary>
+        /// <summary>How far (m) the clip's hand may stray from the knob and still count as cranking: beyond it the clip is
+        /// taking the hand away (to the butt, the bail) and the game's hand, still pinned to the knob, may turn off it.</summary>
+        private const float LeaveSlack = 0.005f;
+
+        // the shoulder's distance from the hand on the knob, averaged over the last seconds of cranking
+        private float _shoulderReach;
+        private bool _shoulderReachSet, _clavicleWritten;
+        private Quaternion _clavicleBefore, _clavicleAfter;
+
+        /// <summary>How far the clavicle may carry the shoulder while cranking (m): forwards/back and sideways together,
+        /// and up or down (never up to the ear: Dostęp on 0.22.3).</summary>
+        private const float ClavicleAcross = 0.04f, ClavicleUpDown = 0.02f;
+
+        /// <summary>
+        /// Cranking from the shoulder (the user on 0.22.3: "the left hand's motion from the shoulder while reeling, so the
+        /// elbow, wrist and fingers stay in a fitting, fairly constant position"): the knob's circle brings the hand
+        /// nearer to and further from the shoulder by about the crank's radius each turn, which a still shoulder can only
+        /// take in the elbow (some 20 deg a turn); the clavicle carries the shoulder that far along the line to the hand
+        /// (within <see cref="ClavicleAcross"/> and <see cref="ClavicleUpDown"/>), so the elbow keeps its angle. The hand,
+        /// its turn and its fingers on the knob stay exactly where the key pinch put them.
+        /// </summary>
+        private void ShoulderOnCrank(Arm arm)
+        {
+            if (!_keyOn || _pinchOn < 0.999f || arm.Upper.parent is not { } clavicle)
+            {
+                _shoulderReachSet = false;
+                return;
+            }
+            // a clavicle the animation did not set again this frame still holds last frame's turn: back to its own first
+            if (_clavicleWritten && clavicle.localRotation == _clavicleAfter)
+            {
+                clavicle.localRotation = _clavicleBefore;
+                Reach(arm, arm.Hand.position, arm.Hand.rotation, arm.Lower.position);
+            }
+            _clavicleBefore = clavicle.localRotation;
+            var w = arm.Hand.position;
+            var hand = arm.Hand.rotation;
+            var s0 = arm.Upper.position;
+            float reach = Vector3.Distance(w, s0);
+            if (!_shoulderReachSet)
+            {
+                _shoulderReach = reach;
+                _shoulderReachSet = true;
+            }
+            _shoulderReach = Mathf.Lerp(_shoulderReach, reach, Mathf.Min(1f, Time.deltaTime / 3f));
+            ReachDeviation = reach - _shoulderReach;
+            var move = (w - s0).normalized * (reach - _shoulderReach);
+            var up = transform.up;
+            float upPart = Mathf.Clamp(Vector3.Dot(move, up), -ClavicleUpDown, ClavicleUpDown);
+            var across = Vector3.ClampMagnitude(move - up * Vector3.Dot(move, up), ClavicleAcross);
+            var c = clavicle.position;
+            var target = s0 + across + up * upPart;
+            if ((target - c).sqrMagnitude < 1e-8f || (s0 - c).sqrMagnitude < 1e-8f)
+                return;
+            var elbow = arm.Lower.position;
+            clavicle.rotation = Quaternion.FromToRotation(s0 - c, target - c) * clavicle.rotation;
+            // the elbow carried with the shoulder (its side kept), the hand back where it was
+            Reach(arm, w, hand, elbow + (arm.Upper.position - s0));
+            ClavicleShift = arm.Upper.position - s0;
+            _clavicleAfter = clavicle.localRotation;
+            _clavicleWritten = true;
+        }
+
+        /// <summary>The shoulder-to-hand distance's departure from its mean before the clavicle took it up (m).</summary>
+        public float ReachDeviation { get; private set; }
+
+        /// <summary>The left shoulder-to-hand distance after everything this frame (m).</summary>
+        public float LeftReach { get; private set; }
+
+        /// <summary>How far the clavicle carried the left shoulder this frame (m, world).</summary>
+        public Vector3 ClavicleShift { get; private set; }
+
+        private float _rightSwivel;
+        public float RightSwivel => _rightSwivel;
+
+        // the first-person wrist as it holds at rest (the hand's turn against the forearm) and its share of the range
+        private Quaternion _restWrist = Quaternion.identity;
+        private float _restWristShare;
+        private bool _restWristKnown;
+
+        private const float PinMax = 6.5f;
+
+        /// <summary>How far the pinned wrist turned the rod back this frame (deg, 0 when not pinned).</summary>
+        public float WristPinDeg { get; private set; }
+
+        /// <summary>
+        /// The first person's cast with the wrist pinned (Dostęp for the user on 0.22.3, Codex's point 16: the wrist at most
+        /// 60 % of its range, the grip and the frame A unchanged): while the rod is charged, swung and comes back, a wrist
+        /// bent further than it is at rest is turned back to its resting bend against the forearm, and the rod with it about
+        /// the wrist, so the hand keeps its grip and the rod comes back a few degrees less that frame instead (the arm's
+        /// model, Fishing.ArmLift, and the body's arm differ by those degrees while the rod swings back). The game sets the
+        /// rod again next frame, so nothing adds up.
+        /// </summary>
+        private void PinCastWrist(Transform grip)
+        {
+            WristPinDeg = 0f;
+            if (Rod == null || Rod.RodRoot is not { } root || !_gripTaken || _right == null || _right.Fingers.Length != 4)
+                return;
+            if (AtRest && _restFor > 0.4f)
+            {
+                _restWrist = Quaternion.Inverse(_right.Lower.rotation) * _right.Hand.rotation;
+                _restWristShare = RomShare(WristAngles(_right));
+                _restWristKnown = true;
+                return;
+            }
+            if (!_restWristKnown)
+                return;
+            // at most PinMax a frame (the left hand on the knob follows the rod: 9 deg bent its wrist to 38 deg, smoke am;
+            // eased in steps of 2 deg it pinned too little, 61 %, smoke an)
+            if (Rod.State is not (RodState.Charging or RodState.Flying))
+                return;
+            if (RomShare(WristAngles(_right)) <= Mathf.Max(_restWristShare, 0.5f) + 0.002f)
+                return;
+            var rest = _right.Lower.rotation * _restWrist;
+            float amount = PinMax;
+            var want = Quaternion.RotateTowards(_right.Hand.rotation, rest, amount);
+            var delta = want * Quaternion.Inverse(_right.Hand.rotation);
+            var pivot = _right.Hand.position;
+            _right.Hand.rotation = want;
+            root.SetPositionAndRotation(pivot + delta * (root.position - pivot), delta * root.rotation);
+            WristPinDeg = Quaternion.Angle(Quaternion.identity, delta);
+        }
+
+        /// <summary>
+        /// The right wrist within 60 % of its range by the whole arm (Codex's point 16, the user on 0.22.2: "przy
+        /// zarzucaniu rusz całą ręką, to wtedy ten nadgarstek nie będzie się łamał"): when the hand on the handle bends
+        /// over WristShare - 0.05, the elbow turns about the shoulder-to-wrist line to where the bend is least; the hand,
+        /// its grip and its fingers stay where they are. The elbow never goes higher or wider than the clip had it or
+        /// the elbow rules allow.
+        /// </summary>
+        private void EaseRightWrist(Arm arm)
+        {
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null)
+                return;
+            var w = arm.Hand.position;
+            var r = arm.Hand.rotation;
+            var a = arm.Upper.position;
+            var axis = (w - a).normalized;
+            var elbow0 = arm.Lower.position;
+            var (drop0, angle0) = ElbowOf(arm);
+            var torsoUp = TorsoUp;
+            float minDrop = Mathf.Min(ElbowMinDrop, drop0) - 0.002f, maxAngle = Mathf.Max(ElbowMaxAngle, angle0) + 0.2f;
+            float target = 0f;
+            if (RomShare(WristAngles(arm)) > WristShare - 0.05f)
+            {
+                float best = float.MaxValue;
+                for (float deg = -SwivelMax; deg <= SwivelMax + 0.01f; deg += SwivelStep)
+                {
+                    var e = a + Quaternion.AngleAxis(deg, axis) * (elbow0 - a);
+                    var ev = e - a;
+                    if (deg != 0f && (-Vector3.Dot(ev, torsoUp) < minDrop || Vector3.Angle(ev, -torsoUp) > maxAngle))
+                        continue;
+                    Reach(arm, w, r, e);
+                    float sc = Mathf.Max(RomShare(WristAngles(arm)), WristShare - 0.12f) + 0.0015f * Mathf.Abs(deg);
+                    if (sc < best)
+                    {
+                        best = sc;
+                        target = deg;
+                    }
+                }
+            }
+            _rightSwivel = Mathf.MoveTowards(_rightSwivel, target, SwivelSpeed * Mathf.Min(Time.deltaTime, 0.1f));
+            for (int i = 0; i < 18 && Mathf.Abs(_rightSwivel) > 0.01f; i++)
+            {
+                var ev = Quaternion.AngleAxis(_rightSwivel, axis) * (elbow0 - a);
+                if (-Vector3.Dot(ev, torsoUp) >= minDrop && Vector3.Angle(ev, -torsoUp) <= maxAngle)
+                    break;
+                _rightSwivel = Mathf.MoveTowards(_rightSwivel, 0f, SwivelStep);
+            }
+            Reach(arm, w, r, a + Quaternion.AngleAxis(_rightSwivel, axis) * (elbow0 - a));
+        }
+
+        private void EaseLeftWrist(Arm arm, bool onKnob)
+        {
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null)
+                return;
+            var w = arm.Hand.position;
+            var r = arm.Hand.rotation;
+            var a = arm.Upper.position;
+            var axis = (w - a).normalized;
+            var elbow0 = arm.Lower.position;
+            var (drop0, angle0) = ElbowOf(arm);
+            var torsoUp = TorsoUp;
+            float minDrop = Mathf.Min(ElbowMinDrop, drop0) - 0.002f, maxAngle = Mathf.Max(ElbowMaxAngle, angle0) + 0.2f;
+            float target = 0f;
+            if (RomShare(WristAngles(arm)) > WristShare - 0.1f)
+            {
+                float best = float.MaxValue;
+                for (float deg = -SwivelMax; deg <= SwivelMax + 0.01f; deg += SwivelStep)
+                {
+                    // the elbow stays low by the body: never lifted to straighten the wrist (the hand's turn on the
+                    // knob and the forearm's roll do that)
+                    var e = a + Quaternion.AngleAxis(deg, axis) * (elbow0 - a);
+                    var ev = e - a;
+                    if (deg != 0f && (-Vector3.Dot(ev, torsoUp) < minDrop || Vector3.Angle(ev, -torsoUp) > maxAngle))
+                        continue;
+                    Reach(arm, w, r, e);
+                    // a small cost on the turn itself: the clip's elbow where the wrist is fine either way
+                    float sc = Mathf.Max(RomShare(WristAngles(arm)), WristShare - 0.15f) + 0.0015f * Mathf.Abs(deg);
+                    if (sc < best)
+                    {
+                        best = sc;
+                        target = deg;
+                    }
+                }
+            }
+            _leftSwivel = Mathf.MoveTowards(_leftSwivel, target, SwivelSpeed * Mathf.Min(Time.deltaTime, 0.1f));
+            // the eased turn (still on its way back from a turn the hand's new place forbids) never lifts the elbow
+            for (int i = 0; i < 18 && Mathf.Abs(_leftSwivel) > 0.01f; i++)
+            {
+                var ev = Quaternion.AngleAxis(_leftSwivel, axis) * (elbow0 - a);
+                if (-Vector3.Dot(ev, torsoUp) >= minDrop && Vector3.Angle(ev, -torsoUp) <= maxAngle)
+                    break;
+                _leftSwivel = Mathf.MoveTowards(_leftSwivel, 0f, SwivelStep);
+            }
+            Reach(arm, w, r, a + Quaternion.AngleAxis(_leftSwivel, axis) * (elbow0 - a));
+            // a little under the goal: the passes stop within 0.2 deg
+            // off the knob what the elbow cannot take the hand gives up; on it too, only what is left over 60 % (the
+            // least turn: the fingers stay round the knob within a few millimetres)
+            if (!onKnob)
+                ClampWrist(arm, WristShare - 0.03f);
+            else if (RomShare(WristAngles(arm)) > WristShare)
+                ClampWrist(arm, WristShare - 0.01f);
+        }
+
+        /// <summary>Turns the hand (and its fingers) towards the forearm until its bend is within <paramref name="share"/>
+        /// of the wrist's range: the straight hand (its line along the forearm, its roll kept) blended in by bisection, the
+        /// least blend that is within (axis-by-axis passes did not settle on a hand bent backwards, smoke m).</summary>
+        private static void ClampWrist(Arm arm, float share)
+        {
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || RomShare(WristAngles(arm)) <= share)
+                return;
+            var bent = arm.Hand.rotation;
+            var fa = (arm.Hand.position - arm.Lower.position).normalized;
+            var hd = (arm.Fingers[1].Bones[0].position - arm.Hand.position).normalized;
+            var straight = Quaternion.FromToRotation(hd, fa) * bent;
+            float lo = 0f, hi = 1f;
+            for (int it = 0; it < 10; it++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                arm.Hand.rotation = Quaternion.Slerp(bent, straight, mid);
+                if (RomShare(WristAngles(arm)) > share)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            arm.Hand.rotation = Quaternion.Slerp(bent, straight, hi);
+        }
+
+        private static (float Flex, float Dev) WristAngles(Arm arm)
+        {
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null)
+                return (0f, 0f);
+            var fa = (arm.Hand.position - arm.Lower.position).normalized;
+            var hd = (arm.Fingers[1].Bones[0].position - arm.Hand.position).normalized;
+            var ep = Vector3.ProjectOnPlane(Palm(arm), fa).normalized;
+            var er = Vector3.Cross(fa, ep);
+            if (Vector3.Dot(er, arm.ThumbFinger.Bones[0].position - arm.Hand.position) < 0f)
+                er = -er;
+            return (Mathf.Atan2(Vector3.Dot(hd, ep), Vector3.Dot(hd, fa)) * Mathf.Rad2Deg,
+                Mathf.Atan2(Vector3.Dot(hd, er), Vector3.Dot(hd, fa)) * Mathf.Rad2Deg);
+        }
+
         private static Vector3 Palm(Arm arm)
         {
             var f = arm.Fingers[1].Bones[0].position - arm.Hand.position;
@@ -2032,8 +3875,19 @@ namespace FishingSim.Game
         /// times (the elbow follows the wrist). Blended with the clip by <paramref name="onKnob"/> (1 on the knob, 0 away).
         /// </summary>
         private void PinchKnob(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, Vector3 knob, Vector3 hub, Vector3 knobAxis,
-            float onKnob, float half)
+            float onKnob, float half, KnobSpin? spin = null, Vector3 rodAxis = default, Vector3 awayFromReel = default)
         {
+            if (spin != null && OldPinch)
+            {
+                spin.Pivot.localRotation = Quaternion.identity;
+                spin.Angle = 0f;
+                _keyOn = false;
+            }
+            else if (spin != null && rodAxis.sqrMagnitude > 1e-6f && awayFromReel.sqrMagnitude > 1e-6f)
+            {
+                KeyPinch(arm, wrist, rot, pole, spin, hub, rodAxis, awayFromReel, onKnob);
+                return;
+            }
             if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || onKnob <= 0.01f)
             {
                 _pinchIndex = _pinchThumb = -1f;
@@ -2094,6 +3948,497 @@ namespace FishingSim.Game
         }
 
         private float _pinchOn, _leftWrist;
+
+        // ------------------------------------------------------------------ the key pinch on the crank's knob
+
+        /// <summary>
+        /// The crank's knob on its own spindle (a factory reel's knob part, its KnobPivot): the knob's renderers moved
+        /// under a pivot that turns about the crank's axis through the knob, so a flat paddle stays in the hand as the
+        /// crank goes round (real knobs turn freely on their spindles). The paddle measured from its mesh in the pivot's
+        /// space: its middle, the face's normal and its width (both across the spindle), half its length along the
+        /// spindle, half its thickness and half its width.
+        /// </summary>
+        internal sealed class KnobSpin
+        {
+            public Transform Pivot = null!;
+            public Vector3 Centre, Face, Width, Half;
+            public float Angle;
+            public float Scale => Pivot.lossyScale.x;
+            public Vector3 CentreW => Pivot.TransformPoint(Centre);
+
+            /// <summary>Distance (m) from the paddle's surface, below 0 inside: a flat rectangle (along the spindle and
+            /// across) thickened by half the paddle's thickness, so its edges and ends are round as the foam's are.</summary>
+            public float Gap(Vector3 p)
+            {
+                var l = Pivot.InverseTransformPoint(p) - Centre;
+                float x = Mathf.Max(0f, Mathf.Abs(l.x) - Mathf.Max(0f, Half.x - Half.y));
+                float w = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(l, Width)) - Mathf.Max(0f, Half.z - Half.y));
+                float f = Vector3.Dot(l, Face);
+                return (Mathf.Sqrt(x * x + w * w + f * f) - Half.y) * Scale;
+            }
+        }
+
+        private static readonly Dictionary<Transform, KnobSpin?> Spins = new();
+
+        /// <summary>The crank's knob spindle (made once per crank); null for a reel without a knob of its own.</summary>
+        internal static KnobSpin? SpinOf(Transform? crank)
+        {
+            if (crank == null)
+                return null;
+            if (Spins.TryGetValue(crank, out var made) && (made == null || made.Pivot != null))
+                return made;
+            made = MakeSpin(crank);
+            Spins[crank] = made;
+            return made;
+        }
+
+        private static KnobSpin? MakeSpin(Transform crank)
+        {
+            if (ModelLibrary.Find(crank, "KnobPivot") is not { } kp || kp.parent != crank)
+                return null;
+            float knobR = new Vector2(kp.localPosition.y, kp.localPosition.z).magnitude;
+            if (knobR < 0.01f)
+                return null;
+            var toCrank = crank.worldToLocalMatrix;
+            var parts = new List<MeshRenderer>();
+            foreach (var r in crank.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.transform.parent != crank || r.GetComponent<MeshFilter>()?.sharedMesh is not { } mesh)
+                    continue;
+                var b = mesh.bounds;
+                var m = toCrank * r.transform.localToWorldMatrix;
+                float least = float.MaxValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = m.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                    least = Mathf.Min(least, new Vector2(c.y, c.z).magnitude);
+                }
+                if (least > 0.6f * knobR)
+                    parts.Add(r);
+            }
+            if (parts.Count == 0)
+                return null;
+            var pivot = new GameObject("KnobSpin").transform;
+            pivot.SetParent(crank, false);
+            pivot.localPosition = kp.localPosition;
+            pivot.localRotation = Quaternion.identity;
+            pivot.localScale = Vector3.one;
+            MeshFilter? best = null;
+            foreach (var r in parts)
+            {
+                r.transform.SetParent(pivot, true);
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf.sharedMesh.isReadable && (best == null || mf.sharedMesh.vertexCount > best.sharedMesh.vertexCount))
+                    best = mf;
+            }
+            var k = new KnobSpin { Pivot = pivot };
+            if (best == null)
+            {
+                // unreadable: the renderers' box, the face across the arm's radius
+                var b = parts[0].bounds;
+                k.Centre = pivot.InverseTransformPoint(b.center);
+                k.Face = Vector3.Cross(Vector3.right, new Vector3(0f, kp.localPosition.y, kp.localPosition.z).normalized).normalized;
+                k.Width = Vector3.Cross(k.Face, Vector3.right).normalized;
+                var e = pivot.InverseTransformVector(b.extents);
+                k.Half = new Vector3(Mathf.Abs(e.x), 0.0045f / k.Scale, 0.01f / k.Scale);
+            }
+            else
+            {
+                var to = pivot.worldToLocalMatrix * best.transform.localToWorldMatrix;
+                var verts = best.sharedMesh.vertices;
+                var pts = new Vector3[verts.Length];
+                double cyy = 0, czz = 0, cyz = 0, my = 0, mz = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    pts[i] = to.MultiplyPoint3x4(verts[i]);
+                    my += pts[i].y;
+                    mz += pts[i].z;
+                }
+                my /= pts.Length;
+                mz /= pts.Length;
+                foreach (var q in pts)
+                {
+                    cyy += (q.y - my) * (q.y - my);
+                    czz += (q.z - mz) * (q.z - mz);
+                    cyz += (q.y - my) * (q.z - mz);
+                }
+                float th = 0.5f * Mathf.Atan2((float)(2.0 * cyz), (float)(cyy - czz));
+                k.Width = new Vector3(0f, Mathf.Cos(th), Mathf.Sin(th));
+                k.Face = new Vector3(0f, -Mathf.Sin(th), Mathf.Cos(th));
+                var mid = new Vector3(0f, (float)my, (float)mz);
+                float wide = 0f;
+                foreach (var q in pts)
+                    wide = Mathf.Max(wide, Mathf.Abs(Vector3.Dot(q - mid, k.Width)));
+                float x0 = float.MaxValue, x1 = float.MinValue;
+                foreach (var q in pts)
+                    if (Mathf.Abs(Vector3.Dot(q - mid, k.Width)) > 0.6f * wide)
+                    {
+                        x0 = Mathf.Min(x0, q.x);
+                        x1 = Mathf.Max(x1, q.x);
+                    }
+                k.Centre = new Vector3((x0 + x1) * 0.5f, mid.y, mid.z);
+                float thick = 0f, width = 0f;
+                foreach (var q in pts)
+                    if (q.x >= x0 && q.x <= x1)
+                    {
+                        thick = Mathf.Max(thick, Mathf.Abs(Vector3.Dot(q - k.Centre, k.Face)));
+                        width = Mathf.Max(width, Mathf.Abs(Vector3.Dot(q - k.Centre, k.Width)));
+                    }
+                k.Half = new Vector3((x1 - x0) * 0.5f, thick, width);
+            }
+            Debug.Log($"ANGLER knob spindle on {crank.name}: {parts.Count} parts, the paddle's middle {Mm(k.Centre * k.Scale)} mm, " +
+                      $"half length {k.Half.x * k.Scale * 1000f:0.0}, thickness {k.Half.y * k.Scale * 2000f:0.0}, width {k.Half.z * k.Scale * 2000f:0.0} mm");
+            return k;
+        }
+
+        /// <summary>Turns the knob on its spindle so its face's normal lies as near <paramref name="want"/> as it can.</summary>
+        private static void SetSpin(KnobSpin k, Vector3 want)
+        {
+            var parent = k.Pivot.parent;
+            var axis = parent.rotation * Vector3.right;
+            var f0 = parent.rotation * k.Face;
+            var w = Vector3.ProjectOnPlane(want, axis);
+            if (w.sqrMagnitude < 1e-10f)
+                return;
+            // the face's own side always to the thumb (turned the other way up when nearer, the knob's frame flipped by
+            // half a turn and the hand seemed to jump 55 mm on it)
+            float a = Vector3.SignedAngle(f0, w, axis);
+            k.Angle = a;
+            k.Pivot.localRotation = Quaternion.AngleAxis(a, Vector3.right);
+        }
+
+        // the key pinch's tunables: the fingers' bends (deg at the three joints), the palm's tilt up, the thumb's pad
+        // (FISHSIM_KEY_* override them for the pose's tuning on a built game: x,y,z in degrees or a number)
+        private static readonly Vector3 KeyIndex = EnvV("FISHSIM_KEY_INDEX", new(40f, 55f, 25f)), KeyMiddle = EnvV("FISHSIM_KEY_MIDDLE", new(70f, 75f, 40f)),
+            KeyRing = EnvV("FISHSIM_KEY_RING", new(76f, 80f, 42f)), KeyLittle = EnvV("FISHSIM_KEY_LITTLE", new(80f, 82f, 42f));
+        // the palm down, the back of the hand to the sky (the user on 0.22.3: "the outside of the hand towards the sky, the
+        // inside to the ground, not turned 90 degrees"; before: towards the angler and a little up, the back out)
+        private static readonly float KeyPalmUp = EnvF("FISHSIM_KEY_PALMUP", -1f), KeyPalmBack = EnvF("FISHSIM_KEY_PALMBACK", 0f);
+        // the hand no longer rolls about the knob's spindle after the forearm: it stays fixed in the reel's frame as the
+        // crank goes round (the arm carries it from the shoulder, the elbow, wrist and fingers nearly still: 0.22.3)
+        private static readonly bool KeyRollOn = System.Environment.GetEnvironmentVariable("FISHSIM_KEY_ROLL") == "1";
+        private static readonly Vector3? KeyDirFixed = System.Environment.GetEnvironmentVariable("FISHSIM_KEY_DIR") is { Length: > 0 } ? EnvV("FISHSIM_KEY_DIR", Vector3.zero) : null;
+        private const float ThumbPad = 0.0075f;
+
+        private static Vector3 EnvV(string name, Vector3 fallback)
+        {
+            var v = System.Environment.GetEnvironmentVariable(name);
+            var parts = v?.Split(',');
+            if (parts is not { Length: 3 })
+                return fallback;
+            static float P(string x) => float.Parse(x, CultureInfo.InvariantCulture);
+            return new Vector3(P(parts[0]), P(parts[1]), P(parts[2]));
+        }
+
+        private static float EnvF(string name, float fallback) =>
+            System.Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? float.Parse(v, CultureInfo.InvariantCulture) : fallback;
+        private float _keyRoll;
+
+        /// <summary>
+        /// The hand follows the arm's swing round the crank (on by default; FISHSIM_KEY_FOLLOW=0 off): the knob turns freely
+        /// on its spindle, so the hand may turn about it with the forearm as the shoulder carries the arm round the knob's
+        /// circle; it turns by the forearm's swing from its own mean (measured about the spindle at the end of each frame,
+        /// used the next), so the wrist keeps its angle through the turn (the user on 0.22.3: the elbow, the wrist and the
+        /// fingers in a fairly constant position) and the back of the hand stays towards the sky on average.
+        /// </summary>
+        private static readonly bool KeyFollow = System.Environment.GetEnvironmentVariable("FISHSIM_KEY_FOLLOW") != "0";
+        private const float KeyFollowMax = 15f;
+        private Vector3 _keyDistal0W, _keyOutwardW;
+        private float _rollMean, _rollWant;
+        private bool _rollMeanSet;
+        private static readonly float[] KeyEase = { 1f, 1.1f, 0.9f, 1.2f, 0.8f, 1.3f, 0.7f, 0.6f };
+        private string _keyOtherWho = "";
+
+        /// <summary>Which finger segment came nearest the knob (the smoke's note).</summary>
+        public string KeyOtherWho => _keyOtherWho;
+
+        // the hand's line (in the crank's frame: out along its axis, up away from the reel, ahead towards the rod's tip),
+        // taken once from the forearm as it first holds the knob, then kept: the hand is fixed on the knob
+        private bool _keyDirTaken, _keyLogged, _keyThumbLogged;
+        private Vector3 _keyDir, _keyPalm;
+        private bool _keyRefTaken;
+        private Vector3 _keyRefAt;
+        private Quaternion _keyRefTurn;
+        private float _keyDriftMm, _keyDriftDeg, _keyFlex, _keyDev, _keyOther = float.MaxValue;
+
+        /// <summary>The key pinch this frame for the smoke: the thumb's pad and the index finger's side from the knob
+        /// (mm, below 0 inside), the other fingers' least clearance (mm), the wrist's flexion (+) / extension (-) and its
+        /// radial (+) / ulnar (-) deviation (deg), the hand's drift on the knob since <see cref="KeyReset"/> (mm, deg) and
+        /// how far the hand is on the knob (1 = held); Held false when not on a spindled knob.</summary>
+        public (bool Held, float Thumb, float Index, float Other, float Flex, float Dev, float DriftMm, float DriftDeg) KeyState =>
+            (_pinchOn > 0.999f && _keyOn, _pinchThumb, _pinchIndex, _keyOther * 1000f, _keyFlex, _keyDev, _keyDriftMm, _keyDriftDeg);
+
+        private bool _keyOn;
+        private Vector3 _keyKnob;
+
+        /// <summary>The knob's middle while the key pinch holds it (for the smoke's close-ups).</summary>
+        public Vector3? KeyKnob => _keyOn ? _keyKnob : null;
+
+        /// <summary>The smoke's before/after: the old fingertip pinch instead of the key pinch.</summary>
+        public static bool OldPinch;
+
+        /// <summary>Starts the drift's measure again (the next held frame is the reference).</summary>
+        public void KeyReset()
+        {
+            _keyRefTaken = false;
+            _keyDriftMm = _keyDriftDeg = 0f;
+        }
+
+        /// <summary>
+        /// The left hand on the crank's knob in a key pinch (the user's choice on 0.22.1, from photographs: a lateral
+        /// pinch): the flat knob between the thumb's pad, flat on its outer face, and the radial side of the curled index
+        /// finger's middle segment under it; the middle, ring and little fingers loosely curled under the index; the
+        /// hand round the knob from outside and a little under it, its back out and a little down, the wrist straight.
+        /// The hand is fixed on the knob: its turn constant in the crank's frame (the knob turning on its spindle under
+        /// the thumb as the crank goes round), so the elbow and the forearm carry it round the crank's circle.
+        /// Blended with the clip by <paramref name="onKnob"/>.
+        /// </summary>
+        private void KeyPinch(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, KnobSpin k, Vector3 hub, Vector3 rodAxis,
+            Vector3 awayFromReel, float onKnob)
+        {
+            _keyOn = false;
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || onKnob <= 0.01f)
+            {
+                _pinchIndex = _pinchThumb = -1f;
+                _pinchOn = 0f;
+                return;
+            }
+            foreach (var f in arm.Fingers)
+                Keep(f);
+            Keep(arm.ThumbFinger);
+            var crankAxis = k.Pivot.parent.rotation * Vector3.right;
+            var c = k.CentreW;
+            var outward = Vector3.Dot(c - hub, crankAxis) >= 0f ? crankAxis : -crankAxis;
+            var up = Vector3.ProjectOnPlane(awayFromReel, outward).normalized;
+            var fore = Vector3.Cross(up, outward);
+            if (Vector3.Dot(fore, rodAxis) < 0f)
+                fore = -fore;
+            if (!_keyDirTaken && onKnob > 0.999f)
+            {
+                // the forearm as the clip (and the elbow's pole) hold it on the knob
+                var d0 = (c - arm.Lower.position).normalized;
+                _keyDir = new Vector3(Vector3.Dot(d0, outward), Vector3.Dot(d0, up), Vector3.Dot(d0, fore));
+                // the palm towards the angler and a little up (the back of the hand out and a little down), as the body
+                // stands now: kept in the crank's frame from here on (the first person's rod stands steeper in its view
+                // than the world's: taken in the rod's frame the palm faced the ground there)
+                var p0 = Vector3.ProjectOnPlane(-transform.forward * KeyPalmBack + Vector3.up * KeyPalmUp, d0).normalized;
+                _keyPalm = new Vector3(Vector3.Dot(p0, outward), Vector3.Dot(p0, up), Vector3.Dot(p0, fore));
+                _keyDirTaken = true;
+                Debug.Log($"ANGLER key pinch {(FirstPerson ? "first person" : name)}: the hand's line {_keyDir.x:0.00} out, {_keyDir.y:0.00} up, {_keyDir.z:0.00} ahead");
+            }
+            var dirC = KeyDirFixed ?? (_keyDirTaken ? _keyDir : new Vector3(-0.8f, 0.2f, 0.55f));
+            var distal0 = (outward * dirC.x + up * dirC.y + fore * dirC.z).normalized;
+            _keyDistal0W = distal0;
+            _keyOutwardW = outward;
+            if (!KeyRollOn)
+                _keyRoll = KeyFollow && onKnob >= 0.999f && _rollMeanSet
+                    ? Mathf.Clamp(Mathf.DeltaAngle(_rollMean, _rollWant), -KeyFollowMax, KeyFollowMax) : 0f;
+            var palmC = _keyDirTaken ? _keyPalm : new Vector3(0f, -1f, 0f);
+            var palmar0 = Vector3.ProjectOnPlane(outward * palmC.x + up * palmC.y + fore * palmC.z, distal0).normalized;
+            var t = arm.ThumbFinger;
+            var index = arm.Fingers[0];
+            float scale = k.Scale;
+            float forearm = Vector3.Distance(arm.Lower.position, arm.Hand.position);
+            var keyPole = c - distal0 * (forearm + 0.07f) + Vector3.down * 0.06f;
+            var handRest = arm.Hand.rotation;
+            var hand = handRest;
+            var face = up;
+            // the hand rolls about the knob's spindle with the knob (it turns freely on it: the hand stays fixed on the
+            // knob) to lie along the forearm: the wrist straight
+            for (int pass = 0; pass < 3; pass++)
+            {
+                var roll = Quaternion.AngleAxis(_keyRoll, outward);
+                var distal = roll * distal0;
+                var palmar = roll * palmar0;
+                arm.Hand.rotation = handRest;
+                var along = arm.Fingers[1].Bones[0].position - arm.Hand.position;
+                var palm = Palm(arm);
+                if (along.sqrMagnitude < 1e-10f)
+                    return;
+                hand = Quaternion.LookRotation(distal, palmar) * Quaternion.Inverse(Quaternion.LookRotation(along, palm)) * handRest;
+                arm.Hand.rotation = hand;
+                palm = Palm(arm);
+                Bend(index, palm, KeyIndex.x, KeyIndex.y, KeyIndex.z);
+                Bend(arm.Fingers[1], palm, KeyMiddle.x, KeyMiddle.y, KeyMiddle.z);
+                Bend(arm.Fingers[2], palm, KeyRing.x, KeyRing.y, KeyRing.z);
+                Bend(arm.Fingers[3], palm, KeyLittle.x, KeyLittle.y, KeyLittle.z);
+                // the thumb's side of the hand: the knob's face turned to it
+                var radial = Vector3.Cross(distal, palmar);
+                if (Vector3.Dot(radial, t.Bones[0].position - arm.Hand.position) < 0f)
+                    radial = -radial;
+                SetSpin(k, radial);
+                face = k.Pivot.rotation * k.Face;
+                if (Vector3.Dot(face, radial) < 0f)
+                    face = -face;
+                c = k.CentreW;
+                // the index finger's middle segment under the knob, its radial side on the knob's lower face: placed,
+                // then moved by what its nearest point still lacks (the segment slants across the face)
+                var m = Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, 0.5f);
+                var target = arm.Hand.position + (c - face * (FingerRadius[1] + k.Half.y * scale) - m);
+                Reach(arm, Vector3.Lerp(wrist, target, onKnob), Quaternion.Slerp(rot, hand, onKnob), Vector3.Lerp(pole, keyPole, onKnob));
+                for (int fix = 0; fix < 6; fix++)
+                {
+                    float gap = float.MaxValue, first = float.MaxValue;
+                    for (int i = 0; i <= 4; i++)
+                    {
+                        gap = Mathf.Min(gap, k.Gap(Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, i / 4f)) - FingerRadius[1]);
+                        first = Mathf.Min(first, k.Gap(Vector3.Lerp(index.Bones[0].position, index.Bones[1].position, i / 4f)) - FingerRadius[0]);
+                    }
+                    var slide = Vector3.zero;
+                    if (first < 0f)
+                    {
+                        // the knob in the crook between the first and the middle segment: the hand back from it
+                        var seg = Vector3.ProjectOnPlane(index.Bones[2].position - index.Bones[1].position, face).normalized;
+                        slide = -seg * (-first * 1.4f + 0.0002f);
+                    }
+                    if (Mathf.Abs(gap) < 1e-4f && slide == Vector3.zero)
+                        break;
+                    target += face * gap + slide;
+                    Reach(arm, Vector3.Lerp(wrist, target, onKnob), Quaternion.Slerp(rot, hand, onKnob), Vector3.Lerp(pole, keyPole, onKnob));
+                }
+                // the roll that lays the hand along the forearm the arm took
+                var faNow = arm.Hand.position - arm.Lower.position;
+                var pd = Vector3.ProjectOnPlane(distal0, outward);
+                var pf = Vector3.ProjectOnPlane(faNow, outward);
+                if (!KeyRollOn || pd.sqrMagnitude < 1e-6f || pf.sqrMagnitude < 1e-6f || onKnob < 0.999f)
+                    break;
+                float want = Vector3.SignedAngle(pd, pf, outward);
+                if (Mathf.Abs(Mathf.DeltaAngle(want, _keyRoll)) < 0.05f)
+                    break;
+                _keyRoll = want;
+            }
+            // the middle, ring and little fingers curled loosely under the index, stopped by the knob
+            {
+                var palm = Palm(arm);
+                var cw = k.CentreW;
+                var ax = k.Pivot.rotation * Vector3.right * (k.Half.x * scale);
+                var wd = k.Pivot.rotation * k.Width * (Mathf.Max(0f, k.Half.z - k.Half.y) * scale);
+                float r = k.Half.y * scale;
+                _solidCount = 0;
+                _solids[_solidCount++] = new Solid(cw + wd - ax, cw + wd + ax, r);
+                _solids[_solidCount++] = new Solid(cw - wd - ax, cw - wd + ax, r);
+                _solids[_solidCount++] = new Solid(cw - ax, cw + ax, r);
+                var bends = new[] { KeyMiddle, KeyRing, KeyLittle };
+                for (int fi = 1; fi < 4; fi++)
+                {
+                    var f = arm.Fingers[fi];
+                    var want = bends[fi - 1];
+                    // curled loosely under the index; where that bend would enter the knob, the nearest that does not
+                    foreach (float u in KeyEase)
+                    {
+                        Bend(f, palm, want.x * u, want.y * u, want.z * u);
+                        if (Clearance(f, 0) >= 0f)
+                            break;
+                    }
+                }
+            }
+            // the thumb's pad flat on the knob's outer face, its tip a little past the middle
+            float distalLen = Vector3.Distance(t.Bones[2].position, t.Bones[3].position);
+            var tb = Vector3.ProjectOnPlane(t.Bones[0].position - c, face).normalized;
+            float press = k.Half.y * scale + ThumbPad;
+            // a smaller hand's thumb may not lie where it is aimed (its joints' limits): the pad's aim is moved by the gap
+            // found, and the tip slides back along the knob when lifting no longer helps
+            float slideTip = 0f;
+            var trace = _keyThumbLogged ? null : new System.Text.StringBuilder();
+            for (int fix = 0; fix < 10; fix++)
+            {
+                var lift = face * press;
+                var along = tb * slideTip;
+                PadThumb(t, c + lift + along + tb * (distalLen * 0.65f), c + lift + along - tb * (distalLen * 0.35f), -face);
+                float tg = float.MaxValue;
+                int worst = 0;
+                for (int i = 0; i <= 4; i++)
+                {
+                    float g = k.Gap(Vector3.Lerp(t.Bones[2].position, t.Bones[3].position, i / 4f)) - ThumbPad;
+                    if (g < tg)
+                    {
+                        tg = g;
+                        worst = i;
+                    }
+                }
+                trace?.Append($" {tg * 1000f:0.00}@{worst}");
+                if (tg >= 0f && tg < 1e-4f)
+                    break;
+                press -= tg;
+                // tb points from the knob's middle towards the thumb's root: a tip that cannot lie flat (a thumb too short to
+                // reach the aim) is aimed nearer its root, a joint that sinks in is aimed further out
+                if (fix >= 2 && tg < 0f)
+                    slideTip += (worst >= 2 ? -tg : tg) * 2f;
+            }
+            if (trace != null && onKnob > 0.999f)
+            {
+                _keyThumbLogged = true;
+                Debug.Log($"ANGLER key pinch {(FirstPerson ? "first person" : name)} thumb fit (mm @ point 0 joint .. 4 tip):{trace}, press {press * 1000f:0.0} mm, slide {slideTip * 1000f:0.0} mm");
+            }
+            if (onKnob < 0.999f)
+            {
+                foreach (var f in arm.Fingers)
+                    Blend(f, onKnob);
+                Blend(t, onKnob);
+            }
+            // the measures: contacts, the other fingers' clearance, the wrist, the hand's drift on the knob
+            float idx = float.MaxValue, thumb = float.MaxValue, other = float.MaxValue;
+            _keyOtherWho = "";
+            for (int i = 0; i <= 4; i++)
+            {
+                float u = i / 4f;
+                idx = Mathf.Min(idx, k.Gap(Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, u)) - FingerRadius[1]);
+                thumb = Mathf.Min(thumb, k.Gap(Vector3.Lerp(t.Bones[2].position, t.Bones[3].position, u)) - ThumbPad);
+            }
+            for (int fi = 0; fi < 4; fi++)
+                for (int sg = 0; sg < 3; sg++)
+                {
+                    if (fi == 0 && sg == 1)
+                        continue;
+                    var f = arm.Fingers[fi];
+                    for (int i = 0; i <= 3; i++)
+                    {
+                        float g0 = k.Gap(Vector3.Lerp(f.Bones[sg].position, f.Bones[sg + 1].position, i / 3f)) - FingerRadius[sg];
+                        if (g0 < other)
+                            (other, _keyOtherWho) = (g0, $"finger {fi} segment {sg}");
+                    }
+                }
+            _pinchIndex = idx * 1000f;
+            _pinchThumb = thumb * 1000f;
+            _keyOther = other;
+            _pinchOn = onKnob;
+            _keyOn = true;
+            _keyKnob = c;
+            CrankPhase = Mathf.Repeat(Vector3.SignedAngle(up, Vector3.ProjectOnPlane(c - hub, outward), outward), 360f);
+            var fa = (arm.Hand.position - arm.Lower.position).normalized;
+            var hd = (arm.Fingers[1].Bones[0].position - arm.Hand.position).normalized;
+            var ep = Vector3.ProjectOnPlane(Palm(arm), fa).normalized;
+            var er = Vector3.Cross(fa, ep);
+            if (Vector3.Dot(er, t.Bones[0].position - arm.Hand.position) < 0f)
+                er = -er;
+            _keyFlex = Mathf.Atan2(Vector3.Dot(hd, ep), Vector3.Dot(hd, fa)) * Mathf.Rad2Deg;
+            _keyDev = Mathf.Atan2(Vector3.Dot(hd, er), Vector3.Dot(hd, fa)) * Mathf.Rad2Deg;
+            _leftWrist = WristBend(arm);
+            _leftAxis = Vector3.Angle(arm.Hand.position - arm.Lower.position, -outward);
+            if (onKnob > 0.999f && !_keyLogged)
+            {
+                _keyLogged = true;
+                Vector3 C(Vector3 v) => new Vector3(Vector3.Dot(v, outward), Vector3.Dot(v, up), Vector3.Dot(v, fore));
+                var hdN = (arm.Fingers[1].Bones[0].position - arm.Hand.position).normalized;
+                Debug.Log($"ANGLER key pinch {(FirstPerson ? "first person" : name)} held (out, up, ahead): hand {C(hdN):F2}, palm {C(Palm(arm)):F2}, face {C(face):F2}, " +
+                          $"thumb tip {C(t.Bones[3].position - c) * 1000f:F0} mm, index middle {C(Vector3.Lerp(index.Bones[1].position, index.Bones[2].position, 0.5f) - c) * 1000f:F0} mm, " +
+                          $"wrist {C(arm.Hand.position - c) * 1000f:F0} mm, elbow {C(arm.Lower.position - c) * 1000f:F0} mm, world up {C(Vector3.up):F2}, roll {_keyRoll:0} deg");
+            }
+            if (onKnob > 0.999f)
+            {
+                var at = k.Pivot.InverseTransformPoint(arm.Hand.position) * scale;
+                var turn = Quaternion.Inverse(k.Pivot.rotation) * arm.Hand.rotation;
+                if (!_keyRefTaken)
+                {
+                    (_keyRefAt, _keyRefTurn, _keyRefTaken) = (at, turn, true);
+                }
+                else
+                {
+                    _keyDriftMm = Mathf.Max(_keyDriftMm, Vector3.Distance(at, _keyRefAt) * 1000f);
+                    _keyDriftDeg = Mathf.Max(_keyDriftDeg, Quaternion.Angle(turn, _keyRefTurn));
+                }
+            }
+        }
 
         private string LeftFingers()
         {
@@ -2265,6 +4610,605 @@ namespace FishingSim.Game
         /// (the 85th percentile of the vertices' distances from the axis within 4 cm of the hand); 14.3 mm (the Meshy
         /// rods' grip) when the meshes cannot be read.
         /// </summary>
+        private static readonly Dictionary<Transform, float> ButtYs = new();
+
+        /// <summary>The butt's end on the handle's axis (the lowest point of the rod's model along the frame's up, among
+        /// the vertices within 35 mm of the axis), in the frame's units; cached per model.</summary>
+        private static float ButtYOf(Transform rod, Transform frame)
+        {
+            var model = rod.childCount > 0 && rod.name == "RodModel" ? rod.GetChild(0) : rod;
+            if (ButtYs.TryGetValue(model, out var y))
+                return y;
+            y = float.MaxValue;
+            var toFrame = frame.worldToLocalMatrix;
+            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null || !mesh.isReadable)
+                    continue;
+                var m = toFrame * mf.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices)
+                {
+                    var q = m.MultiplyPoint3x4(v);
+                    if (q.x * q.x + q.z * q.z < 0.035f * 0.035f)
+                        y = Mathf.Min(y, q.y);
+                }
+            }
+            if (y == float.MaxValue)
+                y = 0f;
+            ButtYs[model] = y;
+            return y;
+        }
+
+        /// <summary>The nearest distance between segments p0-p1 and q0-q1.</summary>
+        private static float SegmentGap(Vector3 p0, Vector3 p1, Vector3 q0, Vector3 q1)
+        {
+            var d1 = p1 - p0; var d2 = q1 - q0; var r = p0 - q0;
+            float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
+            float sc, tc;
+            if (a < 1e-10f && e < 1e-10f) return r.magnitude;
+            if (a < 1e-10f) { sc = 0f; tc = Mathf.Clamp01(f / e); }
+            else
+            {
+                float c = Vector3.Dot(d1, r);
+                if (e < 1e-10f) { tc = 0f; sc = Mathf.Clamp01(-c / a); }
+                else
+                {
+                    float b = Vector3.Dot(d1, d2), den = a * e - b * b;
+                    sc = den > 1e-10f ? Mathf.Clamp01((b * f - c * e) / den) : 0f;
+                    tc = (b * sc + f) / e;
+                    if (tc < 0f) { tc = 0f; sc = Mathf.Clamp01(-c / a); }
+                    else if (tc > 1f) { tc = 1f; sc = Mathf.Clamp01((b - c) / a); }
+                }
+            }
+            return (p0 + d1 * sc - (q0 + d2 * tc)).magnitude;
+        }
+
+        /// <summary>The forearm with its sleeve (m) the butt must pass: the cuff's radius a little under the elbow.</summary>
+        private const float ForearmClear = 0.047f;
+
+        /// <summary>How far the butt passed the right forearm last frame (m; negative: through the sleeve).</summary>
+        public float ButtGap { get; private set; } = 1f;
+
+        private float _buttSwivel;
+
+        /// <summary>FISHSIM_BUTT_CLEAR=1: the elbow also turned off the butt (off: the user on 0.22.3 wants the sleeve to
+        /// give a little where the rod presses it, the hand and the arm as they are; <see cref="SleeveGive"/>).</summary>
+        public static bool ButtClearOn = System.Environment.GetEnvironmentVariable("FISHSIM_BUTT_CLEAR") == "1";
+
+        /// <summary>
+        /// The rod's butt kept out of the right forearm (the user on 0.22.3: "the shirt goes through the rod" lifting the
+        /// rod): the hand stays fixed on the handle (its grip), the elbow turned about the line from the shoulder to the
+        /// wrist, the least that brings the forearm with its sleeve (<see cref="ForearmClear"/>) clear of the butt behind
+        /// the hand (in the world body and the anglers within the elbows' rule); eased back towards no turn when clear.
+        /// </summary>
+        private void ClearButt(Arm arm, Transform rod, Transform frame)
+        {
+            var h = arm.Hand.position;
+            float yHand = frame.InverseTransformPoint(h).y;
+            float yEnd = ButtYOf(rod, frame);
+            float yTop = yHand - 0.06f;
+            if (yEnd > yTop - 0.01f)
+            {
+                ButtGap = 1f;
+                return;
+            }
+            var b0 = frame.TransformPoint(new Vector3(0f, yTop, 0f));
+            var b1 = frame.TransformPoint(new Vector3(0f, yEnd, 0f));
+            float rb = HandleRadiusOf(rod, frame, (yTop + yEnd) * 0.5f) * frame.lossyScale.y;
+            float need = ForearmClear + rb;
+            var sh = arm.Upper.position;
+            var elbow0 = arm.Lower.position;
+            float Gap(Vector3 e) => SegmentGap(e, h, b0, b1) - need;
+            var axis = (h - sh).normalized;
+            var (drop0, angle0) = ElbowOf(arm);
+            bool rule = !FirstPerson;
+            float minDrop = Mathf.Min(ElbowMinDrop, drop0) - 0.002f, maxAngle = Mathf.Max(ElbowMaxAngle, angle0) + 0.2f;
+            bool Allowed(Vector3 e)
+            {
+                if (!rule) return true;
+                var ev = e - sh;
+                return -Vector3.Dot(ev, TorsoUp) >= minDrop && Vector3.Angle(ev, -TorsoUp) <= maxAngle;
+            }
+            Vector3 Turned(float deg) => sh + Quaternion.AngleAxis(deg, axis) * (elbow0 - sh);
+            float gap0 = Gap(elbow0);
+            if (!ButtClearOn)
+            {
+                ButtGap = gap0;
+                return;
+            }
+            float target = 0f;
+            if (gap0 < 0f || Mathf.Abs(_buttSwivel) > 0.01f)
+            {
+                // the least turn that clears it (the side the last frame took first)
+                float best = float.MaxValue, bestGap = gap0;
+                for (float deg = 0f; deg <= 90.01f; deg += 3f)
+                    foreach (float sgn in _buttSwivel >= 0f ? new[] { 1f, -1f } : new[] { -1f, 1f })
+                    {
+                        float d = deg * sgn;
+                        var e = Turned(d);
+                        if (!Allowed(e))
+                            continue;
+                        float g = Gap(e);
+                        if (g >= 0f && Mathf.Abs(d) < best)
+                        {
+                            best = Mathf.Abs(d);
+                            target = d;
+                        }
+                        else if (best == float.MaxValue && g > bestGap)
+                        {
+                            bestGap = g;
+                            target = d;
+                        }
+                    }
+            }
+            // eased (no jump of the sleeve in the view), quick enough to stay out of the butt
+            _buttSwivel = Mathf.MoveTowardsAngle(_buttSwivel, target, 400f * Mathf.Min(Time.deltaTime, 0.05f));
+            if (Mathf.Abs(_buttSwivel) > 0.01f)
+            {
+                var rot = arm.Hand.rotation;
+                Reach(arm, h, rot, Turned(_buttSwivel));
+                if (RomShare(WristAngles(arm)) > WristShare && RomShare(WristAngles(arm)) > 0f)
+                {
+                    // the wrist out of its range there: half the turn
+                    _buttSwivel *= 0.5f;
+                    Reach(arm, h, rot, Turned(_buttSwivel));
+                }
+            }
+            ButtGap = Gap(arm.Lower.position);
+            if (ButtLog && gap0 < 0f && Time.unscaledTime >= _buttLogAt)
+            {
+                _buttLogAt = Time.unscaledTime + 1f;
+                var fa = (h - arm.Lower.position).normalized;
+                var bd = (b1 - b0).normalized;
+                Debug.Log($"ANGLER butt {(FirstPerson ? "first person" : name)}: gap {gap0 * 1000f:0} mm before, {ButtGap * 1000f:0} mm after a turn of {_buttSwivel:0} deg (wanted {target:0}), " +
+                          $"forearm to butt {Vector3.Angle(fa, -bd):0} deg, shoulder-wrist to butt {Vector3.Angle((h - sh).normalized, -bd):0} deg, butt {(yTop - yEnd) * 1000f:0} mm long, radius {rb * 1000f:0.0} mm, wrist {RomShare(WristAngles(arm)) * 100f:0} %");
+            }
+        }
+
+        private float _buttLogAt;
+        private static readonly bool ButtLog = System.Environment.GetEnvironmentVariable("FISHSIM_SMOKE") == "1";
+
+        /// <summary>
+        /// The smoke's check of the clothes against the rod (the user on 0.22.3): the shirt's and the vest's vertices as
+        /// skinned now against the rod's capsules (the butt and the rear grip, the handle by the reel, the blank to the
+        /// tip): the deepest a vertex lies inside one (mm, 0 = none) and where.
+        /// </summary>
+        /// <summary>The rod as capsules (world): the butt behind the hand, the fore grip ahead of it, the blank to the tip.</summary>
+        private bool RodCapsules(List<(Vector3 A, Vector3 B, float R, string Name)> caps)
+        {
+            caps.Clear();
+            Transform? frame, rod;
+            if (FirstPerson) { frame = Rod?.Frame; rod = Rod?.RodModelRoot; }
+            else { frame = _clipRod; rod = _npcRod != null ? _npcRod : _clipRod; }
+            if (frame == null || rod == null || _right == null)
+                return false;
+            float yEnd = ButtYOf(rod, frame);
+            float yHand = frame.InverseTransformPoint(_right.Hand.position).y;
+            float yFore = yHand + 0.25f;
+            float scale = frame.lossyScale.y;
+            caps.Add((frame.TransformPoint(new Vector3(0f, yEnd, 0f)), frame.TransformPoint(new Vector3(0f, yHand - 0.06f, 0f)),
+                HandleRadiusOf(rod, frame, (yEnd + yHand - 0.06f) * 0.5f) * scale, "butt"));
+            caps.Add((frame.TransformPoint(new Vector3(0f, yHand + 0.06f, 0f)), frame.TransformPoint(new Vector3(0f, yFore, 0f)),
+                HandleRadiusOf(rod, frame, yHand + 0.15f) * scale, "fore grip"));
+            if (TipPoint is Vector3 t)
+                caps.Add((frame.TransformPoint(new Vector3(0f, yFore, 0f)), t, 0.004f, "blank"));
+            return true;
+        }
+
+        private readonly List<Vector3> _skinRest = new();
+        private readonly List<BoneWeight> _skinWeights = new();
+        private Matrix4x4[] _skinMats = System.Array.Empty<Matrix4x4>();
+
+        /// <summary>The renderer's vertices in world space by the skinning's own sum (bones x bind poses), with the give's
+        /// shape when the part has one: the vertex as the GPU draws it whatever the parents' scale.</summary>
+        private void SkinnedWorld(SkinnedMeshRenderer r, List<Vector3> into)
+        {
+            into.Clear();
+            var mesh = r.sharedMesh;
+            var bones = r.bones;
+            var bind = mesh.bindposes;
+            if (_skinMats.Length < bones.Length)
+                _skinMats = new Matrix4x4[bones.Length];
+            for (int b = 0; b < bones.Length && b < bind.Length; b++)
+                _skinMats[b] = bones[b] != null ? bones[b].localToWorldMatrix * bind[b] : Matrix4x4.identity;
+            mesh.GetVertices(_skinRest);
+            mesh.GetBoneWeights(_skinWeights);
+            Give? give = null;
+            if (_gives != null)
+                foreach (var g in _gives)
+                    if (g.R == r && g.Shape)
+                        give = g;
+            for (int v = 0; v < _skinRest.Count; v++)
+            {
+                var bw = _skinWeights[v];
+                var m = Scale(_skinMats[bw.boneIndex0], bw.weight0);
+                if (bw.weight1 > 0f) AddScaled(ref m, _skinMats[bw.boneIndex1], bw.weight1);
+                if (bw.weight2 > 0f) AddScaled(ref m, _skinMats[bw.boneIndex2], bw.weight2);
+                if (bw.weight3 > 0f) AddScaled(ref m, _skinMats[bw.boneIndex3], bw.weight3);
+                var p = _skinRest[v];
+                if (give != null)
+                    p += give.Shown[v];
+                into.Add(m.MultiplyPoint3x4(p));
+            }
+        }
+
+        private static bool IsCloth(Renderer r)
+        {
+            foreach (var m in r.sharedMaterials)
+                if (m != null && (m.name.Contains("shirt") || m.name.Contains("vest") || m.name.Contains("outfit") || m.name.Contains("sleeve")))
+                    return true;
+            return false;
+        }
+
+        private readonly List<(Vector3 A, Vector3 B, float R, string Name)> _caps = new();
+
+        public (float Mm, string Where) ClothThroughRod()
+        {
+            if (!RodCapsules(_caps))
+                return (0f, "no rod");
+            var caps = _caps;
+            float worst = 0f, bakeWorst = 0f;
+            string where = "none";
+            _clothBake ??= new Mesh();
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+            {
+                // the first person's renderers are switched on only for its own camera's draw (off between them)
+                if ((FirstPerson ? _lodOff.Contains(r) : !r.enabled) || r.gameObject.name.Contains("_LOD") || r.sharedMesh == null)
+                    continue;
+                bool cloth = false;
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && (m.name.Contains("shirt") || m.name.Contains("vest") || m.name.Contains("outfit") || m.name.Contains("sleeve")))
+                        cloth = true;
+                if (!cloth)
+                    continue;
+                r.BakeMesh(_clothBake, true);
+                _clothBake.GetVertices(_clothVerts);
+                var tr = r.transform;
+                var pos = tr.position;
+                var turn = tr.rotation;
+                // the bake's reading (renderer space with its own scale): the anglers' bodies are scaled by their height
+                // on a parent, which the bake leaves out; the skinning's own sum (bones x bind poses, plus the give's
+                // shape) is the vertex as drawn, so that is judged and the bake only reported
+                foreach (var v in _clothVerts)
+                {
+                    var w = pos + turn * v;
+                    foreach (var c in caps)
+                    {
+                        var ab = c.B - c.A;
+                        float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                        bakeWorst = Mathf.Max(bakeWorst, c.R - (w - (c.A + ab * k)).magnitude);
+                    }
+                }
+                SkinnedWorld(r, _clothVerts);
+                foreach (var w in _clothVerts)
+                {
+                    foreach (var c in caps)
+                    {
+                        var ab = c.B - c.A;
+                        float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                        float inside = c.R - (w - (c.A + ab * k)).magnitude;
+                        if (inside > worst)
+                        {
+                            worst = inside;
+                            float behind = Vector3.Distance(c.A + ab * k, _right.Hand.position);
+                            where = $"{r.gameObject.name} in the {c.Name} {behind * 1000f:0} mm from the wrist, the vertex {Vector3.Distance(w, _right.Lower.position) * 1000f:0} mm from the elbow";
+                        }
+                    }
+                }
+            }
+            // the elbows in the same frame (Dostęp: the gap must never come from lifting the elbow)
+            where += $"; the bake read {bakeWorst * 1000f:0.0} mm; the sleeve gave {SleeveGaveMm:0.0} mm; elbows right {RightElbow.Drop * 100f:0} cm under the shoulder / {RightElbow.Angle:0} deg, left {LeftElbow.Drop * 100f:0} cm / {LeftElbow.Angle:0} deg, butt swivel {_buttSwivel:0} deg";
+            return (worst * 1000f, where);
+        }
+
+        private Mesh? _clothBake;
+        private readonly List<Vector3> _clothVerts = new();
+
+        /// <summary>A cloth part that gives where the rod presses it: its own copy of the mesh with one blend shape.</summary>
+        private sealed class Give
+        {
+            public SkinnedMeshRenderer R = null!;
+            public Mesh Mesh = null!;
+            public Matrix4x4[] Bind = null!;
+            public Transform[] Bones = null!;
+            public BoneWeight[] Weights = null!;
+            public Vector3[] Rest = null!;
+            public Vector3[] Deltas = null!, Shown = null!;
+            public Matrix4x4[] Skin = null!;
+            public bool[] Near = null!;
+            public int[][] ByBone = null!;
+            public readonly List<int> Pushed = new(), WasPushed = new();
+            public bool Shape;
+        }
+
+        private List<Give>? _gives;
+        private int _giveFrame = -1;
+        private static readonly System.Diagnostics.Stopwatch GiveWatch = new();
+        private static int GiveFrameSeen = -1;
+        // the anglers by the water: only the one nearest the camera gives (within 8 m), chosen from the frame before
+        private static int _npcGiveFrame = -1;
+        private static AnglerMotion? _npcGive, _npcGiveNext;
+        private static float _npcGiveNextDist;
+
+        /// <summary>The sleeves' give, all bodies: milliseconds and frames since the start (the smoke's cost per frame).</summary>
+        public static double GiveMs;
+        /// <summary>The same by body: first person, world body, the anglers by the water.</summary>
+        public static readonly double[] GiveMsBy = new double[3];
+        public static int GiveFrames;
+
+        /// <summary>The give's milliseconds and frames by the player's rod: 0 holding/waiting, 1 the fight, 2 the cast.</summary>
+        public static readonly double[] GiveMsState = new double[3];
+        public static readonly int[] GiveFramesState = new int[3];
+
+        /// <summary>How far the sleeve gave this frame at most (mm), for the smoke.</summary>
+        public float SleeveGaveMm { get; private set; }
+
+        /// <summary>The give ran for this body this frame (the first person, the world body, the nearest angler).</summary>
+        public bool GiveActive { get; private set; }
+
+        /// <summary>The give's last frame for the smoke: cloth parts, bones near the rod, vertices tried, nearest gap (mm).</summary>
+        public string GiveInfo { get; private set; } = "";
+
+        /// <summary>The smoke asks for the clothes' depth in the rod as the next frame is drawn (ClothThroughRod).</summary>
+        public bool MeasureClothNext;
+        public (float Mm, string Where) ClothMeasured;
+        public bool ClothMeasuredGive;
+        public int ClothMeasuredFrame = -1;
+        private int _giveTried, _giveNearBones;
+        private float _giveGap;
+
+        /// <summary>The sleeve's soft give before contact (m): it starts bending this far from the rod's surface.</summary>
+        /// <summary>How far the give must move before its shape is sent again (m), and how many shapes were sent.</summary>
+        private const float GiveResend = 0.001f, GiveStill = 0.0005f;
+        private readonly Vector3[] _giveSig = new Vector3[8], _giveSigLast = new Vector3[8];
+        private bool _giveSigKnown;
+        private float _giveLastMm;
+        public static int GiveSends;
+
+        private const float GiveSoft = 0.008f, GiveMargin = 0.0015f, GiveBoneReach = 0.2f;
+
+        /// <summary>FISHSIM_SLEEVE_GIVE=0: the clothes left as skinned (the smoke's before).</summary>
+        public static bool SleeveGiveOn = System.Environment.GetEnvironmentVariable("FISHSIM_SLEEVE_GIVE") != "0";
+
+        /// <summary>
+        /// The shirt and the vest give a little where the rod presses them (the user on 0.22.3: "the shirt goes through the
+        /// rod" lifting it; "it is enough that the cloth bends a little, do not change the hand much"): after the pose is
+        /// final, before the frame is drawn, each cloth vertex near the rod's capsules (butt, fore grip, blank) is moved out
+        /// to the capsule's surface plus a margin, softly from <see cref="GiveSoft"/> before contact (no crease), through a
+        /// blend shape on the part's own mesh copy (the skinning carries it). The hand, the grip and the arm stay as they are.
+        /// Cheap: only the vertices of bones within <see cref="GiveBoneReach"/> of the rod are skinned here (no BakeMesh),
+        /// and the shape is sent again only when it moved by more than 0.3 mm. The first person, the world body and the
+        /// angler nearest the camera (within 8 m).
+        /// </summary>
+        private void SleeveGive()
+        {
+            if (_giveFrame == Time.frameCount)
+                return;
+            _giveFrame = Time.frameCount;
+            SleeveGaveMm = 0f;
+            bool npc = !FirstPerson && this != PlayerWorld;
+            bool near;
+            if (npc)
+            {
+                if (_npcGiveFrame != Time.frameCount)
+                {
+                    _npcGiveFrame = Time.frameCount;
+                    _npcGive = _npcGiveNext;
+                    _npcGiveNext = null;
+                    _npcGiveNextDist = float.MaxValue;
+                }
+                bool can = !NpcSkipping && _camDistance < 8f && _anim != null && _anim.enabled;
+                if (can && _camDistance < _npcGiveNextDist)
+                {
+                    _npcGiveNext = this;
+                    _npcGiveNextDist = _camDistance;
+                }
+                near = can && _npcGive == this;
+            }
+            else
+                near = true;
+            bool on = SleeveGiveOn && near && _model != null && _model.gameObject.activeInHierarchy && RodCapsules(_caps);
+            GiveActive = on;
+            // nothing moved since the last reckoning (the arms against the rod within GiveStill): the shape stays
+            if (on && _gives != null && _caps.Count > 0 && _right != null && _left != null)
+            {
+                _giveSig[0] = _caps[0].A; _giveSig[1] = _caps[0].B; _giveSig[2] = _caps[_caps.Count - 1].B;
+                _giveSig[3] = _right.Lower.position; _giveSig[4] = _right.Upper.position; _giveSig[5] = _left.Lower.position;
+                _giveSig[6] = _left.Upper.position; _giveSig[7] = _right.Hand.position;
+                bool still = _giveSigKnown;
+                for (int i = 0; i < _giveSig.Length && still; i++)
+                    still = (_giveSig[i] - _giveSigLast[i]).sqrMagnitude < GiveStill * GiveStill;
+                if (still)
+                {
+                    SleeveGaveMm = _giveLastMm;
+                    return;
+                }
+                System.Array.Copy(_giveSig, _giveSigLast, _giveSig.Length);
+                _giveSigKnown = true;
+            }
+            if (_gives == null)
+            {
+                if (!on)
+                    return;
+                _gives = new List<Give>();
+                foreach (var r in _model!.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (r.gameObject.name.Contains("_LOD") || r.sharedMesh == null || !IsCloth(r) || r.sharedMesh.blendShapeCount > 0)
+                        continue;
+                    var mesh = Instantiate(r.sharedMesh);
+                    mesh.name = r.sharedMesh.name + "_give";
+                    r.sharedMesh = mesh;
+                    int n = mesh.vertexCount, nb = r.bones.Length;
+                    var weights = mesh.boneWeights;
+                    // each vertex under the bone that carries it most (the rod is looked for only near those bones)
+                    var lists = new List<int>[nb];
+                    for (int v = 0; v < n; v++)
+                    {
+                        int b = weights[v].boneIndex0;
+                        if (b < 0 || b >= nb)
+                            continue;
+                        (lists[b] ??= new List<int>()).Add(v);
+                    }
+                    var byBone = new int[nb][];
+                    for (int b = 0; b < nb; b++)
+                        byBone[b] = lists[b]?.ToArray() ?? System.Array.Empty<int>();
+                    _gives.Add(new Give
+                    {
+                        R = r, Mesh = mesh, Bind = mesh.bindposes, Bones = r.bones, Weights = weights, Rest = mesh.vertices,
+                        Deltas = new Vector3[n], Shown = new Vector3[n], Skin = new Matrix4x4[nb], Near = new bool[nb], ByBone = byBone,
+                    });
+                }
+            }
+            _giveTried = 0;
+            _giveNearBones = 0;
+            _giveGap = float.MaxValue;
+            foreach (var g in _gives)
+            {
+                if (g.R == null)
+                    continue;
+                g.WasPushed.Clear();
+                foreach (int i in g.Pushed)
+                {
+                    g.Deltas[i] = Vector3.zero;
+                    g.WasPushed.Add(i);
+                }
+                g.Pushed.Clear();
+                float most = 0f;
+                if (on && g.R.gameObject.activeInHierarchy)
+                {
+                    // every bone's skinning matrix (bone x bind pose); the bones near the rod: the bone or one of its
+                    // children within reach of a capsule (an upper arm's first child is its twist bone by the shoulder)
+                    for (int b = 0; b < g.Bones.Length; b++)
+                    {
+                        var bone = g.Bones[b];
+                        g.Near[b] = false;
+                        if (bone == null || b >= g.Bind.Length)
+                            continue;
+                        g.Skin[b] = bone.localToWorldMatrix * g.Bind[b];
+                        if (g.ByBone[b].Length == 0)
+                            continue;
+                        var bp = bone.position;
+                        for (int ci = -1; ci < bone.childCount && !g.Near[b]; ci++)
+                        {
+                            var be = ci < 0 ? bp : bone.GetChild(ci).position;
+                            foreach (var c in _caps)
+                                if (SegmentSegment(bp, be, c.A, c.B) < GiveBoneReach + c.R)
+                                {
+                                    g.Near[b] = true;
+                                    break;
+                                }
+                        }
+                    }
+                    for (int b = 0; b < g.Bones.Length; b++)
+                    {
+                        if (!g.Near[b])
+                            continue;
+                        _giveNearBones++;
+                        foreach (int v in g.ByBone[b])
+                        {
+                            _giveTried++;
+                            var bw = g.Weights[v];
+                            var m = Mix(g, bw);
+                            var w = m.MultiplyPoint3x4(g.Rest[v]);
+                            Vector3 push = Vector3.zero;
+                            float pushLen = 0f;
+                            foreach (var c in _caps)
+                            {
+                                var ab = c.B - c.A;
+                                float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                                var off = w - (c.A + ab * k);
+                                float d = off.magnitude;
+                                float x = d - (c.R + GiveMargin);
+                                _giveGap = Mathf.Min(_giveGap, x);
+                                if (x >= GiveSoft)
+                                    continue;
+                                // C1 soft contact: (soft - x)^2 / 2 soft before it, the whole way out (plus soft/2) inside
+                                float p = x > 0f ? (GiveSoft - x) * (GiveSoft - x) / (2f * GiveSoft) : GiveSoft * 0.5f - x;
+                                if (p <= pushLen)
+                                    continue;
+                                push = (d > 1e-6f ? off / d : Vector3.ProjectOnPlane(Vector3.up, ab).normalized) * p;
+                                pushLen = p;
+                            }
+                            if (pushLen <= 0f)
+                                continue;
+                            // into the mesh's own space: the inverse of the vertex's skinning
+                            m.m33 = 1f;
+                            if (Mathf.Abs(m.determinant) < 1e-9f)
+                                continue;
+                            g.Deltas[v] = m.inverse.MultiplyVector(push);
+                            g.Pushed.Add(v);
+                            most = Mathf.Max(most, pushLen);
+                        }
+                    }
+                }
+                // sent again only when the give moved by more than GiveResend somewhere (the hold pose is nearly still;
+                // a shape sent is the mesh's whole blend frame uploaded again, the give's main cost)
+                bool send = false;
+                foreach (int i in g.Pushed)
+                    if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > GiveResend * GiveResend) { send = true; break; }
+                if (!send)
+                    foreach (int i in g.WasPushed)
+                        if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > GiveResend * GiveResend) { send = true; break; }
+                if (send)
+                {
+                    GiveSends++;
+                    foreach (int i in g.WasPushed)
+                        g.Shown[i] = g.Deltas[i];
+                    foreach (int i in g.Pushed)
+                        g.Shown[i] = g.Deltas[i];
+                    g.Mesh.ClearBlendShapes();
+                    g.Mesh.AddBlendShapeFrame("rod_give", 100f, g.Shown, null, null);
+                    g.Shape = true;
+                    g.R.SetBlendShapeWeight(0, 100f);
+                }
+                if (g.Pushed.Count > 0)
+                    SleeveGaveMm = Mathf.Max(SleeveGaveMm, most * 1000f);
+            }
+            _giveLastMm = SleeveGaveMm;
+            GiveInfo = $"{_gives.Count} cloth parts ({(on ? "on" : "off")}), {_giveNearBones} bones near the rod, {_giveTried} vertices tried, nearest {(_giveGap < 1e9f ? _giveGap * 1000f : 0f):0.0} mm from the rod's skin";
+        }
+
+        private static Matrix4x4 Mix(Give g, BoneWeight bw)
+        {
+            var m = Scale(g.Skin[bw.boneIndex0], bw.weight0);
+            if (bw.weight1 > 0f) AddScaled(ref m, g.Skin[bw.boneIndex1], bw.weight1);
+            if (bw.weight2 > 0f) AddScaled(ref m, g.Skin[bw.boneIndex2], bw.weight2);
+            if (bw.weight3 > 0f) AddScaled(ref m, g.Skin[bw.boneIndex3], bw.weight3);
+            return m;
+        }
+
+        private static Matrix4x4 Scale(in Matrix4x4 a, float w) => new()
+        {
+            m00 = a.m00 * w, m01 = a.m01 * w, m02 = a.m02 * w, m03 = a.m03 * w,
+            m10 = a.m10 * w, m11 = a.m11 * w, m12 = a.m12 * w, m13 = a.m13 * w,
+            m20 = a.m20 * w, m21 = a.m21 * w, m22 = a.m22 * w, m23 = a.m23 * w,
+            m33 = 1f,
+        };
+
+        private static void AddScaled(ref Matrix4x4 m, in Matrix4x4 a, float w)
+        {
+            m.m00 += a.m00 * w; m.m01 += a.m01 * w; m.m02 += a.m02 * w; m.m03 += a.m03 * w;
+            m.m10 += a.m10 * w; m.m11 += a.m11 * w; m.m12 += a.m12 * w; m.m13 += a.m13 * w;
+            m.m20 += a.m20 * w; m.m21 += a.m21 * w; m.m22 += a.m22 * w; m.m23 += a.m23 * w;
+        }
+
+        /// <summary>The least distance between two segments (sampled along the first: bones are short).</summary>
+        private static float SegmentSegment(Vector3 p0, Vector3 p1, Vector3 a, Vector3 b)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i <= 8; i++)
+                best = Mathf.Min(best, SegmentPoint(Vector3.Lerp(p0, p1, i / 8f), a, b));
+            return best;
+        }
+
+        private static float SegmentPoint(Vector3 p, Vector3 a, Vector3 b)
+        {
+            var ab = b - a;
+            float k = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+            return (p - (a + ab * k)).magnitude;
+        }
+
         private static float HandleRadiusOf(Transform rod, Transform frame, float y)
         {
             var model = rod.childCount > 0 && rod.name == "RodModel" ? rod.GetChild(0) : rod;
@@ -2359,7 +5303,7 @@ namespace FishingSim.Game
             if (_right == null || _right.Fingers.Length != 4)
                 return "grip: no fingers";
             if (_clipGear && !NpcRegrip && !FirstPerson)
-                return $"grip: the clips' own hands (made with {NpcRodId} and {ReelId}); the handle rising {_axisRise:0} deg, " +
+                return $"grip: the clips' own hands (made with {MyRod} and {MyReel}); the handle rising {_axisRise:0} deg, " +
                     $"the right wrist {V(_wristRel)} mm right/up/ahead of the shoulder, the elbow {V(_elbowRel)} mm, right wrist bent " +
                     $"{WristBend(_right):0} deg, left elbow {(_left != null ? (_left.Upper.position.y - _left.Lower.position.y) * 1000f : -1f):0} mm under the shoulder; " +
                     $"right fingers from rest {Curls(_right)}, left {(_left != null ? Curls(_left) : "-")}; in the clips' rod frame (glTF axes, mm): " +
@@ -2487,6 +5431,23 @@ namespace FishingSim.Game
             $"IK right {_right?.Residual ?? -1f:0} (max {_right?.ResidualMax ?? -1f:0}) mm, left {_left?.Residual ?? -1f:0} (max {_left?.ResidualMax ?? -1f:0}) mm, " +
             $"right wrist to GripRight {_rightToGrip:0} mm, reel clip t {_reelT:0.00}; body stepped {_step * 1000f:0} mm, shoulder to target right {_right?.Distance ?? -1f:0} / arm {_right?.Length ?? -1f:0} mm, left {_left?.Distance ?? -1f:0} / {_left?.Length ?? -1f:0} mm; " +
             $"left index to the game knob {_indexKnob:0} mm (clip {_clipIndexKnob:0}), thumb {_thumbKnob:0} mm (clip {_clipThumbKnob:0}); " + GripReport() + ViewReport();
+
+        /// <summary>
+        /// The heights of the held rod (the anatomy rules' I, cm): each elbow under its shoulder, the right hand and the
+        /// game reel's foot over the pelvis, the reel's foot ahead of the pelvis.
+        /// </summary>
+        public string HeightReport()
+        {
+            var pelvis = ModelLibrary.Find(_model, "pelvis");
+            if (pelvis == null || _right == null || _left == null || Rod is not { } rod)
+                return "heights -";
+            static float Under(Arm a) => (a.Upper.position.y - a.Lower.position.y) * 100f;
+            var foot = rod.ReelFootPoint;
+            float ahead = Vector3.Dot(foot - pelvis.position, transform.forward) * 100f;
+            return $"heights: elbow under shoulder l {Under(_left):0.0} r {Under(_right):0.0} cm, right hand over pelvis " +
+                $"{(_right.Hand.position.y - pelvis.position.y) * 100f:0.0} cm, reel foot over pelvis {(foot.y - pelvis.position.y) * 100f:0.0} cm, " +
+                $"{ahead:0.0} cm ahead";
+        }
 
         /// <summary>First person: the right shoulder, elbow and wrist in the camera's space (mm; x right, y up, z ahead)
         /// and where the elbow and wrist fall on the screen (0..1 from the left and the bottom; outside: off the view).</summary>

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Strzała 4000 · feederowy z przednim hamulcem"
+DragMax = 11.0
+ReelSpeed = 3.125
+LineCapacity = 260.0
+Price = 620
+RequiredLevel = 6
+Description = "Fjordline Strzała 4000 (Project Precision), feederowy z przednim hamulcem: przełożenie 4,7:1, 75 cm żyłki na obrót korbki, hamulec do 11 kg, 260 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r028_fjordline_strzala_4000"
+ModelScale = 1.0

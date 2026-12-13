@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Szron S8 · mały spinningowy (podlodowy), rozmiar 2500"
+DragMax = 2.4
+ReelSpeed = 2.67
+LineCapacity = 85.0
+Price = 55
+RequiredLevel = 1
+Description = "Borealis Szron S8 (Project Precision), mały spinningowy (podlodowy): przełożenie 5,1:1, 64 cm żyłki na obrót korbki, hamulec do 2,4 kg, 85 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r097_borealis_szron_s8"
+ModelScale = 1.0

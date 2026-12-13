@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Isbre 3,9 m · karpiówka",
+ "Kind": 3,
+ "CastMult": 1.26,
+ "MaxLoad": 8.98,
+ "ShockAbsorb": 0.196,
+ "Action": 0.424,
+ "Price": 380,
+ "RequiredLevel": 4,
+ "Description": "Jasny, lodowo-błękitny blank i pełny shrink: uniwersalna 12-13 stóp.",
+ "BlankColor": {
+  "R": 0.74,
+  "G": 0.8,
+  "B": 0.84,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.06,
+  "B": 0.1,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.9,
+ "Model": "factory/rod_isbre_390"
+}

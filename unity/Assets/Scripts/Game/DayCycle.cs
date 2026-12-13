@@ -260,7 +260,7 @@ namespace FishingSim.Game
             // night mostly with its ambient colours, which HDRP does not use)
             _moon.transform.rotation = Quaternion.LookRotation(LightTravel(Mathf.Max(-elDeg, 12f), 150f));
             _moon.color = new Color(0.58f, 0.68f, 1f);
-            float moonStrength = 0.5f * (0.3f + 0.8f * FishingSim.Core.Methods.Moon.Illumination(MoonPhase)) * Mathf.Clamp01(-el * 2.5f) * (1f - _cloud * 0.6f);
+            float moonStrength = 0.5f * (0.3f + 0.8f * FishingSim.Core.Methods.Moon.Illumination(MoonPhase)) * Mathf.Clamp01(-el * 2.5f) * (1f - _cloud * 0.4f);   // (clouds scatter it rather than stop it)
             _moon.intensity = moonStrength * HdLook.MoonLuxPerUnit;
             _moon.enabled = moonStrength > 0.001f;
 
@@ -278,8 +278,10 @@ namespace FishingSim.Game
             // the eye stays adapted to the moonlight whichever way the angler looks; fully open until the sun is 1 degree
             // down (the sunset keeps its own exposure), the night's from 11.5 degrees down (nautical dusk)
             float bandDay = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, -0.02f, el));
-            HdLook.Exposure.limitMin.Override(Mathf.Lerp(HdLook.NightEvMin, -4f, bandDay));
-            HdLook.Exposure.limitMax.Override(Mathf.Lerp(HdLook.NightEvMax, 16f, bandDay));
+            // under clouds the band opens further (Codex on 0.22.1: a cloudy evening went from bright to nearly black in
+            // five seconds standing still at 19:20: the moon dimmed by the cover and the clear night's floor held the eye)
+            HdLook.Exposure.limitMin.Override(Mathf.Lerp(HdLook.NightEvMin - HdLook.NightCloudEv * _cloud, -4f, bandDay));
+            HdLook.Exposure.limitMax.Override(Mathf.Lerp(HdLook.NightEvMax - HdLook.NightCloudEv * 0.8f * _cloud, 16f, bandDay));
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
             float golden = Mathf.Clamp01(1f - Mathf.Abs(el - 0.12f) / 0.16f) * (1f - _cloud * 0.8f);

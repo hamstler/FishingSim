@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Szczyt C2500S · spinningowy z przednim hamulcem"
+DragMax = 3.0
+ReelSpeed = 2.917
+LineCapacity = 60.0
+Price = 105
+RequiredLevel = 2
+Description = "Hokuto Szczyt C2500S (Project Precision), spinningowy z przednim hamulcem: przełożenie 5,1:1, 70 cm żyłki na obrót korbki, hamulec do 3 kg, 60 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r001_hokuto_szczyt_c2500s"
+ModelScale = 1.0

@@ -18,5 +18,5 @@ BlankFinish = 2
 WhipColor = Color(0.74, 0.76, 0.8, 1)
 FoamGrip = true
 Length = 3.9
-Model = "rods/carp_kaminari"
+Model = "factory/rod_dragon_390"
 ModelTint = Color(0.95, 0.45, 0.4, 1)

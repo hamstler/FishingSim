@@ -29,6 +29,10 @@ namespace FishingSim.Game
         /// </summary>
         public static readonly float NightEvMin = NightEv(0, -2.7f), NightEvMax = NightEv(1, -1.0f);
 
+        /// <summary>Stops the night band opens by under a full cover (DayCycle; FISHSIM_NIGHT_CLOUD_EV for the smoke).</summary>
+        public static readonly float NightCloudEv = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NIGHT_CLOUD_EV"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cloudEv) ? cloudEv : 1.6f;
+
         private static float NightEv(int index, float fallback)
         {
             var parts = System.Environment.GetEnvironmentVariable("FISHSIM_NIGHT_EV")?.Split(',');
@@ -43,6 +47,11 @@ namespace FishingSim.Game
         public static Fog Fog { get; private set; } = null!;
         public static Exposure Exposure { get; private set; } = null!;
         public static Bloom Bloom { get; private set; } = null!;
+
+        private static MotionBlur? _motionBlur;
+
+        /// <summary>The world's profile holds motion blur at 0 (the smoke).</summary>
+        public static bool MotionBlurOff => _motionBlur != null && _motionBlur.intensity.overrideState && _motionBlur.intensity.value <= 0f;
         public static Vignette Vignette { get; private set; } = null!;
         public static ScreenSpaceAmbientOcclusion Ao { get; private set; } = null!;
         public static ScreenSpaceReflection Ssr { get; private set; } = null!;
@@ -106,6 +115,10 @@ namespace FishingSim.Game
             Shadows.maxShadowDistance.Override(110f);
             Colour = p.Add<ColorAdjustments>(true);
             Grade = p.Add<SplitToning>(true);
+            // no motion blur: HDRP's default profile blurs motion at intensity 0.5, which the world's profile never
+            // overrode, so the picture smeared as the rod swung and the view turned (the user's play test of 0.22)
+            _motionBlur = p.Add<MotionBlur>(true);
+            _motionBlur.intensity.Override(0f);
             // the 3D resolution option: HDRP asks this each frame for the render size of the cameras that allow dynamic
             // resolution (Camera below); DLSS / FSR 2 / TAA Upscale bring the picture up to the screen
             DynamicResolutionHandler.SetDynamicResScaler(() => Settings.RenderPercent, DynamicResScalePolicyType.ReturnsPercentage);
@@ -174,8 +187,11 @@ namespace FishingSim.Game
             Bloom.active = Settings.Bloom;
             Bloom.quality.Override(Settings.Quality >= 4 ? 2 : Settings.Quality >= 2 ? 1 : 0);
             Vignette.active = Settings.Vignette;
-            // reflections: HDRP's SSR (the land and the boats in the lake) by level; maximum = custom march
+            // reflections: HDRP's SSR on the opaque surfaces by level (maximum = its own 128 steps); not on the water since
+            // 0.22.3: the lake mirrors through its planar probe alone (WaterLook), SSR there lost all that the rod, the line
+            // and the hands hid and all that was off screen (the user: holes, steps, the mirror broken under the rod)
             Ssr.active = Settings.Reflections > 0;
+            Ssr.enabledTransparent.Override(WaterLook.Legacy);
             Ssr.quality.Override(Settings.Reflections >= 4 ? CustomQuality : Mathf.Clamp(Settings.Reflections - 1, 0, 2));
             if (Settings.Reflections >= 4)
                 Ssr.rayMaxIterations = 128;

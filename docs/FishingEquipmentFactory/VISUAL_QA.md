@@ -986,3 +986,46 @@ Najtańszy poziom w tolerancji przy 160 / 80 / 40 px (w nawiasie 0.7.1 przy 160 
   - willow LOD3: mosiężny korpus pod paletką wychodzi jaśniejszy;
   - pilker: tłoczenie młotkowe daje odblaski mniejsze niż piksel. Każdy poziom (inna tekstura i siatka) uśrednia je inaczej, więc nawet LOD1 nie mieści się w tolerancji koloru; tę różnicę widać tylko w porównaniu piksel w piksel. Naprawa (mapa normalnych z rozmytym tłoczeniem na LOD-ach albo szorstkość rosnąca z odległością w shaderze gry) jest do następnej wersji.
 - **Nie sprawdzone**: pełne przeliczenie 103 pozostałych geometrii z nowymi zasadami (budżety i wygląd) idzie w kolejce ciężkich zadań; wyniki dopiszę w następnej wersji. Widok spod wody i ruch nadal nie były sprawdzane.
+
+## v0.8.1 (2026-12-13): przeliczenie 69 geometrii i cztery przypadki LOD z 0.8
+
+Rendery: [renders/lure_v0.8.1_lodcheck.jpg](renders/lure_v0.8.1_lodcheck.jpg) (hero / LOD1 / LOD2 / LOD3 przy 160 / 80 / 40 px), pełna tabela: [renders/lure_v0.8.1_lodcheck.md](renders/lure_v0.8.1_lodcheck.md). Tolerancja jak w 0.8: kolor ≤ 4 %, obrys ≤ 8 %.
+
+- (W) **Przeliczenie 0.8**: 69 z 69 geometrii z `lure_rebake_0.8_todo.txt` przeliczonych przez kolejkę, po 2 naraz, wszystkie rc=0. Budżetów trójkątów całego katalogu nie liczyłem ponownie (ASSET_REGISTRY nadal ze stanu 0.7.1).
+- **Zmiany w generatorze** (`efactory/lure_game.py`):
+  - LOD3: metalowe części z czynnikami (haki, kółka, druty) mają szorstkość co najmniej 0,35 (`LURE_LOD3_METAL_ROUGH`, 0 wyłącza). To ten sam zabieg przeciw migotaniu odblasków co w haczykach;
+  - warianty `game_<klucz>_far` w `_colourways.json` mają teraz kolor i metaliczność swojego klucza (wcześniej szare);
+  - `LURE_PLATE_BLUR="lod1,lod2,lod3"` (sigma w pikselach) rozmywa mapę normalnych blach na LOD-ach. Opcja jest domyślnie **wyłączona**: z 1,5 / 1,0 / 0,7 różnice wobec wersji bez rozmycia wyszły w granicach ±0,7 %, czasem na niekorzyść (wahadłówka wąska LOD1 3,4 → 3,7 %).
+
+| Przynęta (przy 160 / 80 / 40 px) | LOD1 kolor % | LOD2 kolor / obrys % | LOD3 kolor / obrys % |
+|---|---|---|---|
+| pilker spoon_jig_40 | 5,3 / 7,3 / 8,2 | 7,6 / 9,2 / 12,7 (obrys ≤ 3,1) | 7,9 / 9,5 / 12,4 (obrys ≤ 3,8) |
+| willow spinner_long_3 | 4,8 / 4,1 / 3,4 | 5,8 / 4,4 / **3,5 / 7,7** | 11,4 / 8,9 / 7,7, obrys 7,3–10,6 |
+| wahadłówka wąska spoon_narrow_14 | **3,4 / 3,9 / 3,5** | 5,1 / 5,5 / 5,4 (obrys ≤ 3,0) | 5,3 / 6,1 / 6,4 |
+| spinnerbait_14 | 4,7 / 4,1 / **2,0** | 6,9 / 5,5 / 5,0, obrys 10–11 | 6,9 / 5,7 / 4,7, obrys 8,5–10 |
+
+### Ocena (moja, nie użytkownika)
+
+- (W) **Żaden z czterech przypadków nie wszedł w tolerancję na LOD2–3.** Zmiany generatora prawie nic nie zmieniły w liczbach. Pomiar z 0.8 i ten z 0.8.1 różnią się też dlatego, że teraz renderowany był od nowa również hero.
+- (W) **Spinnerbait, obrys LOD2:** 6,4–8,1 % w 0.8, teraz 10–11 %. Na arkuszu pojedyncze paski spódniczki leżą inaczej niż w hero. Przyczyny nie ustaliłem: rozmycie jest tu wykluczone (bez niego wynik ten sam), więc różnica pochodzi z przeliczonej geometrii. Do sprawdzenia przy następnej wersji przynęt.
+- (P) **Co z tego widać w grze.** `FactoryLure.Spawn` przełącza poziomy przy wysokości na ekranie 0,06 / 0,02 / 0,006 / 0,0008, czyli przy ok. 86 / 29 / 9 / 1 px przy 1440 px wysokości ekranu:
+  - LOD1 gra pokazuje między 29 a 86 px. Tu mieszczą się wahadłówka wąska i spinnerbait przy 40 px; willow ma 4,1 % przy 80 px; pilker nie mieści się (7,3–8,2 %);
+  - LOD2 gra pokazuje dopiero poniżej 29 px, a LOD3 poniżej 9 px. Pomiar przy 40 px jest więc ostrzejszy niż to, co widać w grze, a przy 9 px przynęta ma kilka pikseli.
+- **Pilker:** hero przy 40–80 px migocze od drobnego ziarna polerowanej blachy (szum ok. 0,3 mm w `lure_mat.py`), a każdy LOD uśrednia to ziarno inaczej. Na arkuszu LOD-y wyglądają gładziej niż hero, ale nie gorzej. Rozwiązaniem jest raczej ziarno, które mięknie z odległością w samym materiale hero (np. szorstkość z mipów), niż poprawki LOD-ów. Do następnej wersji.
+- **Nie sprawdzone:** przynęty spod wody na różnych odległościach w samej grze. Smoke robi zbliżenie z 0,3 m (`gearcast_*_lure`) i rząd przynęt z bliska.
+
+### Zamknięcie: mapa poziomów zamiast poprawiania generatora (decyzja Dostępu, 2026-12-13)
+
+Przynęta ma kilka tysięcy trójkątów, więc oszczędność na LOD-ach jest pomijalna, a widoczna wada nie. Każdy z czterech modeli dostał więc w json mapę poziomów `lod_map` (tabela `LOD_MAP` w `tools/unity/factory_lures.py`, odczyt w `FactoryLure.MapOf`). Każdy z czterech progów LODGroup (0,06 / 0,02 / 0,006 / 0,0008 wysokości ekranu, czyli ok. 86 / 29 / 9 / 1 px przy 1440 px) pokazuje poziom, który mieści się w tolerancji przy rozmiarach, w jakich ten próg jest rysowany. Jeśli żaden się nie mieści, zostaje hero. Pod ostatnim progiem model znika, tak jak przy innych przynętach. Poziomy, których żaden próg nie pokazuje, nie trafiają do gry.
+
+- (P) Rozmiary, przy których sprawdzam: dla progu LOD1 pomiary przy 80 i 40 px, dla LOD2 i LOD3 najmniejszy pomiar, czyli 40 px. To więcej, niż te progi rysują, więc sprawdzian jest ostrzejszy niż gra.
+- (W) Wynik z tych samych renderów i pomiarów co tabela wyżej ([renders/lure_v0.8.1_lodmap.md](renders/lure_v0.8.1_lodmap.md)). Wszystkie cztery mieszczą się w tolerancji na każdym używanym poziomie:
+
+| Przynęta | lod_map | Slot LOD1 (29–86 px): poziom, kolor / obrys % przy 80 / 40 px | Slot LOD2 (9–29 px): przy 40 px | Slot LOD3 (1–9 px): przy 40 px | Wynik |
+|---|---|---|---|---|---|
+| spoon_jig_40 | 0000 | hero (wzorzec) | hero (wzorzec) | hero (wzorzec) | w tolerancji |
+| spinner_long_3 | 0022 | hero (wzorzec) | lod2: 3.5 / 7.7 | lod2: 3.5 / 7.7 | w tolerancji |
+| spoon_narrow_14 | 0111 | lod1: 3.9 / 1.4; 3.5 / 0.0 | lod1: 3.5 / 0.0 | lod1: 3.5 / 0.0 | w tolerancji |
+| spinnerbait_14 | 0011 | hero (wzorzec) | lod1: 2.0 / 3.9 | lod1: 2.0 / 3.9 | w tolerancji |
+
+- Pilker pokazuje hero aż do zniknięcia. Willow i spinnerbait pokazują hero na progu LOD1 (LOD1 przy 80 px miał 4,1 % koloru). Wahadłówka wąska na trzech dalszych progach pokazuje LOD1.

@@ -51,6 +51,16 @@ REBUILD_FROM = float(os.environ.get("LURE_REBUILD_FROM", "0.1"))  # LURE_TESS at
 # whole face and read as a light grey hook (a rougher factor stands in for the averaged reflection, as specular
 # anti-aliasing does)
 LOD_HOOK_ROUGH = 0.5
+# polished metal factor parts on LOD3 (0.8.1: the willow's brass body read 9.5-11 % too bright at 40-160 px): the
+# coarse LOD3 body (a few facets) mirrored the softbox off whole faces where the hero's round body shows a thin line;
+# the same specular anti-aliasing as the hooks', milder (LURE_LOD3_METAL_ROUGH=0 turns it off)
+LOD3_METAL_ROUGH = float(os.environ.get("LURE_LOD3_METAL_ROUGH", "0.35"))
+# plates (spoons, blades; 0.8.1, the pilker): the LODs' normal maps blurred by this many of their own pixels (lod1,
+# lod2, lod3), so relief finer than the level's texel (a polished pilker's 0.3 mm grain, hammer dimples) averages as
+# the hero's does under many samples a pixel. Off by default (""): 1.5,1.0,0.7 moved the four 0.8 LOD cases by
+# +-0.7 % only, sometimes the wrong way (VISUAL_QA v0.8.1); e.g. LURE_PLATE_BLUR=1.5,1.0,0.7 to try it
+PLATE_BLUR = [float(x) for x in os.environ.get("LURE_PLATE_BLUR", "").split(",") if x.strip()]
+FAR_ROUGH = {}      # game_<key>_far material key -> its roughness floor (the colourway factors of the far variants)
 
 
 def factor_material(key, finish, rough_min=None):
@@ -70,6 +80,7 @@ def factor_material(key, finish, rough_min=None):
             nt.links.remove(ln)
     if rough_min is not None:
         b.inputs['Roughness'].default_value = max(b.inputs['Roughness'].default_value, rough_min)
+        FAR_ROUGH[ck] = rough_min
     _FACTOR[ck] = m
     return m
 
@@ -86,7 +97,7 @@ def tris_of(obs):
     return n
 
 
-def swap_wires(meshes, glb, finish, rebuild=False, skirts_only=False):
+def swap_wires(meshes, glb, finish, rebuild=False, skirts_only=False, level=None):
     """Replaces the meshes of the untextured parts by the same nodes' meshes from a lower-tessellation build.
     Parts that became lighter (the wire parts) are marked lod_wire; the others stay in the decimation pool.
     With rebuild, textured parts whose node is marked lod_rebuild (spoon plate, spinner blade, jig head: rebuilt
@@ -126,7 +137,10 @@ def swap_wires(meshes, glb, finish, rebuild=False, skirts_only=False):
             if sl.material is not None:
                 k = key_of(sl.material)
                 far = rebuild and k.startswith("hook_")
-                sl.material = factor_material(k, finish, LOD_HOOK_ROUGH if far else None)
+                rough = LOD_HOOK_ROUGH if far else None
+                if rough is None and level == "lod3" and LOD3_METAL_ROUGH > 0 and factor_values(k, finish)["metallic"] > 0.5:
+                    rough = LOD3_METAL_ROUGH
+                sl.material = factor_material(k, finish, rough)
         mod = ob.modifiers.get("LOD")
         if mod is not None:
             ob.modifiers.remove(mod)
@@ -502,7 +516,13 @@ def write_png(im, path):
 
 
 def factor_values(key, finish):
-    """Base colour (linear), metallic and roughness factors of an untextured part's material for a finish."""
+    """Base colour (linear), metallic and roughness factors of an untextured part's material for a finish. A far
+    variant (<key>_far, the LODs' rougher copy) is its key's factors with the roughness floor it was made with
+    (before 0.8.1 the colourway manifest gave the far hooks the unknown key's grey plastic)."""
+    if key.endswith("_far") and key in FAR_ROUGH:
+        out = factor_values(key[:-4], finish)
+        out["roughness"] = round(max(out["roughness"], FAR_ROUGH[key]), 3)
+        return out
     m = lure_mat.make(key, finish)
     b = principled(m)
     out = {"base_colour": [round(x, 4) for x in tuple(b.inputs['Base Color'].default_value)[:3]],
@@ -558,6 +578,9 @@ def bake_level_normals(ob, size, tex_dir, lvl, nodes=None, extrusion=0.0003, dis
     for m, tn in tmp:
         m.node_tree.nodes.remove(tn)
     sc.collection.objects.unlink(hi)
+    plate = any(k in sl.material.name for sl in ob.material_slots if sl.material for k in PLATE_KEYS)
+    if plate and lvl in ("lod1", "lod2", "lod3") and len(PLATE_BLUR) >= 3:
+        blur_normals(im, size, PLATE_BLUR[("lod1", "lod2", "lod3").index(lvl)])
     path = os.path.join(tex_dir, nm + ".png")
     im.filepath_raw = path
     im.file_format = 'PNG'
@@ -565,6 +588,27 @@ def bake_level_normals(ob, size, tex_dir, lvl, nodes=None, extrusion=0.0003, dis
     for tnode in (NORMAL_NODES.get(ob.name, []) if nodes is None else nodes):
         tnode.image = im
     return nm
+
+
+def blur_normals(im, size, sigma):
+    """A Gaussian blur of a tangent-space normal map (sigma in its pixels), renormalised."""
+    if sigma <= 0:
+        return
+    px = np.empty(size * size * 4, np.float32)
+    im.pixels.foreach_get(px)
+    a = px.reshape(size, size, 4)
+    n = a[..., :3] * 2.0 - 1.0
+    r = max(1, int(math.ceil(3 * sigma)))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    for axis in (0, 1):
+        pad = [(0, 0)] * 3
+        pad[axis] = (r, r)
+        p = np.pad(n, pad, mode='edge')
+        n = sum(k[i] * np.take(p, range(i, i + size), axis=axis) for i in range(2 * r + 1))
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+    a[..., :3] = n * 0.5 + 0.5
+    im.pixels.foreach_set(a.reshape(-1))
 
 
 def rebake_level(ob, size, tex_dir, lvl, finish, samples):
@@ -662,7 +706,7 @@ def main():
         if lvl in TESS:
             glb = os.path.join(o["build"], "tess", "t%03d" % round(TESS[lvl] * 100), o["id"] + ".glb")
             if os.path.exists(glb):
-                swap_wires(meshes, glb, finish, rebuild=TESS[lvl] <= REBUILD_FROM, skirts_only=lvl == "hero")
+                swap_wires(meshes, glb, finish, rebuild=TESS[lvl] <= REBUILD_FROM, skirts_only=lvl == "hero", level=lvl)
         wires = [ob for ob in meshes if ob.get("lod_wire")]
         pool = [ob for ob in meshes if not ob.get("lod_wire")]
         wire_tris = tris_of(wires)

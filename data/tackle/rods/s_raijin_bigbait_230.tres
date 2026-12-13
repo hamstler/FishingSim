@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Raijin Bigbait 2,3 m · bigbait"
+Kind = 1
+CastMult = 0.965
+MaxLoad = 29.94
+ShockAbsorb = 0.128
+Action = 0.213
+Price = 1125
+RequiredLevel = 8
+Description = "Długi kij do dużych swimbaitów i gum: rzuca ciężko i daleko. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 40–120 g."
+BlankColor = Color(0.08, 0.08, 0.09, 1)
+BlankFinish = 1
+WhipColor = Color(0.72, 0.58, 0.28, 1)
+FoamGrip = true
+Length = 2.3
+Model = "factory/rod_raijin_bigbait_230"

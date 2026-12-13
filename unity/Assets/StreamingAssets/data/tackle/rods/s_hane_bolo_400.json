@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Hokuto Hane Light Bolo 4 m · lekka bolonka (krótka)",
+ "Kind": 0,
+ "CastMult": 1.31,
+ "MaxLoad": 2.99,
+ "ShockAbsorb": 0.125,
+ "Action": 0.203,
+ "Price": 110,
+ "RequiredLevel": 2,
+ "Description": "Lekka bolonka na płocie w spokojnej wodzie: cienka żyłka, mały spławik. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 3–14 g.",
+ "BlankColor": {
+  "R": 0.07,
+  "G": 0.07,
+  "B": 0.075,
+  "A": 1.0
+ },
+ "BlankFinish": 3,
+ "WhipColor": {
+  "R": 0.86,
+  "G": 0.82,
+  "B": 0.74,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 4.0,
+ "Model": "factory/rod_hane_bolo_400"
+}

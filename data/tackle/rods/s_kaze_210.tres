@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Kaze Perch 2,1 m · okoniowy (średnia)"
+Kind = 1
+CastMult = 0.919
+MaxLoad = 2.99
+ShockAbsorb = 0.127
+Action = 0.211
+Price = 300
+RequiredLevel = 3
+Description = "Szybki ultralight na okonie: mikrogumki i małe obrotówki. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 2–8 g."
+BlankColor = Color(0.24, 0.3, 0.12, 1)
+BlankFinish = 0
+WhipColor = Color(0.86, 0.82, 0.74, 1)
+FoamGrip = false
+Length = 2.1
+Model = "factory/rod_kaze_210"

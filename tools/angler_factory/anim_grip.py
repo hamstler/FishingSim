@@ -382,7 +382,7 @@ def rod_obstacles(rod, reel, reel_in_rod, theta=0.0, bail=0.0):
 
 
 def wrap(hs, ob, local, axis_y, roll_deg, cross_deg, r_handle, palm_gap=0.001, stem_y=None, lateral=0.0, log=print,
-         label="wrap", max_in=0.0009, wrap_sign=1.0):
+         label="wrap", max_in=0.0009, wrap_sign=1.0, to_mcp=0.0):
     """A power grip round a handle along the frame's +Y (the rod frame): the palm on the side `roll_deg` round from the
     hand's own side (the right hand on the handle's right, the left on its left, > 0 up), the fingers down and round
     under it, the knuckle line `cross_deg` off the handle (the wrist up and back). With stem_y the hand slides along
@@ -400,6 +400,15 @@ def wrap(hs, ob, local, axis_y, roll_deg, cross_deg, r_handle, palm_gap=0.001, s
     xcol = into * np.sign(pn_l[0])
     R = np.column_stack([xcol, np.cross(want, xcol), want])
     palm_l = hs.hand.palm_local
+    if to_mcp:
+        # the handle against the knuckles' line instead of the palm's middle (right_seat.palm_to_mcp: the share of the
+        # way from the palm's centre to the middle and ring fingers' MCP joints, in the hand's frame): a power grip holds
+        # the handle across the base of the fingers, which then wrap it; on the palm's middle the fingers began 3-4 cm
+        # past the handle and only hooked it (v06 round 43: MCP 0-27 deg, the four fingers fanned over 100 mm)
+        rw = hs.rig.rest_world
+        Hi = np.linalg.inv(rw[hs.ih])
+        mcp = 0.5 * ((Hi @ rw[hs.rig.index[f"middle_01_{side}"]])[:3, 3] + (Hi @ rw[hs.rig.index[f"ring_01_{side}"]])[:3, 3])
+        palm_l = palm_l + float(to_mcp) * (mcp - palm_l)
 
     def place(along, depth):
         c = np.array([0.0, axis_y + along, 0.0]) - into * depth + e_down * lateral
@@ -520,8 +529,107 @@ def swept(items_at, angles):
     return o
 
 
+# the most each long finger's MCP, PIP and DIP may flex in a grip (deg; spec grips.curl_max_deg): the anatomy rules'
+# A, 85 % of the joints' range in a held pose (a grip's curl stops where a segment touches or at ac.LIMITS_DEG, the
+# full range: the little finger that never reaches the handle curled to 95/105/80)
+CURL_MAX = None
+
+
+def clamp_curl(hs, local):
+    """Each finger's joints opened to CURL_MAX (grips.curl_max_deg: per finger the three joints' largest bend, deg,
+    None = free; the thumb's by size, either way): the bend measured as the motion QA does (the bone's direction in
+    its rest's Y-Z plane, atan2: an arcsin read a 105 deg PIP as 75 and left it), opened about the joint's own X."""
+    if not CURL_MAX:
+        return {}
+    rig, done = hs.rig, {}
+    for f, lim in CURL_MAX.items():
+        for k, mx in zip((1, 2, 3), lim):
+            if mx is None:
+                continue
+            b = rig.index[f"{f}_0{k}_{hs.side}"]
+            y = rig.rest[b][:3, :3].T @ local[b][:3, :3] @ np.array([0.0, 1.0, 0.0])
+            a = float(np.degrees(np.arctan2(y[2], y[1])))
+            if f == "thumb" and a < -mx:
+                local[b][:3, :3] = local[b][:3, :3] @ ac.rot([1.0, 0.0, 0.0], np.radians(-mx - a))
+                done[f"{f}_0{k}"] = round(a, 1)
+            elif a > mx:
+                local[b][:3, :3] = local[b][:3, :3] @ ac.rot([1.0, 0.0, 0.0], np.radians(mx - a))
+                done[f"{f}_0{k}"] = round(a, 1)
+    return done
+
+
+def joint_flex(hs, local, f, k):
+    """A finger joint's flexion as clamp_curl and the motion QA measure it (deg)."""
+    b = hs.rig.index[f"{f}_0{k}_{hs.side}"]
+    y = hs.rig.rest[b][:3, :3].T @ local[b][:3, :3] @ np.array([0.0, 1.0, 0.0])
+    return float(np.degrees(np.arctan2(y[2], y[1])))
+
+
+def settle(hs, local, G, obst, cfg):
+    """right_seat.settle: the closed fingers moved towards a power grip where they still fit round the gear. The
+    grasp closes all three joints together and stops them all when the tip touches the handle, so a finger whose tip
+    met it early kept a straight knuckle and a deep hook (v06 round 43's diagnosis: the middle finger 0/85/59 deg,
+    while 30/66/66 lay 0.6-2 mm clear of the handle). Coordinate ascent on 1.5 x MCP + PIP + DIP (the knuckle first)
+    over single-joint steps and steps moving bend from the outer joints to the inner ones, each kept only while every
+    segment of the finger stays at least min_gap_mm off the gear and each joint within CURL_MAX.
+    cfg: {fingers: [...], step_deg, min_gap_mm, iters}. Returns {finger: (before, after)} (deg)."""
+    step = float(cfg.get("step_deg", 4.0))
+    gap = float(cfg.get("min_gap_mm", 0.3)) * 0.001
+    out = {}
+    for f in cfg.get("fingers", ["middle"]):
+        bones = [hs.rig.index[f"{f}_0{k}_{hs.side}"] for k in (1, 2, 3)]
+        ids = hs.hand.seg_verts[f"{f}_01_{hs.side}"]
+        lim = (CURL_MAX or {}).get(f) or ac.LIMITS_DEG[f]
+
+        def clear():
+            P, _ = hs.skin(local, G, ids)
+            d, _ = obst.signed(P, 0.03)
+            return float(np.nanmin(d))
+
+        # a finger already touching (the grasp closes to contact, up to CONTACT in) keeps at most its own depth: the
+        # knuckle may still close while the touching tip goes no deeper (round 45: settle skipped every finger in contact)
+        floor_ = min(gap, clear())
+
+        def ok():
+            return clear() >= floor_ - 1e-5
+
+        def angs():
+            return [joint_flex(hs, local, f, k) for k in (1, 2, 3)]
+
+        def score(a):
+            # past CURL_MAX counts nothing (pack opens it back to the limit)
+            return 1.5 * min(a[0], lim[0]) + min(a[1], lim[1]) + min(a[2], lim[2])
+        before = [round(a, 1) for a in angs()]
+        if floor_ < -0.0009:
+            continue
+        moves = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, -1, 0), (1, 0, -1), (0, 1, -1), (1, -1, -1)]
+        for _ in range(int(cfg.get("iters", 40))):
+            a0 = angs()
+            best = None
+            for mv in moves:
+                keep = [local[b][:3, :3].copy() for b in bones]
+                for b, m in zip(bones, mv):
+                    if m:
+                        local[b][:3, :3] = local[b][:3, :3] @ ac.rot([1.0, 0.0, 0.0], np.radians(m * step))
+                a1 = angs()
+                # a joint already past its limit (the grasp closes to the full range; pack clamps it) may only open
+                good = all(a1[k] <= max(lim[k], a0[k]) + 1e-6 for k in range(3)) and score(a1) > score(a0) + 1e-6 \
+                    and ok()
+                if good and (best is None or score(a1) > best[0]):
+                    best = (score(a1), [local[b][:3, :3].copy() for b in bones])
+                for b, m in zip(bones, keep):
+                    local[b][:3, :3] = m
+            if best is None:
+                break
+            for b, m in zip(bones, best[1]):
+                local[b][:3, :3] = m
+        out[f] = (before, [round(a, 1) for a in angs()])
+    return out
+
+
 def pack(hs, local, G, extra=None):
     """The grip's result: G, the finger bones' local rotations, contacts."""
+    clamp_curl(hs, local)
     bones = [f"{f}_0{k}_{hs.side}" for f in ac.FINGERS for k in (1, 2, 3)]
     out = dict(G=G, local={b: local[hs.rig.index[b]][:3, :3].copy() for b in bones}, bones=bones)
     out.update(extra or {})
@@ -539,6 +647,8 @@ def transformed(ob, M):
 
 def solve_all(rig, rod, reel, spec, log=print):
     """Every grip (see the module's doc). Each G is the hand bone's frame in its anchor's frame."""
+    global CURL_MAX
+    CURL_MAX = spec.get("curl_max_deg")
     out = {}
     reel_in_rod = reel.place_on(rod.points["ReelMount"])
     stem_y = float(reel_in_rod[1, 3] + reel.foot[1])
@@ -577,8 +687,12 @@ def solve_all(rig, rod, reel, spec, log=print):
     s = spec["right_seat"]
     for f, a in s["pre_flex"].items():
         hs.set_flex(local, f, a)
-    G = wrap(hs, ob, local, stem_y, s["palm_roll_deg"], s["cross_deg"], r_seat, stem_y=stem_y, log=log,
-             label="right seat", lateral=s.get("lateral", 0.0), wrap_sign=s.get("wrap_sign", 1.0))
+    # stem_offset (m, + towards the tip): where the middle-ring gap sits against the stem (the fingers' second
+    # joints over it by default)
+    G = wrap(hs, ob, local, stem_y, s["palm_roll_deg"], s["cross_deg"], r_seat,
+             stem_y=stem_y + s.get("stem_offset", 0.0), log=log,
+             label="right seat", lateral=s.get("lateral", 0.0), wrap_sign=s.get("wrap_sign", 1.0),
+             to_mcp=s.get("palm_to_mcp", 0.0))
     for f in ("index", "middle", "ring", "pinky"):
         hs.set_flex(local, f, [0, 0, 0], splay=s["splay"].get(f, 0.0))
     curls = hs.curl(local, G, ob_r, ("index", "middle", "ring", "pinky"))
@@ -601,20 +715,56 @@ def solve_all(rig, rod, reel, spec, log=print):
         else:
             for b, m in zip(bones_f, keep):
                 local[b] = m
+    # a finger whose straight start already lies by the reel's moving parts closes from a part-closed start clear of
+    # them (right_seat.curl_from: finger -> flexions, deg). With the palm higher up the handle (v06 round 25: the
+    # finger loop round the handle, not round the stem under it) the ring finger hangs straight down and forwards at
+    # the bail's sweep and stopped at 4/15/12 deg either way of closing; the grip's pose is static in every clip, so
+    # only the closed pose has to be clear, not the way it closed.
+    for f, a0 in s.get("curl_from", {}).items():
+        if curls[f][0] >= hook["below_deg"]:
+            continue
+        bones_f = [rig.index[f"{f}_0{k}_r"] for k in (1, 2, 3)]
+        keep = [local[b].copy() for b in bones_f]
+        hs.set_flex(local, f, a0, splay=s["splay"].get(f, 0.0))
+        P, _ = hs.skin(local, G, hs.hand.seg_verts[f"{f}_01_r"])
+        d0, who0 = ob_r.signed(P, 0.06)
+        hs.set_flex(local, f, [0, 0, 0], splay=s["splay"].get(f, 0.0))
+        if np.nanmin(d0) < CONTACT:
+            log(f"[grip] right seat: {f} from {a0} starts {np.nanmin(d0) * 1000:.2f} mm in the "
+                f"{who0[int(np.nanargmin(d0))]}, kept {curls[f]}")
+            for b, m in zip(bones_f, keep):
+                local[b] = m
+            continue
+        alt = hs.curl(local, G, ob_r, (f,), start={f: list(a0)})[f]
+        if sum(alt) > sum(curls[f]) + 5.0:
+            log(f"[grip] right seat: {f} closed from {a0} {curls[f]} -> {alt}")
+            curls[f] = alt
+        else:
+            for b, m in zip(bones_f, keep):
+                local[b] = m
     top = np.array([0.0, stem_y + s["thumb_ahead"], s.get("thumb_height", 0.0125)])
     th = hs.thumb_to(local, G, top, ob)
     relax(hs, local, G, ob_r, log=log, label='ob (rotor round a turn)')
     # the palm's skin by the knuckles sinks into the handle as the fingers close round it (v06, the palm on top of
     # rod_raiden_270's 18 mm seat: -1.83 mm against QA's 1.5 in every clip): lift the hand off along the handle's
     # radius at the palm and let the fingers close the gap again
+    # lift_deepest: the deepest hand skin counts as well as the palm's (the palm higher round the handle, v06 round
+    # 25: the index's knuckle 2.8 mm in the handle while the palm sat 0.5 mm in); the lift goes along the handle's
+    # radius at that point
     pin = s.get("palm_in_mm", 0.6)
-    for _ in range(4):
+    for _ in range(6 if s.get("lift_deepest") else 4):
         c = hs.contacts(local, G, ob_r)
-        if c["palm"][0] >= -pin:
-            break
+        worst = c["palm"][0]
         p = (G @ np.r_[hs.hand.palm_local, 1.0])[:3]
+        if s.get("lift_deepest") and c["deepest"][0] < worst:
+            worst = c["deepest"][0]
+            P, _ = hs.skin(local, G, hs.hand.verts)
+            d_, _ = ob_r.signed(P, 0.03)
+            p = P[int(np.argmin(d_))]
+        if worst >= -pin:
+            break
         rad = ac.unit(np.array([p[0], 0.0, p[2]]))
-        lift = (-c["palm"][0] - pin + 0.2) * 0.001
+        lift = (-worst - pin + 0.2) * 0.001
         G = G.copy()
         G[:3, 3] += rad * lift
         # each finger closes only by what its joints have left (curl adds on top of the current rotations)
@@ -623,8 +773,16 @@ def solve_all(rig, rod, reel, spec, log=print):
         more = hs.curl(local, G, ob_r, tuple(f for f in lims if max(lims[f]) > 1.0), limits=lims)
         for f in more:
             curls[f] = [round(a + b, 2) for a, b in zip(curls[f], more[f])]
-        log(f"[grip] right seat: palm {c['palm'][0]} mm in the {c['palm'][1]}, the hand lifted {lift * 1000:.2f} mm, "
+        log(f"[grip] right seat: palm {c['palm'][0]} mm in the {c['palm'][1]} (deepest {c['deepest'][0]}), the hand "
+            f"lifted {lift * 1000:.2f} mm, "
             f"the fingers closed {more}")
+    if s.get("lift_deepest"):
+        # a lift pushes the fingers round the handle's far side into it: open those again
+        relax(hs, local, G, ob_r, log=log, label='ob after the lift')
+    if s.get("settle"):
+        for f, r_ in settle(hs, local, G, ob_r, s["settle"]).items():
+            log(f"[grip] right seat: {f} settled {r_[0]} -> {r_[1]}")
+            curls[f] = r_[1]
     c = hs.contacts(local, G, ob_r)
     log(f"[grip] right seat: curls {curls}, thumb {th['err_mm']} mm, contacts {c}")
     out["right_seat"] = pack(hs, local, G, dict(contacts=c, curls=curls, anchor="rod", stem_y=stem_y))
@@ -632,13 +790,29 @@ def solve_all(rig, rod, reel, spec, log=print):
 
     # the index out to the line roller (the rotor turned to theta_pick)
     lp = reel_in_rod @ np.r_[reel.line_exit(theta_pick), 1.0]
-    lp = lp[:3] + np.array([0.004, 0.0, 0.0])   # the finger meets the line on the roller's outer side
+    # the finger meets the line on the roller's outer side (right_seat.hook_out, m, rod frame x), hook_along (m) up the
+    # line from the roller towards the first guide: at the roller itself (4 mm out) the fingertip wrapped the roller and
+    # the bail's wire 5-6 mm deep (the forearm/wire QA on v06r16 and r18)
+    lp = lp[:3]
+    g0 = np.asarray(rod.points.get("LineGuidePoint0", lp + np.array([0.0, 0.8, 0.0])), float)
+    g0 = g0[:3, 3] if g0.shape == (4, 4) else g0
+    lp = lp + s.get("hook_along", 0.0) * ac.unit(g0 - lp) + np.array([s.get("hook_out", 0.004), 0.0, s.get("hook_up", 0.0)])
     hk = hs.finger_to(local, G, "index", lp, ob)
     relax(hs, local, G, ob, log=log, label='ob')
     c = hs.contacts(local, G, ob)
     log(f"[grip] right hook: index to the roller {hk}, contacts {c['index_03_r']}")
     out["right_hook"] = pack(hs, local, G, dict(contacts=c, index=hk, anchor="rod", line_point=lp.tolist(),
                                                 theta=theta_pick))
+    # on the way back to the seat the index first rises off the roller towards the rod (right_seat.hook_via, m, rod
+    # frame, from the line point): straight from the roller to the seat its tip swept across the spool's face through
+    # the bail's wire (cast_prep, v06r19: the wire 5-6 mm in the index's last joint at t 0.87)
+    if s.get("hook_via"):
+        vp = lp + np.asarray(s["hook_via"], float)
+        hv = hs.finger_to(local, G, "index", vp, ob)
+        relax(hs, local, G, ob, log=log, label='ob')
+        c = hs.contacts(local, G, ob)
+        log(f"[grip] right hook via: index to {np.round(vp * 1000, 1).tolist()} mm {hv}, contacts {c['index_03_r']}")
+        out["right_hook_via"] = pack(hs, local, G, dict(contacts=c, index=hv, anchor="rod", via_point=vp.tolist()))
     # the index holding the line on the seat: closed to the seat again
     local = [m.copy() for m in seat_local]
     out["right_hold"] = pack(hs, local, G, dict(anchor="rod"))
@@ -664,6 +838,26 @@ def solve_all(rig, rod, reel, spec, log=print):
     log(f"[grip] left butt: curls {curls}, thumb {th['err_mm']} mm")
     out["left_butt"] = pack(hl, local, Gb, dict(contacts=c, curls=curls, anchor="rod"))
 
+    # left hand round the blank ahead of the reel (grips.left_fore, the pump's lift: the coordinator, 2026-12-13):
+    # the left butt's wrap at ReelMount y + ahead_m, on the rod's own radius there (its meshes measured)
+    lf = spec.get("left_fore")
+    if lf:
+        fy = float(rod.points["ReelMount"][1] + lf["ahead_m"])
+        rf = lf.get("radius_m") or rod.radius_at(fy)
+        hf = HandSolver(rig, "l")
+        local = rig.pose()
+        for f, a_ in lf["pre_flex"].items():
+            hf.set_flex(local, f, a_)
+        Gf = wrap(hf, ob, local, fy, lf["palm_roll_deg"], lf["cross_deg"], rf, log=log, label="left fore")
+        for f in ("index", "middle", "ring", "pinky"):
+            hf.set_flex(local, f, [0, 0, 0])
+        curls = hf.curl(local, Gf, ob, ("index", "middle", "ring", "pinky"))
+        th = hf.thumb_to(local, Gf, np.array([0.004, fy + 0.03, rf + 0.0007]), ob)
+        relax(hf, local, Gf, ob, log=log, label='ob')
+        c = hf.contacts(local, Gf, ob)
+        log(f"[grip] left fore at y {fy:.3f} r {rf * 1000:.1f} mm: curls {curls}, thumb {th['err_mm']} mm")
+        out["left_fore"] = pack(hf, local, Gf, dict(contacts=c, curls=curls, anchor="rod"))
+
     # left hand on the crank knob: solved in the knob's frame at theta 0 (the reel and rod seen from it). The knob is
     # a paddle (flat faces +-Y, 10 mm thick, 22 mm along the arm, 30 mm long): the thumb on its back face, the index
     # crooked round its front face, the palm towards the reel, the fingers forwards and down
@@ -685,7 +879,8 @@ def solve_all(rig, rod, reel, spec, log=print):
         t_t = surface_point(obk, [tx, sf * 0.03, tz], [0.0, -sf, 0.0], ["reel_Knob"]) + np.array([0.0, sf * CONTACT, 0.0])
         i_t = surface_point(obk, [ix, -sf * 0.03, iz], [0.0, sf, 0.0], ["reel_Knob"]) -             np.array([0.0, sf * (CONTACT + k.get("index_gap", 0.0)), 0.0])
         Gk, pk = pinch(hl, local, obk, t_t, i_t, k["palm_dir"], k["finger_dir"],
-                       i_segs=("02", "03"), x_index=k.get("index_start", [40, 60, 30]), log=log, label="left knob")
+                       i_segs=("02", "03"), x_index=k.get("index_start", [40, 60, 30]), log=log, label="left knob",
+                       w_dir=tuple(k.get("w_dir", (0.6, 0.3))))
         curls = hl.curl(local, Gk, obk_all, ("middle", "ring", "pinky"))
         relax(hl, local, Gk, obk_all, log=None, fingers=('middle', 'ring', 'pinky'))
         # the pinch solver lands the pads 2-3 mm from its targets: each pad's closure set so it touches the knob
@@ -696,8 +891,24 @@ def solve_all(rig, rod, reel, spec, log=print):
                 for f_ in ("index", "thumb")]
         c = hl.contacts(local, Gk, obk_all)
         score = sum(max(0.0, abs(p_[2]) * 1000 - k.get("pad_ok_mm", 1.2)) for p_ in pads) * 3.0 +             max(0.0, -c["deepest"][0] - k.get("deepest_allow_mm", 0.9)) * 4.0 + sum(abs(p_[2]) * 1000 for p_ in pads) * 0.2
+        # where the pads touch along the knob (its frame's x; the free end at -x): pads squeezing the knob's end cap
+        # instead of its faces read as a pinch beside the knob (Codex on game round 39); pad_x_min [m, weight per mm]
+        on_x, on_y = [], []
+        for f_ in ("thumb", "index"):
+            P_, _ = hl.skin(local, Gk, hl.hand.seg_verts[f"{f_}_03_l"])
+            dd_, _ = obk.signed(P_, 0.03, ["reel_Knob"])
+            on_x.append(float(P_[int(np.argmin(dd_))][0]))
+            on_y.append(float(P_[int(np.argmin(dd_))][1]))
+        if k.get("pad_x_min"):
+            score += sum(max(0.0, k["pad_x_min"][0] - x_) * 1000 for x_ in on_x) * k["pad_x_min"][1]
+        # each pad on its own face (the thumb on thumb_face's side, the index on the other, at least pad_face[0] off
+        # the knob's middle plane): the pinch otherwise ended with both pads on one side or on the knob's edge
+        if k.get("pad_face"):
+            score += (max(0.0, k["pad_face"][0] - sf * on_y[0]) + max(0.0, k["pad_face"][0] + sf * on_y[1])) * 1000 *                 k["pad_face"][1]
         log(f"[grip] left knob at thumb ({tx}, {tz}) index ({ix}, {iz}): pads "
-            f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, deepest {c['deepest']}, score {score:.2f}")
+            f"{[round(p_[2] * 1000, 2) for p_ in pads]} mm, on the knob at x {[round(x_ * 1000, 1) for x_ in on_x]} "
+            f"y {[round(y_ * 1000, 1) for y_ in on_y]} mm, "
+            f"deepest {c['deepest']}, score {score:.2f}")
         if best is None or score < best[0]:
             best = (score, [m.copy() for m in local], Gk, pk, curls, c, t_t, i_t)
     _, local, Gk, pk, curls, c, t_t, i_t = best
@@ -740,7 +951,8 @@ def solve_all(rig, rod, reel, spec, log=print):
     t_t = surface_point(obd, [cen[0] - 0.04 * dirn[0], yr, cen[2] - 0.04 * dirn[2]], dirn, ["reel_DragKnob"]) - dirn * CONTACT
     i_t = surface_point(obd, [cen[0] + 0.04 * dirn[0], yr, cen[2] + 0.04 * dirn[2]], -dirn, ["reel_DragKnob"]) + dirn * CONTACT
     Gd, pd = pinch(hl, local, obd, t_t, i_t, dsp["palm_dir"], dsp["finger_dir"],
-                   x_index=dsp.get("index_start", [30, 40, 20]), log=log, label="left drag")
+                   x_index=dsp.get("index_start", [30, 40, 20]), log=log, label="left drag",
+                   w_dir=tuple(dsp.get("w_dir", (0.6, 0.3))))
     # the middle, ring and little fingers curled in front of the knob (the hand turns with the knob, past the rotor
     # and the bail, which stay), checked against the reel seen from the hand at every turn angle
     for f in ("middle", "ring", "pinky"):

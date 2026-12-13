@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Tsuri Tele Float 3 m · teleskop spławikowy (krótka)"
+Kind = 0
+CastMult = 1.091
+MaxLoad = 3.99
+ShockAbsorb = 0.196
+Action = 0.424
+Price = 90
+RequiredLevel = 1
+Description = "Krótki teleskop z przelotkami: spławik z pomostu, łatwy w transporcie. Ciężar wyrzutu 5–19 g."
+BlankColor = Color(0.05, 0.05, 0.055, 1)
+BlankFinish = 1
+WhipColor = Color(0.55, 0.07, 0.05, 1)
+FoamGrip = true
+Length = 3.0
+Model = "factory/rod_tsuri_tele_300"

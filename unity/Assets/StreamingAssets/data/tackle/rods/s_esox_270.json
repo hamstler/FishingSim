@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ironwood Esox 2,7 m · szczupakowy",
+ "Kind": 1,
+ "CastMult": 1.054,
+ "MaxLoad": 19.96,
+ "ShockAbsorb": 0.128,
+ "Action": 0.213,
+ "Price": 1025,
+ "RequiredLevel": 7,
+ "Description": "Twardy kij na duże szczupaki: ciężkie gumy, wahadłówki i spinnerbaity. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 20–80 g.",
+ "BlankColor": {
+  "R": 0.1,
+  "G": 0.1,
+  "B": 0.11,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.6,
+  "G": 0.6,
+  "B": 0.62,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 2.7,
+ "Model": "factory/rod_esox_270"
+}

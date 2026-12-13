@@ -25,3 +25,5 @@ SinkScale = 1.1
 SinkOffset = 0
 DepthScale = 1
 DepthOffset = 0
+Model = "factory/lure_craw_6"
+Colourway = "zielony"

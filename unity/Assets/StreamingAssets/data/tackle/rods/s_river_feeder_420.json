@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 4.2,
- "Model": "rods/feeder_ostoja",
+ "Model": "factory/rod_river_feeder_420",
  "ModelTint": {
   "R": 0.55,
   "G": 0.8,
