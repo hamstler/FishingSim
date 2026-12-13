@@ -695,11 +695,10 @@ namespace FishingSim.Game
         /// </summary>
         private void ShowModels(RodData? rod, ReelData? reel, LineData? line)
         {
-            string rodId = rod != null && rod.Model.Length > 0 ? rod.Model : "rods/float_ostoja";
-            string reelId = reel != null && reel.Model.Length > 0 ? reel.Model : "reels/small_hokuto";
-            // the angler's factory gear in the player's hands (FISHSIM_ANGLER_GEAR=factory)
-            if (AnglerMotion.FirstPersonGear)
-                (rodId, reelId) = (AnglerMotion.FactoryRodId, AnglerMotion.FactoryReelId);
+            // the item's own factory model; an item on a Meshy model (an old save's retired reel) shows the angler's
+            // factory pair; a factory model missing on disk gives way to the pair or a Meshy model (ShownGear)
+            string rodId = ShownGear.Rod(rod);
+            string reelId = ShownGear.Reel(reel);
             bool factoryRod = FactoryRod.Is(rodId);
             // a factory rod's sections are real length (its json); the Meshy rods' are stretched to the item's length
             float section = factoryRod && FactoryRod.Section(rodId) is { } realSection ? realSection : SectionLength(rod);
@@ -799,7 +798,7 @@ namespace FishingSim.Game
                 }
                 // The reel scales about the point where its foot meets the seat.
                 // the item's scale belongs to its own model: the factory gear put in its place is at its real size
-                float reelScale = !AnglerMotion.FirstPersonGear && reel != null && reel.ModelScale > 0.1f ? reel.ModelScale : 1f;
+                float reelScale = !FactoryReel.Is(reelId) && reel != null && reel.ModelScale > 0.1f && reel.Model == reelId ? reel.ModelScale : 1f;
                 _reelMount.Attach(_reelModel, reelScale);
                 _mountFoot = ReelMount.BuiltFoot;
                 _mountScale = 1f;
@@ -1799,8 +1798,8 @@ namespace FishingSim.Game
         private string? _waitRod, _waitReel;
 
         /// <summary>The rod's and the reel's model ids this rig wants (the shop's choice), loaded or not.</summary>
-        public string WantedRodModel => Rod != null && Rod.Model.Length > 0 ? Rod.Model : "rods/float_ostoja";
-        public string WantedReelModel => Reel != null && Reel.Model.Length > 0 ? Reel.Model : "reels/small_hokuto";
+        public string WantedRodModel => ShownGear.Rod(Rod);
+        public string WantedReelModel => ShownGear.Reel(Reel);
 
         /// <summary>Seconds both mouse buttons must be up after the cursor is captured before a click counts.</summary>
         private const float MouseArmSeconds = 0.15f;

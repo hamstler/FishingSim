@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 3,
- "Model": "rods/carp_ostoja",
+ "Model": "factory/rod_stalker_300",
  "ModelTint": {
   "R": 0.6,
   "G": 0.7,

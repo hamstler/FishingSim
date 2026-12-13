@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Bieg 14000 · z wolnym biegiem szpuli"
+DragMax = 10.0
+ReelSpeed = 4.25
+LineCapacity = 875.0
+Price = 680
+RequiredLevel = 6
+Description = "Kaminari Bieg 14000 (Project Precision), z wolnym biegiem szpuli: przełożenie 4,7:1, 102 cm żyłki na obrót korbki, hamulec do 10 kg, 875 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r057_kaminari_bieg_14000"
+ModelScale = 1.0

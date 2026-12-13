@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Leszcz Feeder 3,6 m · feeder (średnia)"
+Kind = 2
+CastMult = 1.173
+MaxLoad = 5.99
+ShockAbsorb = 0.331
+Action = 0.658
+Price = 330
+RequiredLevel = 2
+Description = "Spokojny feeder na leszcze z koszyka: miękki, wybacza błędy w holu. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 40–100 g."
+BlankColor = Color(0.16, 0.1, 0.05, 1)
+BlankFinish = 0
+WhipColor = Color(0.72, 0.58, 0.28, 1)
+FoamGrip = true
+Length = 3.6
+Model = "factory/rod_leszcz_feeder_360"

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ironwood Marker 3,6 m · markerówka",
+ "Kind": 3,
+ "CastMult": 1.235,
+ "MaxLoad": 12.47,
+ "ShockAbsorb": 0.129,
+ "Action": 0.216,
+ "Price": 680,
+ "RequiredLevel": 6,
+ "Description": "Szybka markerówka na plecionkę: czyta dno do 120 m. Wędka ma akcję szybką: pracuje górna część blanku.",
+ "BlankColor": {
+  "R": 0.16,
+  "G": 0.16,
+  "B": 0.17,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.95,
+  "G": 0.45,
+  "B": 0.1,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.6,
+ "Model": "factory/rod_marker_360"
+}

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Strøm Trotting 4,2 m · przepływanka (średnia)",
+ "Kind": 0,
+ "CastMult": 1.277,
+ "MaxLoad": 2.99,
+ "ShockAbsorb": 0.269,
+ "Action": 0.653,
+ "Price": 80,
+ "RequiredLevel": 1,
+ "Description": "Miękki kij do przepływanki z prądem: jazie, klenie i płocie. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 3–12 g.",
+ "BlankColor": {
+  "R": 0.16,
+  "G": 0.1,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.86,
+  "G": 0.82,
+  "B": 0.74,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 4.2,
+ "Model": "factory/rod_strom_420"
+}

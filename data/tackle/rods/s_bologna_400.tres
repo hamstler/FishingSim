@@ -18,4 +18,4 @@ BlankFinish = 3
 WhipColor = Color(0.42, 0.27, 0.14, 1)
 FoamGrip = false
 Length = 4
-Model = "rods/float_fjordline"
+Model = "factory/rod_bologna_400"

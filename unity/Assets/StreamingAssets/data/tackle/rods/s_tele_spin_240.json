@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Teleskop Spin 2,4 m · teleskopowy spinning (średnia)",
+ "Kind": 1,
+ "CastMult": 0.938,
+ "MaxLoad": 5.99,
+ "ShockAbsorb": 0.331,
+ "Action": 0.661,
+ "Price": 250,
+ "RequiredLevel": 2,
+ "Description": "Składany teleskop do plecaka: spinning zawsze pod ręką. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 10–30 g.",
+ "BlankColor": {
+  "R": 0.04,
+  "G": 0.04,
+  "B": 0.045,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 2.4,
+ "Model": "factory/rod_tele_spin_240"
+}

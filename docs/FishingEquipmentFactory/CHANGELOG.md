@@ -1,5 +1,19 @@
 # Changelog fabryki
 
+## Sklep na sprzęcie fabryki (2026-12-13, gałąź `claude/factory-shop`)
+
+- **Wędki:** 198 wędek z `rod_catalog` w sklepie.
+  - 81 dotychczasowych id zmienia tylko model, ich liczby zostają.
+  - 117 jest nowych, z `game_rod_data` katalogu.
+- **Kołowrotki:** 32 kołowrotki o stałej szpuli (`fr_*`, nóżka 1.3) zastępują 87 pozycji na modelach Meshy.
+  - Posiadane i założone stare kołowrotki przechodzą przy wczytaniu zapisu na najbliższe z fabryki (`RetiredGear`, `Profile.MigrateRetired`).
+  - Zestaw startowy: Ostoja Jesion 500.
+- **Pozycja w dłoni:** gra pokazuje model fabryki tej pozycji, nie stałą parę wędkarza. Para zostaje dla starych przedmiotów Meshy i jako zapas, gdy brak plików.
+- **Pamięć:** `ModelLibrary.Sweep` zwalnia nieużywane modele fabryki.
+- **Miniatury:** dołożone do atlasu sklepu (`render_factory_thumbnails.py`, `add_factory_thumbnails.py`).
+- **Testy smoke:** `gear` sprawdza każdą pozycję, `gearcast` robi trzy zestawy z zakupem i rzutem.
+- Szczegóły: UNITY_INTEGRATION, „Sklep: cała fabryka w grze”.
+
 ## Rodziny kołowrotków z katalogu, partia 3 (2026-12-10, gałąź `claude/reel-references-834a13`)
 
 - **12 nowych rozmiarów**, wszystkie przechodzą automatyczne progi (12 z 12):

@@ -18,5 +18,5 @@ BlankFinish = 1
 WhipColor = Color(0.55, 0.07, 0.05, 1)
 FoamGrip = true
 Length = 3.9
-Model = "rods/feeder_borealis"
+Model = "factory/rod_nordlys_390"
 TipColor = Color(0.95, 0.5, 0.12, 1)

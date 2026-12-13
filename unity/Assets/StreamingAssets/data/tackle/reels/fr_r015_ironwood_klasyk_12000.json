@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Ironwood Klasyk 12000 · z wolnym biegiem szpuli",
+ "DragMax": 9.0,
+ "ReelSpeed": 3.875,
+ "LineCapacity": 590.0,
+ "Price": 520,
+ "RequiredLevel": 5,
+ "Description": "Ironwood Klasyk 12000 (Project Precision), z wolnym biegiem szpuli: przełożenie 4,4:1, 93 cm żyłki na obrót korbki, hamulec do 9 kg, 590 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r015_ironwood_klasyk_12000",
+ "ModelScale": 1.0
+}

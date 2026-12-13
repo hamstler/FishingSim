@@ -124,6 +124,25 @@ namespace FishingSim.Game
         public Vector3? ReelPoint => _clipReel != null ? _clipReel.position : null;
         public Vector3? TipPoint => VisibleTip();
         public float KnobGapMm => _indexKnob < 0f ? _thumbKnob : _thumbKnob < 0f ? _indexKnob : Mathf.Min(_indexKnob, _thumbKnob);
+
+        /// <summary>
+        /// The smoke's grip numbers (mm, the solve's own: GripReport): the nearest right fingertip to the handle, how many
+        /// right fingers touch it, the right thumb's tip, the left index's pad and thumb off the knob (-1: no fingers).
+        /// </summary>
+        public (float RightTip, int Touching, float Thumb, float PinchIndex, float PinchThumb) GripNumbers()
+        {
+            if (_right == null || _right.Fingers.Length != 4)
+                return (-1f, 0, -1f, -1f, -1f);
+            float tip = float.MaxValue;
+            int touching = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                tip = Mathf.Min(tip, _tipGap[i]);
+                if (_right.Fingers[i].Touch)
+                    touching++;
+            }
+            return (tip, touching, _thumbGap, _pinchIndex, _pinchThumb);
+        }
         public Transform? Bone(string name) => ModelLibrary.Find(_model, name);
 
         /// <summary>The anglers by the water run their own cycle (cast, retrieve, sometimes a fish).</summary>

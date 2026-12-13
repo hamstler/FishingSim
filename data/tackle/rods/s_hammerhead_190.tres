@@ -18,4 +18,4 @@ BlankFinish = 2
 WhipColor = Color(0.06, 0.06, 0.06, 1)
 FoamGrip = true
 Length = 1.9
-Model = "rods/spin_ironwood"
+Model = "factory/rod_hammerhead_190"

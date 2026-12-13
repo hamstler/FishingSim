@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Ostoja Rozlewisko 60 · big pit, długi rzut, rozmiar 14000",
+ "DragMax": 12.0,
+ "ReelSpeed": 4.179,
+ "LineCapacity": 600.0,
+ "Price": 560,
+ "RequiredLevel": 5,
+ "Description": "Ostoja Rozlewisko 60 (Project Precision), big pit, długi rzut: przełożenie 4,5:1, 100 cm żyłki na obrót korbki, hamulec do 12 kg, 600 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r074_ostoja_rozlewisko_60",
+ "ModelScale": 1.0
+}

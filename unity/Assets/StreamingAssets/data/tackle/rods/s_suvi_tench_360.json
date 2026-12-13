@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Suvi Tench 3,6 m · linowy",
+ "Kind": 2,
+ "CastMult": 1.173,
+ "MaxLoad": 5.99,
+ "ShockAbsorb": 0.271,
+ "Action": 0.658,
+ "Price": 390,
+ "RequiredLevel": 3,
+ "Description": "Miękki kij specimen na liny przy trzcinach: pewny hol na cienkiej żyłce. Wędka ma akcję średnią: blank ugina się do połowy.",
+ "BlankColor": {
+  "R": 0.12,
+  "G": 0.08,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.6,
+  "B": 0.3,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 3.6,
+ "Model": "factory/rod_suvi_tench_360"
+}

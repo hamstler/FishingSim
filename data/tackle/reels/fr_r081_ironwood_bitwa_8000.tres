@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Bitwa 8000 · spinningowy z przednim hamulcem"
+DragMax = 13.6
+ReelSpeed = 3.814
+LineCapacity = 805.0
+Price = 970
+RequiredLevel = 7
+Description = "Ironwood Bitwa 8000 (Project Precision), spinningowy z przednim hamulcem: przełożenie 4,7:1, 92 cm żyłki na obrót korbki, hamulec do 13,6 kg, 805 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r081_ironwood_bitwa_8000"
+ModelScale = 1.0

@@ -127,8 +127,10 @@ namespace FishingSim.Game
                         case "hooks": yield return HookShots(); break;
                         case "angler": yield return AnglerShots(); break;
                         case "view3": yield return ViewShots(); break;
+                        case "gear": yield return GearCheck(); break;
+                        case "gearcast": yield return GearCast(); break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, gear, gearcast)");
                             ok = false;
                             break;
                     }
@@ -1002,7 +1004,8 @@ namespace FishingSim.Game
                 ("s_sztorm_600", "r_kaminari_longcast5000", "g_plecionka_010_zolta_fluo", 6f),
                 ("s_sztorm_600", "beben_sumowy", "g_plecionka_010_zielona", 6f),
             };
-            var handles = Tackle.Rods.Where(rod => !string.IsNullOrEmpty(rod.Model) && rod.Length > 0f)
+            // the Meshy handles (the factory rods: FISHSIM_SMOKE_ONLY=gear)
+            var handles = Tackle.Rods.Where(rod => rod.Model.StartsWith("rods/", StringComparison.Ordinal) && rod.Length > 0f)
                 .GroupBy(rod => rod.Model).Select(group => group.First())
                 .Select(rod => (rod.ItemId, "mlynek1000", "g_plecionka_012_pomaranczowa_fluo", rod.Length));
             foreach (var (rod, reel, line, length) in cases.Concat(handles).Distinct())
@@ -3603,7 +3606,8 @@ namespace FishingSim.Game
             foreach (var rodItem in Tackle.Rods)
             {
                 string series = rodItem.ItemId.Substring(0, rodItem.ItemId.LastIndexOf('_'));
-                if (!seen.Add(series) || rodItem.Model.Length == 0)
+                // the Meshy rods' studio (the factory rods: FISHSIM_SMOKE_ONLY=gear)
+                if (!seen.Add(series) || !rodItem.Model.StartsWith("rods/", StringComparison.Ordinal))
                     continue;
                 FishingSim.Data.RodData pick = rodItem;
                 foreach (var other in Tackle.Rods)

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Hokuto Kaze Perch 1,95 m · okoniowy (krótka)",
+ "Kind": 1,
+ "CastMult": 0.882,
+ "MaxLoad": 2.99,
+ "ShockAbsorb": 0.127,
+ "Action": 0.208,
+ "Price": 300,
+ "RequiredLevel": 3,
+ "Description": "Szybki ultralight na okonie: mikrogumki i małe obrotówki. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 2–8 g.",
+ "BlankColor": {
+  "R": 0.24,
+  "G": 0.3,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.86,
+  "G": 0.82,
+  "B": 0.74,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 1.95,
+ "Model": "factory/rod_kaze_195"
+}

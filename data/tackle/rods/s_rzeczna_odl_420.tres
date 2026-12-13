@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Rzeczna Odległościówka 4,2 m · odległościówka (średnia)"
+Kind = 0
+CastMult = 1.313
+MaxLoad = 3.99
+ShockAbsorb = 0.255
+Action = 0.421
+Price = 170
+RequiredLevel = 1
+Description = "Odległościówka na rzekę i duże jeziora: przelotowy i wagglery. Ciężar wyrzutu 10–30 g."
+BlankColor = Color(0.06, 0.1, 0.06, 1)
+BlankFinish = 0
+WhipColor = Color(0.72, 0.58, 0.28, 1)
+FoamGrip = false
+Length = 4.2
+Model = "factory/rod_rzeczna_odl_420"

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Sora Pellet Waggler 4,2 m · pellet waggler (długa)",
+ "Kind": 0,
+ "CastMult": 1.345,
+ "MaxLoad": 4.99,
+ "ShockAbsorb": 0.127,
+ "Action": 0.211,
+ "Price": 470,
+ "RequiredLevel": 4,
+ "Description": "Szybki match do pellet wagglera: celny rzut i krótki hol karpi. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 8–25 g.",
+ "BlankColor": {
+  "R": 0.04,
+  "G": 0.04,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "BlankFinish": 6,
+ "WhipColor": {
+  "R": 0.55,
+  "G": 0.07,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 4.2,
+ "Model": "factory/rod_sora_match_420"
+}

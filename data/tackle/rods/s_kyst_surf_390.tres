@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Kyst Surf 3,9 m · surf (krótka)"
+Kind = 2
+CastMult = 1.259
+MaxLoad = 12.47
+ShockAbsorb = 0.196
+Action = 0.426
+Price = 470
+RequiredLevel = 5
+Description = "Surf na spokojniejsze plaże i zatoki: płastugi i węgorze. Ciężar wyrzutu 80–175 g."
+BlankColor = Color(0.8, 0.82, 0.84, 1)
+BlankFinish = 0
+WhipColor = Color(0.05, 0.1, 0.2, 1)
+FoamGrip = true
+Length = 3.9
+Model = "factory/rod_kyst_surf_390"

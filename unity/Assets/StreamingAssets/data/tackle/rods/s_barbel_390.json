@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 3.9,
- "Model": "rods/feeder_ironwood",
+ "Model": "factory/rod_barbel_390",
  "ModelTint": {
   "R": 1.0,
   "G": 0.85,

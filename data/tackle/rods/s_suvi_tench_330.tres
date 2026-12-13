@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Suvi Tench 3,3 m · linowy"
+Kind = 2
+CastMult = 1.118
+MaxLoad = 5.99
+ShockAbsorb = 0.271
+Action = 0.661
+Price = 340
+RequiredLevel = 3
+Description = "Miękki kij specimen na liny przy trzcinach: pewny hol na cienkiej żyłce. Wędka ma akcję średnią: blank ugina się do połowy."
+BlankColor = Color(0.12, 0.08, 0.05, 1)
+BlankFinish = 0
+WhipColor = Color(0.74, 0.6, 0.3, 1)
+FoamGrip = false
+Length = 3.3
+Model = "factory/rod_suvi_tench_330"

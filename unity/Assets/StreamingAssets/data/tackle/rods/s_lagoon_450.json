@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 4.5,
- "Model": "rods/float_fjordline",
+ "Model": "factory/rod_lagoon_450",
  "ModelTint": {
   "R": 0.55,
   "G": 0.85,

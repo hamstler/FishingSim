@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Mizu Area 1,8 m · trout area (krótka)"
+Kind = 1
+CastMult = 0.843
+MaxLoad = 2.0
+ShockAbsorb = 0.13
+Action = 0.218
+Price = 240
+RequiredLevel = 2
+Description = "Bardzo lekki kij na pstrągi w łowiskach specjalnych: mikro wahadłówki 0,5–3 g, pełna szczytówka. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 0,5–3 g."
+BlankColor = Color(0.62, 0.66, 0.7, 1)
+BlankFinish = 0
+WhipColor = Color(0.1, 0.12, 0.16, 1)
+FoamGrip = false
+Length = 1.8
+Model = "factory/rod_mizu_area_180"

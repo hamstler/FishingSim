@@ -76,9 +76,55 @@ namespace FishingSim.Game
         }
     }
 
+    /// <summary>
+    /// The model shown for an item (Project Precision since 2026-12-13: the shop sells the factory's rods and reels, the
+    /// Meshy models stay only as the fallback). An item's own factory model is shown; a factory model whose file is
+    /// missing (a checkout without tools/unity/factory_gear.py --models, e.g. CI) gives way to the angler's factory pair,
+    /// else to a Meshy model of the item's kind; an item still on a Meshy model (an old save's retired item) shows the
+    /// factory pair in the hands (AnglerMotion.FirstPersonGear), unless a smoke asks for the items' own models.
+    /// </summary>
+    public static class ShownGear
+    {
+        public const string MeshyRod = "rods/float_ostoja", MeshyReel = "reels/small_hokuto";
+
+        private static readonly Dictionary<string, bool> Present = new();
+
+        /// <summary>The model's file is in StreamingAssets/Models (read once per id).</summary>
+        public static bool Has(string id)
+        {
+            if (!Present.TryGetValue(id, out bool has))
+                Present[id] = has = System.IO.File.Exists(ModelLibrary.FileOf(id));
+            return has;
+        }
+
+        private static string MeshyRodOf(RodData? rod) => rod?.Kind switch
+        {
+            RodKind.Spinning => "rods/spin_kaminari",
+            RodKind.Bottom => "rods/feeder_ostoja",
+            RodKind.Carp => "rods/carp_ostoja",
+            _ => MeshyRod,
+        };
+
+        public static string Rod(RodData? rod)
+        {
+            string id = rod != null && rod.Model.Length > 0 ? rod.Model : MeshyRod;
+            if (FactoryRod.Is(id))
+                return Has(id) ? id : AnglerMotion.FactoryGear ? AnglerMotion.FactoryRodId : MeshyRodOf(rod);
+            return AnglerMotion.FirstPersonGear ? AnglerMotion.FactoryRodId : id;
+        }
+
+        public static string Reel(ReelData? reel)
+        {
+            string id = reel != null && reel.Model.Length > 0 ? reel.Model : MeshyReel;
+            if (FactoryReel.Is(id))
+                return Has(id) ? id : AnglerMotion.FactoryGear ? AnglerMotion.FactoryReelId : MeshyReel;
+            return AnglerMotion.FirstPersonGear ? AnglerMotion.FactoryReelId : id;
+        }
+    }
+
     public static class FactoryReel
     {
-        public static bool Is(string? id) => id != null && id.StartsWith("factory/", StringComparison.Ordinal);
+        public static bool Is(string? id) => id != null && id.StartsWith("factory/", StringComparison.Ordinal) && !FactoryRod.Is(id);
 
         [Serializable]
         internal sealed class Frame
@@ -166,8 +212,15 @@ namespace FishingSim.Game
         /// <summary>The generator's frame to the model's (Unity's x flip, as the Meshy reels' json).</summary>
         private static Vector3 M(float[]? a) => a is { Length: 3 } ? new Vector3(-a[0], a[1], a[2]) : Vector3.zero;
 
-        internal static Frame? FrameOf(string id) =>
-            ModelLibrary.Json(id) is { } json ? JsonUtility.FromJson<Frame>(json).Normalised() : null;
+        private static readonly Dictionary<string, Frame?> Frames = new();
+
+        /// <summary>The reel's json, read once per id.</summary>
+        internal static Frame? FrameOf(string id)
+        {
+            if (!Frames.TryGetValue(id, out var frame))
+                Frames[id] = frame = ModelLibrary.Json(id) is { } json ? JsonUtility.FromJson<Frame>(json).Normalised() : null;
+            return frame;
+        }
 
         internal readonly struct Rig
         {

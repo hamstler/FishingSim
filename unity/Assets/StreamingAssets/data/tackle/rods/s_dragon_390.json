@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 3.9,
- "Model": "rods/carp_kaminari",
+ "Model": "factory/rod_dragon_390",
  "ModelTint": {
   "R": 0.95,
   "G": 0.45,

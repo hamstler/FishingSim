@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Fjordline Wolny Bieg ABF-500 · z wolnym biegiem szpuli",
+ "DragMax": 2.7,
+ "ReelSpeed": 2.487,
+ "LineCapacity": 45.0,
+ "Price": 70,
+ "RequiredLevel": 1,
+ "Description": "Fjordline Wolny Bieg ABF-500 (Project Precision), z wolnym biegiem szpuli: przełożenie 5:1, 60 cm żyłki na obrót korbki, hamulec do 2,7 kg, 45 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r094_fjordline_wolny_bieg_abf_500",
+ "ModelScale": 1.0
+}

@@ -151,3 +151,44 @@ Plan podpięcia (po akceptacji wyglądu):
     Skutek uboczny: woda z bliska jest jaśniejsza, a dno znika wcześniej niż przedtem;
   - „robak przy łuku" okazał się fałszywym alarmem: dendrobena (`worm`) jest z założenia zakładana za głowę
     (head_twice); rosówka (`rosowka`, nawleczona) na hak5 i aberdeen #8 kryje trzonek.
+
+## Sklep: cała fabryka w grze (2026-12-13, gałąź `claude/factory-shop`)
+
+- **Skąd modele.** `tools/unity/factory_gear.py --models` kopiuje do `StreamingAssets/Models/factory` (katalog w `.gitignore`, więc modele nie trafiają do historii git):
+  - 198 wędek z `X:/Gra/equipment-factory-builds/rod_catalog` (sam model główny `<id>.glb` + json; wspólne obrazy do `Models/textures`);
+  - kołowrotki z `family_stem13/game` (29, nóżka 1.3) i `family_b_stem13/game` (3× R097 Borealis Szron, przebudowane z nóżką 1.3).
+  - (P) Para z klipów wędkarza (`rod_raiden_270`, `reel_r001_hokuto_szczyt_c2500s`) nie jest nadpisywana: klipy rozwiązano na tych plikach co do milimetra. Ich pozycje sklepu pokazują wersję, którą gra już ma.
+- **Pozycje sklepu** (`--items`, pisze i `.tres`, i `.json`, bo `build_local.ps1` bez `-SkipConvert` przelicza json z `.tres`):
+  - 81 dotychczasowych wędek `s_*` zachowuje swoje liczby (balans gry) i zmienia tylko `Model` na `factory/rod_<seria>_<cm>` (każde id ma swój odpowiednik w katalogu 1:1, więc wędki nie wymagają migracji);
+  - 117 nowych wędek `s_*` z `game_rod_data` katalogu (D); cena i poziom (P): mediana trzech najbliższych dotychczasowych wędek tego samego rodzaju (log udźwigu + 0,8 log długości) × mnożnik marki;
+  - kołowrotki `fr_<rid>`: nazwa z `kolowrotki_100.csv` (D, marki wymyślone), hamulec, przełożenie i pojemność z wiersza katalogu (D); `ReelSpeed` = cm żyłki na obrót / 24 (W: gra liczy obrót korbki jako `ReelSpeed` × 0,24 m); pojemność = metry żyłki 0,25 mm przeliczone z wiersza katalogu (lb → mm: 0,09·√lb) (W), a gdy wiersz jej nie podaje, pojemność kołowrotka o najbliższej średnicy szpuli (P); cena (W) z dopasowania log-liniowego cen wycofanych kołowrotków do log hamulca i log pojemności × marka, poziom z ceny tym samym sposobem.
+- **Wycofane z Meshy** (decyzja użytkownika z 2026-12-09):
+  - 87 kołowrotków (`r_*` oraz `mlynek1000`, `beben_sumowy`, `fjordline_freespool6000`) znika ze sklepu (`Profile.Reels`: tylko `fr_*` i `r_kaminari_raiden_3000`). Ich json zostaje, więc stare zapisy dalej się czytają.
+  - `RetiredGear.Reels` (wygenerowany) mapuje każdy wycofany na najbliższy w hamulcu i pojemności `fr_*`. `Profile.Upgrade` → `MigrateRetired` przy każdym wczytaniu zamienia posiadane i założone.
+  - Zestaw startowy: kołowrotek `fr_r070_ostoja_jesion_500` (35 zł, Lv1, hamulec 3 kg), wędka `s_jesion_240` jest już na modelu fabryki.
+- **Co pokazuje gra** (`ShownGear` w FactoryReel.cs):
+  - pozycja z modelem fabryki: jej własny model w dłoni, na podpórce i w podglądzie sklepu;
+  - pozycja z modelem Meshy: para wędkarza (jak dotąd);
+  - brak pliku fabryki (np. build CI, który kopiuje tylko `assets/models`): para wędkarza albo model Meshy rodzaju wędki.
+- **Pamięć.** `ModelLibrary.Sweep` co 5 s zwalnia modele fabryki, których nikt nie trzyma i o które nikt nie prosił od 20 s (szablon, siatki, materiały i obrazy przez `GltfImport.Dispose`). Zostają: wędka i kołowrotek w dłoni oraz sprzęt wędkarzy NPC. Sklep ładuje model dopiero, gdy pozycja jest oglądana. `FactoryReel.FrameOf` czyta json raz.
+- **Miniatury.** `tools/unity/render_factory_thumbnails.py` (Blender, to samo studio co miniatury Meshy; kołowrotki z wykończeniami z nazw siatek jak `FactoryReel.FinishOf`) → `tools/unity/add_factory_thumbnails.py` dokłada je do atlasu `Inventory/gear.png` pod kluczami `factory/<id>`; `GameRoot.InventoryIcon` szuka najpierw miniatury modelu fabryki.
+- **Paczka wydania.** `Models/factory` i `Models/textures` idą do `czesc2` (z budynkami i rybami); czesc1 miał już 1,3 GB w 0.19.
+- **Sklep.** Filtr rozmiaru kołowrotków czyta rozmiar jak `SpoolCapacity.SizeFromName` (także „C2500S”, „ABF-500”). Kołowrotki fabryki z jednego wiersza katalogu są jedną kartą z rozmiarami do wyboru, jak serie Meshy.
+- **Kontrola.** `FISHSIM_SMOKE_ONLY=gear` (Smoke.Gear.cs) bierze do ręki każdą pozycję sklepu i sprawdza:
+  - wczytanie modelu fabryki;
+  - LOD-y kołowrotka;
+  - długość wędki względem `RodData.Length`;
+  - skalę kołowrotka;
+  - korbkę po LEWEJ;
+  - chwyt: palce prawej dłoni na rękojeści i lewa dłoń na gałce, limit 0,5 mm (odstępy ze znakiem, ujemny = opuszka wciśnięta w powierzchnię).
+- **Wynik** (build Unity 6000.6.4f1 na tej gałęzi, 2026-12-13, `FISHSIM_SMOKE_ONLY=gear,gearcast,inventory`, pełny smoke: SMOKE OK):
+  - (W) 230 z 230 pozycji: model fabryki się wczytuje; kołowrotki mają 3 LOD-y i skalę 1,000 (najdłuższy wymiar 95–242 mm); korbka po LEWEJ (8–23 mm w lewo od środka kołowrotka w oku gracza); długość wędek zgodna z `RodData.Length` (±3 cm).
+  - (W) Chwyt: najbliższa opuszka prawej dłoni 0,0–0,4 mm od rękojeści (3 palce w styku), opuszka palca wskazującego lewej dłoni 0,0 mm od gałki na każdym kołowrotku.
+  - (W) Kciuk prawej dłoni ma −3 mm (wchodzi w rękojeść). Tak samo jest na parze Raiden w buildach angler-game, więc to cecha pozy, nie nowego sprzętu.
+  - (W) Pamięć: po 231 pozycjach w pamięci zostają 4 modele fabryki (229 zwolnionych); przydzielona pamięć 1975 → 2167 MB, płasko od ok. 80. pozycji.
+  - (W) Trzy zestawy kupione w sklepie i rzucone: spławik (s_bologna_400 + Hokuto Szczyt 1000, robak) 17,8 m; spinning (s_esox_270 + Ironwood Bitwa 1000, obrotówka) 24,0 m; grunt (s_barbel_360 + Fjordline Strzała 4000, koszyczek) 41,8 m.
+  - (W) Rozmiar buildu Windows: 4881 MB (angler-game 0.22.1) → 5822 MB (+941 MB; `Models/factory` 896 MB).
+- **Ograniczenie widoku z trzeciej osoby:** ciało świata (klawisz C, cienie, inne kamery) gra klipy na ich własnej parze Raiden + Hokuto C2500S, bo klipy rozwiązano tylko na niej. Z pierwszej osoby gracz trzyma kupiony sprzęt, z trzeciej widać parę z klipów. Do zrobienia po stronie angler-game.
+- **Nie zrobione:**
+  - (P) Kołowrotki multiplikatorowe, centrepiny, spincasty, podlodowe inline i jiggery z katalogu nie są w sklepie: `FactoryReel.Assemble` umie złożyć tylko kołowrotek o stałej szpuli (Rotor/Bail/Spool/Crank), a gra montuje kołowrotek tylko pod wędką.
+  - Przynęty z fabryki to etap 2.

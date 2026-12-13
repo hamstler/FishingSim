@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Rakieta Spod 3,6 m · spodówka",
+ "Kind": 3,
+ "CastMult": 1.237,
+ "MaxLoad": 12.47,
+ "ShockAbsorb": 0.185,
+ "Action": 0.203,
+ "Price": 490,
+ "RequiredLevel": 5,
+ "Description": "Mocny kij do rakiet zanętowych w rozsądnej cenie. Wędka ma akcję szybką: pracuje górna część blanku.",
+ "BlankColor": {
+  "R": 0.06,
+  "G": 0.06,
+  "B": 0.06,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.95,
+  "G": 0.85,
+  "B": 0.2,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.6,
+ "Model": "factory/rod_rakieta_360"
+}
