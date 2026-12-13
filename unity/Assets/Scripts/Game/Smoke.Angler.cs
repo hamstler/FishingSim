@@ -830,92 +830,316 @@ namespace FishingSim.Game
             while (Time.realtimeSinceStartup - since < 120f && (AnglerMotion.PlayerWorld == null
                    || !ModelLibrary.Has(Rod.WantedRodModel) || !ModelLibrary.Has(Rod.WantedReelModel)))
                 yield return null;
-            if (AnglerMotion.PlayerWorld == null)
+            var world = AnglerMotion.PlayerWorld;
+            var first = AnglerMotion.PlayerFirst;
+            if (world == null || first == null)
             {
-                Debug.Log($"SMOKE FAIL view3: no world body (present {AnglerMotion.Present}, ready {AnglerMotion.Ready})");
+                Debug.Log($"SMOKE FAIL view3: no player bodies (world {world != null}, first {first != null}, present {AnglerMotion.Present}, ready {AnglerMotion.Ready})");
                 _partFailed = true;
                 yield break;
             }
-            Rod.ApplyTackle();
-            Day.SetWeatherNow(Core.Weather.Clear);
-            Day.Hour = 12f;
-            Day.Apply();
-            Rod.Reset();
-            Player.Place(Player.World.Lake.StartPoint, 180f);
-            Player.Look(180f, 8f);
-            for (int i = 0; i < 30; i++)
-                yield return null;
-            yield return AnglerShot("view_1p_hold");
-            Player.SetThirdPerson(true);
-            for (int i = 0; i < 30; i++)
-                yield return null;
-            bool took = Player.ThirdCamera != null && Player.ThirdCamera.enabled && !Player.Camera.enabled && Camera.main == Player.ThirdCamera;
-            Debug.Log($"SMOKE view3: third person {(took ? "on" : "NOT on")}, camera {Player.ThirdCamera?.transform.position}, eyes {Player.Camera.transform.position}");
-            if (!took)
+            void Fail(string what)
+            {
+                Debug.Log("SMOKE FAIL view3: " + what);
                 _partFailed = true;
-            yield return AnglerShot("view_3p_hold");
-
-            // the cast from behind
-            Rod.SmokeCharge = true;
-            float held = 0f;
-            while (held < 0.8f) { held += Time.deltaTime; yield return null; }
-            yield return AnglerShot("view_3p_cast_back");
-            Rod.SmokeCharge = false;
-            float w = 0f;
-            while (!Rod.Swinging && w < 0.5f) { w += Time.deltaTime; yield return null; }
-            w = 0f;
-            while (w < 0.15f) { w += Time.deltaTime; yield return null; }
-            yield return AnglerShot("view_3p_cast_stroke");
-            w = 0f;
-            while (Rod.State is RodState.Charging or RodState.Flying && w < 6f) { w += Time.deltaTime; yield return null; }
-            for (int i = 0; i < 20; i++)
-                yield return null;
-            Debug.Log($"SMOKE view3 cast: state {Rod.State}, line {Rod.LineOut:0.0} m");
-            yield return AnglerShot("view_3p_cast_landed");
-
-            // reeling
-            Rod.SmokeReel = true;
-            w = 0f;
-            while (w < 0.8f) { w += Time.deltaTime; yield return null; }
-            yield return AnglerShot("view_3p_reel");
-            Rod.SmokeReel = false;
-
-            // the bite, the strike and the fight
-            Rod.SmokeBiteNow();
-            w = 0f;
-            while (Rod.State != RodState.Bite && w < 40f)
-            {
-                if (Rod.State == RodState.Waiting)
-                    Rod.SmokeBiteNow();
-                w += Time.unscaledDeltaTime;
-                yield return null;
             }
-            if (Rod.State == RodState.Bite)
+            IEnumerator Wait(float seconds)
             {
-                Rod.SmokeStrike();
+                float w = 0f;
+                while (w < seconds) { w += Time.deltaTime; yield return null; }
+            }
+            // in a camera's frame, with a margin (the viewport's 0-1 square, in front of the camera)
+            static bool InFrame(Camera cam, Vector3? p, float margin = 0.02f)
+            {
+                if (p is not { } q)
+                    return false;
+                var v = cam.WorldToViewportPoint(q);
+                return v.z > 0.05f && v.x > margin && v.x < 1f - margin && v.y > margin && v.y < 1f - margin;
+            }
+            static string Vp(Camera cam, Vector3? p) => p is { } q ? cam.WorldToViewportPoint(q).ToString("0.00") : "none";
+
+            // the line each frame as the scene's main camera draws it: does it leave that camera's rod's tip?
+            float worstGap = 0f;
+            int lineFrames = 0, twinWrong = 0;
+            bool watching = false;
+            void OnCam(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+            {
+                if (!watching || cam != Camera.main || Rod.LineShown is not { } shown)
+                    return;
+                bool third = Player.ThirdPerson;
+                var tip = third ? world.TipPoint : Rod.TipPoint;
+                if (tip is not { } t)
+                    return;
+                lineFrames++;
+                worstGap = Mathf.Max(worstGap, Vector3.Distance(shown.Start, t));
+                if (shown.Twin != third)
+                    twinWrong++;
+            }
+            IEnumerator CheckLine(string where)
+            {
+                worstGap = 0f;
+                lineFrames = twinWrong = 0;
+                watching = true;
+                for (int i = 0; i < 12; i++)
+                    yield return null;
+                watching = false;
+                Debug.Log($"SMOKE view3 line {where}: start {worstGap * 1000f:0.0} mm from the tip the camera sees (worst of {lineFrames} frames), wrong rod {twinWrong}");
+                if (lineFrames == 0 || worstGap > 0.02f || twinWrong > 0)
+                    Fail($"the line in {where} leaves {worstGap * 1000f:0} mm from the visible tip ({lineFrames} frames, wrong rod {twinWrong})");
+            }
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnCam;
+            try
+            {
+                Rod.ApplyTackle();
+                Day.SetWeatherNow(Core.Weather.Clear);
+                Day.Hour = 12f;
+                Day.Apply();
+                Rod.Reset();
+                Player.Place(Player.World.Lake.StartPoint, 180f);
+                Player.Look(180f, 8f);
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                yield return AnglerShot("view_1p_hold");
+
+                // 1. first person, charging to full: the hands and the reel stay in the frame; the power holds at full
+                Rod.SmokeCharge = true;
+                yield return Wait(1.5f);
+                var eye = Player.Camera;
+                bool handsIn = InFrame(eye, first.RightHandPoint) && InFrame(eye, first.LeftHandPoint, 0f);
+                Debug.Log($"SMOKE view3 1p charge: power {Rod.CastPower:0.00}, right hand {Vp(eye, first.RightHandPoint)}, left {Vp(eye, first.LeftHandPoint)}");
+                yield return AnglerShot("view_1p_charge_full");
+                yield return Wait(0.6f);
+                if (!handsIn)
+                    Fail("first person at a full charge: a hand left the frame");
+                if (Rod.CastPower < 0.99f)
+                    Fail($"the cast power fell back while held ({Rod.CastPower:0.00} after 2.1 s)");
+                Rod.SmokeCharge = false;
+                float ws = 0f;
+                while (!Rod.Swinging && ws < 0.5f) { ws += Time.deltaTime; yield return null; }
+                yield return Wait(0.06f);
+                yield return AnglerShot("view_1p_cast_swing");
+                float w0 = 0f;
+                while (Rod.State is RodState.Charging or RodState.Flying && w0 < 8f) { w0 += Time.deltaTime; yield return null; }
+                yield return Wait(0.5f);
+                Debug.Log($"SMOKE view3 1p cast: state {Rod.State}, line {Rod.LineOut:0.0} m");
+                yield return CheckLine("first person after the cast");
+                yield return AnglerShot("view_1p_waiting");
+
+                // 2. the left hand on the knob while waiting, also after reeling stopped at any angle
+                Rod.SmokeReel = true;
+                yield return Wait(0.37f);
+                Rod.SmokeReel = false;
+                float stopped = Rod.CrankAngle;
+                yield return Wait(1.6f);
+                bool leftIn = InFrame(eye, first.LeftHandPoint);
+                Debug.Log($"SMOKE view3 1p waiting: crank {stopped:0.00} -> {Rod.CrankAngle:0.00} rad, left hand {Vp(eye, first.LeftHandPoint)}, fingers {first.KnobGapMm:0} mm from the knob");
+                yield return AnglerShot("view_1p_waiting_knob");
+                if (!leftIn || first.KnobGapMm > 45f)
+                    Fail($"first person waiting: the left hand off the knob or out of the frame ({first.KnobGapMm:0} mm)");
+
+                // 2b. at rest the fingers stand still on the handle and the knob (the user on 0.22.1: they trembled):
+                // the fingertips over 3 s, the right hand's in the rod's frame, the left hand's from the knob
+                var tips = new Vector3[12];
+                var firstTips = new Vector3[12];
+                int tipCount = 0, rightCount = first.RightTipCount;
+                float worstTip = 0f;
+                yield return Wait(0.6f);
+                for (float t3 = 0f; t3 < 3f; t3 += Time.deltaTime)
+                {
+                    var frame = Rod.Frame!;
+                    var knobNow = Rod.GripLeft.position;
+                    int n = first.FingerTips(tips);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var local = Quaternion.Inverse(frame.rotation) * (tips[i] - (i < rightCount ? frame.position : knobNow));
+                        if (tipCount == 0)
+                            firstTips[i] = local;
+                        else
+                            worstTip = Mathf.Max(worstTip, Vector3.Distance(local, firstTips[i]));
+                    }
+                    tipCount = n;
+                    yield return null;
+                }
+                Debug.Log($"SMOKE view3 1p rest: fingertips moved at most {worstTip * 1000f:0.00} mm on the gear in 3 s ({tipCount} tips)");
+                if (tipCount == 0 || worstTip > 0.001f)
+                    Fail($"first person at rest: the fingertips move {worstTip * 1000f:0.0} mm on the gear (limit 1 mm)");
+
+                // 3. third person: the camera over the right shoulder, the hands and the reel in its frame, the line from
+                // the world body's tip
+                Player.SetThirdPerson(true);
+                yield return Wait(0.5f);
+                var third = Player.ThirdCamera;
+                bool took = third != null && third.enabled && !Player.Camera.enabled && Camera.main == third;
+                Debug.Log($"SMOKE view3: third person {(took ? "on" : "NOT on")}, camera {third?.transform.position}, eyes {Player.Camera.transform.position}");
+                if (!took || third == null)
+                {
+                    Fail("third person did not take over");
+                    yield break;
+                }
+                bool framed = InFrame(third, world.RightHandPoint) && InFrame(third, world.LeftHandPoint) && InFrame(third, world.ReelPoint);
+                Debug.Log($"SMOKE view3 3p frame: right hand {Vp(third, world.RightHandPoint)}, left {Vp(third, world.LeftHandPoint)}, reel {Vp(third, world.ReelPoint)}");
+                if (!framed)
+                    Fail("third person: the hands or the reel out of the frame");
+                yield return CheckLine("third person waiting");
+                yield return AnglerShot("view_3p_waiting");
+                // the camera goes round the angler; he stays turned to his float
+                float bodyYaw = Player.transform.eulerAngles.y;
+                var orbit = Player.Orbit;
+                Player.SetOrbit(orbit.x + 70f, orbit.y);
+                yield return Wait(0.6f);
+                float turned = Mathf.Abs(Mathf.DeltaAngle(bodyYaw, Player.transform.eulerAngles.y));
+                Debug.Log($"SMOKE view3 3p orbit: camera +70 deg, the body turned {turned:0.0} deg");
+                if (turned > 1f)
+                    Fail($"the orbit turned the angler while he fishes ({turned:0} deg)");
+                yield return AnglerShot("view_3p_orbit");
+                Player.SetOrbit(orbit.x, orbit.y);
+                yield return Wait(0.4f);
+
+                // 4. the fight in third person, then back to first person in it
+                Rod.SmokeBiteNow();
+                float w = 0f;
+                while (Rod.State != RodState.Bite && w < 40f)
+                {
+                    if (Rod.State == RodState.Waiting)
+                        Rod.SmokeBiteNow();
+                    w += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                if (Rod.State == RodState.Bite)
+                {
+                    Rod.SmokeStrike();
+                    yield return Wait(1f);
+                    yield return CheckLine("third person in the fight");
+                    yield return AnglerShot("view_3p_fight");
+                    Rod.SmokeReel = true;
+                    w = 0f;
+                    while (w < 1f && Rod.State == RodState.Fight) { w += Time.deltaTime; yield return null; }
+                    yield return AnglerShot("view_3p_fight_reel");
+                    Player.SetThirdPerson(false);
+                    yield return Wait(0.3f);
+                    bool back = Player.Camera.enabled && Camera.main == Player.Camera && !third.enabled;
+                    Debug.Log($"SMOKE view3: back to first person {(back ? "ok" : "FAILED")}, state {Rod.State}");
+                    if (!back)
+                        Fail("first person did not come back");
+                    if (Rod.State == RodState.Fight)
+                        yield return CheckLine("first person in the fight");
+                    yield return AnglerShot("view_1p_fight_reel");
+                    Rod.SmokeReel = false;
+                }
+                else
+                    Fail($"no bite for the fight ({Rod.State})");
+
+                // 5. walking in third person: the legs step (forward, back, running)
+                Rod.Reset();
+                Player.Place(Player.World.Lake.StartPoint, 0f);
+                Player.SetThirdPerson(true);
+                yield return Wait(0.5f);
+                var thigh = world.Bone("thigh_l");
+                var calf = world.Bone("calf_l");
+                IEnumerator WalkTest(string name, Vector3 local, float speed)
+                {
+                    float swing = 0f, bend = 0f, t = 0f, gap = 0f;
+                    var stand = thigh != null ? thigh.localRotation : Quaternion.identity;
+                    var standCalf = calf != null ? calf.localRotation : Quaternion.identity;
+                    bool shot = false;
+                    while (t < 1.8f)
+                    {
+                        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                        Player.Walk(Player.transform.rotation * local * (speed * dt), dt);
+                        t += Time.deltaTime;
+                        yield return null;
+                        if (thigh != null)
+                            swing = Mathf.Max(swing, Quaternion.Angle(stand, thigh.localRotation));
+                        if (calf != null)
+                            bend = Mathf.Max(bend, Quaternion.Angle(standCalf, calf.localRotation));
+                        gap = Mathf.Max(gap, world.RodGripGapMm);
+                        if (!shot && t > 1.1f)
+                        {
+                            shot = true;
+                            yield return AnglerShot("view_3p_" + name);
+                        }
+                    }
+                    Debug.Log($"SMOKE view3 {name}: thigh swung {swing:0} deg, knee {bend:0} deg, walk weight {world.GaitWeight:0.00}, the rod's handle {gap:0.0} mm from the hand at most");
+                    if (world.RodGripGapMm < 0f || gap > 5f)
+                        Fail($"{name}: the rod does not go with the right hand ({gap:0.0} mm, limit 5)");
+                    if (swing < 12f || world.GaitWeight < 0.9f)
+                        Fail($"{name}: the legs do not step (thigh {swing:0} deg, weight {world.GaitWeight:0.00})");
+                    yield return Wait(0.6f);
+                }
+                yield return WalkTest("walk", Vector3.forward, 2.3f);
+                yield return WalkTest("walk_back", Vector3.back, 2.3f);
+                yield return WalkTest("run", Vector3.forward, 4.6f);
+                yield return Wait(0.6f);
+                Debug.Log($"SMOKE view3 stand: walk weight {world.GaitWeight:0.00}");
+                if (world.GaitWeight > 0.05f)
+                    Fail("the walk stays on the legs after stopping");
+
+                // 6. the cast from behind: the preparation shows while the button is held, the stroke after it
+                Rod.Reset();
+                Player.Place(Player.World.Lake.StartPoint, 180f);
+                Player.Look(180f, 8f);
+                yield return Wait(0.6f);
+                Rod.SmokeCharge = true;
+                yield return Wait(0.5f);
+                var poseEarly = world.Current;
+                yield return AnglerShot("view_3p_charge_prep");
+                yield return Wait(1.4f);
+                var poseLate = world.Current;
+                yield return AnglerShot("view_3p_charge_back");
+                Debug.Log($"SMOKE view3 3p charge: {poseEarly} at 0.5 s, {poseLate} at 1.9 s, power {Rod.CastPower:0.00}");
+                if (poseEarly != AnglerMotion.Pose.CastPrep || poseLate != AnglerMotion.Pose.Cast)
+                    Fail($"the cast's preparation does not show while charging ({poseEarly}, {poseLate})");
+                Rod.SmokeCharge = false;
                 w = 0f;
-                while (w < 1f) { w += Time.deltaTime; yield return null; }
-                yield return AnglerShot("view_3p_fight");
+                while (!Rod.Swinging && w < 0.5f) { w += Time.deltaTime; yield return null; }
+                yield return Wait(0.12f);
+                yield return AnglerShot("view_3p_cast_stroke");
+                Debug.Log($"SMOKE view3 motion blur: {(HdLook.MotionBlurOff ? "off" : "ON")}");
+                if (!HdLook.MotionBlurOff)
+                    Fail("the world's motion blur is on");
+                w = 0f;
+                while (Rod.State is RodState.Charging or RodState.Flying && w < 8f) { w += Time.deltaTime; yield return null; }
+                yield return Wait(0.4f);
+                Debug.Log($"SMOKE view3 3p cast: state {Rod.State}, line {Rod.LineOut:0.0} m");
+                yield return CheckLine("third person after the cast");
+                yield return AnglerShot("view_3p_cast_landed");
+
+                // 7. a short cast by the boat and the pier is wound in (the user's play test: stuck at 5.7 m)
+                Rod.Reset();
+                yield return Wait(0.3f);
+                Rod.SmokeCharge = true;
+                yield return Wait(0.32f);
+                Rod.SmokeCharge = false;
+                w = 0f;
+                while (Rod.State is RodState.Charging or RodState.Flying && w < 8f) { w += Time.deltaTime; yield return null; }
+                yield return Wait(0.5f);
+                float outAt = Rod.LineOut;
+                var bobberAt = Rod.BobberPoint;
+                yield return AnglerShot("view_3p_short_cast");
                 Rod.SmokeReel = true;
                 w = 0f;
-                while (w < 1f && Rod.State == RodState.Fight) { w += Time.deltaTime; yield return null; }
-                yield return AnglerShot("view_3p_fight_reel");
+                float least = outAt;
+                while (w < 14f && Rod.State == RodState.Waiting) { w += Time.deltaTime; least = Mathf.Min(least, Rod.LineOut); yield return null; }
+                Rod.SmokeReel = false;
+                Debug.Log($"SMOKE view3 short cast: {outAt:0.0} m out (float at {bobberAt}), after {w:0.0} s of reeling {Rod.State}, least {least:0.0} m");
+                if (Rod.State == RodState.Waiting)
+                    Fail($"the short cast does not come in ({outAt:0.0} -> {least:0.0} m in {w:0} s)");
+
+                // 8. the F1 card
                 Player.SetThirdPerson(false);
+                Rod.Reset();
+                Help(true);
                 for (int i = 0; i < 10; i++)
                     yield return null;
-                bool back = Player.Camera.enabled && Camera.main == Player.Camera && !(Player.ThirdCamera?.enabled ?? false);
-                Debug.Log($"SMOKE view3: back to first person {(back ? "ok" : "FAILED")}, state {Rod.State}");
-                if (!back)
-                    _partFailed = true;
-                yield return AnglerShot("view_1p_fight_reel");
-                Rod.SmokeReel = false;
+                yield return AnglerShot("view_help");
+                Help(false);
             }
-            else
+            finally
             {
-                Debug.Log($"SMOKE FAIL view3: no bite for the fight ({Rod.State})");
-                _partFailed = true;
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnCam;
+                Rod.SmokeCharge = Rod.SmokeReel = false;
+                Player.SetThirdPerson(false);
             }
-            Player.SetThirdPerson(false);
             Rod.Reset();
         }
 

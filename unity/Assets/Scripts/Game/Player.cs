@@ -79,7 +79,7 @@ namespace FishingSim.Game
             transform.position = at;
             _ground = at.y;
             _bobPhase = _bobAmount = _stepDistance = 0f;
-            _yaw = yawDegrees;
+            _yaw = _orbitYaw = yawDegrees;
             _pitch = 5f;
             Apply();
         }
@@ -87,7 +87,7 @@ namespace FishingSim.Game
         /// <summary>Turns the view (degrees; pitch down positive) without moving.</summary>
         public void Look(float yawDegrees, float pitchDegrees)
         {
-            _yaw = yawDegrees;
+            _yaw = _orbitYaw = yawDegrees;
             _pitch = pitchDegrees;
             Apply();
         }
@@ -118,8 +118,31 @@ namespace FishingSim.Game
 
         private bool _viewOn;
 
-        /// <summary>The camera's place behind the angler: metres back from the pivot, to the left, the pivot over the feet.</summary>
-        private const float ThirdBack = 2.7f, ThirdSide = 0.55f, ThirdPivot = 1.55f, ThirdLift = 0.25f;
+        /// <summary>
+        /// The camera over the angler's right shoulder (the user's play test of 0.22: right behind the back at 2.7 m the
+        /// back hid the hands, the reel and the rod): from a pivot at the head, ThirdBack behind, ThirdSide to the right and
+        /// ThirdLift up in the orbit's frame, looking along the orbit, which starts ThirdPitch down so the hands and the
+        /// reel at the waist are in the frame.
+        /// </summary>
+        private const float ThirdBack = 2.0f, ThirdSide = 0.85f, ThirdPivot = 1.5f, ThirdLift = 0.3f, ThirdPitch = 12f;
+
+        /// <summary>The orbit of the camera behind (degrees): its own turn, so it goes round the angler while he stands and
+        /// fishes; the body turns with it only while walking or as a cast charges (BodyFollowsView).</summary>
+        private float _orbitYaw, _orbitPitch = ThirdPitch;
+
+        /// <summary>Set each frame by GameRoot: the body turns to the view behind (a cast charging aims where the view
+        /// looks). Walking turns it too.</summary>
+        public bool BodyFollowsView { get; set; }
+
+        /// <summary>The orbit's turn (degrees: yaw, pitch down) for the smoke.</summary>
+        public Vector2 Orbit => new(_orbitYaw, _orbitPitch);
+
+        /// <summary>Turns the camera behind about the angler (the smoke).</summary>
+        public void SetOrbit(float yaw, float pitch)
+        {
+            _orbitYaw = yaw;
+            _orbitPitch = Mathf.Clamp(pitch, -30f, 60f);
+        }
 
         /// <summary>The nearest the camera comes to the ground or a wall (m).</summary>
         private const float ThirdClearance = 0.3f;
@@ -130,8 +153,13 @@ namespace FishingSim.Game
         {
             if (on && ThirdCamera == null)
                 MakeThirdCamera();
+            if (on && !ThirdPerson)
+            {
+                _orbitYaw = _yaw;
+                _orbitPitch = ThirdPitch;
+            }
             ThirdPerson = on;
-            _thirdDistance = ThirdBack;
+            _thirdDistance = new Vector3(ThirdSide, ThirdLift, ThirdBack).magnitude;
             ShowView();
             PlaceThirdCamera(0f);
         }
@@ -175,11 +203,13 @@ namespace FishingSim.Game
         {
             if (ThirdCamera == null || World == null || World.Lake == null)
                 return;
-            var turn = Quaternion.Euler(_pitch, _yaw, 0f);
-            var pivot = transform.position + Vector3.up * ThirdPivot + Quaternion.Euler(0f, _yaw, 0f) * new Vector3(-ThirdSide, 0f, 0f);
-            var back = turn * Vector3.back;
-            float want = ThirdBack;
-            if (UnityEngine.Physics.SphereCast(pivot, 0.2f, back, out var hit, ThirdBack, ~0, QueryTriggerInteraction.Ignore))
+            var turn = Quaternion.Euler(_orbitPitch, _orbitYaw, 0f);
+            var pivot = transform.position + Vector3.up * ThirdPivot;
+            var offset = turn * new Vector3(ThirdSide, ThirdLift, -ThirdBack);
+            float full = offset.magnitude;
+            var back = offset / full;
+            float want = full;
+            if (UnityEngine.Physics.SphereCast(pivot, 0.2f, back, out var hit, full, ~0, QueryTriggerInteraction.Ignore))
                 want = Mathf.Max(0.6f, hit.distance - 0.1f);
             // the ground under the way back (the terrain's height function: not every slope has a collider)
             for (int i = 1; i <= 8; i++)
@@ -194,9 +224,9 @@ namespace FishingSim.Game
             }
             // in at once (never through a wall), out slowly
             _thirdDistance = dt <= 0f || want < _thirdDistance ? want : Mathf.MoveTowards(_thirdDistance, want, dt * 3f);
-            var at = pivot + back * _thirdDistance + Vector3.up * ThirdLift;
+            var at = pivot + back * _thirdDistance;
             at.y = Mathf.Max(at.y, FloorAt(at.x, at.z) + ThirdClearance);
-            ThirdCamera.transform.SetPositionAndRotation(at, Quaternion.LookRotation(pivot + turn * Vector3.forward * 4f - at));
+            ThirdCamera.transform.SetPositionAndRotation(at, turn);
         }
 
         private float FloorAt(float x, float z)
@@ -218,8 +248,17 @@ namespace FishingSim.Game
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                _yaw += Input.GetAxisRaw("Mouse X") * Sensitivity;
-                _pitch = Mathf.Clamp(_pitch - Input.GetAxisRaw("Mouse Y") * Sensitivity, -80f, 80f);
+                float mx = Input.GetAxisRaw("Mouse X") * Sensitivity, my = Input.GetAxisRaw("Mouse Y") * Sensitivity;
+                if (ThirdPerson)
+                {
+                    _orbitYaw += mx;
+                    _orbitPitch = Mathf.Clamp(_orbitPitch - my, -30f, 60f);
+                }
+                else
+                {
+                    _yaw += mx;
+                    _pitch = Mathf.Clamp(_pitch - my, -80f, 80f);
+                }
             }
             if (Riding != null)
             {
@@ -238,7 +277,16 @@ namespace FishingSim.Game
                 if (Input.GetKey(KeyCode.A)) move.x -= 1f;
             }
             float speed = Input.GetKey(KeyCode.LeftShift) ? 4.6f : 2.3f;
-            Walk(Quaternion.Euler(0f, _yaw, 0f) * move.normalized * speed * dt, dt);
+            if (ThirdPerson && (move != Vector3.zero || BodyFollowsView))
+                TurnToOrbit(dt);
+            Walk(Quaternion.Euler(0f, ThirdPerson ? _orbitYaw : _yaw, 0f) * move.normalized * speed * dt, dt);
+        }
+
+        /// <summary>The body (and the eyes, which aim the cast) turns to where the camera behind looks.</summary>
+        private void TurnToOrbit(float dt)
+        {
+            _yaw = Mathf.LerpAngle(_yaw, _orbitYaw, 1f - Mathf.Exp(-dt * 14f));
+            Apply();
         }
 
         /// <summary>One step of walking by <paramref name="flat"/> (also the smoke test's walk up a house's stairs).</summary>

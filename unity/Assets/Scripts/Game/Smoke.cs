@@ -24,6 +24,8 @@ namespace FishingSim.Game
         public Player Player { get; set; } = null!;
         public DayCycle Day { get; set; } = null!;
         public Boat Boat { get; set; } = null!;
+        /// <summary>Opens (true) or closes the F1 card (the view3 part's photo of it).</summary>
+        public Action<bool> Help { get; set; } = _ => { };
 
         public static bool Enabled => Environment.GetEnvironmentVariable("FISHSIM_SMOKE") == "1";
 

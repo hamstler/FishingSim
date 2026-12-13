@@ -95,6 +95,9 @@ namespace FishingSim.Game
         /// <summary>The line paid out from the tip to the end tackle (m): grows with the cast, shrinks as it is reeled.</summary>
         public float LineOut => _lineLength;
 
+        /// <summary>Where the end tackle is (the smoke).</summary>
+        public Vector3 BobberPoint => _bobber != null ? _bobber.position : Vector3.zero;
+
         /// <summary>Slack lying on the water while waiting (m).</summary>
         public float Slack => State is RodState.Waiting or RodState.Nibble or RodState.Bite ? Mathf.Max(0f, _lineLength - TipDistance()) : 0f;
 
@@ -466,15 +469,31 @@ namespace FishingSim.Game
             }
             var map = frame.localToWorldMatrix * _frame.worldToLocalMatrix;
             if (_line != null && _line.gameObject.activeSelf)
+            {
                 _line.Warp(Matrix4x4.identity, t - _tip.position, true);
+                _line.ShowFor(false);
+            }
             if (_inRodLine != null && _inRodLine.gameObject.activeSelf)
+            {
                 _inRodLine.Warp(map, t - map.MultiplyPoint3x4(_tip.position), false);
+                _inRodLine.ShowFor(false);
+            }
         }
 
         /// <summary>Where <see cref="ShowLineFor"/> starts the line out of the tip for that body (the trace's T0).</summary>
         public Vector3? LineStartFor(Vector3 tip) => _line != null && _tip != null && _line.Count >= 2
             ? _line.WarpedPoint(0, Matrix4x4.identity, tip - _tip.position, true) : null;
         public Transform? CrankPivot => _crank;
+
+        /// <summary>Where the line now drawn for the camera being rendered starts, and whether it is the warped twin (null:
+        /// no line out).</summary>
+        public (Vector3 Start, bool Twin)? LineShown => _line != null && _line.gameObject.activeSelf ? (_line.ShownStart, _line.TwinShown) : null;
+
+        /// <summary>The cast power now (0-1) and the crank's angle (radians): the smoke.</summary>
+        public float CrankAngle => _crankAngle;
+
+        /// <summary>The crank turning: reeled, or finishing its turn after it (FinishTurn).</summary>
+        public bool CrankTurning => Reeling || (!float.IsNaN(_crankRest) && _crankAngle < _crankRest - 1e-4f);
 
         /// <summary>The rod model's holder in the rig frame (the angler's fingers measure the handle's thickness on it).</summary>
         public Transform RodModelRoot => _rodModel;
@@ -507,8 +526,14 @@ namespace FishingSim.Game
         /// <summary>How far back the rod goes at a full cast (degrees from where it is held): past the upright, over the
         /// right shoulder behind the head (the user: the rod should travel back behind the head as the cast charges
         /// 0-100 %); the hands rise with it towards the shoulder (<see cref="CastHandsUp"/>).</summary>
+        /// <summary>Seconds of holding the button to a full cast (Godot: 1.2).</summary>
+        public const float ChargeSeconds = 1.2f;
+
         private const float CastBack = 135f;   // from the flat rest up past the upright to behind the head (under 180: the release swings it back over the top, not under)
-        private static readonly Vector3 CastHandsUp = new(0.3f, 0.12f, -0.46f);   // from the flat rest at the hip up to the right shoulder
+        // from the flat rest up towards the right shoulder, but kept in front of the eyes: version 0.22 took them 46 cm back,
+        // behind the camera, and at a full charge the hands and the reel left the frame with the rod (the user's play
+        // test: only the lake showed); the rod still goes back over the head
+        private static readonly Vector3 CastHandsUp = new(0.06f, 0.08f, 0.02f);
 
         private Quaternion RestTurn(float lift) => _framed ? Quaternion.Euler(lift, 0f, 0f) * _frameTurn : RigRest(lift);
         private string _shownRod = "", _shownReel = "", _shownRodItem = "", _shownReelItem = "";
@@ -1366,6 +1391,42 @@ namespace FishingSim.Game
             Debug.Log($"REEL turns: crank {_crankSign:+0;-0}, rotor {_rotorSign:+0;-0}, built {_builtCrankSign:+0;-0}/{_builtRotorSign:+0;-0}");
         }
 
+        /// <summary>Where the crank stops after reeling (radians; NaN = not chosen yet).</summary>
+        private float _crankRest = float.NaN;
+
+        /// <summary>
+        /// The crank let go finishes its turn to where the knob stands highest, forwards as it reels (the anti-reverse
+        /// lets it turn no other way), as an angler's hand comes off the reel. Version 0.22 left it wherever the button
+        /// was let go: with the knob at the bottom of its circle, under the reel, the left hand holding it was below the
+        /// frame in first person and only the sleeve showed (the user's play test). The line does not move with it.
+        /// </summary>
+        private void FinishTurn(float dt)
+        {
+            if (_crank == null || _crank.parent == null || GripLeft == null || GripLeft.parent != _crank)
+                return;
+            if (float.IsNaN(_crankRest))
+            {
+                var knob = Vector3.Scale(_crank.localScale, GripLeft.localPosition);
+                var hub = _crank.localPosition;
+                var baseTurn = Quaternion.identity;   // SetCrank sets the crank's whole turn
+                float best = float.NegativeInfinity;
+                _crankRest = _crankAngle;
+                for (int k = 0; k <= 36; k++)
+                {
+                    float a = _crankAngle + k * (2f * Mathf.PI / 36f);
+                    var at = _crank.parent.TransformPoint(hub + baseTurn * (Quaternion.Euler(_crankSign * a * Mathf.Rad2Deg, 0f, 0f) * knob));
+                    // within a centimetre of the highest: the nearest such angle (no needless turn)
+                    if (at.y > best + 0.01f)
+                    {
+                        best = at.y;
+                        _crankRest = a;
+                    }
+                }
+            }
+            if (_crankAngle < _crankRest)
+                SetCrank(Mathf.Min(_crankRest, _crankAngle + dt * 1.6f * 2f * Mathf.PI));
+        }
+
         private void SetCrank(float angle)
         {
             _crankAngle = angle;
@@ -1834,7 +1895,9 @@ namespace FishingSim.Game
                     // and the end tackle leaves the tip at the end of the swing (the power is held from the release)
                     if (_swing < 0f)
                     {
-                        CastPower = Mathf.PingPong(_stateTime / 1.1f, 1f);
+                        // the power builds to full in 1.2 s and stays there (Godot: FishingRod, CastPower + dt / 1.2 up
+                        // to 1); version 0.22 ran it up and down again (PingPong), so a longer hold cast shorter
+                        CastPower = Mathf.Min(_stateTime / ChargeSeconds, 1f);
                         if (lmbUp || !lmb)
                             _swing = 0f;
                     }
@@ -2401,7 +2464,11 @@ namespace FishingSim.Game
             {
                 float speed = RetrieveRate;
                 var toAngler = Flat(Player.transform.position - p);
-                if (toAngler.magnitude < 2.2f || World.Lake.HeightAt(p.x, p.z) > -0.08f)
+                // out at the bank, at the angler, or wound up to the tip: the end tackle hanging under it is lifted out
+                // (the user's play test of 0.22: the float came in under the tip, 2-3 m out over the water, and stayed
+                // there while the reel turned on, the line standing at 5.7 m)
+                bool underTip = _tip != null && Flat(_tip.position - p).magnitude < 0.8f;
+                if (toAngler.magnitude < 2.2f || underTip || World.Lake.HeightAt(p.x, p.z) > -0.08f)
                 {
                     Said?.Invoke("Zestaw wyjęty z wody.");
                     Reset();
@@ -3082,7 +3149,12 @@ namespace FishingSim.Game
             bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Input.GetMouseButton(0) && _mouseArmed || SmokeReel) && !Blocked;
             Reeling = reeling;
             if (reeling)
+            {
                 SetCrank(_crankAngle + dt * CrankTurns * 2f * Mathf.PI);     // the crank at the turns the line comes in by
+                _crankRest = float.NaN;
+            }
+            else if (State is not (RodState.Charging or RodState.Flying))
+                FinishTurn(dt);
 
             // the spool empties as the line goes out and fills as it is wound back
             float capacity = Mathf.Max(SpoolCapacityNow, 10f);

@@ -9,7 +9,8 @@ namespace FishingSim.Game
     /// </summary>
     public sealed class LineRibbon : MonoBehaviour
     {
-        private Mesh _mesh = null!;
+        private Mesh _mesh = null!, _twinMesh = null!;
+        private MeshRenderer _renderer = null!, _twinRenderer = null!;
         private Material _material = null!;
         private Vector3[] _verts = null!, _normals = null!, _pts = null!, _warped = null!;
         private Vector2[] _uv = null!;
@@ -49,19 +50,34 @@ namespace FishingSim.Game
                 _uv[i * 2] = new Vector2(-1f, 0f);
                 _uv[i * 2 + 1] = new Vector2(1f, 0f);
             }
-            _mesh = new Mesh { name = gameObject.name };
-            _mesh.MarkDynamic();
-            _mesh.vertices = _verts;
-            _mesh.normals = _normals;
-            _mesh.uv = _uv;
-            _mesh.colors = _colors;
-            _mesh.triangles = tris;
-            gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
-            var mr = gameObject.AddComponent<MeshRenderer>();
             _material = HdLook.Ready(new Material(Materials.Find("FS/FishingLine")) { name = "FishingLine" });
-            mr.sharedMaterial = _material;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            _mesh = MakeMesh(gameObject, gameObject.name, tris, out _renderer);
+            // the twin: the line as the other cameras' body holds it (Warp). HDRP calls beginCameraRendering for every
+            // camera of a frame (the water's planar reflection's too) before it draws any of them, so one mesh rewritten
+            // per camera was drawn by all of them as the last camera left it (version 0.22: in first person the line ran
+            // from the world body's rod, high over the visible one). Which renderer a camera sees is decided at its
+            // culling, right after its own beginCameraRendering, so two meshes shown per camera hold.
+            var twin = new GameObject(gameObject.name + "Twin");
+            twin.transform.SetParent(transform, false);
+            _twinMesh = MakeMesh(twin, twin.name, tris, out _twinRenderer);
+            _twinRenderer.enabled = false;
+        }
+
+        private Mesh MakeMesh(GameObject go, string name, int[] tris, out MeshRenderer renderer)
+        {
+            var mesh = new Mesh { name = name };
+            mesh.MarkDynamic();
+            mesh.vertices = _verts;
+            mesh.normals = _normals;
+            mesh.uv = _uv;
+            mesh.colors = _colors;
+            mesh.triangles = tris;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = _material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return mesh;
         }
 
         /// <summary>The line's colour (the tension tint goes in here too).</summary>
@@ -83,7 +99,8 @@ namespace FishingSim.Game
             count = Mathf.Clamp(count, 2, _capacity);
             System.Array.Copy(pts, _pts, count);
             _isWarped = false;
-            Build(pts, count);
+            _count = count;
+            Build(pts, count, _mesh);
         }
 
         private bool _isWarped;
@@ -100,7 +117,16 @@ namespace FishingSim.Game
             for (int i = 0; i < count; i++)
                 _warped[i] = WarpedPoint(i, map, shift, atStart);
             _isWarped = true;
-            Build(_warped, count);
+            Build(_warped, count, _twinMesh);
+        }
+
+        /// <summary>For the camera about to be culled: its own line (the player's eyes) or the warped twin (every other
+        /// camera, while <see cref="Warp"/> has drawn one).</summary>
+        public void ShowFor(bool own)
+        {
+            bool twin = !own && _isWarped;
+            _renderer.enabled = !twin;
+            _twinRenderer.enabled = twin;
         }
 
         /// <summary>Point <paramref name="i"/> as <see cref="Warp"/> draws it.</summary>
@@ -122,13 +148,11 @@ namespace FishingSim.Game
         /// <summary>The line through its own points again after <see cref="Warp"/>.</summary>
         public void Unwarp()
         {
-            if (!_isWarped)
-                return;
             _isWarped = false;
-            Build(_pts, Mathf.Clamp(_count, 2, _capacity));
+            ShowFor(true);
         }
 
-        private void Build(Vector3[] pts, int count)
+        private void Build(Vector3[] pts, int count, Mesh mesh)
         {
             float along = 0f;
             for (int i = 0; i < _capacity; i++)
@@ -146,15 +170,21 @@ namespace FishingSim.Game
                 _uv[i * 2].y = _uv[i * 2 + 1].y = along;
                 _colors[i * 2] = _colors[i * 2 + 1] = _color;
             }
-            _count = count;
-            _mesh.vertices = _verts;
-            _mesh.normals = _normals;
-            _mesh.uv = _uv;
-            _mesh.colors = _colors;
+            mesh.vertices = _verts;
+            mesh.normals = _normals;
+            mesh.uv = _uv;
+            mesh.colors = _colors;
             // world-space points: the object stays at the origin; the bounds cover the whole line
-            _mesh.RecalculateBounds();
+            mesh.RecalculateBounds();
         }
 
         public int Count => _count;
+
+        /// <summary>The first point of the line the camera being drawn sees (the twin while it is shown): the smoke's check
+        /// that the line leaves the tip of the rod that camera shows.</summary>
+        public Vector3 ShownStart => _twinRenderer.enabled ? _warped[0] : _pts[0];
+
+        /// <summary>Whether the twin (another body's rod) is what the camera being drawn sees.</summary>
+        public bool TwinShown => _twinRenderer.enabled;
     }
 }

@@ -210,6 +210,7 @@ namespace FishingSim.Game
                 smoke.Player = _player;
                 smoke.Day = _day;
                 smoke.Boat = _boat;
+                smoke.Help = open => { if (open) OpenPanel(Panel.Help); else ClosePanel(); };
             }
             // the Marketing Video Factory's recorder (tools/marketing): plays a video's shots on the game and quits
             if (Marketing.VideoDirector.Enabled)
@@ -738,6 +739,8 @@ namespace FishingSim.Game
                 _interact();
             if (_panel == Panel.None && Boat.Aboard && Input.GetKeyDown(KeyCode.X))
                 Say(_boat.ToggleAnchor());
+            // in the view from behind, a charging cast turns the angler to where the camera looks (the cast's aim)
+            _player.BodyFollowsView = _rod.State == RodState.Charging;
             // the view from behind the angler and back (C; the user, version 0.22)
             if (_panel == Panel.None && Input.GetKeyDown(KeyCode.C))
             {
@@ -1768,9 +1771,8 @@ namespace FishingSim.Game
 
         private void DrawHelp(float w, float h)
         {
-            var r = Centre(w, h, S(760), S(660));
-            GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "STEROWANIE", _title);
-            GUI.Label(new Rect(r.x, r.y + S(56), r.width, r.height - S(120)),
+            // the card as tall as its text (version 0.22: the last lines ran under the button)
+            const string Help =
                 "<b>W A S D</b> – chodzenie, <b>Shift</b> – bieg, <b>mysz</b> – rozglądanie\n" +
                 "<b>LPM (przytrzymaj)</b> – siła rzutu, puść, żeby zarzucić\n" +
                 "<b>LPM</b> w wodzie – zwijanie zestawu (przynęta pracuje, spławik płynie do brzegu)\n" +
@@ -1785,8 +1787,11 @@ namespace FishingSim.Game
                 "<b>G</b> – kopanie łopatą, <b>H</b> – siatka na owady, <b>L</b> – podrywka (akcesoria ze sklepu)\n" +
                 "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n" +
                 "<b>C</b> – widok z oczu wędkarza / z trzeciej osoby (zza pleców)\n\n" +
-                "Pasek ŻYŁKA pokazuje obciążenie żyłki z haczykiem, pasek WĘDKA obciążenie kija; biała kreska to punkt, w którym hamulec zaczyna oddawać żyłkę. Za mocny hamulec zrywa żyłkę, za słaby pozwala rybie odejść.",
-                _text);
+                "Pasek ŻYŁKA pokazuje obciążenie żyłki z haczykiem, pasek WĘDKA obciążenie kija; biała kreska to punkt, w którym hamulec zaczyna oddawać żyłkę. Za mocny hamulec zrywa żyłkę, za słaby pozwala rybie odejść.";
+            float textHeight = _text!.CalcHeight(new GUIContent(Help), S(760) - S(52));
+            var r = Centre(w, h, S(760), Mathf.Min(h - S(16), S(44) + S(56) + textHeight + S(16) + S(48)));
+            GUI.Label(new Rect(r.x, r.y, r.width, S(40)), "STEROWANIE", _title);
+            GUI.Label(new Rect(r.x, r.y + S(56), r.width, textHeight), Help, _text);
             if (GUI.Button(new Rect(r.x, r.yMax - S(48), S(220), S(46)), "Zamknij", _button))
                 ClosePanel();
         }

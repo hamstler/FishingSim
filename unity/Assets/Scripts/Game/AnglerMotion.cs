@@ -115,6 +115,17 @@ namespace FishingSim.Game
         /// <summary>The first-person body of the player (else an angler by the water).</summary>
         public bool FirstPerson { get; private set; }
 
+        /// <summary>The player's first-person body (null: none made).</summary>
+        public static AnglerMotion? PlayerFirst { get; private set; }
+
+        // the smoke's view checks: where the hands, the reel and the rod's tip are, how far the left fingers are from the knob
+        public Vector3? LeftHandPoint => _left?.Hand.position;
+        public Vector3? RightHandPoint => _right?.Hand.position;
+        public Vector3? ReelPoint => _clipReel != null ? _clipReel.position : null;
+        public Vector3? TipPoint => VisibleTip();
+        public float KnobGapMm => _indexKnob < 0f ? _thumbKnob : _thumbKnob < 0f ? _indexKnob : Mathf.Min(_indexKnob, _thumbKnob);
+        public Transform? Bone(string name) => ModelLibrary.Find(_model, name);
+
         /// <summary>The anglers by the water run their own cycle (cast, retrieve, sometimes a fish).</summary>
         public bool Auto { get; set; }
 
@@ -253,6 +264,7 @@ namespace FishingSim.Game
             motion._viewCamera = camera;
             motion.Rod = rod;
             motion.Measure();
+            PlayerFirst = motion;
             return motion;
         }
 
@@ -446,6 +458,21 @@ namespace FishingSim.Game
                 }
                 motion._clips[clip.name] = c;
                 motion._all.Add(c);
+            }
+            // a second state of the hold at one frame: the hold plays blended with it (RestMotion), so its sway is a
+            // quarter as wide (the user on 0.22.1: the hands trembled while standing)
+            if (motion._clips.TryGetValue("hold_idle", out var hold) && hold.State.clip is { } holdClip)
+            {
+                motion._anim.AddClip(holdClip, HoldStill);
+                var st = motion._anim[HoldStill];
+                st.speed = 0f;
+                st.wrapMode = WrapMode.ClampForever;
+                st.blendMode = AnimationBlendMode.Blend;
+                st.weight = 0f;
+                st.enabled = false;
+                var still = new ClipInfo { Name = HoldStill, State = st, Length = hold.Length };
+                motion._clips[HoldStill] = still;
+                motion._all.Add(still);
             }
             if (ModelLibrary.Json(ReelId) is { } reelJson)
             {
@@ -1338,10 +1365,21 @@ namespace FishingSim.Game
             switch (s)
             {
                 case RodState.Charging:
-                    if (_pose != Pose.Cast)
+                    // the button held: the preparation (the line picked off the roller, the bail flipped open, the left
+                    // hand to the butt) quicker than the clip, then the rod goes back over the shoulder and waits there;
+                    // let go, the stroke (version 0.22 went straight to the back pose and stood: the user's play test saw
+                    // the angler standing still while the cast charged)
+                    if (rod.Swinging)
+                    {
+                        if (_pose != Pose.Cast)
+                            Go(Pose.Cast, 0.12f);
+                        if (_castStage == CastStage.Charge)
+                            Swing();
+                    }
+                    else if (entered || _pose is not (Pose.Cast or Pose.CastPrep))
+                        Go(Pose.CastPrep, 0.15f);
+                    else if (_pose == Pose.CastPrep && Clip("cast_prep") is { } prep && _t * PrepSpeed >= prep.Length - 0.05f)
                         Go(Pose.Cast, 0.15f);
-                    if (rod.Swinging && _castStage == CastStage.Charge)
-                        Swing();
                     break;
                 case RodState.Flying:
                     // a release too quick to be seen charging still shows the stroke; the follow-through ends in the hold
@@ -1406,12 +1444,94 @@ namespace FishingSim.Game
         /// <summary>The release: the forward stroke runs to the release in the game's swing (Fishing.SwingSeconds).</summary>
         private void Swing()
         {
-            _castStage = CastStage.Swing;
             var c = Clip("cast_overhead_p70");
             float stroke = c != null && c.Release > c.Back && c.Back > 0f ? c.Release - c.Back : 0.54f;
-            _castSpeed = Mathf.Clamp(stroke / Fishing.SwingSeconds, 1f, 3f);
-            _castU = 0f;
+            // let go before the rod was all the way back: the stroke goes on from where it is (through the rest of the way
+            // back, a little quicker), not from a jump to the back pose
+            float start = 0f;
+            if (_castStage == CastStage.Charge && c != null)
+            {
+                float back = c.Back > 0f ? c.Back : 0.67f;
+                start = back * Mathf.SmoothStep(0f, 1f, _castU) - back;
+            }
+            _castStage = CastStage.Swing;
+            _castSpeed = Mathf.Clamp((stroke - start) / Fishing.SwingSeconds, 1f, 4f);
+            _castU = start;
         }
+
+        /// <summary>
+        /// The hold at rest (the user on 0.22.1: the hands and fingers trembled on the rod while the angler stood; the
+        /// factory's hold_idle sways the rod 6.7 deg and the forearm 16 deg in 5 s): this share of the clip's motion stays
+        /// (the rest is one still frame of it), played at this pace.
+        /// </summary>
+        private const float RestMotion = 0.25f, RestPace = 0.6f;
+
+        private const string HoldStill = "hold_idle_still";
+
+        /// <summary>A hand held fixed on the gear at rest (in the rod's frame from an anchor: the handle or the knob).</summary>
+        private struct RestLock
+        {
+            public Vector3 Offset;
+            public Quaternion Turn;
+            public bool Held;
+            public float Blend;
+        }
+
+        private RestLock _restRight, _restLeft;
+
+        /// <summary>
+        /// At rest the hand stays where it took hold (the fingers re-closed round the handle each frame over a hand that
+        /// moved with the clip, and twitched): the wrist and its turn kept in the rod's frame from <paramref name="anchor"/>,
+        /// eased in and out over 0.3 s; the arm follows from the shoulder. Taken when the rest begins.
+        /// </summary>
+        private static (Vector3, Quaternion) Steady(ref RestLock l, Transform frame, Vector3 anchor, Vector3 wrist, Quaternion rot, bool rest, float dt)
+        {
+            var inv = Quaternion.Inverse(frame.rotation);
+            var offset = inv * (wrist - anchor);
+            var turn = inv * rot;
+            if (rest && !l.Held)
+            {
+                if (l.Blend <= 0f)
+                {
+                    l.Offset = offset;
+                    l.Turn = turn;
+                }
+                l.Held = true;
+            }
+            else if (!rest)
+                l.Held = false;
+            l.Blend = Mathf.MoveTowards(l.Blend, rest ? 1f : 0f, dt / 0.3f);
+            if (l.Blend <= 0f)
+                return (wrist, rot);
+            float k = Mathf.SmoothStep(0f, 1f, l.Blend);
+            return (anchor + frame.rotation * Vector3.Lerp(offset, l.Offset, k), frame.rotation * Quaternion.Slerp(turn, l.Turn, k));
+        }
+
+        /// <summary>Standing still with the rod: the hold settled (no fade), the reel not turning.</summary>
+        private bool AtRest => _pose == Pose.Hold && _fade <= 0.01f && Rod != null && !Rod.CrankTurning;
+
+        /// <summary>The fingertips (right hand, then left; thumbs included) for the smoke's steadiness check.</summary>
+        public int FingerTips(Vector3[] into)
+        {
+            int n = 0;
+            foreach (var arm in new[] { _right, _left })
+            {
+                if (arm == null)
+                    continue;
+                foreach (var f in arm.Fingers)
+                    if (f.Bones[3] != null && n < into.Length)
+                        into[n++] = f.Bones[3].position;
+                if (arm.ThumbFinger is { } t && t.Bones[3] != null && n < into.Length)
+                    into[n++] = t.Bones[3].position;
+            }
+            return n;
+        }
+
+        /// <summary>How many of <see cref="FingerTips"/> are the right hand's.</summary>
+        public int RightTipCount => _right == null ? 0 : _right.Fingers.Length + (_right.ThumbFinger != null ? 1 : 0);
+
+        /// <summary>The player's cast preparation runs this much faster than its clip (2.5 s: a cast would wait for it).</summary>
+        private const float PrepSpeed = 2.2f;
 
         /// <summary>The anglers by the water: hold, cast, retrieve, sometimes a fish, now and then the drag.</summary>
         private void AutoStep(float dt)
@@ -1522,13 +1642,24 @@ namespace FishingSim.Game
             switch (_pose)
             {
                 case Pose.Hold:
-                    Set(0, Clip("hold_idle"), _t, 1f);
+                    // calmer than the clip: a quarter of its sway (blended with one still frame of it), played slower
+                    if (Clip(HoldStill) is { } holdStill)
+                    {
+                        Set(0, Clip("hold_idle"), _t * RestPace, RestMotion);
+                        Set(1, holdStill, 0f, 1f - RestMotion);
+                        _curN = 2;
+                    }
+                    else
+                        Set(0, Clip("hold_idle"), _t, 1f);
                     break;
                 case Pose.Reel:
                     Set(0, Clip("reel_loop"), ReelTime(dt), 1f);
                     break;
                 case Pose.Cast:
                     EvaluateCast(dt);
+                    break;
+                case Pose.CastPrep when Rod != null:
+                    Set(0, Clip("cast_prep"), _t * PrepSpeed, 1f);
                     break;
                 case Pose.FightPump when Rod != null:
                     // the lift held at its top while the right mouse button is down (Fishing: RMB in the fight)
@@ -1670,6 +1801,179 @@ namespace FishingSim.Game
             Evaluate(dt);
         }
 
+        // ------------------------------------------------------------------ the world body's legs: walking
+
+        /// <summary>The legs the walk moves (the villagers' skeleton: the angler's rest turns are the same bone for bone).</summary>
+        private static readonly string[] GaitBones = { "thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "foot_r", "ball_r",
+            "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r" };
+
+        /// <summary>How much of the walk each of <see cref="GaitBones"/> takes: the legs and the free left arm all of it, the
+        /// right arm (the rod in its hand, the tip up ahead) a little sway.</summary>
+        private static readonly float[] GaitShare = { 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0.18f };
+
+        /// <summary>The villagers' walk covers this many metres a second played at its own speed (People: 1.15 m/s).</summary>
+        private const float WalkClipSpeed = 1.15f;
+
+        private GameObject? _gaitProbe;
+        private AnimationClip? _walk;
+        private Transform[]? _gaitFrom, _gaitTo;
+        private Transform? _gaitPelvisFrom, _gaitPelvisTo;
+        private Vector3 _gaitPelvisRest, _gaitLast;
+        private float _gaitPhase, _gaitWeight, _gaitTried = -1f;
+        private bool _gaitPlaced;
+
+        /// <summary>The share of the walk now on the legs (0 standing, 1 walking): the smoke's step check.</summary>
+        public float GaitWeight => _gaitWeight;
+
+        /// <summary>The walk's phase (s into the villagers' Walk_Loop).</summary>
+        public float GaitPhase => _gaitPhase;
+
+        /// <summary>
+        /// The player's world body walking (the user's play test of version 0.22: in third person W, S, A and Shift slid the
+        /// angler along with stiff legs). The fishing clips stand; while the eyes move over the ground, the legs (thighs,
+        /// calves, feet, toes) take the villagers' Walk_Loop (characters/anims_male or _female: the same skeleton and rest
+        /// turns), at the pace of the steps, backwards when walking back, eased in and out; the pelvis takes its bob. The
+        /// arms keep the rod as the clip holds it.
+        /// </summary>
+        private void Gait(float dt)
+        {
+            if (_viewCamera == null || dt <= 0f)
+                return;
+            var at = _viewCamera.transform.position;
+            var v = (at - _gaitLast) / dt;
+            _gaitLast = at;
+            v.y = 0f;
+            if (!_gaitPlaced || v.sqrMagnitude > 100f)
+            {
+                // the first frame and a teleport (a map change, the boat): no step
+                _gaitPlaced = true;
+                v = Vector3.zero;
+            }
+            float speed = v.magnitude;
+            _gaitWeight = Mathf.MoveTowards(_gaitWeight, speed > 0.25f ? 1f : 0f, dt * 4f);
+            if (_gaitWeight <= 0f || !GaitReady())
+            {
+                if (_gaitBobbed && _gaitPelvisTo != null && _gaitPelvisTo.localPosition == _gaitPelvisWrote)
+                    _gaitPelvisTo.localPosition -= _gaitBob;
+                _gaitBobbed = false;
+                return;
+            }
+            float ahead = Vector3.Dot(v, transform.forward);
+            float rate = Mathf.Clamp(speed / WalkClipSpeed, 0.7f, 2.4f) * (ahead < -0.3f * speed ? -1f : 1f);
+            _gaitPhase = Mathf.Repeat(_gaitPhase + dt * rate, _walk!.length);
+            _walk.SampleAnimation(_gaitProbe!, _gaitPhase);
+            // the arms walk only in the hold (the cast, the reel and the fight keep both hands on the gear)
+            float arms = _pose == Pose.Hold ? _gaitWeight : 0f;
+            for (int i = 0; i < _gaitTo!.Length; i++)
+                if (_gaitTo[i] != null && _gaitFrom![i] != null)
+                    _gaitTo[i].localRotation = Quaternion.Slerp(_gaitTo[i].localRotation, _gaitFrom[i].localRotation,
+                        (i < 8 ? _gaitWeight : arms) * GaitShare[i]);
+            if (_gaitPelvisFrom != null && _gaitPelvisTo != null)
+            {
+                // the clip's pelvis this frame (last frame's bob taken off again if no clip wrote it since)
+                var now = _gaitPelvisTo.localPosition;
+                var baseAt = _gaitBobbed && now == _gaitPelvisWrote ? now - _gaitBob : now;
+                _gaitBob = (_gaitPelvisFrom.localPosition - _gaitPelvisRest) * (1.05f * _gaitWeight);
+                _gaitPelvisWrote = baseAt + _gaitBob;
+                _gaitPelvisTo.localPosition = _gaitPelvisWrote;
+                _gaitBobbed = true;
+            }
+        }
+
+        private Vector3 _gaitBob, _gaitPelvisWrote;
+        private bool _gaitBobbed;
+
+        // the rod in the right hand: its place from the hand, taken once from the still hold
+        private Matrix4x4 _rodFromHand;
+        private Vector3 _gripLocal;
+        private bool _rodHeld;
+        private float _rodInHand;
+
+        /// <summary>How far the rod's handle is from the right hand (mm) where the hand holds it: the smoke's check that the
+        /// rod goes with the hand while walking (-1: not measured yet).</summary>
+        public float RodGripGapMm { get; private set; } = -1f;
+
+        /// <summary>
+        /// The world body's rod goes with its right hand in the hold (the user on 0.22: walking in third person the rod
+        /// stood still while the hands moved, the clip keying the rod and the arms apart): where the hand holds it in the
+        /// still hold, taken once, and the rod put there from the hand every frame of the hold (eased in and out of the
+        /// other poses, whose clips keep it).
+        /// </summary>
+        private void HoldRodInHand()
+        {
+            if (_right == null)
+                return;
+            var hand = _right.Hand;
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            if (!_rodHeld && AtRest)
+            {
+                _rodFromHand = hand.worldToLocalMatrix * _clipRod.localToWorldMatrix;
+                _gripLocal = _clipRod.InverseTransformPoint(hand.position);
+                _rodHeld = true;
+            }
+            if (!_rodHeld)
+                return;
+            _rodInHand = Mathf.MoveTowards(_rodInHand, _pose == Pose.Hold ? 1f : 0f, dt / 0.25f);
+            if (_rodInHand > 0f)
+            {
+                var m = hand.localToWorldMatrix * _rodFromHand;
+                var pos = m.GetColumn(3);
+                var rot = Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1));
+                float k = Mathf.SmoothStep(0f, 1f, _rodInHand);
+                _clipRod.SetPositionAndRotation(Vector3.Lerp(_clipRod.position, pos, k), Quaternion.Slerp(_clipRod.rotation, rot, k));
+            }
+            RodGripGapMm = Vector3.Distance(_clipRod.TransformPoint(_gripLocal), hand.position) * 1000f;
+        }
+
+        private bool GaitReady()
+        {
+            if (_walk != null)
+                return true;
+            if (_gaitTried >= 0f && Time.unscaledTime - _gaitTried < 2f)
+                return false;
+            _gaitTried = Time.unscaledTime;
+            string id = Female ? "characters/anims_female" : "characters/anims_male";
+            if (!ModelLibrary.Settled(id))
+            {
+                ModelLibrary.Start(id);
+                return false;
+            }
+            var probe = ModelLibrary.Spawn(id, transform);
+            if (probe == null)
+                return false;
+            probe.name = "GaitProbe";
+            foreach (var r in probe.GetComponentsInChildren<Renderer>(true))
+                r.enabled = false;
+            var anim = probe.GetComponentInChildren<Animation>(true);
+            AnimationClip? walk = null;
+            if (anim != null)
+            {
+                anim.enabled = false;
+                foreach (AnimationState st in anim)
+                    if (st.clip != null && st.clip.name.Contains("Walk_Loop") && !st.clip.name.Contains("Carry"))
+                        walk = st.clip;
+            }
+            if (anim == null || walk == null)
+            {
+                Destroy(probe);
+                return false;
+            }
+            _gaitFrom = new Transform[GaitBones.Length];
+            _gaitTo = new Transform[GaitBones.Length];
+            for (int i = 0; i < GaitBones.Length; i++)
+            {
+                _gaitFrom[i] = ModelLibrary.Find(probe.transform, GaitBones[i])!;
+                _gaitTo[i] = ModelLibrary.Find(_model, GaitBones[i])!;
+            }
+            _gaitPelvisFrom = ModelLibrary.Find(probe.transform, "pelvis");
+            _gaitPelvisTo = ModelLibrary.Find(_model, "pelvis");
+            _gaitPelvisRest = _gaitPelvisFrom != null ? _gaitPelvisFrom.localPosition : Vector3.zero;
+            _gaitProbe = anim.gameObject;
+            _walk = walk;
+            Debug.Log($"ANGLER gait: {walk.name} {walk.length:0.00} s from {id}, legs {System.Array.FindAll(_gaitTo, t => t != null).Length}/{GaitBones.Length}");
+            return true;
+        }
+
         // ------------------------------------------------------------------ first person: the hands on the game's rod
 
         private void LateUpdate()
@@ -1689,6 +1993,8 @@ namespace FishingSim.Game
                     var shiftW = _viewCamera.transform.position - transform.forward * EyeBack - eyesW;
                     shiftW.y = 0f;
                     _model.position += shiftW;
+                    Gait(Mathf.Min(Time.deltaTime, 0.1f));
+                    HoldRodInHand();
                 }
                 HoldBail();
                 GripNpc();
@@ -1755,6 +2061,7 @@ namespace FishingSim.Game
                     float top = HandleTopOf(Rod.RodModelRoot, g, Vector3.Dot(foot - g.position, g.up), -(foot - g.position), radius);
                     (wrist, rot, var pole) = GripRight(_right, g.position, g.up, foot, radius, wrist, Map(_right.Lower.position), FirstPersonElbow, 0f,
                         FirstPersonElbowOut.x, FirstPersonElbowOut.y, FirstPersonSlantMax, FirstPersonRoll.x, FirstPersonRoll.y);
+                    (wrist, rot) = Steady(ref _restRight, g, g.position, wrist, rot, AtRest, Mathf.Min(Time.deltaTime, 0.1f));
                     Reach(_right, wrist, rot, pole);
                     _stemSlide = StemSlide(_right, g.position, g.up, foot, radius);
                     Reach(_right, wrist + g.up * _stemSlide, rot, pole);
@@ -1775,6 +2082,7 @@ namespace FishingSim.Game
                 float onKnob = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d));
                 var wrist = Vector3.Lerp(Map(clipWrist), gameKnob + turn * (clipWrist - clipKnob), onKnob);
                 var rot = turn * _left.Hand.rotation;
+                (wrist, rot) = Steady(ref _restLeft, g, gameKnob, wrist, rot, AtRest && onKnob > 0.99f, Mathf.Min(Time.deltaTime, 0.1f));
                 var onPole = Rod.CrankPivot is { } crank0
                     ? KnobPole(_left, gameKnob, crank0.position, crank0.right)
                     : _left.Upper.position + transform.TransformDirection(LowElbowLeft);

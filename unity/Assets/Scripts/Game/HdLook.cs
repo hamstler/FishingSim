@@ -43,6 +43,11 @@ namespace FishingSim.Game
         public static Fog Fog { get; private set; } = null!;
         public static Exposure Exposure { get; private set; } = null!;
         public static Bloom Bloom { get; private set; } = null!;
+
+        private static MotionBlur? _motionBlur;
+
+        /// <summary>The world's profile holds motion blur at 0 (the smoke).</summary>
+        public static bool MotionBlurOff => _motionBlur != null && _motionBlur.intensity.overrideState && _motionBlur.intensity.value <= 0f;
         public static Vignette Vignette { get; private set; } = null!;
         public static ScreenSpaceAmbientOcclusion Ao { get; private set; } = null!;
         public static ScreenSpaceReflection Ssr { get; private set; } = null!;
@@ -106,6 +111,10 @@ namespace FishingSim.Game
             Shadows.maxShadowDistance.Override(110f);
             Colour = p.Add<ColorAdjustments>(true);
             Grade = p.Add<SplitToning>(true);
+            // no motion blur: HDRP's default profile blurs motion at intensity 0.5, which the world's profile never
+            // overrode, so the picture smeared as the rod swung and the view turned (the user's play test of 0.22)
+            _motionBlur = p.Add<MotionBlur>(true);
+            _motionBlur.intensity.Override(0f);
             // the 3D resolution option: HDRP asks this each frame for the render size of the cameras that allow dynamic
             // resolution (Camera below); DLSS / FSR 2 / TAA Upscale bring the picture up to the screen
             DynamicResolutionHandler.SetDynamicResScaler(() => Settings.RenderPercent, DynamicResScalePolicyType.ReturnsPercentage);
