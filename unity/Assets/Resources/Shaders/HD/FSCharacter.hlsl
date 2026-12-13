@@ -41,12 +41,14 @@ float3 fc_toWorld(float3 nTS, float3 normalWS, float3 tangentWS, float3 bitangen
 }
 
 // ---- FS/Skin ----------------------------------------------------------------------------------------------------------
-// The albedo as painted, over the model's own normal map (knuckles, creases, wrinkles) and, when the model has one
-// (_UseMR 1), its glTF metallic-roughness picture: R the baked occlusion, G the roughness; pores and fine creases as a
-// procedural micro-normal on top that fades out once a pore is under a pixel (no shimmer far away); a slightly oily
-// sheen varying over the face; thickness for HDRP's transmission from the surface's curvature (ears, nose, fingers let
-// the light through, the cheek does not).
-void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
+// The albedo as painted, over the model's own normal map (pores, furrows, knuckles, wrinkles baked by the factory in 3D)
+// and, when the model has one (_UseMR 1), its glTF metallic-roughness picture: R the baked occlusion, G the roughness,
+// A the skin's thinness for the light coming through (factory skin.py: ears, nose wings, lids and fingers thin, the
+// forehead and cheeks over bone thick; 1 = no map: an older model). Pores finer than the picture as a procedural
+// micro-normal in metres (TEXCOORD_1 from angler_import.py: _PoreScale pores a metre, ~1.1 mm apart at 900), fading
+// out once a pore is under a pixel; without that set none (atlas UVs gave every part of the body another pore size:
+// big bumps on the hands). The sheen breaks into oilier and drier patches a few centimetres across.
+void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0, float4 uv1,
     UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, UnityTexture2D mrMap, float useMR,
     float smooth, float pores, float poreScale, float thicknessIn,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion, out float thickness, out float subsurfaceMask)
@@ -55,23 +57,27 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
     baseColour = c.rgb;
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
     tn.xy *= bumpScale;
-    float4 mr = FSSample(mrMap, uv0.xy);
-    float2 p = uv0.xy * poreScale;
+    float4 mr = lerp(float4(1, 1 - smooth, 0, 1), FSSample(mrMap, uv0.xy), useMR);
+    // metres: the set is all zero on a mesh without it
+    float metric = step(1e-7, length(fwidth(uv1.xy)));
+    float2 p = uv1.xy * poreScale;
     float px = max(length(fwidth(p)), 1e-4);
-    float near = saturate(1.5 - px * 1.5);
+    float near = saturate(1.5 - px * 1.5) * metric;
     float3 n1 = fc_noise(p);
     float3 n2 = fc_noise(p * 2.7 + 17.3);
     float2 g = (n1.yz + 0.5 * n2.yz) * pores * near;
-    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.35, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
+    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.18, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
     // the pits hold a little shade and the sheen breaks up over them; the model's baked occlusion in the creases
-    occlusion = (1.0 - 0.12 * near * pores * saturate(0.55 - n1.x)) * lerp(1.0, mr.r, useMR);
-    float oil = fc_noise(uv0.xy * 18.0).x;
-    float base = lerp(smooth, saturate(1.0 - mr.g), useMR);
-    smoothness = saturate(base + (oil - 0.5) * 0.12 - 0.06 * near * pores * (1.0 - n2.x));
-    // curvature: how fast the normal turns per metre (thin parts curve tightly)
+    occlusion = (1.0 - 0.08 * near * pores * saturate(0.55 - n1.x)) * mr.r;
+    float oil = fc_noise(uv1.xy * 25.0).x * metric + 0.5 * (1.0 - metric);
+    smoothness = saturate(1.0 - mr.g + (oil - 0.5) * 0.1 - 0.05 * near * pores * (1.0 - n2.x));
+    // thickness (HDRP: 0 thin, the light passes; 1 thick): the factory's map, or the old guess from the curvature
     float curv = length(fwidth(normalize(normalWS))) / max(length(fwidth(posRWS)), 1e-5);
-    thickness = saturate(thicknessIn * (1.0 - saturate(curv * 0.012)));
-    subsurfaceMask = 1.0;
+    float guess = saturate(thicknessIn * (1.0 - saturate(curv * 0.012)));
+    bool mapped = mr.a < 0.997;
+    thickness = mapped ? saturate(1.0 - mr.a) : guess;
+    // the scattering's blur: full where the skin is thin, less over bone (a waxy forehead and cheeks otherwise)
+    subsurfaceMask = mapped ? lerp(0.55, 1.0, saturate(mr.a * 1.6)) : 1.0;
 }
 
 // ---- FS/Hair (also brows and lashes) ------------------------------------------------------------------------------
@@ -152,8 +158,8 @@ void FSCorneaFrag_float(float3 normalWS, float4 tint, float smooth, float alphaI
 
 // ---- FS/Cloth ---------------------------------------------------------------------------------------------------------
 // The garment's picture and normal map (folds, seams) with the cloth's weave as procedural micro-relief (_Weave 0 plain
-// shirting, 1 twill, 2 canvas), _Threads repeats per UV unit, fading out once a thread is under a pixel; a faint lint
-// sheen at grazing angles from the fibres.
+// shirting, 1 twill, 2 canvas), _Threads repeats a metre of TEXCOORD_1 (per UV unit without it), fading out once a
+// thread is under a pixel; a faint lint sheen at grazing angles from the fibres.
 float fc_weave(float2 p, float kind)
 {
     float2 f = frac(p);
@@ -176,14 +182,17 @@ float fc_weave(float2 p, float kind)
     return max(sx, sy) * 0.8 + 0.2 * sx * sy;
 }
 
-void FSClothFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, float3 viewWS, float4 uv0,
+void FSClothFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, float3 viewWS, float4 uv0, float4 uv1,
     UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, float smooth, float weave, float threads, float detail, float sheen,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion)
 {
     float4 c = FSSample(mainTex, uv0.xy) * tint;
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
     tn.xy *= bumpScale;
-    float2 p = uv0.xy * threads;
+    // the threads in metres where the garment has TEXCOORD_1 in metres (angler_import.py: _Threads a metre, 900 =
+    // 1.1 mm threads, a flannel's), else as before in the atlas's UVs (a check the size of a finger on the sleeve)
+    float metric = step(1e-7, length(fwidth(uv1.xy)));
+    float2 p = (metric > 0.5 ? uv1.xy : uv0.xy) * threads;
     float px = max(length(fwidth(p)), 1e-4);
     float near = saturate(1.4 - px * 1.6) * detail;
     float e = 0.08;

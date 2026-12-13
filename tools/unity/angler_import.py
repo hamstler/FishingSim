@@ -271,19 +271,37 @@ def add_lods(js, binary):
     return w, report
 
 
-def recode_pictures(js, binary, max_side):
-    """Albedo without alpha -> JPEG 92; normal maps and alpha stay PNG; all at most max_side."""
-    normal_images = set()
+SKIN_MAX = 4096   # the skin's atlas keeps the factory's 4K (face and hands: ~1.2 px a millimetre); the game compresses it
+
+
+def recode_pictures(js, binary, max_side, skin_max=SKIN_MAX):
+    """Albedo without alpha -> JPEG 92; normal maps and alpha stay PNG; all at most max_side, the skin's at most
+    skin_max. The skin's metal-roughness alpha (its thinness for the light) is capped at 247: 1 means "no map" to FS/Skin,
+    and the game's block compression would round the ears' 1.0 onto it."""
+    normal_images, skin_images, skin_mr = set(), set(), set()
+    src_of = lambda t: js["textures"][t["index"]]["source"]
     for m in js.get("materials", []):
         if "normalTexture" in m:
-            normal_images.add(js["textures"][m["normalTexture"]["index"]]["source"])
+            normal_images.add(src_of(m["normalTexture"]))
+        if m.get("name", "").lower() == "skin":
+            pbr = m.get("pbrMetallicRoughness", {})
+            for t in (m.get("normalTexture"), m.get("occlusionTexture"), pbr.get("baseColorTexture"), pbr.get("metallicRoughnessTexture")):
+                if t:
+                    skin_images.add(src_of(t))
+            if pbr.get("metallicRoughnessTexture"):
+                skin_mr.add(src_of(pbr["metallicRoughnessTexture"]))
     views = [binary[v.get("byteOffset", 0): v.get("byteOffset", 0) + v["byteLength"]] for v in js["bufferViews"]]
     for ii, im in enumerate(js.get("images", [])):
         data = views[im["bufferView"]]
         pic = Image.open(io.BytesIO(data))
         pic.load()
-        if max(pic.size) > max_side:
-            k = max_side / max(pic.size)
+        if ii in skin_mr and pic.mode == "RGBA":
+            a = np.asarray(pic).copy()
+            a[..., 3] = np.minimum(a[..., 3], 247)
+            pic = Image.fromarray(a, "RGBA")
+        limit = skin_max if ii in skin_images else max_side
+        if max(pic.size) > limit:
+            k = limit / max(pic.size)
             pic = pic.resize((max(1, round(pic.size[0] * k)), max(1, round(pic.size[1] * k))), Image.LANCZOS)
         buf = io.BytesIO()
         has_alpha = pic.mode in ("RGBA", "LA") and np.asarray(pic.getchannel("A")).min() < 250
@@ -342,11 +360,58 @@ def find_irises(js, binary):
     return [round(float(x), 4) for x in (u0, v0, u1, v1)], round(radius, 4)
 
 
+def metric_uv(js, binary):
+    """TEXCOORD_1 in metres on the skin and the clothes, for the game's pores and weave (FS/Skin, FS/Cloth: a pore or a
+    thread is a fixed size on the body whatever the atlas gives that part). The clothes' TEXCOORD_1 counts tiles of
+    their photographed cloth (material extras detail_map.tile_m metres a tile): scaled to metres. The body has none:
+    each UV island's UVs times its metres per UV unit (from the bind pose's areas). Returns the new binary and a
+    report; the levels of detail made after it carry the set along."""
+    w = Writer(js, binary)
+    rep = {}
+    for mesh in js["meshes"]:
+        for prim in mesh["primitives"]:
+            mat = js["materials"][prim["material"]] if "material" in prim else {}
+            att = prim["attributes"]
+            dm = mat.get("extras", {}).get("detail_map", {})
+            if "TEXCOORD_1" in att and dm.get("tile_m"):
+                uv1 = accessor(js, binary, att["TEXCOORD_1"]).astype(np.float64) * float(dm["tile_m"])
+                rep[mesh.get("name")] = f"cloth tiles x {dm['tile_m']} m"
+            elif "TEXCOORD_1" not in att and mat.get("name", "").lower() == "skin" and "TEXCOORD_0" in att:
+                pos = accessor(js, binary, att["POSITION"]).astype(np.float64)
+                uv = accessor(js, binary, att["TEXCOORD_0"]).astype(np.float64)
+                tris = accessor(js, binary, prim["indices"]).reshape(-1, 3).astype(np.int64)
+                isl = islands(len(pos), tris)
+                comp = isl[tris[:, 0]]
+                a3 = 0.5 * np.linalg.norm(np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]]), axis=1)
+                e1, e2 = uv[tris[:, 1]] - uv[tris[:, 0]], uv[tris[:, 2]] - uv[tris[:, 0]]
+                a2 = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+                ids, inv = np.unique(comp, return_inverse=True)
+                s3, s2 = np.zeros(len(ids)), np.zeros(len(ids))
+                np.add.at(s3, inv.reshape(-1), a3)
+                np.add.at(s2, inv.reshape(-1), a2)
+                k_isl = np.sqrt(s3 / np.maximum(s2, 1e-12))
+                k = np.zeros(len(pos))
+                k[tris[:, 0]] = k_isl[inv.reshape(-1)]
+                k[tris[:, 1]] = k_isl[inv.reshape(-1)]
+                k[tris[:, 2]] = k_isl[inv.reshape(-1)]
+                uv1 = uv * k[:, None]
+                big = np.argsort(-s3)[:6]
+                rep[mesh.get("name")] = {"islands": int(len(ids)),
+                                         "m_per_uv_largest": [round(float(k_isl[i]), 3) for i in big]}
+            else:
+                continue
+            att["TEXCOORD_1"] = w.acc(uv1.astype(np.float32), 5126, "VEC2", 34962)
+    if rep:
+        print("metric TEXCOORD_1:", json.dumps(rep))
+    return bytes(w.bin), rep
+
+
 def body(src_glb, src_json, out_dir, max_side, name="angler_v03"):
     js, binary = read_glb(src_glb)
     js["scenes"][0]["name"] = SCENE
     iris = find_irises(js, binary)
     binary = recode_pictures(js, binary, max_side)
+    binary, uv_report = metric_uv(js, binary)
     w, report = add_lods(js, binary)
     js["buffers"] = [{"byteLength": len(w.bin)}]
     out = os.path.join(out_dir, name + ".glb")
@@ -355,6 +420,7 @@ def body(src_glb, src_json, out_dir, max_side, name="angler_v03"):
     meta["lods"] = {str(k): v for k, v in report.items()}
     meta["lod_triangles"] = {str(k): int(sum(v.values())) for k, v in report.items()}
     meta["source"] = os.path.abspath(src_glb).replace("\\", "/")
+    meta["metric_uv1"] = uv_report
     if iris is not None:
         meta["iris"], meta["iris_radius"] = iris
         print(f"irises at {iris[0]} (Unity UV), radius {iris[1]}")
