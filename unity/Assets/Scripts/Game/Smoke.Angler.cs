@@ -1775,6 +1775,7 @@ namespace FishingSim.Game
                 var tips = new Vector3[14];
                 var firstTips = new Vector3[14];
                 int tipCount = 0, rightCount = first.RightTipCount;
+                var tipMost = new float[16];
                 float worstTip = 0f, worstSleeve = 0f;
                 var sleeve = new System.Collections.Generic.List<Vector3>();
                 var sleeve0 = new System.Collections.Generic.List<Vector3>();
@@ -1810,11 +1811,20 @@ namespace FishingSim.Game
                         if (tipCount == 0)
                             firstTips[i] = local;
                         else
-                            worstTip = Mathf.Max(worstTip, Vector3.Distance(local, firstTips[i]));
+                        {
+                            float d = Vector3.Distance(local, firstTips[i]);
+                            tipMost[i] = Mathf.Max(tipMost[i], d);
+                            worstTip = Mathf.Max(worstTip, d);
+                        }
                     }
                     tipCount = n;
                     yield return null;
                 }
+                // each point (right: index, middle, ring, little, thumb, wrist against the rod; left the same against the knob)
+                var tipEach = new System.Text.StringBuilder();
+                for (int i = 0; i < tipCount; i++)
+                    tipEach.Append(i == rightCount ? " | left" : i == 0 ? "right" : "").Append(' ').Append((tipMost[i] * 1000f).ToString("0.00"));
+                Debug.Log($"SMOKE view3 1p rest points (mm): {tipEach}; rod state {Rod.State}, left on the knob {first.LeftOnKnob}");
                 Debug.Log($"SMOKE view3 1p rest: fingertips and wrists moved at most {worstTip * 1000f:0.000} mm on the gear in 3 s ({tipCount} points), the right sleeve {worstSleeve * 1000f:0.000} mm in the view ({sleeve0.Count} vertices); shoulder joint {armDrift[0] * 1000f:0.00}, elbow {armDrift[1] * 1000f:0.00}, clavicle {armDrift[2] * 1000f:0.00} mm");
                 if (sleeve0.Count == 0 || worstSleeve > 0.0002f)
                     Fail($"first person at rest: the right sleeve moves {worstSleeve * 1000f:0.00} mm (limit 0.2 mm, {sleeve0.Count} vertices)");

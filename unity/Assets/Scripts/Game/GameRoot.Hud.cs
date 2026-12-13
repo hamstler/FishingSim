@@ -61,14 +61,16 @@ namespace FishingSim.Game
                 }
                 case HudItem.Drag:
                 {
+                    // over the bars' right end (right of them the left hand lay on it in the 0.22.3 hold: smoke "hud")
                     var (x, bw, y) = BarsFrame(w, h);
-                    return new Rect(x + bw + S(18), y - S(18), S(266), S(72));
+                    return new Rect(x + bw - S(266), y - S(132), S(266), S(72));
                 }
                 case HudItem.Tackle:
                 {
-                    // on the right edge above the right forearm (lower, the text lay on the flannel sleeve)
+                    // on the right edge above the right forearm (lower, the text lay on the flannel sleeve; at h - 300 the
+                    // right hand lifted in the fight reached it: smoke "hud" on 0.22.3)
                     float tw = Mathf.Min(S(520), w * 0.3f);
-                    return new Rect(w - S(28) - tw, h - S(300), tw, S(72));
+                    return new Rect(w - S(28) - tw, h - S(420), tw, S(72));
                 }
                 case HudItem.Minimap:
                     return MinimapDefault(w);

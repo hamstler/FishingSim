@@ -2079,13 +2079,15 @@ namespace FishingSim.Game
                         $"ryba {tf.Distance:0} m · siła {tf.Stamina * 100f:0}% · {(tf.Slipping ? "hamulec oddaje żyłkę" : tf.Running ? "odjazd" : "zmęczona")}",
                         new GUIStyle(_small!) { wordWrap = false, alignment = TextAnchor.UpperCenter });
             }
-            // the drag, right of the bars (moved on its own: HudItem.Drag)
+            // the drag, over the bars' right end (moved on its own: HudItem.Drag)
             var dragPlace = Place(HudItem.Drag, w, h);
-            float rx = barX + bw + S(22);
-            Shadowed(new Rect(rx, y - S(16), S(160), S(18)), "HAMULEC", label);
+            var dragAt = HudDefault(HudItem.Drag, w, h);
+            float rx = dragAt.x + S(4);
+            float dy = dragAt.y + S(18);
+            Shadowed(new Rect(rx, dy - S(16), S(160), S(18)), "HAMULEC", label);
             string verdict = _rod.DragKg > _rod.EffectiveLimit * 0.85f ? "  <color=#F2806E>za mocno</color>" : _rod.DragKg < _rod.EffectiveLimit * 0.2f ? "  <color=#A6CBEF>luźno</color>" : "";
-            Shadowed(new Rect(rx, y - S(2), S(120), S(40)), $"{_rod.DragSetting * 100f:0}%", bigLeft);
-            Shadowed(new Rect(rx, y + S(30), S(260), S(20)), $"{_rod.DragKg:0.0} kg{verdict}", new GUIStyle(_small!) { wordWrap = false });
+            Shadowed(new Rect(rx, dy - S(2), S(120), S(40)), $"{_rod.DragSetting * 100f:0}%", bigLeft);
+            Shadowed(new Rect(rx, dy + S(30), S(260), S(20)), $"{_rod.DragKg:0.0} kg{verdict}", new GUIStyle(_small!) { wordWrap = false });
             dragPlace.Dispose();
             if (_rod.Reeling || Time.unscaledTime < Fishing.ReelSpeedShownUntil || Controls.Held(Act.ReelSpeed) && _rod.State != RodState.Landed)
                 Shadowed(new Rect(barX, y + S(46), bw, S(20)), $"zwijanie {Fishing.ReelSpeedSetting * 100f:0}% · {_rod.CrankTurns:0.0} obr/s · {_rod.RetrieveRate:0.00} m/s  ({Controls.Key(Act.ReelSpeed)} + kółko)",
