@@ -1,5 +1,21 @@
 # Project Precision: stan projektu
 
+## Pauza partii 4 (2026-12-10, około 12:25)
+
+Decyzja użytkownika (przez sesję „Dostęp”): kolejka idzie najpierw do wędkarza, partia 4 stoi do sygnału.
+- Pętla `family_batch.sh partia_4` zatrzymana, oczekujące zadanie (budowa R025) anulowane; dokończona tylko kontrola R017, która już trwała.
+- Gotowe w całości: R023 14000 (B-rep, GLB z punktami chwytu, kontrola, render). R017 FB 4000: B-rep, GLB i kontrola, bez renderu.
+- Nie zaczęte: R025, R026, R027 (big pity 14000), R052 5000C, R055 5000LD, R019 FB 2500, R016 OC 6000, R056 LT 2500, R029 C3000, R059 4000C.
+
+Wznowienie: to samo polecenie co przy starcie partii. Skrypt pomija gotowe kroki (`parts.json`, `qa.json`, GLB, render `*_q34.png`), więc dobuduje tylko brakujące i na końcu napisze raport całej partii:
+
+```
+cd tools/equipment_factory; S=specs/reels
+JOBS=2 bash cad/family_batch.sh partia_4 X:/Gra/equipment-factory-builds/family   $S/reel_r017_fjordline_bieg_fb_4000.json $S/reel_r023_kaminari_dal_14000.json $S/reel_r025_ironwood_dal_14000.json   $S/reel_r026_ostoja_dal_14000.json $S/reel_r027_ostoja_dal_lite_14000.json $S/reel_r052_hokuto_rozlewisko_45_5000c.json   $S/reel_r055_borealis_rozlewisko_35_35_5000ld.json $S/reel_r019_ostoja_luz_fb_2500.json $S/reel_r016_ostoja_karp_oc_6000.json   $S/reel_r056_borealis_bieg_lt_2500.json $S/reel_r029_fjordline_nurt_c3000.json $S/reel_r059_fjordline_koszyk_4000_c.json   > X:/Gra/equipment-factory-builds/family/logs/partia_4.log 2>&1
+```
+
+Uwaga: wyniki R017 i R023 sprawdzi dopiero raport po wznowieniu (`family_batch_report.py`).
+
 ## Stan na 2026-12-10, rodziny kołowrotków z katalogu, partia 3
 
 Zrobione:
