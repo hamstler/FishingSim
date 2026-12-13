@@ -141,11 +141,62 @@ namespace FishingSim.Game
             _snapFrames = Mathf.Max(_snapFrames, frames);
         }
 
-        /// <summary>Once a frame (DayCycle): back to the eye's gradual adaptation after a snap.</summary>
+        /// <summary>Once a frame (DayCycle): back to the eye's gradual adaptation after a snap; the fog's grid follows the window.</summary>
         public static void Tick()
         {
             if (_snapFrames > 0 && --_snapFrames == 0)
                 Exposure.adaptationMode.Override(AdaptationMode.Progressive);
+            if (_volume != null && FogRenderHeight() != _fogFitHeight)
+                FitFogGrid();
+        }
+
+        /// <summary>
+        /// Smoke (perfhd A/B): the volumetric fog's voxel grid by the screen's size as HDRP makes it (0.22.3) instead of
+        /// at most the grid a 1080p screen gets (<see cref="FitFogGrid"/>).
+        /// </summary>
+        internal static bool FogGridFromScreen = System.Environment.GetEnvironmentVariable("FISHSIM_FOG_GRID") == "screen";
+
+        /// <summary>The screen height whose fog grid every larger screen keeps.</summary>
+        private const int FogReferenceHeight = 1080;
+
+        private static int _fogFitHeight = -1;
+
+        private static int FogRenderHeight() =>
+            Mathf.RoundToInt(Screen.height * (Settings.RenderPercent < 100f ? Settings.RenderPercent * 0.01f : 1f));
+
+        /// <summary>
+        /// The volumetric fog's grid (HDRP's quality level, or the custom budget of the maximum step) and, on a screen
+        /// taller than 1080 lines, the same grid in angle as 1080p has. HDRP sizes the grid by the screen: at 2560x1440
+        /// Ultra froze 27 M voxels (533x300x170) where 1080p has 15 M, Fotorealistyczna 49 M; the fog cost Ultra
+        /// ~17 ms and Fotorealistyczna ~50 ms of GPU on an RTX 3080 (Smoke perfhd). The fog is smooth and denoised:
+        /// with a 1080p grid it looks as at 1080p (the voxels a third wider on screen, the slices along the view as
+        /// they were). The grid is set by hand (Manual: HDRP's own Balance formula for the screen fraction and the
+        /// slices, the fraction times 1080 / height).
+        /// </summary>
+        private static void FitFogGrid()
+        {
+            int h = FogRenderHeight();
+            _fogFitHeight = h;
+            Fog.quality.Override(Settings.FogQuality >= 3 ? CustomQuality : Settings.FogQuality);
+            Fog.fogControlMode = FogControl.Balance;
+            if (Settings.FogQuality >= 3)
+            {
+                Fog.volumetricFogBudget = 0.85f;
+                Fog.resolutionDepthRatio = 0.5f;
+            }
+            if (FogGridFromScreen || h <= FogReferenceHeight)
+                return;
+            // HDRP's Balance (HDRenderPipeline.ComputeVolumetricFogSliceCountAndScreenFraction) with the level's values
+            float budget = Fog.volumetricFogBudget, ratio = Fog.resolutionDepthRatio;
+            const float minPercent = 6.25f, maxPercent = 50f;
+            float percent = Mathf.Lerp(minPercent, (1f - ratio) * (maxPercent - minPercent) + minPercent, budget);
+            int slices = (int)Mathf.Lerp(1f, Mathf.Max(1f, ratio * 512f), budget);
+            Fog.quality.Override(CustomQuality);
+            Fog.volumetricFogBudget = budget;
+            Fog.resolutionDepthRatio = ratio;
+            Fog.fogControlMode = FogControl.Manual;
+            Fog.screenResolutionPercentage.Override(Mathf.Max(minPercent, percent * FogReferenceHeight / h));
+            Fog.volumeSliceCount.Override(slices);
         }
 
         /// <summary>
@@ -198,12 +249,7 @@ namespace FishingSim.Game
             // fog: the haze always (Settings.Fog), the volumetric part by its own switch and quality (voxel budget)
             Fog.enabled.Override(Settings.Fog > 0);
             Fog.enableVolumetricFog.Override(Settings.VolumetricFog);
-            Fog.quality.Override(Settings.FogQuality >= 3 ? CustomQuality : Settings.FogQuality);
-            if (Settings.FogQuality >= 3)
-            {
-                Fog.volumetricFogBudget = 0.85f;
-                Fog.resolutionDepthRatio = 0.5f;
-            }
+            FitFogGrid();
             Fog.denoisingMode.Override(Settings.FogQuality >= 2 ? FogDenoisingMode.Both : FogDenoisingMode.Gaussian);
             Fog.depthExtent.Override(Settings.FogQuality >= 3 ? 128f : Settings.FogQuality == 2 ? 96f : 64f);
             // volumetric clouds: ray-march steps, light steps, the quality mode and the clouds' shadow on the land
