@@ -278,12 +278,12 @@ namespace FishingSim.Game
             var move = Vector3.zero;
             if (!Frozen)
             {
-                if (Input.GetKey(KeyCode.W)) move.z += 1f;
-                if (Input.GetKey(KeyCode.S)) move.z -= 1f;
-                if (Input.GetKey(KeyCode.D)) move.x += 1f;
-                if (Input.GetKey(KeyCode.A)) move.x -= 1f;
+                if (Controls.Held(Act.Forward)) move.z += 1f;
+                if (Controls.Held(Act.Back)) move.z -= 1f;
+                if (Controls.Held(Act.Right)) move.x += 1f;
+                if (Controls.Held(Act.Left)) move.x -= 1f;
             }
-            float speed = Input.GetKey(KeyCode.LeftShift) ? 4.6f : 2.3f;
+            float speed = Controls.Held(Act.Run) ? 4.6f : 2.3f;
             if (ThirdPerson && (move != Vector3.zero || BodyFollowsView))
                 TurnToOrbit(dt);
             Walk(Quaternion.Euler(0f, ThirdPerson ? _orbitYaw : _yaw, 0f) * move.normalized * speed * dt, dt);

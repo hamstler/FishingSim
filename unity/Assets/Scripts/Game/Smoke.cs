@@ -132,8 +132,9 @@ namespace FishingSim.Game
                         case "gear": yield return GearCheck(); break;
                         case "gearcast": yield return GearCast(); break;
                         case "lures": yield return LureCheck(); break;
+                        case "hud": yield return HudCheck(); _partFailed |= _hudFailed; break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures, hud)");
                             ok = false;
                             break;
                     }
@@ -648,6 +649,11 @@ namespace FishingSim.Game
                 Rod.ShowRod(true);
                 Debug.Log($"SMOKE meshy gear: {string.Join(", ", System.Array.ConvertAll(GameRoot.MeshyGear, id => id + (ModelLibrary.Has(id) ? " ok" : " MISSING")))}");
             }
+            // the interface package of 0.23: keys, the cast bar, the tackle icons, the minimap, the HUD's layout (Smoke.Hud.cs)
+            yield return HudCheck();
+            if (_hudFailed)
+                Debug.Log("SMOKE FAIL: the HUD checks (SMOKE FAIL hud lines above)");
+            ok &= !_hudFailed;
             Debug.Log(ok ? "SMOKE OK" : "SMOKE FAIL: magenta pixels (a shader failed)");
             Application.Quit(ok ? 0 : 1);
         }
