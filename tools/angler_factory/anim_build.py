@@ -1610,7 +1610,8 @@ class Builder:
                 a2, b2 = W[ix["pelvis"]][:3, 3], W[ix["spine_02"]][:3, 3]
                 ab2 = b2 - a2
                 t2 = float(np.clip(np.dot(root - a2, ab2) / max(np.dot(ab2, ab2), 1e-12), 0.0, 1.0))
-                ex_ = min(ex_, float(np.linalg.norm(root - (a2 + t2 * ab2))) - lim["torso_r"] - lim["butt_torso_m"])
+                et_ = float(np.linalg.norm(root - (a2 + t2 * ab2))) - lim["torso_r"] - lim["butt_torso_m"]
+                ex_ = et_ if aim.get("butt_anchor") == "torso" else min(ex_, et_)
             c += float(aim.get("p3_weight", 5.0)) * (max(0.0, ex_) / mt_) ** 2
             info["butt_cm"] = round(d * 100, 1)
         return c, info
@@ -1632,6 +1633,13 @@ class Builder:
             if "upperarm_vertical_max_deg" in hl:
                 out["arm_deg"] = hl["upperarm_vertical_max_deg"] * m
                 out["side_m"] = hl["elbow_side_max_m"] * m
+                # a clip's own aim for the elbows at the side, tighter than the QA's (pose_solver.rules of the clip:
+                # elbow_side_aim_m; v06 round 51, Codex x3 on games 64-66 asking the left elbow 3-5 cm towards the
+                # ribs in the drags and the pump, where the poles alone moved it the other way, out 2-3 cm); the
+                # QA's threshold is unchanged
+                ov_ = ((self.spec["clips"].get(name, {}).get("pose_solver") or {}).get("rules") or {}).get("elbow_side_aim_m")
+                if ov_ is not None:
+                    out["side_m"] = min(out["side_m"], float(ov_))
                 out["half_depth"] = hl["chest_half_depth_m"]
             rl = hl.get("reel_above_pelvis_m")
             if rl:
@@ -1690,7 +1698,10 @@ class Builder:
                 ab2 = b2 - a2
                 t2 = float(np.clip(np.dot(root - a2, ab2) / max(np.dot(ab2, ab2), 1e-12), 0.0, 1.0))
                 dt2 = float(np.linalg.norm(root - (a2 + t2 * ab2))) - lim["torso_r"]
-                ex_ = min(ex_, dt2 - lim["butt_torso_m"])
+                # rules.butt_anchor "torso": the solver aims the butt at the belly/hip only (v06 round 52: with
+                # either anchor the keys of fight_pump switched from the hip to the forearm between 3.46 and 3.65 s,
+                # the seat 18 mm and the roll 6 deg in one key, both hands 29 mm in a frame); the QA keeps either
+                ex_ = (dt2 - lim["butt_torso_m"]) if rs.get("butt_anchor") == "torso" else min(ex_, dt2 - lim["butt_torso_m"])
                 info["butt_torso_cm"] = round(dt2 * 100, 1)
             c += float(rs.get("butt_weight", 1.0)) * (max(0.0, ex_) / mt_) ** 2
             info["butt_cm"] = round(d * 100, 1)
