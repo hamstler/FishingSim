@@ -596,6 +596,7 @@ namespace FishingSim.Game
                 _day.Water = _world.WaterMaterial;
                 _waterLook ??= new GameObject("WaterLook").AddComponent<WaterLook>();
                 _waterLook.Day = _day;
+                _waterLook.Lake = _world.Lake;
                 _waterLook.Attach(_world.WaterMaterial, _world.WaterObject, _locations[index].WaterClarity);
                 _day.BuildEffects(_world.Lake);
                 _rod.ClearPlace();
