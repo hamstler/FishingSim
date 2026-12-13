@@ -25,3 +25,5 @@ SinkScale = 1
 SinkOffset = 0.6
 DepthScale = 0.9
 DepthOffset = 0
+Model = "factory/lure_vib_70"
+Colourway = "tygrys_fluo"

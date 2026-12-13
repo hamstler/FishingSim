@@ -25,3 +25,5 @@ SinkScale = 1
 SinkOffset = 0
 DepthScale = 1.2
 DepthOffset = 0
+Model = "factory/lure_minnow_90"
+Colourway = "czarno_zloty"

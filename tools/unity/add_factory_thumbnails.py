@@ -23,8 +23,9 @@ for i, key in enumerate(keys):
     cells[key] = atlas.crop((x, y, x + cell, y + cell))
 
 added = 0
-for path in sorted(renders.glob("factory_*.png")):
-    key = "factory/" + path.stem[len("factory_"):]
+# rods and reels under factory/<model id>; the lures (render_factory_thumbnails.py --lures) under their item ids l_*
+for path in sorted(list(renders.glob("factory_*.png")) + list(renders.glob("l_*.png"))):
+    key = "factory/" + path.stem[len("factory_"):] if path.stem.startswith("factory_") else path.stem
     with Image.open(path) as source:
         image = source.convert("RGBA")
     box = image.getbbox()

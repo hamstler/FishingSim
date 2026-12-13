@@ -25,3 +25,5 @@ SinkScale = 1
 SinkOffset = 0.2
 DepthScale = 1.2
 DepthOffset = 0
+Model = "factory/lure_swimbait_160"
+Colourway = "pstrag"

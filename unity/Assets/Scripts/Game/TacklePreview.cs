@@ -130,6 +130,8 @@ namespace FishingSim.Game
                 ReelData reel => !string.IsNullOrEmpty(reel.Model) && (!FactoryReel.Is(reel.Model) || ShownGear.Has(reel.Model)) ? reel.Model : ShownGear.Reel(reel),
                 // the hook item's factory model (tools/equipment_factory/cad/hook_series.py), real size
                 HookData hook => "hooks/" + hook.ItemId,
+                // the lure's factory model in its colourway (FactoryLure), the hero alone
+                BaitData bait when FactoryLure.ModelOf(bait) is { } lure => lure,
                 FishSpecies fish => "fish/" + Path.GetFileNameWithoutExtension(fish.ResourcePath),
                 _ => "",
             };
@@ -139,6 +141,7 @@ namespace FishingSim.Game
             {
                 RodData => Quaternion.Euler(0f, -15f, -62f),
                 HookData => Quaternion.Euler(0f, -20f, 0f),
+                BaitData => Quaternion.Euler(8f, -70f, 0f),
                 FishSpecies => Quaternion.Euler(3f, -82f, -3f),
                 _ => Quaternion.Euler(18f, -35f, -14f),
             };
@@ -149,7 +152,9 @@ namespace FishingSim.Game
         {
             var model = item is FishSpecies fish
                 ? ModelLibrary.Fish(Path.GetFileNameWithoutExtension(fish.ResourcePath))
-                : ModelLibrary.Spawn(_modelId, _stage.transform);
+                : item is BaitData bait && FactoryLure.Is(_modelId)
+                    ? FactoryLure.Spawn(_modelId, bait.Colourway, _stage.transform, false)
+                    : ModelLibrary.Spawn(_modelId, _stage.transform);
             if (model == null)
                 return false;
             _model = model;

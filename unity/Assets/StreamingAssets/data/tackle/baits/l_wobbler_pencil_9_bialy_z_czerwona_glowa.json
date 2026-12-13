@@ -30,5 +30,7 @@
  "SinkScale": 1,
  "SinkOffset": 0,
  "DepthScale": 0,
- "DepthOffset": 0
+ "DepthOffset": 0,
+ "Model": "factory/lure_pencil_90",
+ "Colourway": "bialy_z_czerwona_glowa"
 }

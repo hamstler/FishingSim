@@ -63,6 +63,13 @@ public partial class BaitData : TackleItem
     /// <summary>Added to the running depth (m): a nymph or a streamer that swims under the surface.</summary>
     [Export] public float DepthOffset { get; set; }
 
+    /// <summary>The equipment factory's model of the lure (StreamingAssets/Models/factory/lure_*.glb + _lod1..3, real size;
+    /// tools/unity/factory_gear.py --lures), empty = none.</summary>
+    [Export] public string Model { get; set; } = "";
+
+    /// <summary>The factory model's colourway (its key in the model's json; empty = the colours baked into the model).</summary>
+    [Export] public string Colourway { get; set; } = "";
+
     /// <summary>The lure families species are given affinities for.</summary>
     public static readonly string[] LureFamilies = { "spinner", "spoon", "wobbler", "softbait", "fly" };
 }
