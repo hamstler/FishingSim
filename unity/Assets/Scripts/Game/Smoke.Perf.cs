@@ -1,0 +1,715 @@
+#nullable enable
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Unity.Profiling;
+using Unity.Profiling.LowLevel;
+using Unity.Profiling.LowLevel.Unsafe;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace FishingSim.Game
+{
+    /// <summary>
+    /// FISHSIM_SMOKE_ONLY=perfhd: where the frame goes (the user: 14 FPS on the photorealistic build, 60 wanted), at the
+    /// pier on a clear afternoon with the seven anglers, at the window's size (run it once per screen size).
+    /// <list type="bullet">
+    /// <item>Per preset (FISHSIM_PERF_PRESETS, default 3,4,5 = High (the RTX 3080's first start), Ultra, Photorealistic)
+    /// and view (the angler's view over the water with the rod, the land with the village and forest, the shore with
+    /// the anglers): frame time (avg, 99 %, worst), the GPU's and the CPU's own times (FrameTimingManager), draw counts,
+    /// GC allocations, the card's memory (DXGI: in use, the budget, spilled into RAM) and a picture
+    /// (perf_&lt;w&gt;x&lt;h&gt;_&lt;preset&gt;_&lt;view&gt;.png).</item>
+    /// <item>A development build adds HDRP's own GPU time per pass (its ProfilingSamplers, as the Rendering Debugger's
+    /// stats show them) and the CPU's per player-loop step and script (ProfilerRecorder markers).</item>
+    /// <item>The A/B list (FISHSIM_PERF_AB, default 3,5): each effect or part of the world off in turn on the water view
+    /// with the baseline measured between them: what each costs in ms of the frame and of the GPU.</item>
+    /// <item>The textures and meshes in memory by format and the biggest ones (what fills the card).</item>
+    /// </list>
+    /// Everything goes to the log (SMOKE perfhd ...) and to perf_&lt;w&gt;x&lt;h&gt;.md in FISHSIM_SMOKE_DIR.
+    /// FISHSIM_PERF_FRAMES: frames per measurement (240).
+    /// </summary>
+    public sealed partial class Smoke
+    {
+        private readonly StringBuilder _perfMd = new();
+        private readonly FrameTiming[] _perfTiming = new FrameTiming[1];
+
+        private struct PerfSample
+        {
+            public float Avg, P99, Worst, Gpu, CpuMain, CpuRender;
+            public double Batches, SetPass, Draws, Tris, Casters, Skinned, GcKb;
+            public int Timed;
+
+            public override string ToString() =>
+                $"avg {Avg:0.00} ms ({1000f / Mathf.Max(Avg, 0.01f):0} FPS), 99% {P99:0.0}, worst {Worst:0.0}, GPU {Gpu:0.00}, CPU main {CpuMain:0.00}, render thread {CpuRender:0.00}, " +
+                $"batches {Batches:0}, setpass {SetPass:0}, draws {Draws:0}, tris {Tris / 1e6:0.00} M, shadow casters {Casters:0}, skinned {Skinned:0}, GC {GcKb:0.0} KB/frame";
+        }
+
+        private sealed class PerfRecorders : IDisposable
+        {
+            public readonly ProfilerRecorder Batches, SetPass, Draws, Tris, Casters, Skinned, Gc;
+
+            public PerfRecorders()
+            {
+                Batches = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Batches Count");
+                SetPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
+                Draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
+                Tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
+                Casters = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Shadow Casters Count");
+                Skinned = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Visible Skinned Meshes Count");
+                Gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
+            }
+
+            public void Dispose()
+            {
+                Batches.Dispose(); SetPass.Dispose(); Draws.Dispose(); Tris.Dispose(); Casters.Dispose(); Skinned.Dispose(); Gc.Dispose();
+            }
+        }
+
+        private PerfRecorders? _perfRec;
+
+        /// <summary>Measures <paramref name="frames"/> frames (after <paramref name="settle"/>); <paramref name="each"/> runs every frame.</summary>
+        private IEnumerator PerfMeasure(int frames, int settle, Action<PerfSample> done, Action? each = null)
+        {
+            for (int i = 0; i < settle; i++)
+            {
+                each?.Invoke();
+                yield return null;
+            }
+            var times = new float[frames];
+            var s = new PerfSample();
+            double gpu = 0, main = 0, render = 0;
+            var rec = _perfRec!;
+            float last = Time.realtimeSinceStartup;
+            for (int i = 0; i < frames; i++)
+            {
+                each?.Invoke();
+                yield return null;
+                float now = Time.realtimeSinceStartup;
+                times[i] = (now - last) * 1000f;
+                last = now;
+                FrameTimingManager.CaptureFrameTimings();
+                if (FrameTimingManager.GetLatestTimings(1, _perfTiming) > 0 && _perfTiming[0].gpuFrameTime > 0)
+                {
+                    gpu += _perfTiming[0].gpuFrameTime;
+                    main += _perfTiming[0].cpuMainThreadFrameTime;
+                    render += _perfTiming[0].cpuRenderThreadFrameTime;
+                    s.Timed++;
+                }
+                s.Batches += rec.Batches.LastValue;
+                s.SetPass += rec.SetPass.LastValue;
+                s.Draws += rec.Draws.LastValue;
+                s.Tris += rec.Tris.LastValue;
+                s.Casters += rec.Casters.LastValue;
+                s.Skinned += rec.Skinned.LastValue;
+                s.GcKb += rec.Gc.LastValue / 1024.0;
+            }
+            float sum = 0f, worst = 0f;
+            foreach (float t in times)
+            {
+                sum += t;
+                worst = Mathf.Max(worst, t);
+            }
+            Array.Sort(times);
+            s.Avg = sum / frames;
+            s.P99 = times[Mathf.Min(frames - 1, (int)(frames * 0.99f))];
+            s.Worst = worst;
+            if (s.Timed > 0)
+            {
+                s.Gpu = (float)(gpu / s.Timed);
+                s.CpuMain = (float)(main / s.Timed);
+                s.CpuRender = (float)(render / s.Timed);
+            }
+            else
+                s.Gpu = s.CpuMain = s.CpuRender = -1f;
+            s.Batches /= frames; s.SetPass /= frames; s.Draws /= frames; s.Tris /= frames; s.Casters /= frames; s.Skinned /= frames; s.GcKb /= frames;
+            done(s);
+        }
+
+        private void PerfLog(string line)
+        {
+            Debug.Log("SMOKE perfhd " + line);
+        }
+
+        private string PerfRes => $"{Screen.width}x{Screen.height}";
+
+        private IEnumerator PerfHd()
+        {
+            WatchdogSeconds = Mathf.Max(WatchdogSeconds, Time.realtimeSinceStartup + 7200f);
+            int frames = int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_PERF_FRAMES"), out int f) ? Mathf.Max(60, f) : 240;
+            var presets = Ints("FISHSIM_PERF_PRESETS", new[] { 3, 4, 5 });
+            var abPresets = Ints("FISHSIM_PERF_AB", new[] { 3, 5 });
+            bool views = Environment.GetEnvironmentVariable("FISHSIM_PERF_VIEWS") != "0";
+            var cam = Player.Camera;
+            int keepQuality = Settings.Quality, keepScale = Settings.RenderScale, keepView = Settings.View;
+            _perfRec = new PerfRecorders();
+            _perfMd.Clear();
+            _perfMd.AppendLine($"# Wydajność {PerfRes} ({(Debug.isDebugBuild ? "build deweloperski" : "build wydaniowy")})");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine($"GPU {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsMemorySize} MB, {SystemInfo.graphicsDeviceType}), CPU {SystemInfo.processorType}, " +
+                               $"RAM {SystemInfo.systemMemorySize} MB, ekran {PerfRes}, upscaler {HdLook.Upscaler}, first start -> " +
+                               $"{Settings.QualityNames[Settings.FirstStart(SystemInfo.graphicsDeviceName, SystemInfo.graphicsMemorySize).Quality]}, " +
+                               $"wędkarzy NPC {FindFirstObjectByType<Anglers>()?.Players.Count ?? 0}; {VideoMemory.Adapter}");
+            _perfMd.AppendLine();
+            PerfLog($"start {PerfRes}, dev build {Debug.isDebugBuild}, frame timing {FrameTimingManager.IsFeatureEnabled()}, {VideoMemory.Describe()}");
+
+            var perfViews = new (string Name, Vector3 At, float Yaw, float Pitch, bool Rod)[]
+            {
+                ("woda", new Vector3(0f, WorldView.PierDeck, -2f), 180f, -8f, true),
+                ("ląd", new Vector3(0f, WorldView.PierDeck, 3f), 0f, 4f, false),
+                ("brzeg", new Vector3(0f, WorldView.PierDeck, -2f), 150f, 2f, false),
+            };
+            int mapIndex = CurrentMapIndex();
+            int loadedTextures = Settings.Textures, loadedPlants = Settings.Plants;
+            _perfMd.AppendLine("| Preset | Widok | klatka ms (FPS) | 99 % | najgorsza | GPU ms | CPU main | CPU render | batches | trójkąty | VRAM / budżet / w RAM (MB) |");
+            _perfMd.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+            var table = new List<string>();
+            var abSections = new List<string>();
+            foreach (int preset in presets.Union(abPresets).Distinct())
+            {
+                Settings.Quality = preset;
+                Settings.RenderScale = 0;
+                Settings.View = 2;
+                Settings.Apply(cam);
+                if (mapIndex >= 0 && (Settings.Textures != loadedTextures || Settings.Plants != loadedPlants))
+                {
+                    float t0 = Time.realtimeSinceStartup;
+                    LoadMap(mapIndex);
+                    yield return null;
+                    yield return null;
+                    while (!Ready() && Time.realtimeSinceStartup - t0 < 400f)
+                        yield return null;
+                    loadedTextures = Settings.Textures;
+                    loadedPlants = Settings.Plants;
+                    PerfLog($"reload for {Settings.QualityNames[preset]}: {Time.realtimeSinceStartup - t0:0.0} s");
+                    Settings.Apply(cam);
+                }
+                PerfDay();
+                yield return null;
+                yield return null;
+                PerfDay();
+                GameRoot.HideHud = false;
+                // a little time for the loaded pictures to settle on the card
+                for (int i = 0; i < 120; i++)
+                    yield return null;
+                PerfLog($"preset {Settings.QualityNames[preset]} {VideoMemory.Describe()}");
+                PerfMemory(preset);
+                if (presets.Contains(preset) && views)
+                    foreach (var view in perfViews)
+                    {
+                        PerfPlace(view.At, view.Yaw, view.Pitch, view.Rod);
+                        float settle = Time.realtimeSinceStartup;
+                        for (int i = 0; i < 90 || Time.realtimeSinceStartup - settle < 3f; i++)
+                            yield return null;
+                        yield return new WaitForEndOfFrame();
+                        var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                        SaveFull(shot, $"perf_{PerfRes}_{preset}_{Ascii(view.Name)}");
+                        Destroy(shot);
+                        PerfSample s = default;
+                        var passes = PerfPassesBegin();
+                        var markers = view.Name == "woda" ? PerfMarkersBegin() : null;
+                        yield return PerfMeasure(frames, 20, r => s = r, () => { PerfPassesTick(passes); PerfMarkersTick(markers); });
+                        string vram = VideoMemory.Query(out var local, out var nonLocal)
+                            ? $"{local.CurrentUsage / 1048576.0:0} / {local.Budget / 1048576.0:0} / {nonLocal.CurrentUsage / 1048576.0:0}" : "?";
+                        PerfLog($"{Settings.QualityNames[preset]} / {view.Name}: {s}; {VideoMemory.Describe()}");
+                        table.Add($"| {Settings.QualityNames[preset]} | {view.Name} | {s.Avg:0.0} ({1000f / s.Avg:0}) | {s.P99:0.0} | {s.Worst:0.0} | {s.Gpu:0.0} | {s.CpuMain:0.0} | {s.CpuRender:0.0} | {s.Batches:0} | {s.Tris / 1e6:0.0} M | {vram} |");
+                        PerfPassesEnd(passes, $"{Settings.QualityNames[preset]} / {view.Name}");
+                        PerfMarkersEnd(markers, $"{Settings.QualityNames[preset]} / {view.Name}");
+                    }
+                if (abPresets.Contains(preset))
+                {
+                    var section = new StringBuilder();
+                    yield return PerfAb(preset, frames, section);
+                    abSections.Add(section.ToString());
+                }
+            }
+            foreach (var row in table)
+                _perfMd.AppendLine(row);
+            _perfMd.AppendLine();
+            foreach (var s in abSections)
+                _perfMd.Append(s);
+            PerfLog("table\n" + _perfMd);
+            string? dir = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_DIR");
+            if (!string.IsNullOrEmpty(dir))
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"perf_{PerfRes}{(Debug.isDebugBuild ? "_dev" : "")}.md"), _perfMd.ToString());
+            }
+            _perfRec.Dispose();
+            _perfRec = null;
+            Settings.Quality = keepQuality;
+            Settings.RenderScale = keepScale;
+            Settings.View = keepView;
+            Settings.Apply(cam);
+            Rod.ShowRod(true);
+
+            static List<int> Ints(string name, int[] fallback)
+            {
+                var list = new List<int>();
+                string? v = Environment.GetEnvironmentVariable(name);
+                if (string.IsNullOrEmpty(v))
+                    return fallback.ToList();
+                foreach (var part in v.Split(','))
+                    if (int.TryParse(part.Trim(), out int n))
+                        list.Add(Mathf.Clamp(n, 0, Settings.MaxQuality));
+                return list;
+            }
+        }
+
+        private static string Ascii(string s) => s.Replace("ą", "a").Replace("ę", "e").Replace("ó", "o").Replace("ł", "l").Replace("ś", "s").Replace("ż", "z").Replace("ź", "z").Replace("ć", "c").Replace("ń", "n");
+
+        /// <summary>A clear afternoon, no frame limit (each frame as fast as it goes).</summary>
+        private void PerfDay()
+        {
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 14f;
+            Day.Apply();
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+        }
+
+        private void PerfPlace(Vector3 at, float yaw, float pitch, bool rod)
+        {
+            Rod.ShowRod(rod);
+            Player.Place(at, yaw);
+            Player.Look(yaw, pitch);
+        }
+
+        // ------------------------------------------------------------------ the A/B list
+
+        private IEnumerator PerfAb(int preset, int frames, StringBuilder md)
+        {
+            var cam = Player.Camera;
+            var hd = cam.GetComponent<HDAdditionalCameraData>();
+            var view = (At: new Vector3(0f, WorldView.PierDeck, -2f), Yaw: 180f, Pitch: -8f);
+            PerfPlace(view.At, view.Yaw, view.Pitch, true);
+            for (int i = 0; i < 90; i++)
+                yield return null;
+            var forest = FindFirstObjectByType<Forest>();
+            var probe = FindFirstObjectByType<PlanarReflectionProbe>();
+            var anglers = FindFirstObjectByType<Anglers>();
+            var village = FindFirstObjectByType<Village>();
+            var people = FindFirstObjectByType<People>();
+            var swimmers = FindFirstObjectByType<Swimmers>();
+            var gulls = FindFirstObjectByType<Gulls>();
+            var mayflies = FindFirstObjectByType<Mayflies>();
+            Renderer? terrain = null;
+            foreach (var mf in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+                if (mf.sharedMesh != null && mf.sharedMesh.name == "Terrain" && mf.TryGetComponent<Renderer>(out var tr))
+                    terrain = tr;
+            int mask = cam.cullingMask;
+            var sunHd = RenderSettings.sun != null ? HdLook.Light(RenderSettings.sun) : null;
+            int sunRes = Settings.ShadowResolution;
+
+            // renderers under a root switched off (the scripts and animation keep running: the GPU's share of it)
+            var hidden = new List<Renderer>();
+            void Hide(Component? root)
+            {
+                if (root == null)
+                    return;
+                foreach (var r in root.GetComponentsInChildren<Renderer>())
+                    if (r.enabled)
+                    {
+                        r.enabled = false;
+                        hidden.Add(r);
+                    }
+            }
+            void HideAnglers()
+            {
+                if (anglers == null)
+                    return;
+                Hide(anglers);
+                foreach (var a in anglers.Players)
+                    if (a.Line != null)
+                        Hide(a.Line);
+            }
+            void Show()
+            {
+                foreach (var r in hidden)
+                    if (r != null)
+                        r.enabled = true;
+                hidden.Clear();
+            }
+            void Reapply()
+            {
+                Settings.Apply(cam);
+                HdLook.Camera(cam);
+                PerfDay();
+            }
+            void SetFrame(FrameSettingsField field, bool on)
+            {
+                var m = hd.renderingPathCustomFrameSettingsOverrideMask;
+                m.mask[(uint)field] = !on;
+                hd.renderingPathCustomFrameSettingsOverrideMask = m;
+                hd.renderingPathCustomFrameSettings.SetEnabled(field, on);
+                hd.customRenderingSettings = true;
+            }
+
+            var steps = new List<(string Name, Action On, Action Off)>
+            {
+                ("cienie słońca wyłączone", () => { Settings.Shadows = 0; Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
+                ($"mapa cieni słońca {sunRes} -> 2048", () => { sunHd?.SetShadowResolution(2048); }, () => { sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)); }),
+                ("cienie kontaktowe wyłączone", () => HdLook.Contact.active = false, () => Reapply()),
+                ("mgła wolumetryczna wyłączona", () => HdLook.Fog.enableVolumetricFog.Override(false), () => Reapply()),
+                ("chmury wolumetryczne wyłączone", () => HdLook.Clouds.enable.Override(false), () => HdLook.Clouds.enable.Override(true)),
+                ("SSAO wyłączone", () => HdLook.Ao.active = false, () => Reapply()),
+                ("SSGI wyłączone", () => { HdLook.Ssgi.active = false; HdLook.Ssgi.enable.Override(false); }, () => Reapply()),
+                ("SSR wyłączone", () => HdLook.Ssr.active = false, () => Reapply()),
+                ("sonda planarna (lustro jeziora) wyłączona", () => { if (probe != null) probe.enabled = false; }, () => { if (probe != null) probe.enabled = true; }),
+                ("woda ukryta", () => cam.cullingMask = mask & ~(1 << WaterLook.WaterLayer), () => cam.cullingMask = mask),
+                ("bloom wyłączony", () => HdLook.Bloom.active = false, () => Reapply()),
+                ("TAA -> bez AA", () => hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.None, () => Reapply()),
+                ("cały postprocess wyłączony", () => SetFrame(FrameSettingsField.Postprocess, false), () => { SetFrame(FrameSettingsField.Postprocess, true); Reapply(); }),
+                ("LOD bias -> 1", () => QualitySettings.lodBias = 1f, () => Reapply()),
+                ("las i trawa wyłączone", () => { if (forest != null) forest.enabled = false; }, () => { if (forest != null) forest.enabled = true; }),
+                ("tylko trawa wyłączona", () => Forest.DebugNoGrass = true, () => Forest.DebugNoGrass = false),
+                ("tło i horyzont (warstwy 26, 27) wyłączone", () => cam.cullingMask = mask & ~(1 << Backdrop.Layer) & ~(1 << Forest.HorizonLayer), () => cam.cullingMask = mask),
+                ("teren ukryty", () => { if (terrain != null) { terrain.enabled = false; hidden.Add(terrain); } }, Show),
+                ("wieś (budynki) ukryta", () => Hide(village), Show),
+                ("ludzie we wsi ukryci", () => Hide(people), Show),
+                ("7 wędkarzy ukrytych (animacja trwa)", HideAnglers, Show),
+                ("ryby, mewy, jętki ukryte", () => { Hide(swimmers); Hide(gulls); Hide(mayflies); }, Show),
+                ("rozdzielczość 3D 67 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 3; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
+                ("7 wędkarzy wyłączonych (bez animacji)", () => anglers?.gameObject.SetActive(false), () => anglers?.gameObject.SetActive(true)),
+            };
+            md.AppendLine($"## A/B: {Settings.QualityNames[preset]}, {PerfRes}, widok na wodę z wędką");
+            md.AppendLine();
+            md.AppendLine("Każdy element wyłączony osobno; różnica do pomiaru bazowego (średnia z pomiarów bazowych przed i po). Ujemna = tyle ms oszczędza wyłączenie.");
+            md.AppendLine();
+            md.AppendLine("| Wyłączone | klatka ms | Δ klatka | GPU ms | Δ GPU | CPU main | Δ CPU | batches | trójkąty |");
+            md.AppendLine("|---|---|---|---|---|---|---|---|---|");
+            PerfSample base0 = default;
+            yield return PerfMeasure(frames, 30, r => base0 = r);
+            PerfLog($"ab {Settings.QualityNames[preset]} baseline: {base0}");
+            md.AppendLine($"| (nic: pomiar bazowy) | {base0.Avg:0.00} | | {base0.Gpu:0.00} | | {base0.CpuMain:0.00} | | {base0.Batches:0} | {base0.Tris / 1e6:0.00} M |");
+            var baseRuns = new List<PerfSample> { base0 };
+            PerfSample prevBase = base0;
+            for (int k = 0; k < steps.Count; k++)
+            {
+                var (name, on, off) = steps[k];
+                if (name.StartsWith("SSGI") && Settings.GI == 0)
+                    continue;
+                PerfSample s = default;
+                bool failed = false;
+                try
+                {
+                    on();
+                }
+                catch (Exception e)
+                {
+                    PerfLog($"ab {name}: {e.GetType().Name} {e.Message}");
+                    failed = true;
+                }
+                if (!failed)
+                    yield return PerfMeasure(frames, 45, r => s = r);
+                try
+                {
+                    off();
+                }
+                catch (Exception e)
+                {
+                    PerfLog($"ab {name} (restore): {e.GetType().Name} {e.Message}");
+                }
+                if (failed)
+                    continue;
+                // the baseline again every few steps (the times wander as the card warms up)
+                if (k % 4 == 3 || k == steps.Count - 1)
+                {
+                    PerfSample b = default;
+                    yield return PerfMeasure(frames, 45, r => b = r);
+                    baseRuns.Add(b);
+                    PerfLog($"ab {Settings.QualityNames[preset]} baseline again: {b}");
+                    prevBase = b;
+                }
+                else
+                    for (int i = 0; i < 20; i++)
+                        yield return null;
+                float bAvg = (prevBase.Avg + base0.Avg) * 0.5f, bGpu = (prevBase.Gpu + base0.Gpu) * 0.5f, bCpu = (prevBase.CpuMain + base0.CpuMain) * 0.5f;
+                PerfLog($"ab {Settings.QualityNames[preset]} {name}: {s}; d frame {s.Avg - bAvg:+0.00;-0.00} ms, d GPU {s.Gpu - bGpu:+0.00;-0.00} ms");
+                md.AppendLine($"| {name} | {s.Avg:0.00} | {s.Avg - bAvg:+0.00;-0.00} | {s.Gpu:0.00} | {s.Gpu - bGpu:+0.00;-0.00} | {s.CpuMain:0.00} | {s.CpuMain - bCpu:+0.00;-0.00} | {s.Batches:0} | {s.Tris / 1e6:0.00} M |");
+            }
+            md.AppendLine();
+            md.AppendLine($"Pomiary bazowe w trakcie: {string.Join(", ", baseRuns.Select(b => $"{b.Avg:0.0} ms / GPU {b.Gpu:0.0}"))}");
+            md.AppendLine();
+            Settings.Quality = preset;
+            Settings.RenderScale = 0;
+            Reapply();
+        }
+
+        // ------------------------------------------------------------------ memory
+
+        private void PerfMemory(int preset)
+        {
+            var byFormat = new Dictionary<string, (int Count, long Bytes)>();
+            var byKind = new Dictionary<string, (int Count, long Bytes)>();
+            var all = new List<(string Name, long Bytes, string What)>();
+            long total = 0;
+            foreach (var t in Resources.FindObjectsOfTypeAll<Texture>())
+            {
+                long bytes = TextureBytes(t);
+                if (bytes <= 0)
+                    continue;
+                total += bytes;
+                string format = t is RenderTexture rt ? "RT " + rt.graphicsFormat : t.graphicsFormat.ToString();
+                byFormat.TryGetValue(format, out var v);
+                byFormat[format] = (v.Count + 1, v.Bytes + bytes);
+                string kind = t is RenderTexture ? "render targets"
+                    : GraphicsFormatUtility.IsCompressedFormat(t.graphicsFormat) ? "compressed pictures"
+                    : "uncompressed pictures";
+                byKind.TryGetValue(kind, out var k);
+                byKind[kind] = (k.Count + 1, k.Bytes + bytes);
+                all.Add((t.name, bytes, $"{t.GetType().Name} {t.width}x{t.height} {format}{(t.mipmapCount > 1 ? $" mips {t.mipmapCount}" : "")}"));
+            }
+            long meshBytes = 0;
+            int meshes = 0;
+            var bigMeshes = new List<(string, long)>();
+            foreach (var m in Resources.FindObjectsOfTypeAll<Mesh>())
+            {
+                long b = 0;
+                for (int s = 0; s < m.vertexBufferCount; s++)
+                    b += (long)m.vertexCount * m.GetVertexBufferStride(s);
+                for (int s = 0; s < m.subMeshCount; s++)
+                    b += (long)m.GetIndexCount(s) * (m.indexFormat == IndexFormat.UInt32 ? 4 : 2);
+                meshBytes += b;
+                meshes++;
+                bigMeshes.Add((m.name, b));
+            }
+            string q = Settings.QualityNames[preset];
+            PerfLog($"memory {q}: textures {total / 1048576.0:0} MB in {all.Count}, meshes {meshBytes / 1048576.0:0} MB in {meshes}; {VideoMemory.Describe()}");
+            _perfMd.AppendLine($"## Pamięć: {q} ({PerfRes})");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine($"{VideoMemory.Describe()}. Tekstury (szacunek z formatu i mipmap) {total / 1048576.0:0} MB w {all.Count}; siatki {meshBytes / 1048576.0:0} MB w {meshes}.");
+            _perfMd.AppendLine();
+            foreach (var (kind, v) in byKind.OrderByDescending(kv => kv.Value.Bytes))
+                _perfMd.AppendLine($"- {kind}: {v.Bytes / 1048576.0:0} MB ({v.Count})");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("Formaty: " + string.Join(", ", byFormat.OrderByDescending(kv => kv.Value.Bytes).Take(14).Select(kv => $"{kv.Key} {kv.Value.Bytes / 1048576.0:0} MB ({kv.Value.Count})")));
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("Największe tekstury: " + string.Join("; ", all.OrderByDescending(a => a.Bytes).Take(30).Select(a => $"{a.Name} {a.Bytes / 1048576.0:0.0} MB ({a.What})")));
+            _perfMd.AppendLine();
+            // by the name's prefix (factory:, model ids...): who owns the memory
+            var byOwner = new Dictionary<string, (int, long)>();
+            foreach (var (name, bytes, what) in all)
+            {
+                string owner = what.StartsWith("RenderTexture") ? "(render targets)" : name.Length == 0 ? "(no name)" : name.Split(':', '/', '_', ' ')[0];
+                byOwner.TryGetValue(owner, out var o);
+                byOwner[owner] = (o.Item1 + 1, o.Item2 + bytes);
+            }
+            _perfMd.AppendLine("Według nazwy: " + string.Join(", ", byOwner.OrderByDescending(kv => kv.Value.Item2).Take(24).Select(kv => $"{kv.Key} {kv.Value.Item2 / 1048576.0:0} MB ({kv.Value.Item1})")));
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("Największe siatki: " + string.Join("; ", bigMeshes.OrderByDescending(m => m.Item2).Take(12).Select(m => $"{m.Item1} {m.Item2 / 1048576.0:0.0} MB")));
+            _perfMd.AppendLine();
+        }
+
+        private static long TextureBytes(Texture t)
+        {
+            static long Chain(GraphicsFormat f, int w, int h, int mips)
+            {
+                if (f == GraphicsFormat.None)
+                    return 0;
+                long s = 0;
+                for (int i = 0; i < Math.Max(1, mips); i++)
+                    s += GraphicsFormatUtility.ComputeMipmapSize(Math.Max(1, w >> i), Math.Max(1, h >> i), f);
+                return s;
+            }
+            try
+            {
+                switch (t)
+                {
+                    case RenderTexture rt:
+                        if (!rt.IsCreated())
+                            return 0;
+                        long one = Chain(rt.graphicsFormat, rt.width, rt.height, rt.useMipMap ? rt.mipmapCount : 1);
+                        int slices = rt.dimension == TextureDimension.Cube ? 6 : Math.Max(1, rt.volumeDepth);
+                        long depth = rt.depthStencilFormat != GraphicsFormat.None ? (long)rt.width * rt.height * 4 : 0;
+                        return one * slices * Math.Max(1, rt.antiAliasing) + depth * Math.Max(1, rt.antiAliasing);
+                    case Texture2D t2:
+                        return Chain(t2.graphicsFormat, t2.width, t2.height, t2.mipmapCount);
+                    case Texture2DArray a:
+                        return Chain(a.graphicsFormat, a.width, a.height, a.mipmapCount) * a.depth;
+                    case Cubemap c:
+                        return Chain(c.graphicsFormat, c.width, c.width, c.mipmapCount) * 6;
+                    case CubemapArray ca:
+                        return Chain(ca.graphicsFormat, ca.width, ca.width, ca.mipmapCount) * 6 * ca.cubemapCount;
+                    case Texture3D t3:
+                        return Chain(t3.graphicsFormat, t3.width, t3.height, t3.mipmapCount) * t3.depth;
+                }
+            }
+            catch (Exception)
+            {
+                // a format GraphicsFormatUtility cannot size
+            }
+            return 0;
+        }
+
+        // ------------------------------------------------------------------ HDRP's passes (development builds)
+
+        private sealed class PassTimes
+        {
+            public readonly List<(string Name, ProfilingSampler Sampler)> Samplers = new();
+            public double[] Gpu = Array.Empty<double>(), Cpu = Array.Empty<double>();
+            public int Frames;
+        }
+
+        private static List<(string, ProfilingSampler)>? _hdSamplers;
+
+        private static List<(string, ProfilingSampler)> HdSamplers()
+        {
+            if (_hdSamplers != null)
+                return _hdSamplers;
+            _hdSamplers = new List<(string, ProfilingSampler)>();
+            try
+            {
+                var get = typeof(ProfilingSampler).GetMethods().First(m => m.Name == "Get" && m.IsGenericMethodDefinition);
+                foreach (var typeName in new[] { "UnityEngine.Rendering.HighDefinition.HDProfileId" })
+                {
+                    var idType = typeof(HDRenderPipeline).Assembly.GetType(typeName);
+                    if (idType == null)
+                        continue;
+                    var typed = get.MakeGenericMethod(idType);
+                    foreach (var v in Enum.GetValues(idType))
+                        if (typed.Invoke(null, new[] { v }) is ProfilingSampler s)
+                            _hdSamplers.Add((v.ToString(), s));
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.Log($"SMOKE perfhd: HDRP's samplers not found ({e.Message})");
+            }
+            return _hdSamplers;
+        }
+
+        private static PassTimes? PerfPassesBegin()
+        {
+            if (!Debug.isDebugBuild)
+                return null;
+            var p = new PassTimes();
+            foreach (var (name, s) in HdSamplers())
+            {
+                s.enableRecording = true;
+                p.Samplers.Add((name, s));
+            }
+            p.Gpu = new double[p.Samplers.Count];
+            p.Cpu = new double[p.Samplers.Count];
+            return p;
+        }
+
+        private static void PerfPassesTick(PassTimes? p)
+        {
+            if (p == null)
+                return;
+            for (int i = 0; i < p.Samplers.Count; i++)
+            {
+                p.Gpu[i] += p.Samplers[i].Sampler.gpuElapsedTime;
+                p.Cpu[i] += p.Samplers[i].Sampler.cpuElapsedTime;
+            }
+            p.Frames++;
+        }
+
+        private void PerfPassesEnd(PassTimes? p, string what)
+        {
+            if (p == null || p.Frames == 0)
+                return;
+            var rows = new List<(string Name, double Gpu, double Cpu)>();
+            for (int i = 0; i < p.Samplers.Count; i++)
+            {
+                p.Samplers[i].Sampler.enableRecording = false;
+                double g = p.Gpu[i] / p.Frames, c = p.Cpu[i] / p.Frames;
+                if (g > 0.05 || c > 0.1)
+                    rows.Add((p.Samplers[i].Name, g, c));
+            }
+            _perfMd.AppendLine($"### Przebiegi HDRP na GPU: {what} ({PerfRes})");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("Czasy zagnieżdżone (np. cienie zawierają kaskady), więc nie sumują się do całej klatki.");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("| Przebieg | GPU ms | CPU ms |");
+            _perfMd.AppendLine("|---|---|---|");
+            foreach (var r in rows.OrderByDescending(r => r.Gpu).Take(45))
+            {
+                _perfMd.AppendLine($"| {r.Name} | {r.Gpu:0.00} | {r.Cpu:0.00} |");
+                PerfLog($"pass {what}: {r.Name} GPU {r.Gpu:0.00} ms, CPU {r.Cpu:0.00} ms");
+            }
+            _perfMd.AppendLine();
+        }
+
+        // ------------------------------------------------------------------ CPU markers (development builds)
+
+        private sealed class MarkerTimes
+        {
+            public readonly List<(string Name, ProfilerRecorder Rec)> Recs = new();
+            public double[] Sum = Array.Empty<double>();
+            public int Frames;
+        }
+
+        private static readonly string[] CpuMarkerPrefixes =
+        {
+            "PlayerLoop", "Update.", "PreLateUpdate.", "PostLateUpdate.", "FixedUpdate.", "PreUpdate.", "EarlyUpdate.",
+            "Gfx.", "CullScriptable", "Culling", "GC.", "MeshSkinning", "Animator", "Physics.", "Director.", "Inl_HDRenderPipeline",
+            "HDRenderPipeline", "RenderGraph", "SRPBatcher", "BatchRenderer", "Camera.", "GUI.", "UIEvents", "Canvas.",
+        };
+
+        private static MarkerTimes? PerfMarkersBegin()
+        {
+            if (!Debug.isDebugBuild)
+                return null;
+            var m = new MarkerTimes();
+            var handles = new List<ProfilerRecorderHandle>();
+            ProfilerRecorderHandle.GetAvailable(handles);
+            foreach (var h in handles)
+            {
+                var d = ProfilerRecorderHandle.GetDescription(h);
+                if (d.UnitType != ProfilerMarkerDataUnit.TimeNanoseconds)
+                    continue;
+                string name = d.Name;
+                bool want = name.Contains("[Invoke]") || name.Contains("Coroutine");
+                foreach (var p in CpuMarkerPrefixes)
+                    want |= name.StartsWith(p, StringComparison.Ordinal);
+                if (!want)
+                    continue;
+                m.Recs.Add((name, ProfilerRecorder.StartNew(d.Category, name)));
+                if (m.Recs.Count >= 600)
+                    break;
+            }
+            m.Sum = new double[m.Recs.Count];
+            return m;
+        }
+
+        private static void PerfMarkersTick(MarkerTimes? m)
+        {
+            if (m == null)
+                return;
+            for (int i = 0; i < m.Recs.Count; i++)
+                m.Sum[i] += m.Recs[i].Rec.LastValue * 1e-6;
+            m.Frames++;
+        }
+
+        private void PerfMarkersEnd(MarkerTimes? m, string what)
+        {
+            if (m == null || m.Frames == 0)
+                return;
+            var rows = new List<(string, double)>();
+            for (int i = 0; i < m.Recs.Count; i++)
+            {
+                double ms = m.Sum[i] / m.Frames;
+                if (ms > 0.05)
+                    rows.Add((m.Recs[i].Name, ms));
+                m.Recs[i].Rec.Dispose();
+            }
+            _perfMd.AppendLine($"### CPU (wątek główny i renderujący, znaczniki): {what} ({PerfRes})");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("Czasy zagnieżdżone (PlayerLoop zawiera resztę).");
+            _perfMd.AppendLine();
+            _perfMd.AppendLine("| Znacznik | ms na klatkę |");
+            _perfMd.AppendLine("|---|---|");
+            foreach (var (name, ms) in rows.OrderByDescending(r => r.Item2).Take(60))
+            {
+                _perfMd.AppendLine($"| {name} | {ms:0.00} |");
+                PerfLog($"cpu {what}: {name} {ms:0.00} ms");
+            }
+            _perfMd.AppendLine();
+        }
+    }
+}

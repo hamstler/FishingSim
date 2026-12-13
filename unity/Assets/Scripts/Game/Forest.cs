@@ -483,6 +483,8 @@ namespace FishingSim.Game
         public const int HorizonLayer = 26;
         /// <summary>Smoke: batches whose <see cref="Batch.Tag"/> bit is set here are not drawn (what the far forest costs).</summary>
         public static int DebugSkip;
+        /// <summary>Smoke (perfhd): the meadow grass is not drawn (what it costs).</summary>
+        internal static bool DebugNoGrass;
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
 
         /// <summary>A few of the biggest slope rocks inside the map, for the smoke test's views.</summary>
@@ -1854,7 +1856,7 @@ namespace FishingSim.Game
             UpdateGrass(eye);
             foreach (var b in _batches)
                 Draw(b, eye);
-            if (_grass != null)
+            if (_grass != null && !DebugNoGrass)
                 Draw(_grass, eye);
         }
 

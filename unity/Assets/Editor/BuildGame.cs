@@ -157,6 +157,10 @@ namespace FishingSim.EditorTools
                 locationPathName = path,
                 options = BuildOptions.None,
             };
+            // FISHSIM_DEV_BUILD=1: a development build (the smoke's perfhd part then reads HDRP's GPU time per pass and
+            // the CPU's per player-loop step and script)
+            if (Environment.GetEnvironmentVariable("FISHSIM_DEV_BUILD") == "1")
+                options.options |= BuildOptions.Development;
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"Build {report.summary.result}: {report.summary.totalSize / 1048576} MB, {report.summary.totalErrors} errors -> {path}");
             if (report.summary.result != BuildResult.Succeeded)
