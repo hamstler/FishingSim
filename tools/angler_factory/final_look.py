@@ -26,7 +26,8 @@ import render  # noqa: E402
 
 HDRI = "X:/Gra/angler-factory-src/polyhaven"
 SHOTS = ["full_day", "three_day", "back_day", "portrait_day", "portrait_gold", "profile_day", "studio_face",
-         "studio_front", "studio_three", "eye", "skin_cheek", "hands", "hand_close", "cloth_chest", "boots"]
+         "studio_front", "studio_three", "eye", "skin_cheek", "hands", "hand_close", "cloth_chest", "boots",
+         "hair_back", "hair_side", "nape", "hair_top", "collar", "collar_back", "armpit", "cuff_r", "cuff_l", "hem_waist", "hem_boot"]
 NO_SUBDIV = {"Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue"}
 
 
@@ -111,6 +112,9 @@ def blender_main(npz, out, res, samples, cpu, shots, pose):
 
     labels = [str(x) for x in d["labels"]]
     k = labels.index(pose) if pose in labels else 0
+    # joints in Blender's frame (the close-ups of the openings aim at them)
+    jn = [str(x) for x in d["joint_names"]] if "joint_names" in d else []
+    jp = {n: Vector((float(q[0]), float(-q[2]), float(q[1]))) for n, q in zip(jn, d[f"J{k}"])} if jn else {}
     dbg = os.environ.get("FINAL_DEBUG_MIRROR")                       # e.g. "Cornea": that mesh as a plain mirror
     print("[final] pose", labels[k])
     objs = {}
@@ -293,6 +297,28 @@ def blender_main(npz, out, res, samples, cpu, shots, pose):
     bt = world_points(objs["Boots"])
     boot = bt[bt[:, 0] > eye_c[0]].mean(0)                             # one boot (the stance is wide)
     shoot("boots", (boot[0], boot[1], floor_z + 0.1), (0.6, -1, 0.3), 0.9, 70, L_, fstop=4.0)
+    if jp:
+        # the openings and the layers' edges (QA's places: the hair from behind, the collar, the armpit, the cuffs,
+        # the hems); Blender -X is the figure's right, -Y his front
+        hd = jp["Head"]
+        shoot("hair_back", hd + Vector((0, 0, 0.02)), (-0.45, 1, 0.12), 0.8, 85, sq, fstop=4.0)
+        shoot("hair_side", hd + Vector((0, 0.02, 0.0)), (-1, 0.25, 0.05), 0.75, 85, sq, fstop=4.0)
+        # the nape's hairline from behind and a little below, the crown from above and behind
+        shoot("nape", hd + Vector((0, 0.05, -0.04)), (-0.3, 1, -0.12), 0.42, 85, sq, fstop=5.6)
+        shoot("hair_top", hd + Vector((0, 0.01, 0.1)), (0.25, 0.6, 1), 0.62, 85, sq, fstop=4.0)
+        nk = (jp["neck_01"] + jp["Head"]) / 2
+        shoot("collar", nk + Vector((0, -0.04, -0.06)), (0.3, -1, 0.15), 0.5, 85, sq, fstop=5.6)
+        shoot("collar_back", nk + Vector((0, 0.03, -0.06)), (-0.3, 1, 0.2), 0.5, 85, sq, fstop=5.6)
+        ua = jp["upperarm_r"]
+        shoot("armpit", ua + Vector((0.02, -0.03, -0.09)), (-0.75, -0.9, -0.25), 0.55, 70, sq, fstop=5.6)
+        for nm_, side in (("cuff_r", "r"), ("cuff_l", "l")):
+            wr = jp[f"hand_{side}"]
+            el = jp[f"lowerarm_{side}"]
+            shoot(nm_, wr + (el - wr).normalized() * 0.06, (-0.5 if side == "r" else 0.5, -1, 0.35), 0.38, 85, sq, fstop=5.6)
+        pv = jp["pelvis"]
+        shoot("hem_waist", pv + Vector((0, -0.05, 0.05)), (0.45, -1, 0.05), 0.75, 70, sq, fstop=5.6)
+        ft = jp["calf_r"] * 0.35 + jp["foot_r"] * 0.65
+        shoot("hem_boot", ft + Vector((0, -0.02, 0.02)), (-0.55, -1, 0.15), 0.6, 70, sq, fstop=5.6)
     # left hand: Blender -X is the figure's right; both hands are framed
     for i, hp in enumerate(hand_pts):
         if i == 0:
@@ -363,11 +389,15 @@ def main():
     ap.add_argument("--shots", default="", help="comma-separated subset of " + ",".join(SHOTS))
     ap.add_argument("--title", default="angler: final look (Cycles, one still pose)")
     ap.add_argument("--no-prepare", action="store_true", help="reuse OUT/poses.npz")
+    ap.add_argument("--clips", default="", help="a glb of the game's clips for this skeleton: --clip-poses from it")
+    ap.add_argument("--clip-poses", default="hold_idle@0.5,cast_overhead_p70@0.5,cast_side_p70@0.46,land_hand@0.4",
+                    help="clip@fraction, comma-separated: render with --pose cast_overhead_p70@0.50 etc.")
     ap.add_argument("--pose", default="Idle_Loop@0.00", help="'modelled' (the A-pose of the build) or a frame of "
                     "render.POSES, e.g. Idle_Loop@0.00 (the default: standing at ease, arms down)")
     a = ap.parse_args()
     if not a.no_prepare:
-        render.prepare(a.model, a.out, textured=True)
+        cp = [(x.split("@")[0], float(x.split("@")[1])) for x in a.clip_poses.split(",") if x] if a.clips else ()
+        render.prepare(a.model, a.out, textured=True, clips=a.clips or None, clip_poses=cp)
     subprocess.run([a.blender, "-b", "--factory-startup", "--python", os.path.abspath(__file__), "--",
                     os.path.join(a.out, "poses.npz"), a.out, str(a.res), str(a.samples), "cpu" if a.cpu else "gpu",
                     a.shots, a.pose], check=True)

@@ -587,7 +587,11 @@ def blender_main(npz, compare, out, closeups=False):
 
 
 # ------------------------------------------------------------------ numpy side
-def prepare(model_path, out, npz_name="poses.npz", textured=False):
+JOINT_MARKS = ("Head", "neck_01", "spine_03", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r",
+               "pelvis", "calf_l", "calf_r", "foot_l", "foot_r")
+
+
+def prepare(model_path, out, npz_name="poses.npz", textured=False, clips=None, clip_poses=()):
     import numpy as np
     sys.path.insert(0, HERE)
     sys.path.insert(0, os.path.join(HERE, "..", "assets"))
@@ -617,7 +621,12 @@ def prepare(model_path, out, npz_name="poses.npz", textured=False):
         t = loc[pi][:3, 3]
         loc[pi][:3, 3] = t + (ps - 1.0) * np.dot(t, up) * up
         poses.append((f"{name}@{f:.2f}", loc))
-    arrays = {"I": mesh["I"], "labels": np.array([p[0] for p in poses])}
+    if clips:
+        # the game's fishing clips (made for this very skeleton: no pelvis scale), e.g. cast_overhead_p70@0.50
+        ca = rq.Animations(m.info.get("sex", "M"), clips)
+        for name, f in clip_poses:
+            poses.append((f"{name}@{f:.2f}", ca.sample(m, name, f, 1.0)))
+    arrays = {"I": mesh["I"], "labels": np.array([p[0] for p in poses]), "joint_names": np.array(JOINT_MARKS)}
     if textured:
         arrays["meshes"] = np.array([mm["name"] for mm in m.meshes])
         arrays["tex_dir"] = np.array(os.path.join(os.path.dirname(os.path.abspath(model_path)), "textures"))
@@ -629,6 +638,8 @@ def prepare(model_path, out, npz_name="poses.npz", textured=False):
                 arrays[f"UV1_{mm['name']}"] = m.g.read(prim["attributes"]["TEXCOORD_1"]).astype(np.float64)
     for k, (label, loc) in enumerate(poses):
         mats, _ = m.skin_matrices(loc)
+        wj = m.world(loc)
+        arrays[f"J{k}"] = np.array([wj[m.joints[m.names.index(n)]][:3, 3] for n in JOINT_MARKS])
         if textured:
             for mm in m.meshes:
                 arrays[f"P{k}_{mm['name']}"] = m.posed(mats, mm)[0]

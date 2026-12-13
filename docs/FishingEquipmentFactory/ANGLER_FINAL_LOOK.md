@@ -254,3 +254,105 @@ Spec: `specs/anglerka_v01.json`, ciało: `specs/anglerka_body_v01.json`. Ta sama
   - **otwarte:** wagi koszuli pod pachą.
 
 **Pliki:** build `X:/Gra/angler-factory-builds/anglerka_v05`, rendery `final_look/anglerka5`, arkusz [renders/anglerka_final_look.jpg](renders/anglerka_final_look.jpg).
+
+## Do gry: wędkarz v13, wędkarka v08 (2026-12-13)
+
+Użytkownik wznowił prace nad modelami, żeby oba ciała trafiły do gry. Szkielet i poza spoczynkowa się nie zmieniły (od nich zależą klipy angler-game).
+
+**QA także na klipach gry.** Gra odtwarza na tym ciele 15 klipów wędkarskich z fabryki (a nogom przy chodzeniu daje Walk_Loop z animacji wieśniaków). Dotąd QA sprawdzało tylko animacje wieśniaków.
+- `cloth_qa.py`, `qa.py` i `weight_fit.py` biorą teraz klipy gry: `--anims GLB` w CLI, `"anims": {"M": [...]}` w specu `weight_fit`.
+- Kopie klipów gry: `X:/Gra/angler-factory-builds/game_clips/` (`angler_anim_v05_1213.glb`, `anglerka_anim_ka40.glb`).
+- `build_qa.sh SPEC OUT ID REFERENCE CLIPS` buduje model i uruchamia see_qa, cloth_qa ×2 i qa ×2. Wynik trafia do `OUT/qa_summary.txt`.
+
+**Co QA na klipach gry znalazło w v11:**
+- rozciągnięcia 0,61–0,90 % trójkątów w każdym klipie (limit 0,5 %), nawet w `hold_idle`. Źródła:
+  - palce i kostki butów: 130 z 267 trójkątów. Wygładzenie wag butów z pozycji ubrania nadpisywał późniejszy krok;
+  - koszula nad ramionami;
+  - krok spodni;
+  - gardło pod brodą, gdy głowa patrzy na kołowrotek;
+- `cloth_qa`: skóra wychodzi przez koszulę z przodu barków do 5,5 mm. Trójkąt koszuli składa się tam sam na siebie, gdy ręka idzie do przodu.
+
+**Co zmieniono w fabryce:**
+- `final_smooth` (`outfit.py`): ostatnie wygładzenie wag przed zapisem (buty, spodnie, koszula przy ramionach, skóra gardła). Daje 0,17–0,45 % w każdym klipie gry.
+- `weight_fit`:
+  - nowe pary: spodnie pod koszulą, kamizelką i butami (ich wygładzenie je przesunęło);
+  - `cut_through_mm`: skóra, której żadne wagi nie utrzymają pod koszulą (z przodu barków, pod pachą), jest wycinana z siatki. Tylko dalej niż 5 cm od otwartych krawędzi koszuli (kołnierz, mankiety, pachy), więc nie widać dziury. see_qa to potwierdza;
+- wędkarka:
+  - prawa pacha: lokalne wygładzenie wag koszuli (`smooth_weights_near`) i wycięcie;
+  - włosy: kucyk z kart pasm (`hair.py` `build_ponytail`) zamiast skorupy MakeHumana. Na głowie karty płyną do gumki, ogon to wiązka kart od gumki w dół, gumkę oplata 6 kart. Na LOD0 około 100 tys. trójkątów, tyle co włosy wędkarza;
+- skóra twarzy:
+  - wędkarz: mniej czerwieni i plam, mniej połysku strefy T (uwaga Codexa z rundy 58: twarz pomarańczowa i błyszcząca przy dłoniach);
+  - wędkarka: więcej opalenizny na odsłoniętej skórze (Codex: twarz i dłonie bardzo jasne).
+
+**Jasna kropka na kamizelce w arkuszach gry** to celownik HUD w środku kadru, nie wada modelu.
+
+**Zdjęcia z gry:** `tools/angler_factory/game_shots.py --player KOPIA_BUILDU --models DIR --out DIR [--body anglerka]`.
+- Podmienia modele w kopii buildu. Każdy plik najpierw usuwa, więc przy kopii z twardymi dowiązaniami nie nadpisuje oryginału.
+- Uruchamia smoke `angler` gry: ciało gracza z 3,2 m (`angler_around_*`), potem wędkarza nad wodą w pozach klipów z bliska (`FISHSIM_NPC_LIVE`), w południe.
+
+**Zbliżenia w Cycles:** `final_look.py --clips GLB --pose cast_side_p70@0.46` daje pozy z klipów gry. Ujęcia `hair_back`, `hair_side`, `collar`, `collar_back`, `armpit`, `cuff_r`, `cuff_l`, `hem_waist`, `hem_boot` celują w stawy pozy.
+
+**Wyniki QA** (`qa_summary.txt` w każdym buildzie):
+
+| | wędkarz `final_v13b` | wędkarka `anglerka_v08` |
+|---|---|---|
+| see_qa | PASS (0 dziur) | PASS (0 dziur) |
+| cloth_qa, klipy gry | PASS | PASS |
+| cloth_qa, animacje wieśniaków | PASS | PASS |
+| qa, klipy gry | PASS (rozciągnięcia, wyrzucone wierzchołki, podeszwy) | PASS |
+| qa, animacje wieśniaków | FAIL tylko na podeszwach: TreeChopping i Yes −6,2 / −6,0 mm (limit −5); klęczenie i Farm_PlantSeed 23–27 mm głębiej niż model odniesienia | FAIL tylko na `ground_vs_reference` w siedzeniu (podeszwy 24 mm, odniesienie 53 mm) |
+
+- Rozciągnięcia mieszczą się wszędzie w limicie albo w wyniku modelu odniesienia.
+- Pozostałe FAIL dotyczą animacji wieśniaków, których to ciało w grze nie gra (rąbanie, klęczenie, siedzenie na pniu). Grę obejmują klipy wędkarskie i Walk_Loop/Idle_Loop, a tam wszystko przechodzi.
+
+**Szczegóły:**
+- `final_v13b` to build `final_v13` plus drugi przebieg `weight_fit` (`passes: 2` w specu daje to samo). Wycięto 11 ścian skóry z przodu barków i 4 ściany koszuli pod kamizelką.
+- `anglerka_v08`: drugi przebieg nic nie zmienia (plik identyczny). Wycięto 6 ścian skóry pod lewą pachą.
+- LOD w formacie gry (`angler_import.body`) w trójkątach:
+
+  | | LOD0 | LOD1 | LOD2 |
+  |---|---|---|---|
+  | wędkarz | 180 211 | 76 676 | 25 300 |
+  | wędkarka | 175 922 | 72 394 | 23 517 |
+
+- Pliki: `X:/Gra/angler-factory-builds/game_import/v13b`, `game_import/ka08`.
+
+**Rendery i zdjęcia z gry:**
+- Zbliżenia Cycles: `final_look/v13b` i `final_look/after_ka08`. Porównanie przed/po: `final_look/anglerka_before_after.jpg`.
+- Zdjęcia z gry: `game_shots/sheet_man.jpg` i `game_shots/sheet_anglerka.jpg` (FishingSim 0.22.1, południe, jakość 4).
+
+**Do poprawy u wędkarki** (widać na zbliżeniach):
+- Karty pasm kończą się na karku prostą, twardą linią, jak przy podgolonym karku.
+- Z boku między czaszką a początkiem kucyka widać szczelinę.
+- W grze włosy łapią szary połysk na czubku.
+
+## Wędkarka v09: włosy (2026-12-13)
+
+**Co było źle w v08 i co się zmieniło:**
+
+- **Kark: twarda, prosta linia.**
+  - Przyczyna: karty o szerokości 7–9 mm dochodziły do samej krawędzi.
+  - Teraz: linia jest niżej (`nape_drop_m` 0.04) i ma szerszy pas przejścia (`fade_m` 0.016). Karty zwężają się na ostatnich 2 cm (`edge_m` 0.02, `edge_width` 0.3).
+  - Doszła warstwa meszku (`fuzz`, 994 karty): krótkie pasemka 2–3 mm z kilkoma pojedynczymi włosami (wycinek komórki atlasu, `u_window` 0.14). Rosną z wnętrza krawędzi w dół, leżą na skórze i kończą się cienkimi końcówkami.
+- **Szczelina z boku między głową a kucykiem.**
+  - Przyczyna: wszystkie karty z głowy kończyły się na gumce.
+  - Teraz: 40 % kart przechodzi przez gumkę do kucyka (`into_tail`, `into_tail_reach` 0.12–0.55 długości). Część na głowie jest skórowana jak skóra, część w kucyku jak kucyk.
+- **Szary połysk na czubku w grze.**
+  - Przyczyna: anizotropowy odblask HDRP w shaderze FS/Hair (`_Smooth` 0.55, `_Aniso` 0.8, na sztywno w AnglerMotion) na kartach o zgodnych normalnych.
+  - Teraz: karty są skręcone mocniej (`head_twist` 0.35, `tail_twist` 0.3), a json ma `materials.hair` `smooth` 0.4 i `aniso` 0.6.
+  - angler-game czyta te klucze od 0.22.3. Już w 0.22.1, bez nich, płachta zniknęła.
+
+**Wyniki:**
+- Build: `anglerka_v09b`.
+- QA: see_qa, cloth_qa i qa na klipach gry przechodzą. Na animacjach wieśniaków, jak w v08, zostaje tylko `ground_vs_reference` w siedzeniu.
+- Włosy mają 119 650 trójkątów (było 99 988).
+- LOD w formacie gry:
+
+  | LOD0 | LOD1 | LOD2 |
+  |---|---|---|
+  | 190 586 | 79 942 | 26 621 |
+
+**Pliki:**
+- Format gry: `game_import/ka09b`.
+- Porównania: `final_look/anglerka_hair_v08_v09.jpg` i `game_shots/anglerka_hair_game_v08_v09.jpg`.
+- `HAIR_DUMP=plik.pkl outfit.py ...` zapisuje wejścia kucyka i zatrzymuje build, żeby dało się pracować nad `hair.py` osobno.

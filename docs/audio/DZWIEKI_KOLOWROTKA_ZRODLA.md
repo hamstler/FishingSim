@@ -26,8 +26,8 @@ ma dziś. Do pętli i dalszej obróbki lepsze są oryginały, ale konto musiałb
 Cały rekomendowany zestaw (13 plików CC0 i 6 CC BY) pobrano jako publiczne podglądy HQ z `cdn.freesound.org`.
 Konta nie zakładano. Pliki leżą poza repozytorium w `X:\Gra\audio-sources\kolowrotek_2026-12-13\` pod nazwami
 `<id>_<autor>.ogg`, jak oczekuje `tools/audio/build_sounds.py`. Każdy plik to poprawny OGG Vorbis o długości
-zgodnej ze stroną dźwięku. Razem 10,25 MB. Do gry jeszcze nic nie trafiło: najpierw odsłuch, potem cięcie. Przy
-pozycjach CC BY trzeba wtedy dopisać autora do `assets/sounds/CREDITS.md` i do napisów.
+zgodnej ze stroną dźwięku. Razem 10,25 MB. 2026-12-13 12 z nich trafiło do gry (27 plików, opis w `DZWIEKI_KOLOWROTKA_W_GRZE.md`), autorzy CC BY są w
+`assets/sounds/CREDITS.md` i `unity/Assets/StreamingAssets/CREDITS_DZWIEKI.txt`.
 
 | Plik | Licencja | Kanały, próbkowanie | Długość | Rozmiar |
 |---|---|---|---|---|

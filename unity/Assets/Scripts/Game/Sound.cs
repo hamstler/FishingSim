@@ -7,14 +7,17 @@ using UnityEngine;
 namespace FishingSim.Game
 {
     /// <summary>
-    /// The game's sound. Recorded CC0 sounds (Resources/Sounds, built by tools/audio/build_sounds.py, sources in
-    /// assets/sounds/CREDITS.md) carry the world and the tackle: ambience loops whose levels follow the hour, the
-    /// weather, the wind and the angler's place (the shore and the frogs sound from the nearest waterline, the pier from
-    /// its posts, the boat's hull from the boat, the fire from the fire), the reel's crank at the crank's speed, the drag
-    /// (single ratchet clicks a tooth on a slow run, the recorded scream on a fast one), the cast, the splashes, steps by
-    /// surface, oars and thunder. Core/Audio/Synth still plays the village, the coins, the bell, the bail's click, the
-    /// line snap and the rest through the listener's audio filter; without the recordings it plays everything as
-    /// before.
+    /// The game's sound. Recorded CC0 and CC BY sounds (Resources/Sounds, built by tools/audio/build_sounds.py, sources
+    /// and authors in assets/sounds/CREDITS.md, the reel's files described in docs/audio/DZWIEKI_KOLOWROTKA_W_GRZE.md)
+    /// carry the world and the tackle: ambience loops whose levels follow the hour, the weather, the wind and the
+    /// angler's place (the shore and the frogs sound from the nearest waterline, the pier from its posts, the boat's hull
+    /// from the boat, the fire from the fire), the reel's crank (a slow and a fast recording crossfaded and pitched by the
+    /// crank's turns a second), the drag (single ratchet clicks a tooth on a slow run, then a slow, a medium and a fast
+    /// ratchet crossfaded and pitched by its clicks a second), the drag knob's detents, the bail opening and closing, the
+    /// cast's swish and the line whirring off the spool, the splashes of a lure, a float and a feeder, the line creaking
+    /// under a heavy load, steps by surface, oars and thunder. Core/Audio/Synth still plays the village, the coins, the
+    /// bell, the line snap and the rest through the listener's audio filter; where a recording is missing it plays what
+    /// it played before (the bail's click, the reel, the drag...).
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public sealed class Sound : MonoBehaviour
@@ -34,6 +37,12 @@ namespace FishingSim.Game
 
         /// <summary>The recorded crank loop's own speed (turns a second, measured by build_sounds.py).</summary>
         private const float CrankBaseTurns = 1.37f;
+        /// <summary>The slow and the fast crank recordings' own speeds (the same reel, ~45 ratchet ticks a turn: 36 and 110 ticks a second).</summary>
+        private const float CrankSlowTurns = 0.8f, CrankFastTurns = 2.4f;
+        /// <summary>The drag recordings' own ratchet clicks a second (slow: a spinning reel's clicker, medium: a spinning front drag, fast: a ratchet's scream).</summary>
+        private const float DragSlowRate = 45f, DragMidRate = 118f, DragFastRate = 200f;
+        /// <summary>The length of one ratchet click in sfx_drag_ticks (build_sounds.py TICK_SECONDS).</summary>
+        private const float TickSeconds = 0.02f;
 
         /// <summary>One looping recording: a 2D bed or a point in the world (Position) with a distance falloff.</summary>
         private sealed class Layer
@@ -49,11 +58,15 @@ namespace FishingSim.Game
 
         private readonly List<Layer> _layers = new();
         private Layer? _shore, _lake, _pier, _hull, _dawn, _birds, _windTrees, _windReeds, _frogs, _crickets, _rain, _rainLeaves, _fire, _crank, _drag, _lineOut;
+        private Layer? _crankSlow, _crankFast, _dragSlow, _dragMid, _dragFast, _spool;
         private AudioSource[] _pool = Array.Empty<AudioSource>();
         private int _nextVoice;
         private AudioSource[] _flat = Array.Empty<AudioSource>();
         private int _nextFlat;
         private AudioClip? _swish, _throw, _plop, _bobberHit, _net, _dragBurst, _fishJump;
+        private AudioClip? _bailOpen, _bailClose, _lureSplash, _feederSplash, _creak;
+        private AudioClip[] _swishes = Array.Empty<AudioClip>(), _floatPlops = Array.Empty<AudioClip>(), _knob = Array.Empty<AudioClip>();
+        private int _lastSwish = -1, _lastPlop = -1, _lastKnob = -1;
         private AudioClip[] _grass = Array.Empty<AudioClip>(), _gravel = Array.Empty<AudioClip>(), _wood = Array.Empty<AudioClip>(),
             _stone = Array.Empty<AudioClip>(), _fish = Array.Empty<AudioClip>(), _thunder = Array.Empty<AudioClip>(),
             _croak = Array.Empty<AudioClip>(), _oar = Array.Empty<AudioClip>();
@@ -69,11 +82,16 @@ namespace FishingSim.Game
         private RodState _lastState;
         private bool _lastBail, _lastSlipping;
         private float _flight, _croakTimer = 3f, _rumbleTimer = 90f;
+        private float _lastDragSetting = -1f, _knobTimer, _creakTimer = 1f;
         private readonly float[] _thunderAt = new float[4];
         private readonly float[] _thunderGain = new float[4];
 
         /// <summary>For the smoke test: how often each recorded one-shot played.</summary>
         public readonly Dictionary<string, int> Played = new();
+        /// <summary>For the smoke test: the highest level (0..1) each loop reached.</summary>
+        public readonly Dictionary<string, float> LoopPeak = new();
+        /// <summary>Every audio event to the log (SOUND ... lines): FISHSIM_SOUND_LOG=1, or the smoke test.</summary>
+        public static bool LogEvents { get; set; } = Environment.GetEnvironmentVariable("FISHSIM_SOUND_LOG") == "1";
         public int LayerCount => _layers.Count;
         public bool Recorded => _layers.Count > 0;
 
@@ -116,13 +134,24 @@ namespace FishingSim.Game
             _rainLeaves = Loop("amb_rain_leaves", 0.42f, 0f, 0.3f, 0.3f);
             _shore = Loop("amb_shore", 0.95f, 3f, 0.6f, 0.6f, 120f);
             _frogs = Loop("amb_frogs", 0.55f, 6f, 0.15f, 0.15f, 140f);
-            _pier = Loop("amb_pier", 0.75f, 2.5f, 0.8f, 0.8f, 90f);
+            // the pier's posts: the water lapping at the moored boats, a little lower (amb_pier, a copy of film library
+            // effects, was dropped on 2026-12-13); the layer keeps its name
+            _pier = Loop("amb_pier", 0.75f, 2.5f, 0.8f, 0.8f, 90f, "amb_hull");
             _hull = Loop("amb_hull", 0.7f, 1.6f, 0.8f, 0.8f, 60f);
             _fire = Loop("amb_fire", 0.7f, 1.5f, 1f, 1f, 60f);
             // the tackle (2D at the hands): quick to start and stop
-            _crank = Loop("loop_reel_crank", 0.32f, 0f, 14f, 10f);
-            _drag = Loop("loop_reel_drag", 0.5f, 0f, 10f, 4f);
+            // the reel's recordings (the reel set, 2026-12-13); the older single loops stay as the fallback
+            _crankSlow = Loop("loop_reel_crank_slow", 0.3f, 0f, 14f, 10f);
+            _crankFast = Loop("loop_reel_crank_fast", 0.3f, 0f, 14f, 10f);
+            if (_crankSlow == null || _crankFast == null)
+                _crank = Loop("loop_reel_crank", 0.32f, 0f, 14f, 10f);
+            _dragSlow = Loop("loop_reel_drag_slow", 0.42f, 0f, 12f, 5f);
+            _dragMid = Loop("loop_reel_drag_mid", 0.5f, 0f, 12f, 5f);
+            _dragFast = Loop("loop_reel_drag_fast", 0.5f, 0f, 12f, 5f);
+            if (_dragSlow == null || _dragMid == null || _dragFast == null)
+                _drag = Loop("loop_reel_drag", 0.5f, 0f, 10f, 4f);
             _lineOut = Loop("loop_line_out", 0.35f, 0f, 20f, 6f);
+            _spool = Loop("loop_line_spool", 0.32f, 0f, 20f, 6f);
 
             _swish = Clip("sfx_rod_swish");
             _throw = Clip("sfx_cast_throw");
@@ -139,6 +168,14 @@ namespace FishingSim.Game
             _thunder = Clips("sfx_thunder_");
             _croak = Clips("sfx_frog_");
             _oar = Clips("sfx_oar_");
+            _swishes = Clips("sfx_rod_swish_");
+            _floatPlops = Clips("sfx_float_plop_");
+            _knob = Clips("sfx_drag_knob_");
+            _bailOpen = Clip("sfx_bail_open");
+            _bailClose = Clip("sfx_bail_close");
+            _lureSplash = Clip("sfx_lure_splash");
+            _feederSplash = Clip("sfx_feeder_splash");
+            _creak = Clip("sfx_line_creak");
 
             // the ratchet's grains for the synth's slow drag ticks (resampled to the output rate)
             if (Clip("sfx_drag_ticks") is { } ticks && ticks.loadType == AudioClipLoadType.DecompressOnLoad)
@@ -146,7 +183,8 @@ namespace FishingSim.Game
                 var raw = new float[ticks.samples * ticks.channels];
                 if (ticks.GetData(raw, 0))
                 {
-                    int grains = 11;
+                    // whole clicks of TickSeconds each (the old file held 30 ms ones)
+                    int grains = Mathf.Max(1, Mathf.RoundToInt(ticks.length / TickSeconds));
                     float ratio = (float)ticks.frequency / AudioSettings.outputSampleRate;
                     int srcLen = ticks.samples / grains;
                     int len = Mathf.Max(1, Mathf.RoundToInt(srcLen / ratio));
@@ -185,12 +223,12 @@ namespace FishingSim.Game
                 _flat[i].playOnAwake = false;
                 _flat[i].spatialBlend = 0f;
             }
-            Debug.Log($"Sound: {_layers.Count} recorded loops, one-shots: steps {_grass.Length}/{_gravel.Length}/{_wood.Length}/{_stone.Length}, fish {_fish.Length}, thunder {_thunder.Length}, frogs {_croak.Length}, oars {_oar.Length}, ticks {_synth.GrainCount}");
+            Debug.Log($"Sound: {_layers.Count} recorded loops, one-shots: steps {_grass.Length}/{_gravel.Length}/{_wood.Length}/{_stone.Length}, fish {_fish.Length}, thunder {_thunder.Length}, frogs {_croak.Length}, oars {_oar.Length}, ticks {_synth.GrainCount}; reel: crank {(_crankSlow != null && _crankFast != null ? "slow+fast" : "single")}, drag {(_drag == null ? "slow+mid+fast" : "single")}, spool {_spool != null}, bail {_bailOpen != null}/{_bailClose != null}, knob {_knob.Length}, swishes {_swishes.Length}, float plops {_floatPlops.Length}, lure/feeder splash {_lureSplash != null}/{_feederSplash != null}, creak {_creak != null}");
         }
 
-        private Layer? Loop(string name, float gain, float minDistance, float rise, float fall, float spread = 0f)
+        private Layer? Loop(string name, float gain, float minDistance, float rise, float fall, float spread = 0f, string? fallback = null)
         {
-            if (Clip(name) is not { } clip)
+            if ((Clip(name) ?? (fallback != null ? Clip(fallback) : null)) is not { } clip)
                 return null;
             var go = new GameObject("Sound_" + name);
             // the world's points live in the world (not under the moving camera); the beds ride with the listener
@@ -259,7 +297,12 @@ namespace FishingSim.Game
             Count(clip.name);
         }
 
-        private void Count(string name) => Played[name] = Played.TryGetValue(name, out int n) ? n + 1 : 1;
+        private void Count(string name)
+        {
+            Played[name] = Played.TryGetValue(name, out int n) ? n + 1 : 1;
+            if (LogEvents)
+                Debug.Log($"SOUND {name} (#{n + 1}, {Time.time:0.00} s)");
+        }
 
         private static AudioClip? Pick(AudioClip[] set, ref int last)
         {
@@ -290,17 +333,14 @@ namespace FishingSim.Game
                         At(_fishJump, Rod.FishAt, 0.95f * gain, Vary(0.08f) * FishPitch, 4f);         // the leap falls back
                     else if (Rod.State is RodState.Idle or RodState.Charging)
                         Flat(_plop, 0.5f * gain, Vary(0.1f));                                            // something tossed in
-                    else if (kind == OneShot.Splash)
-                        At(_plop, Rod.SmokeEndTackleAt, 1f * gain, 0.62f * Vary(0.05f), 4f);             // the feeder
                     else
-                    {
-                        At(_plop, Rod.SmokeEndTackleAt, 0.85f * gain, Vary(0.1f), 3f);                   // float or lure
-                        if (Rod.Method == Core.Methods.FishingMethod.Float)
-                            At(_bobberHit, Rod.SmokeEndTackleAt, 0.35f * gain, Vary(0.08f), 3f);
-                    }
+                        Landing(kind == OneShot.Splash, Rod.Method, Rod.SmokeEndTackleAt, gain);
                     break;
                 case OneShot.Strike:
-                    Flat(_swish, 0.75f * gain, 1.2f * Vary(0.06f));
+                    if (_swishes.Length > 0)
+                        Flat(Pick(_swishes, ref _lastSwish), 1f * gain, 1.15f * Vary(0.06f));          // a short, quick sweep
+                    else
+                        Flat(_swish, 0.75f * gain, 1.2f * Vary(0.06f));
                     break;
                 case OneShot.Catch:
                     At(_net, Rod.FishAt, 0.9f, Vary(0.06f), 3f);
@@ -313,6 +353,37 @@ namespace FishingSim.Game
                     break;
             }
         }
+
+        /// <summary>The end tackle landing: the feeder's heavy plunge, the float's light plop, a lure with its weight.</summary>
+        private void Landing(bool heavy, Core.Methods.FishingMethod method, Vector3 at, float gain)
+        {
+            if (heavy)
+            {
+                if (_feederSplash != null)
+                    At(_feederSplash, at, 1f * gain, Vary(0.06f), 4f);
+                else
+                    At(_plop, at, 1f * gain, 0.62f * Vary(0.05f), 4f);
+            }
+            else if (method == Core.Methods.FishingMethod.Float)
+            {
+                At(Pick(_floatPlops, ref _lastPlop) ?? _plop, at, 1f * gain, Vary(0.08f), 3f);
+                At(_bobberHit, at, 0.3f * gain, Vary(0.08f), 3f);
+            }
+            else
+                At(_lureSplash ?? _plop, at, 1f * gain, Vary(0.08f), 3f);
+        }
+
+        /// <summary>For the smoke test: the landing of each kind of end tackle at a point.</summary>
+        public void SmokeLanding(bool heavy, Core.Methods.FishingMethod method, Vector3 at) => Landing(heavy, method, at, 0.8f);
+
+        /// <summary>For the smoke test: the line's creak (in a fight it plays only under a load near the limit).</summary>
+        public void SmokeCreak() => Flat(_creak, 0.25f);
+
+        /// <summary>For the smoke test: the crank turning this fast (turns a second) whatever the rod does; null = the rod's own.</summary>
+        public float? SmokeCrankTurns { get; set; }
+
+        /// <summary>For the smoke test: the drag slipping at this many clicks a second; null = the rod's own.</summary>
+        public float? SmokeDragRate { get; set; }
 
         /// <summary>A step (Player.Step): wood on the pier and the bridges, else by the ground under the feet.</summary>
         public void Step(bool wood)
@@ -550,19 +621,44 @@ namespace FishingSim.Game
         {
             ref var L = ref _levels;
             var fight = Rod.Fight;
-            bool slipping = Rod.State == RodState.Fight && fight is { Slipping: true };
-            float rate = slipping ? Rod.DragClicks : 0f;
-            if (_crank != null)
+            bool slipping = SmokeDragRate.HasValue || Rod.State == RodState.Fight && fight is { Slipping: true };
+            float rate = SmokeDragRate ?? (slipping ? Rod.DragClicks : 0f);
+            // under a fish's load the crank grinds a little lower
+            float load = fight != null && Rod.State == RodState.Fight ? Mathf.Clamp01(fight.Tension / Mathf.Max(fight.PeakPull, 0.1f)) : 0f;
+            float turns = SmokeCrankTurns ?? Rod.CrankTurns;
+            bool reeling = SmokeCrankTurns.HasValue || Rod.Reeling;
+            float crankLevel = reeling ? 0.75f + 0.25f * Mathf.Clamp01(turns / 2f) : 0f;
+            if (_crankSlow != null && _crankFast != null)
             {
-                // the recorded crank turns 1.37 times a second; under a fish's load it grinds a little lower
-                float load = fight != null && Rod.State == RodState.Fight ? Mathf.Clamp01(fight.Tension / Mathf.Max(fight.PeakPull, 0.1f)) : 0f;
-                Set(_crank, Rod.Reeling ? 0.75f + 0.25f * Mathf.Clamp01(Rod.CrankTurns / 2f) : 0f,
-                    Mathf.Clamp(Rod.CrankTurns / CrankBaseTurns, 0.55f, 2f) * (1f - 0.08f * load));
+                // the slow recording (0.8 turns a second) up to ~1.1, the fast one (2.4) from ~1.9, crossfaded between;
+                // each pitched to the crank's speed within what still sounds like the same reel
+                float fast = Smooth(1.1f, 1.9f, turns);
+                Set(_crankSlow, crankLevel * Mathf.Sqrt(1f - fast), Mathf.Clamp(turns / CrankSlowTurns, 0.6f, 1.5f) * (1f - 0.08f * load));
+                Set(_crankFast, crankLevel * Mathf.Sqrt(fast), Mathf.Clamp(turns / CrankFastTurns, 0.7f, 1.4f) * (1f - 0.08f * load));
+                L.Reel = 0f;
+            }
+            else if (_crank != null)
+            {
+                // the recorded crank turns 1.37 times a second
+                Set(_crank, crankLevel, Mathf.Clamp(turns / CrankBaseTurns, 0.55f, 2f) * (1f - 0.08f * load));
                 L.Reel = 0f;
             }
             else
-                L.Reel = Rod.Reeling ? 1f : 0f;
-            if (_drag != null)
+                L.Reel = reeling ? 1f : 0f;
+            if (_dragSlow != null && _dragMid != null && _dragFast != null)
+            {
+                // a slow run ticks tooth by tooth (the synth's recorded grains) up to ~30 clicks a second; then the slow
+                // ratchet (45 a second), the spinning reel's front drag (118) and the scream (200) take over in turn,
+                // each pitched by the line's speed, louder the faster
+                float overTicks = Smooth(30f, 55f, rate);
+                float mid = Smooth(80f, 115f, rate), fast = Smooth(160f, 210f, rate);
+                float loud = slipping ? Mathf.Lerp(0.7f, 1f, Smooth(130f, 500f, rate)) : 0f;
+                Set(_dragSlow, loud * overTicks * (1f - mid), Mathf.Clamp(rate / DragSlowRate, 0.75f, 1.35f));
+                Set(_dragMid, loud * mid * (1f - fast), Mathf.Clamp(rate / DragMidRate, 0.75f, 1.35f));
+                Set(_dragFast, loud * fast, Mathf.Clamp(rate / DragFastRate, 0.75f, 1.4f));
+                L.Drag = Mathf.MoveTowards(L.Drag, slipping ? 1f - overTicks : 0f, dt * 12f);
+            }
+            else if (_drag != null)
             {
                 // a slow run ticks tooth by tooth (the synth's recorded grains); from ~60 clicks a second the
                 // recorded scream takes over, higher the faster the line goes
@@ -572,18 +668,33 @@ namespace FishingSim.Game
             }
             else
                 L.Drag = Mathf.MoveTowards(L.Drag, slipping ? 1f : 0f, dt * 8f);
-            L.DragRate = Rod.DragClicks;
+            L.DragRate = rate;
             if (slipping && !_lastSlipping && rate > 30f)
                 Flat(_dragBurst, 0.35f, Vary(0.05f));       // the first surge of a run
             _lastSlipping = slipping;
-            // the line hisses off the spool in the cast's flight (fading as it slows) and softly through the rings
-            // when it is wound in
-            if (_lineOut != null)
+            // the taut line creaks now and then under a load near what it holds
+            if (Rod.State == RodState.Fight && fight != null && _creak != null)
             {
-                float lineIn = Rod.Reeling && Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite ? 0.18f * Mathf.Clamp01(Rod.CrankTurns / 2f) : 0f;
-                Set(_lineOut, Rod.State == RodState.Flying ? Mathf.Clamp01(1.3f - _flight * 0.6f) : lineIn,
-                    Rod.State == RodState.Flying ? Mathf.Lerp(1.15f, 0.8f, Mathf.Clamp01(_flight / 1.6f)) : 0.75f);
+                float strain = fight.Tension / Mathf.Max(Rod.EffectiveLimit, 0.1f);
+                _creakTimer -= dt;
+                if (strain > 0.7f && _creakTimer <= 0f)
+                {
+                    _creakTimer = 1.2f + UnityEngine.Random.value * 2.2f;
+                    Flat(_creak, 0.2f + 0.3f * Mathf.Clamp01((strain - 0.7f) / 0.3f), Vary(0.08f));
+                }
             }
+            // the line whirs off the spool in the cast's flight (fading and slowing as it slows) and hisses softly
+            // through the rings when it is wound in
+            float flying = Rod.State == RodState.Flying ? Mathf.Clamp01(1.3f - _flight * 0.6f) : 0f;
+            float flightPitch = Mathf.Lerp(1.15f, 0.8f, Mathf.Clamp01(_flight / 1.6f));
+            float lineIn = Rod.Reeling && Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite ? 0.18f * Mathf.Clamp01(turns / 2f) : 0f;
+            if (_spool != null)
+            {
+                Set(_spool, flying, flightPitch);
+                Set(_lineOut, lineIn, 0.75f);
+            }
+            else if (_lineOut != null)
+                Set(_lineOut, Rod.State == RodState.Flying ? flying : lineIn, Rod.State == RodState.Flying ? flightPitch : 0.75f);
         }
 
         private void Events(float dt, Vector3 p, Lake lake, float h, float rain)
@@ -595,7 +706,7 @@ namespace FishingSim.Game
                 if (state == RodState.Flying)
                 {
                     float power = Mathf.Max(Rod.CastPower, 0.15f);
-                    Flat(_swish, 0.35f + 0.5f * power, Mathf.Lerp(0.9f, 1.12f, power) * Vary(0.04f));
+                    Flat(_swishes.Length > 0 ? Pick(_swishes, ref _lastSwish) : _swish, (_swishes.Length > 0 ? 0.45f + 0.55f * power : 0.35f + 0.5f * power), Mathf.Lerp(0.9f, 1.12f, power) * Vary(0.04f));
                     Flat(_throw, 0.25f + 0.4f * power, Vary(0.05f));
                     _flight = 0f;
                 }
@@ -607,8 +718,23 @@ namespace FishingSim.Game
             bool bail = Rod.BailOpen;
             if (bail != _lastBail)
             {
-                Play(OneShot.Bail, bail ? 0.8f : 1f);
+                if ((bail ? _bailOpen : _bailClose) is { } snap)
+                    Flat(snap, bail ? 0.55f : 0.7f, Vary(0.04f));
+                else
+                    Play(OneShot.Bail, bail ? 0.8f : 1f);
                 _lastBail = bail;
+            }
+            // the drag knob: a detent's click for each 5 % step it turns (tighter a shade higher)
+            _knobTimer -= dt;
+            float drag = Rod.DragSetting;
+            if (_lastDragSetting < 0f)
+                _lastDragSetting = drag;
+            else if (Mathf.Abs(drag - _lastDragSetting) >= 0.045f && _knobTimer <= 0f)
+            {
+                if (_knob.Length > 0)
+                    Flat(Pick(_knob, ref _lastKnob), 0.5f, (drag > _lastDragSetting ? 1.04f : 0.97f) * Vary(0.03f));
+                _lastDragSetting = drag;
+                _knobTimer = 0.04f;
             }
             // a hooked fish near the bank thrashes at the surface: bigger fish splash louder and lower
             if (state == RodState.Fight && Rod.Fight is { } f && f.Distance < 7f)
@@ -687,12 +813,18 @@ namespace FishingSim.Game
                     else
                         s.Play();
                     l.Paused = false;
+                    if (LogEvents)
+                        Debug.Log($"SOUND {l.Name} starts (level {l.Level:0.00}, pitch {l.Pitch:0.00}, {Time.time:0.00} s)");
                 }
                 else if (v <= 0.0005f && s.isPlaying && l.Target <= 0f)
                 {
                     s.Pause();
                     l.Paused = true;
+                    if (LogEvents)
+                        Debug.Log($"SOUND {l.Name} stops (peak {(LoopPeak.TryGetValue(l.Name, out float pk) ? pk : 0f):0.00}, {Time.time:0.00} s)");
                 }
+                if (l.Level > 0.01f && (!LoopPeak.TryGetValue(l.Name, out float peak) || l.Level > peak))
+                    LoopPeak[l.Name] = l.Level;
             }
         }
 

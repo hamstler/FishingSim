@@ -1,0 +1,21 @@
+Fishfold - nagrania dzwiekow / sound recordings
+
+Wymagane przypisania (CC BY) / Required attributions (CC BY):
+
+"Fishing reel" by Ruben_Uitenweerde, https://freesound.org/s/486167/,
+  licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+  Changes: excerpts cut, denoised, filtered, normalised, looped.
+"FieldRecording_FishingReelMechanism_2" by Omiranda14, https://freesound.org/s/789552/,
+  licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Changes: single clicks cut, filtered, normalised.
+"FieldRecording_FishingReelMechanism_3" by Omiranda14, https://freesound.org/s/789553/,
+  licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Changes: excerpts and single clicks cut, filtered, normalised, looped.
+
+Pozostale nagrania sa na licencji CC0 1.0 (domena publiczna) z freesound.org;
+autorzy i zrodla: assets/sounds/CREDITS.md w repozytorium gry.
+The other recordings are CC0 1.0 (public domain) from freesound.org.
+Thanks to all the authors: AudioPapkin, j1987, paulprit, Mrthenoronha, JoelMcDaniel, nilbul,
+HenKonen, kyles, tosha73, mwchristian95, qubodup, BranndyBottle, el_boss, TRP, TheFlyFishingFilmmaker,
+SamsterBirdies, Villehardt, alienistcog, Funkelfang, oliver1206, shaunhillyard, chris_dagorne,
+jmbphilmes, Borgory, mikala_oidua, Fission9, xUMR, Fenodyrie, moxobna.

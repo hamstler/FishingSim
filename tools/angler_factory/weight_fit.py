@@ -35,18 +35,26 @@ sys.path.insert(0, os.path.join(HERE, "..", "assets"))
 import rig_qa as rq  # noqa: E402
 import cloth_qa as cq  # noqa: E402
 
-DEFAULTS = {"pairs": ["Body>Shirt"], "frames": 24, "select_mm": -0.5, "clear_mm": 1.0}
+DEFAULTS = {"pairs": ["Body>Shirt"], "frames": 24, "select_mm": -0.5, "clear_mm": 1.0, "anims": {},
+            "cut_through_mm": None, "cut_keep_from_edge_m": 0.05}
 
 
-def frames_of(model, frames):
-    """Skinning matrices of every animation at `frames` even steps (pelvis scaled as cloth_qa does)."""
+def frames_of(model, frames, extra=None):
+    """Skinning matrices of every animation at `frames` even steps (pelvis scaled as cloth_qa does), then of every
+    clip in the glbs of extra ({sex: [path, ...]}: the factory's fishing clips for this skeleton, no pelvis scale)."""
+    G, names = [], []
+    for path in (extra or {}).get(model.info.get("sex", "M"), []):
+        clips = rq.Animations(model.info.get("sex", "M"), path)
+        for name in clips.by_name:
+            for f in np.linspace(0, 1, frames, endpoint=False):
+                G.append(model.skin_matrices(clips.sample(model, name, f, 1.0))[0])
+                names.append(f"{os.path.basename(path)}:{name}@{f:.3f}")
     anims = rq.Animations(model.info.get("sex", "M"))
     pi = model.joints[model.names.index("pelvis")]
     par_world = model.world(model.rest_local)[model.parent[pi]]
     up = np.linalg.inv(par_world[:3, :3]) @ np.array([0.0, 1.0, 0.0])
     up /= np.linalg.norm(up)
     ps = float(model.info.get("pelvis_scale", 1.0))
-    G, names = [], []
     for name in anims.by_name:
         for f in np.linspace(0, 1, frames, endpoint=False):
             local = anims.sample(model, name, f, 1.0)
@@ -138,6 +146,52 @@ def patch_glb(src, dst, mesh_name, J, W):
     os.replace(tmp, dst)
 
 
+def cut_faces_glb(src, dst, mesh_name, keep):
+    """Drop one mesh's triangles where keep (one bool per triangle of its first primitive) is False: the kept indices
+    are written at the start of the same buffer view and the accessor's count shortened (the rest of the view is left
+    unused); vertices stay, so the other attributes are untouched."""
+    raw = open(src, "rb").read()
+    jl = struct.unpack_from("<I", raw, 12)[0]
+    js = json.loads(raw[20:20 + jl])
+    bl = struct.unpack_from("<I", raw, 20 + jl)[0]
+    binb = bytearray(raw[28 + jl:28 + jl + bl])
+    node = next(n for n in js["nodes"] if n.get("name") == mesh_name and "mesh" in n)
+    prim = js["meshes"][node["mesh"]]["primitives"][0]
+    acc = js["accessors"][prim["indices"]]
+    bv = js["bufferViews"][acc["bufferView"]]
+    dtype = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32}[acc["componentType"]]
+    off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    I = np.frombuffer(bytes(binb[off:off + acc["count"] * np.dtype(dtype).itemsize]), dtype).reshape(-1, 3)
+    assert len(I) == len(keep)
+    kept = np.ascontiguousarray(I[keep], dtype=dtype).tobytes()
+    binb[off:off + len(kept)] = kept
+    acc["count"] = int(keep.sum()) * 3
+    jb = json.dumps(js, separators=(",", ":")).encode("utf-8")
+    jb += b" " * (-len(jb) % 4)
+    rest = raw[28 + jl + bl:]
+    tmp = dst + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(jb) + 8 + bl + len(rest)))
+        f.write(struct.pack("<II", len(jb), 0x4E4F534A))
+        f.write(jb)
+        f.write(struct.pack("<II", bl, 0x004E4942))
+        f.write(binb)
+        f.write(rest)
+    os.replace(tmp, dst)
+
+
+def open_edge_points(m, P):
+    """Points of a mesh's open edges (copies a seam splits welded)."""
+    _, weld = np.unique(np.round(P / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    W = weld[m["I"]]
+    e = np.sort(np.concatenate([W[:, [0, 1]], W[:, [1, 2]], W[:, [2, 0]]]), 1)
+    u, c = np.unique(e, axis=0, return_counts=True)
+    Pw = np.zeros((weld.max() + 1, 3))
+    Pw[weld] = P
+    return Pw[np.unique(u[c == 1])]
+
+
 def fit(model_path, opt=None, out=None):
     """Refit the inner layers' weights of model_path (opt: DEFAULTS' keys) and write out (default: in place)."""
     o = dict(DEFAULTS, **(opt or {}))
@@ -150,9 +204,10 @@ def fit(model_path, opt=None, out=None):
     segs = np.array([[Wbind[model.parent[ni]][:3, 3], Wbind[ni][:3, 3]] for ni in model.joints
                      if model.parent.get(ni) in model.joints])
     skinP, skinN = cq.whole_skin(model_path, meshes, bind)
-    G, fnames = frames_of(model, o["frames"])
+    G, fnames = frames_of(model, o["frames"], o.get("anims"))
     rep = {"frames": len(G), "select_mm": o["select_mm"], "clear_mm": o["clear_mm"], "pairs": {}}
     changed = {}
+    cut = {}
     for key in o["pairs"]:
         inner, outer = key.split(">")
         p = cq.pair_setup(meshes, bind, segs, skinP, skinN, inner, outer)
@@ -195,7 +250,23 @@ def fit(model_path, opt=None, out=None):
                          "worst_frame": fnames[int(depth[:, s].argmax())],
                          "change": round(float(np.abs(w - w0).sum()), 3),
                          "weights": {model.names[js_[c]]: round(float(w[c]), 3) for c in nz if w[c] > 0}})
-        rep["pairs"][key] = {"covered": int(len(idx)), "refitted": len(rows),
+        if o.get("cut_through_mm") is not None:
+            # what no weights keep under (the outer triangle itself folds over: the front of the shoulder when the arm
+            # reaches forward) is cut out of the inner layer, but only away from the outer layer's open edges (a
+            # collar, a cuff, an armhole: one would look into the hole there); see_qa checks the result
+            from scipy.spatial import cKDTree
+            edge_d, _ = cKDTree(open_edge_points(mo, bind[outer][0])).query(bind[inner][0][[r["vertex"] for r in rows]]) \
+                if rows else (np.zeros(0), None)
+            bad = [r["vertex"] for r, d in zip(rows, edge_d)
+                   if r["after_mm"] > o["cut_through_mm"] and d > o["cut_keep_from_edge_m"]]
+            kept_near_edge = [r["vertex"] for r, d in zip(rows, edge_d)
+                              if r["after_mm"] > o["cut_through_mm"] and d <= o["cut_keep_from_edge_m"]]
+            if bad:
+                cut.setdefault(inner, set()).update(bad)
+            rows_cut = {"cut_vertices": bad, "through_kept_near_open_edge": kept_near_edge}
+        else:
+            rows_cut = {}
+        rep["pairs"][key] = {"covered": int(len(idx)), "refitted": len(rows), **rows_cut,
                              "worst_before_mm": round(float(worst.max() * 1000), 2),
                              "worst_after_mm": round(max([r["after_mm"] for r in rows] +
                                                          [float(np.delete(worst, sel).max() * 1000) if len(sel) < len(worst) else -1e9]), 2),
@@ -207,6 +278,12 @@ def fit(model_path, opt=None, out=None):
     if src != out:
         import shutil
         shutil.copy(src, out)
+        src = out
+    for inner, verts in cut.items():
+        I = meshes[inner]["I"]
+        keep = ~np.isin(I, sorted(verts)).any(1)
+        cut_faces_glb(src, out, inner, keep)
+        rep.setdefault("cut_faces", {})[inner] = int((~keep).sum())
     return rep
 
 
