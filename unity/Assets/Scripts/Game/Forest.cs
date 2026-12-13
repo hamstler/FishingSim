@@ -472,9 +472,37 @@ namespace FishingSim.Game
             public readonly List<Matrix4x4[]> Chunks = new();
             public readonly List<int> Counts = new();
             public readonly List<MaterialPropertyBlock> Props = new();
+            /// <summary>The far group this cell belongs to (null = always drawn on its own).</summary>
+            public FarGroup? Group;
         }
 
+        /// <summary>
+        /// Neighbouring cells of one AddCells call (same meshes, material and ranges) joined for the far level: while
+        /// every cell of the group is past its near (and middle) range and within its far range, the whole group is one
+        /// set of instanced draws instead of one per 64 m cell (the water view on High: hundreds of DrawMeshInstanced
+        /// calls per camera and pass, ~8 ms of the render thread). The cells' own choices are kept exactly: the group
+        /// draws only when each of its cells would draw its far mesh, else the cells draw themselves.
+        /// </summary>
+        private sealed class FarGroup
+        {
+            public Mesh Far = null!;
+            public Material Mat = null!;
+            public Bounds Box;
+            public float Range, MidRange, MaxRange, MinRange, ModelRange;
+            public bool HasMid;
+            public int Tag;
+            public bool Active;
+            public readonly List<Batch> Members = new();
+            public readonly List<Matrix4x4[]> Chunks = new();
+            public readonly List<int> Counts = new();
+            public readonly List<MaterialPropertyBlock> Props = new();
+        }
+
+        /// <summary>Far cells drawn as groups (<see cref="FarGroup"/>); the smoke's A/B turns it off to measure it.</summary>
+        internal static bool MergeFar = Environment.GetEnvironmentVariable("FISHSIM_FOREST_MERGE") != "0";
+
         private readonly List<Batch> _batches = new();
+        private readonly List<FarGroup> _farGroups = new();
         /// <summary>
         /// The horizon crowns' layer (the stands round the map and the map trees' horizon crowns): like the backdrop's,
         /// not cut by the camera's view distance (Settings.Apply), and left out of the water's planar mirror (WaterLook):
@@ -485,6 +513,9 @@ namespace FishingSim.Game
         public static int DebugSkip;
         /// <summary>Smoke (perfhd): the meadow grass is not drawn (what it costs).</summary>
         internal static bool DebugNoGrass;
+        /// <summary>Smoke (perfhd): what parts of the forest cost: no far-level cells, no close plant models, no tree
+        /// shadows, or the forest drawn only into the player's camera (not the lake's mirror).</summary>
+        internal static bool DebugNoFar, DebugNoModels, DebugNoShadows, DebugMainOnly;
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
 
         /// <summary>A few of the biggest slope rocks inside the map, for the smoke test's views.</summary>
@@ -507,7 +538,10 @@ namespace FishingSim.Game
         private static readonly int TreeShadowReachId = Shader.PropertyToID("_TreeShadowReach");
         /// <summary>For the smoke test: instances and triangles drawn per mesh/material/near-far (null = not counted).</summary>
         internal static Dictionary<string, (long Instances, long Triangles, bool Shadows)>? Stats;
+        /// <summary>For the smoke test: DrawMeshInstanced calls (each one per camera and pass) while <see cref="Stats"/> counts.</summary>
+        internal static int StatsCalls, StatsBatches;
         private readonly Plane[] _planes = new Plane[6];
+        private Camera? _mainCamera;
         private Lake _lake = null!;
         private Material? _foliage, _needles, _rock, _grassMat;
         private readonly Dictionary<(string Kind, int Limit), Material> _bark = new();
@@ -740,6 +774,7 @@ namespace FishingSim.Game
         private void Clear()
         {
             _batches.Clear();
+            _farGroups.Clear();
             _grass = null;
             _grassCentre = new Vector2(1e9f, 1e9f);
         }
@@ -845,6 +880,10 @@ namespace FishingSim.Game
                     cells[key] = list = new List<Item>();
                 list.Add(it);
             }
+            // far groups: factor x factor cells (at least ~128 m across), only for cells that have a far level of their own
+            bool grouped = far != null && !closeModel && Cell < 512f && maxRange > range;
+            int factor = Mathf.Max(4, Mathf.CeilToInt(128f / Cell));
+            var groupItems = grouped ? new Dictionary<(int, int), (FarGroup G, List<Item> Items)>() : null;
             foreach (var (key, list) in cells)
             {
                 var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
@@ -853,7 +892,77 @@ namespace FishingSim.Game
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
                 Fill(b, list);
                 _batches.Add(b);
+                if (groupItems == null)
+                    continue;
+                var gk = (FloorDiv(key.Item1, factor), FloorDiv(key.Item2, factor));
+                if (!groupItems.TryGetValue(gk, out var entry))
+                {
+                    entry = (new FarGroup { Far = far!, Mat = mat, Range = range, MidRange = mid != null ? midRange : 0f, HasMid = mid != null,
+                        MaxRange = maxRange, MinRange = minRange, ModelRange = modelRange, Tag = tag, Box = b.Box }, new List<Item>());
+                    groupItems[gk] = entry;
+                }
+                entry.G.Members.Add(b);
+                entry.G.Box.Encapsulate(b.Box);
+                entry.Items.AddRange(list);
+                b.Group = entry.G;
             }
+            if (groupItems != null)
+                foreach (var (g, items2) in groupItems.Values)
+                {
+                    if (g.Members.Count < 2)
+                    {
+                        foreach (var m in g.Members)
+                            m.Group = null;
+                        continue;
+                    }
+                    for (int start = 0; start < items2.Count; start += 1023)
+                    {
+                        int n = Mathf.Min(1023, items2.Count - start);
+                        var m = new Matrix4x4[n];
+                        var tints = new Vector4[n];
+                        for (int i = 0; i < n; i++)
+                        {
+                            m[i] = items2[start + i].M;
+                            tints[i] = items2[start + i].Tint;
+                        }
+                        var props = new MaterialPropertyBlock();
+                        props.SetVectorArray("_Tint", tints);
+                        g.Chunks.Add(m);
+                        g.Counts.Add(n);
+                        g.Props.Add(props);
+                    }
+                    _farGroups.Add(g);
+                }
+        }
+
+        private static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
+
+        /// <summary>
+        /// Whether every cell of <paramref name="g"/> would now draw its far mesh (past the near and middle ranges and
+        /// the close models' reach, within the far range and past the horizon crowns' start): the group then draws them
+        /// all at once. Members whose own box is wholly inside the group's: the group's nearest and farthest points
+        /// bound every member's distance.
+        /// </summary>
+        private static bool AllFar(FarGroup g, Vector3 eye)
+        {
+            float dmin = Mathf.Sqrt(g.Box.SqrDistance(eye));
+            if (dmin < g.Range || g.HasMid && dmin < g.MidRange || dmin < g.MinRange)
+                return false;
+            var c = g.Box.center;
+            var e = g.Box.extents;
+            var far = new Vector3(Mathf.Abs(eye.x - c.x) + e.x, Mathf.Abs(eye.y - c.y) + e.y, Mathf.Abs(eye.z - c.z) + e.z);
+            if (far.magnitude >= g.MaxRange)
+                return false;
+            if (g.ModelRange > 0f)
+            {
+                // the cells' own test: the eye within ModelRange of a cell's centre hides its built tree (the close model
+                // stands there)
+                var eye2 = new Vector2(eye.x, eye.z);
+                foreach (var m in g.Members)
+                    if ((eye2 - m.CellCentre).sqrMagnitude < g.ModelRange * g.ModelRange)
+                        return false;
+            }
+            return true;
         }
 
         private static void Fill(Batch b, List<Item> list)
@@ -1848,20 +1957,46 @@ namespace FishingSim.Game
             if (cam == null)
                 return;
             var eye = cam.transform.position;
+            _mainCamera = cam;
             // where the crowns stop casting shadows (the bark shader shades the trunks beyond it itself)
             Shader.SetGlobalFloat(TreeShadowReachId, QualitySettings.shadows == ShadowQuality.Disable ? 0f : ShadowReach);
             Shader.SetGlobalFloat(FarTreeEndId, FarTreeRange);   // where FS/Foliage swaps the far crowns for the horizon cards
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             GroundClear.Push(eye);
             UpdateGrass(eye);
+            foreach (var g in _farGroups)
+                DrawGroup(g, eye);
             foreach (var b in _batches)
                 Draw(b, eye);
             if (_grass != null && !DebugNoGrass)
                 Draw(_grass, eye);
         }
 
+        private void DrawGroup(FarGroup g, Vector3 eye)
+        {
+            g.Active = MergeFar && !OnlyModels && !DebugNoFar && (g.Tag & DebugSkip) == 0 && AllFar(g, eye);
+            if (!g.Active || !GeometryUtility.TestPlanesAABB(_planes, g.Box))
+                return;
+            var only = DebugMainOnly ? _mainCamera : null;
+            int layer = g.Tag != 0 ? HorizonLayer : Backdrop.Layer;
+            for (int i = 0; i < g.Chunks.Count; i++)
+                Graphics.DrawMeshInstanced(g.Far, 0, g.Mat, g.Chunks[i], g.Counts[i], g.Props[i], ShadowCastingMode.Off, true, layer, only);
+            if (Stats != null)
+            {
+                StatsBatches++;
+                StatsCalls += g.Chunks.Count;
+                string key = $"{g.Far.name}/{g.Mat.name}/far group";
+                Stats.TryGetValue(key, out var st);
+                long n = 0;
+                foreach (int c in g.Counts) n += c;
+                Stats[key] = (st.Instances + n, st.Triangles + n * (long)(g.Far.GetIndexCount(0) / 3), false);
+            }
+        }
+
         private void Draw(Batch b, Vector3 eye)
         {
+            if (b.Group is { Active: true })
+                return;
             if ((b.Tag & DebugSkip) != 0)
                 return;
             if (b.ModelRange > 0f &&
@@ -1878,23 +2013,33 @@ namespace FishingSim.Game
             if (OnlyModels && !b.CloseModel)
                 return;
             bool mid = !near && b.Mid != null && d < b.MidRange;
+            if (DebugNoFar && !near && b.Tag == 0 || DebugNoModels && b.CloseModel)
+                return;
             var mesh = near ? b.Near : mid ? b.Mid! : b.Far!;
             if (b.CloseModel) CloseDrawn++;
             var shadows = near && b.Shadows && d < ShadowReach ? ShadowCastingMode.On : ShadowCastingMode.Off;
             var proxy = shadows == ShadowCastingMode.On ? b.ShadowNear : null;
             if (proxy != null)
                 shadows = ShadowCastingMode.Off;
+            if (DebugNoShadows)
+            {
+                shadows = ShadowCastingMode.Off;
+                proxy = null;
+            }
+            var only = DebugMainOnly ? _mainCamera : null;
             for (int i = 0; i < b.Chunks.Count; i++)
             {
                 // the far and horizon levels on the backdrop's layer: the camera's view distance (layerCullDistances, 350 m
                 // on the short view) cut whole far cells off; the forest keeps its own ranges
                 Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true,
-                    near ? 0 : b.Tag != 0 ? HorizonLayer : Backdrop.Layer);
+                    near ? 0 : b.Tag != 0 ? HorizonLayer : Backdrop.Layer, only);
                 if (proxy != null)
-                    Graphics.DrawMeshInstanced(proxy, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.ShadowsOnly, false, 0);
+                    Graphics.DrawMeshInstanced(proxy, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.ShadowsOnly, false, 0, only);
             }
             if (Stats != null)
             {
+                StatsBatches++;
+                StatsCalls += b.Chunks.Count * (proxy != null ? 2 : 1);
                 string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : mid ? "mid" : "far")}{(b.CloseModel ? "/model" : "")}";
                 Stats.TryGetValue(key, out var st);
                 long n = 0;

@@ -221,6 +221,7 @@ namespace FishingSim.Game
                         PerfCensus($"{Settings.QualityNames[preset]} / {view.Name}");
                         // the forest's instanced batches drawn in one frame (each camera's: the mirror's too)
                         Forest.Stats = new Dictionary<string, (long, long, bool)>();
+                        Forest.StatsCalls = Forest.StatsBatches = 0;
                         yield return null;
                         yield return null;
                         long fi = 0, ft = 0;
@@ -228,7 +229,9 @@ namespace FishingSim.Game
                         _perfMd.AppendLine($"Las (instancje rysowane w 2 klatkach): {fi} instancji, {ft / 2e6:0.0} M trójkątów na klatkę. Największe: " +
                                            string.Join("; ", Forest.Stats.OrderByDescending(kv => kv.Value.Item2).Take(14).Select(kv => $"{kv.Key} {kv.Value.Item1 / 2} szt. {kv.Value.Item2 / 2e6:0.00} M{(kv.Value.Item3 ? " cień" : "")}")));
                         _perfMd.AppendLine();
-                        PerfLog($"forest {Settings.QualityNames[preset]} / {view.Name}: {fi / 2} instances, {ft / 2e6:0.0} M tris per frame");
+                        PerfLog($"forest {Settings.QualityNames[preset]} / {view.Name}: {fi / 2} instances, {ft / 2e6:0.0} M tris per frame, {Forest.StatsBatches / 2} batches, {Forest.StatsCalls / 2} DrawMeshInstanced calls per frame");
+                        _perfMd.AppendLine($"Wywołań DrawMeshInstanced na klatkę: {Forest.StatsCalls / 2} (porcji komórek: {Forest.StatsBatches / 2}); każde idzie do każdej kamery i każdego przebiegu.");
+                        _perfMd.AppendLine();
                         Forest.Stats = null;
                     }
                 if (abPresets.Contains(preset))
@@ -367,6 +370,10 @@ namespace FishingSim.Game
 
             var steps = new List<(string Name, Action On, Action Off)>
             {
+                // the optimisations of this pass, each switched back to 0.22.3's way (pictures of both: "jak 0.22.3")
+                ("mgła: siatka wokseli z rozdzielczości ekranu (jak 0.22.3)", () => { HdLook.FogGridFromScreen = true; Reapply(); PerfLog("fog " + PerfFogState()); }, () => { HdLook.FogGridFromScreen = false; Reapply(); }),
+                ("lustro jeziora także bez wody w kadrze (jak 0.22.3)", () => WaterLook.MirrorAlways = true, () => WaterLook.MirrorAlways = false),
+                ("las: dalekie komórki osobno (bez łączenia w grupy, jak 0.22.3)", () => Forest.MergeFar = false, () => Forest.MergeFar = true),
                 ("cienie słońca wyłączone", () => { Settings.Shadows = 0; Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
                 ($"mapa cieni słońca {sunRes} -> 2048", () => { sunHd?.SetShadowResolution(2048); }, () => { sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)); }),
                 ("cienie kontaktowe wyłączone", () => HdLook.Contact.active = false, () => Reapply()),
@@ -382,6 +389,10 @@ namespace FishingSim.Game
                 ("cały postprocess wyłączony", () => SetFrame(FrameSettingsField.Postprocess, false), () => { SetFrame(FrameSettingsField.Postprocess, true); Reapply(); }),
                 ("LOD bias -> 1", () => QualitySettings.lodBias = 1f, () => Reapply()),
                 ("las i trawa wyłączone", () => { if (forest != null) forest.enabled = false; }, () => { if (forest != null) forest.enabled = true; }),
+                ("las: bez dalekich komórek (poziom far/mid)", () => Forest.DebugNoFar = true, () => Forest.DebugNoFar = false),
+                ("las: bez bliskich modeli Meshy", () => Forest.DebugNoModels = true, () => Forest.DebugNoModels = false),
+                ("las: bez cieni drzew", () => Forest.DebugNoShadows = true, () => Forest.DebugNoShadows = false),
+                ("las: tylko w kamerze gracza (nie w lustrze)", () => Forest.DebugMainOnly = true, () => Forest.DebugMainOnly = false),
                 ("tylko trawa wyłączona", () => Forest.DebugNoGrass = true, () => Forest.DebugNoGrass = false),
                 ("tło i horyzont (warstwy 26, 27) wyłączone", () => cam.cullingMask = mask & ~(1 << Backdrop.Layer) & ~(1 << Forest.HorizonLayer), () => cam.cullingMask = mask),
                 ("teren ukryty", () => { if (terrain != null) { terrain.enabled = false; hidden.Add(terrain); } }, Show),
@@ -439,6 +450,16 @@ namespace FishingSim.Game
                 }
                 if (!failed)
                     yield return PerfMeasure(frames, 45, r => s = r);
+                // an optimisation's switch ("... jak 0.22.3"): the same view with the old way and, after it is restored,
+                // with the new one, for a picture-by-picture comparison
+                bool compare = !failed && name.Contains("jak 0.22.3");
+                if (compare)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var shotOld = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shotOld, $"perf_ab_{PerfRes}_{preset}_{Ascii(viewName)}_{k}_stary");
+                    Destroy(shotOld);
+                }
                 try
                 {
                     off();
@@ -449,6 +470,15 @@ namespace FishingSim.Game
                 }
                 if (failed)
                     continue;
+                if (compare)
+                {
+                    for (int i = 0; i < 10; i++)
+                        yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var shotNew = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(shotNew, $"perf_ab_{PerfRes}_{preset}_{Ascii(viewName)}_{k}_nowy");
+                    Destroy(shotNew);
+                }
                 // the baseline again every few steps (the times wander as the card warms up)
                 if (k % 4 == 3 || k == steps.Count - 1)
                 {
@@ -558,7 +588,10 @@ namespace FishingSim.Game
             }
             _perfMd.AppendLine($"Światła włączone: kierunkowe {dir}, punktowe/reflektory {point} (z mgłą wolumetryczną {pointVol}, z cieniem {pointShadow}).");
             _perfMd.AppendLine();
-            PerfLog($"lights {what}: directional {dir}, local {point} (volumetric {pointVol}, shadows {pointShadow})");
+            var look = FindFirstObjectByType<WaterLook>();
+            PerfLog($"lights {what}: directional {dir}, local {point} (volumetric {pointVol}, shadows {pointShadow}); lake mirror drawn {look?.MirrorLive}");
+            _perfMd.AppendLine($"Lustro jeziora rysowane w tej klatce: {(look == null ? "?" : look.MirrorLive ? "tak" : "nie (żadnej wody w kadrze)")}.");
+            _perfMd.AppendLine();
             _perfMd.AppendLine($"Wszystkie grupy: {seen.Count}; skinned widocznych: {FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None).Count(r => r.isVisible)}");
             _perfMd.AppendLine();
         }
