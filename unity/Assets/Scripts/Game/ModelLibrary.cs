@@ -93,9 +93,10 @@ namespace FishingSim.Game
             {
                 var bytes = await Task.Run(() => File.ReadAllBytes(FileOf(id)));
                 var gltf = new GltfImport();
-                // the factory anglers' pictures are kept readable for a moment: CompressPictures block-compresses them
+                // every model's pictures are kept readable for a moment: CompressPictures block-compresses them (the
+                // factory's shared library excepted: ShareTextures keeps one copy of each for all the rods)
                 var settings = new ImportSettings { AnimationMethod = AnimationMethod.Legacy, GenerateMipMaps = true, AnisotropicFilterLevel = 8,
-                                                    TexturesReadable = id.StartsWith("angler/") };
+                                                    TexturesReadable = Compresses(id) };
                 if (await gltf.LoadGltfBinary(bytes, new Uri(FileOf(id)), settings))
                 {
                     template = new GameObject(id);
@@ -120,7 +121,7 @@ namespace FishingSim.Game
             {
                 Debug.LogWarning($"Model {id}: {e.Message}");
             }
-            if (template != null && id.StartsWith("angler/"))
+            if (template != null && Compresses(id))
                 await CompressPictures(id, template);
             Templates[id] = template;
             Loading.Remove(id);
@@ -417,7 +418,19 @@ namespace FishingSim.Game
         }
 
         // the pictures' slots in glTFast's and the game's materials
-        private static readonly string[] PictureSlots = { "_BaseColorMap", "_MainTex", "_BaseMap", "_NormalMap", "_BumpMap", "_MaskMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissiveColorMap", "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture" };
+        private static readonly string[] PictureSlots = { "_BaseColorMap", "_MainTex", "_BaseMap", "_NormalMap", "_BumpMap", "_MaskMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissiveColorMap", "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture", "emissiveTexture" };
+
+        /// <summary>
+        /// The models whose pictures are block compressed as they load: all but the factory's (their shared library is
+        /// handled by <see cref="ShareTextures"/>). glTFast uploads JPEG/PNG as plain RGBA32/RGB24 (RGB24 is padded to
+        /// four bytes on the GPU): the buildings', props', fish, trees' and the NPC anglers' 2-4K pictures filled some
+        /// 8.9 GB of the 10 GB card on High (0.22.3: VRAM full, the GPU paging over PCIe), BC1/BC3 hold them in a
+        /// quarter to a sixth.
+        /// </summary>
+        private static bool Compresses(string id) => !id.StartsWith("factory/", StringComparison.Ordinal) && !NoCompression;
+
+        /// <summary>FISHSIM_MODEL_TEXTURES=raw keeps the models' pictures as glTFast makes them (a before/after check).</summary>
+        private static readonly bool NoCompression = Environment.GetEnvironmentVariable("FISHSIM_MODEL_TEXTURES") == "raw";
 
         /// <summary>
         /// The factory anglers' pictures block compressed (glTFast uploads PNG/JPEG as plain RGBA: the 4K skin atlas
@@ -468,6 +481,8 @@ namespace FishingSim.Game
                         Object.Destroy(kv.Key);
                         n++;
                     }
+                    else if (kv.Key != null && kv.Key.isReadable)
+                        kv.Key.Apply(false, true);   // left as it is (a size not a multiple of 4): only its CPU copy freed
                 Debug.Log($"MODELS {id}: {n} of {done.Count} pictures block compressed, {before / 1048576} -> {after / 1048576} MB, {(LoadLog.Now - start) / 1000.0:0.0} s");
             }
             catch (Exception e)
