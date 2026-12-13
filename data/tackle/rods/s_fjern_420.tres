@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Fjern Distance Feeder 4,2 m · feeder dystansowy (średnia)"
+Kind = 2
+CastMult = 1.346
+MaxLoad = 7.48
+ShockAbsorb = 0.124
+Action = 0.2
+Price = 390
+RequiredLevel = 3
+Description = "Długi feeder na bardzo dalekie łowiska: rzut ciężkim koszem ponad 80 m. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 60–150 g."
+BlankColor = Color(0.03, 0.05, 0.12, 1)
+BlankFinish = 0
+WhipColor = Color(0.74, 0.76, 0.8, 1)
+FoamGrip = false
+Length = 4.2
+Model = "factory/rod_fjern_420"

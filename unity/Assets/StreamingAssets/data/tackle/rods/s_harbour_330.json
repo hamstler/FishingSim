@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Fjordline Harbour Commercial 3,3 m · feeder komercyjny",
+ "Kind": 2,
+ "CastMult": 1.149,
+ "MaxLoad": 4.99,
+ "ShockAbsorb": 0.197,
+ "Action": 0.429,
+ "Price": 170,
+ "RequiredLevel": 1,
+ "Description": "Krótki feeder na karpiowe łowiska komercyjne: method i pellet. Ciężar wyrzutu 16–50 g.",
+ "BlankColor": {
+  "R": 0.08,
+  "G": 0.14,
+  "B": 0.2,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.42,
+  "G": 0.27,
+  "B": 0.14,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.3,
+ "Model": "factory/rod_harbour_330"
+}

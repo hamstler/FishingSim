@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 4.2,
- "Model": "rods/float_borealis",
+ "Model": "factory/rod_waggler_420",
  "ModelTint": {
   "R": 0.6,
   "G": 0.7,

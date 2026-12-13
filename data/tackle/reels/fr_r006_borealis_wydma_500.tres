@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Wydma 500 · spinningowy z przednim hamulcem"
+DragMax = 3.0
+ReelSpeed = 2.875
+LineCapacity = 70.0
+Price = 75
+RequiredLevel = 1
+Description = "Borealis Wydma 500 (Project Precision), spinningowy z przednim hamulcem: przełożenie 5,6:1, 69 cm żyłki na obrót korbki, hamulec do 3 kg, 70 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r006_borealis_wydma_500"
+ModelScale = 1.0

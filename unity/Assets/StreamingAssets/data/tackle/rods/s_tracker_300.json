@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ironwood Tracker 3 m · spinning średnio-ciężki (długa)",
+ "Kind": 1,
+ "CastMult": 1.117,
+ "MaxLoad": 9.98,
+ "ShockAbsorb": 0.13,
+ "Action": 0.218,
+ "Price": 410,
+ "RequiredLevel": 3,
+ "Description": "Mocny, uniwersalny spinning na szczupaki i bolenie z brzegu. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 15–45 g.",
+ "BlankColor": {
+  "R": 0.16,
+  "G": 0.18,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.0,
+ "Model": "factory/rod_tracker_300"
+}

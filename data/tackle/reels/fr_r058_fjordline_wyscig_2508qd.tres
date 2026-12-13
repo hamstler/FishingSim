@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Wyścig 2508QD · feederowy z przednim hamulcem"
+DragMax = 10.0
+ReelSpeed = 3.0
+LineCapacity = 125.0
+Price = 510
+RequiredLevel = 5
+Description = "Fjordline Wyścig 2508QD (Project Precision), feederowy z przednim hamulcem: przełożenie 4,8:1, 72 cm żyłki na obrót korbki, hamulec do 10 kg, 125 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r058_fjordline_wyscig_2508qd"
+ModelScale = 1.0

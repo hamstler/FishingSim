@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Ostoja Jesion 500 · spinningowy z przednim hamulcem",
+ "DragMax": 3.0,
+ "ReelSpeed": 2.375,
+ "LineCapacity": 50.0,
+ "Price": 35,
+ "RequiredLevel": 1,
+ "Description": "Ostoja Jesion 500 (Project Precision), spinningowy z przednim hamulcem: przełożenie 5:1, 57 cm żyłki na obrót korbki, hamulec do 3 kg, 50 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r070_ostoja_jesion_500",
+ "ModelScale": 1.0
+}

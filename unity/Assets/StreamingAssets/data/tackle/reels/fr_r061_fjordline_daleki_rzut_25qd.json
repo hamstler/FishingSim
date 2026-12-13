@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Fjordline Daleki Rzut 25QD · feederowy z przednim hamulcem, rozmiar 6000",
+ "DragMax": 12.0,
+ "ReelSpeed": 4.0,
+ "LineCapacity": 190.0,
+ "Price": 690,
+ "RequiredLevel": 6,
+ "Description": "Fjordline Daleki Rzut 25QD (Project Precision), feederowy z przednim hamulcem: przełożenie 4,7:1, 96 cm żyłki na obrót korbki, hamulec do 12 kg, 190 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r061_fjordline_daleki_rzut_25qd",
+ "ModelScale": 1.0
+}

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Hokuto Kinu Carp 3,6 m · lekka karpiówka (długa)",
+ "Kind": 3,
+ "CastMult": 1.173,
+ "MaxLoad": 7.48,
+ "ShockAbsorb": 0.271,
+ "Action": 0.658,
+ "Price": 520,
+ "RequiredLevel": 4,
+ "Description": "Lekka, paraboliczna karpiówka z korkiem: karpie na krótkim dystansie. Wędka ma akcję średnią: blank ugina się do połowy.",
+ "BlankColor": {
+  "R": 0.26,
+  "G": 0.2,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.86,
+  "G": 0.82,
+  "B": 0.74,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 3.6,
+ "Model": "factory/rod_kinu_360"
+}

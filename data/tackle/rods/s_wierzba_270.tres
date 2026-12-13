@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Wierzba 2,7 m · szklany spinning (długa)"
+Kind = 1
+CastMult = 0.972
+MaxLoad = 6.99
+ShockAbsorb = 0.408
+Action = 0.9
+Price = 285
+RequiredLevel = 2
+Description = "Niezniszczalny kij z włókna szklanego: dobry na początek i do łodzi. Wędka ma akcję paraboliczną: ugina się cały blank. Ciężar wyrzutu 10–40 g."
+BlankColor = Color(0.56, 0.5, 0.36, 1)
+BlankFinish = 5
+WhipColor = Color(0.3, 0.2, 0.12, 1)
+FoamGrip = true
+Length = 2.7
+Model = "factory/rod_wierzba_270"

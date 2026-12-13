@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Borealis Luz FB 4000 · z wolnym biegiem szpuli",
+ "DragMax": 6.0,
+ "ReelSpeed": 3.125,
+ "LineCapacity": 260.0,
+ "Price": 230,
+ "RequiredLevel": 4,
+ "Description": "Borealis Luz FB 4000 (Project Precision), z wolnym biegiem szpuli: przełożenie 4,8:1, 75 cm żyłki na obrót korbki, hamulec do 6 kg, 260 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r018_borealis_luz_fb_4000",
+ "ModelScale": 1.0
+}

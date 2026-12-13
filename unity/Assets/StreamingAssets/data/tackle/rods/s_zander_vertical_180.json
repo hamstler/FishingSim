@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ironwood Zander Vertical 1,8 m · pionowy z łodzi (krótka)",
+ "Kind": 1,
+ "CastMult": 0.864,
+ "MaxLoad": 7.48,
+ "ShockAbsorb": 0.06,
+ "Action": 0.0,
+ "Price": 320,
+ "RequiredLevel": 3,
+ "Description": "Krótki, jednoczęściowy kij do pionowego jigowania sandaczy z łodzi. Ciężar wyrzutu 7–25 g.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.06,
+  "A": 1.0
+ },
+ "BlankFinish": 3,
+ "WhipColor": {
+  "R": 0.85,
+  "G": 0.12,
+  "B": 0.1,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 1.8,
+ "Model": "factory/rod_zander_vertical_180"
+}

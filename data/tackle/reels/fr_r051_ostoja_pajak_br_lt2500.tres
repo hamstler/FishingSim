@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Pająk BR LT2500 · z wolnym biegiem szpuli"
+DragMax = 10.0
+ReelSpeed = 3.042
+LineCapacity = 95.0
+Price = 380
+RequiredLevel = 4
+Description = "Ostoja Pająk BR LT2500 (Project Precision), z wolnym biegiem szpuli: przełożenie 5,2:1, 73 cm żyłki na obrót korbki, hamulec do 10 kg, 95 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r051_ostoja_pajak_br_lt2500"
+ModelScale = 1.0

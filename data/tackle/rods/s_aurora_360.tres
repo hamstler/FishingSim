@@ -18,5 +18,5 @@ BlankFinish = 2
 WhipColor = Color(0.74, 0.76, 0.8, 1)
 FoamGrip = false
 Length = 3.6
-Model = "rods/carp_borealis"
+Model = "factory/rod_aurora_360"
 ModelTint = Color(0.75, 0.62, 0.95, 1)

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Fjern Distance Feeder 4,5 m · feeder dystansowy (długa)",
+ "Kind": 2,
+ "CastMult": 1.397,
+ "MaxLoad": 7.48,
+ "ShockAbsorb": 0.127,
+ "Action": 0.208,
+ "Price": 390,
+ "RequiredLevel": 3,
+ "Description": "Długi feeder na bardzo dalekie łowiska: rzut ciężkim koszem ponad 80 m. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 65–165 g.",
+ "BlankColor": {
+  "R": 0.03,
+  "G": 0.05,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 4.5,
+ "Model": "factory/rod_fjern_450"
+}

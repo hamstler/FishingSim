@@ -18,4 +18,4 @@ BlankFinish = 1
 WhipColor = Color(0.05, 0.05, 0.05, 1)
 FoamGrip = true
 Length = 3
-Model = "rods/carp_ostoja"
+Model = "factory/rod_karp_classic_300"

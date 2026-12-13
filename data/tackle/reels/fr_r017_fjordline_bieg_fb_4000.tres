@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Bieg FB 4000 · z wolnym biegiem szpuli"
+DragMax = 8.0
+ReelSpeed = 3.583
+LineCapacity = 260.0
+Price = 390
+RequiredLevel = 5
+Description = "Fjordline Bieg FB 4000 (Project Precision), z wolnym biegiem szpuli: przełożenie 4,8:1, 86 cm żyłki na obrót korbki, hamulec do 8 kg, 260 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r017_fjordline_bieg_fb_4000"
+ModelScale = 1.0

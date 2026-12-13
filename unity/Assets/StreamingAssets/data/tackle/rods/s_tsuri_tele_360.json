@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Tsuri Tele Float 3,6 m · teleskop spławikowy (średnia)",
+ "Kind": 0,
+ "CastMult": 1.205,
+ "MaxLoad": 3.99,
+ "ShockAbsorb": 0.196,
+ "Action": 0.426,
+ "Price": 200,
+ "RequiredLevel": 2,
+ "Description": "Krótki teleskop z przelotkami: spławik z pomostu, łatwy w transporcie. Ciężar wyrzutu 5–20 g.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.055,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.55,
+  "G": 0.07,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.6,
+ "Model": "factory/rod_tsuri_tele_360"
+}

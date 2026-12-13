@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Kleń 2,7 m · rzeczny spinning",
+ "Kind": 1,
+ "CastMult": 1.0,
+ "MaxLoad": 4.99,
+ "ShockAbsorb": 0.332,
+ "Action": 0.663,
+ "Price": 285,
+ "RequiredLevel": 2,
+ "Description": "Średni, miękki spinning na klenie i jazie: woblerki z prądem. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 5–20 g.",
+ "BlankColor": {
+  "R": 0.2,
+  "G": 0.12,
+  "B": 0.07,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 2.7,
+ "Model": "factory/rod_klen_270"
+}

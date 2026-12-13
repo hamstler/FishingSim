@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 2.4,
- "Model": "rods/feeder_ostoja",
+ "Model": "factory/rod_picker_plus_240",
  "TipColor": {
   "R": 0.95,
   "G": 0.95,

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Havørn Sea Trout 3 m · trociowy (średnia)"
+Kind = 1
+CastMult = 1.092
+MaxLoad = 9.98
+ShockAbsorb = 0.193
+Action = 0.416
+Price = 350
+RequiredLevel = 3
+Description = "Długi kij na troć z plaży: daleki rzut wahadłówką pod wiatr. Ciężar wyrzutu 10–40 g."
+BlankColor = Color(0.05, 0.12, 0.16, 1)
+BlankFinish = 0
+WhipColor = Color(0.74, 0.76, 0.8, 1)
+FoamGrip = true
+Length = 3.0
+Model = "factory/rod_havorn_300"

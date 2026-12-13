@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Kawa Stream 2,2 m · strumieniowy (długa)"
+Kind = 1
+CastMult = 0.894
+MaxLoad = 2.99
+ShockAbsorb = 0.331
+Action = 0.661
+Price = 300
+RequiredLevel = 3
+Description = "Miękki, wybaczający kij na pstrągi i klenie w małych rzekach. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 2–10 g."
+BlankColor = Color(0.3, 0.22, 0.12, 1)
+BlankFinish = 0
+WhipColor = Color(0.86, 0.8, 0.66, 1)
+FoamGrip = false
+Length = 2.2
+Model = "factory/rod_kawa_stream_220"

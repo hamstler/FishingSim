@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Kaminari Shiro Drop Shot 2,1 m · drop shot (krótka)"
+Kind = 1
+CastMult = 0.941
+MaxLoad = 4.99
+ShockAbsorb = 0.06
+Action = 0.0
+Price = 330
+RequiredLevel = 3
+Description = "Czuła pełna szczytówka i sztywny dolnik: drop shot i finezyjne gumki na okonie. Ciężar wyrzutu 3–14 g."
+BlankColor = Color(0.86, 0.86, 0.84, 1)
+BlankFinish = 0
+WhipColor = Color(0.05, 0.05, 0.06, 1)
+FoamGrip = false
+Length = 2.1
+Model = "factory/rod_shiro_drop_210"

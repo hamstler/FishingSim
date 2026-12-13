@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Pstrąg C2000S · spinningowy z przednim hamulcem"
+DragMax = 3.0
+ReelSpeed = 2.875
+LineCapacity = 40.0
+Price = 80
+RequiredLevel = 1
+Description = "Fjordline Pstrąg C2000S (Project Precision), spinningowy z przednim hamulcem: przełożenie 5,1:1, 69 cm żyłki na obrót korbki, hamulec do 3 kg, 40 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r009_fjordline_pstrag_c2000s"
+ModelScale = 1.0

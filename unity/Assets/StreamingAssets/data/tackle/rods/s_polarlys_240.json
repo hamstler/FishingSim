@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Polarlys Light 2,4 m · lekki spinning (długa)",
+ "Kind": 1,
+ "CastMult": 0.965,
+ "MaxLoad": 3.99,
+ "ShockAbsorb": 0.196,
+ "Action": 0.424,
+ "Price": 260,
+ "RequiredLevel": 2,
+ "Description": "Lekki spinning na okonie i pstrągi: obrotówki, małe woblery. Ciężar wyrzutu 3–15 g.",
+ "BlankColor": {
+  "R": 0.1,
+  "G": 0.22,
+  "B": 0.2,
+  "A": 1.0
+ },
+ "BlankFinish": 2,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 2.4,
+ "Model": "factory/rod_polarlys_240"
+}

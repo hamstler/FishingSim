@@ -1,0 +1,24 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Ironwood Bitwa 1000 · spinningowy z przednim hamulcem",
+ "DragMax": 4.9,
+ "ReelSpeed": 2.859,
+ "LineCapacity": 90.0,
+ "Price": 185,
+ "RequiredLevel": 3,
+ "Description": "Ironwood Bitwa 1000 (Project Precision), spinningowy z przednim hamulcem: przełożenie 5,2:1, 69 cm żyłki na obrót korbki, hamulec do 4,9 kg, 90 m żyłki 0,25 mm.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.56,
+  "B": 0.6,
+  "A": 1.0
+ },
+ "Model": "factory/reel_r081_ironwood_bitwa_1000",
+ "ModelScale": 1.0
+}

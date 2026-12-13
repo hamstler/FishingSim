@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 6,
- "Model": "rods/float_fjordline",
+ "Model": "factory/rod_sztorm_600",
  "ModelTint": {
   "R": 0.85,
   "G": 0.5,

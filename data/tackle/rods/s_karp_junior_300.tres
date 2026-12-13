@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Karp Junior 3 m · karpiówka (krótka)"
+Kind = 3
+CastMult = 1.061
+MaxLoad = 7.48
+ShockAbsorb = 0.331
+Action = 0.658
+Price = 270
+RequiredLevel = 2
+Description = "Tania, miękka karpiówka na małe łowiska: wybacza i amortyzuje. Wędka ma akcję średnią: blank ugina się do połowy."
+BlankColor = Color(0.1, 0.1, 0.1, 1)
+BlankFinish = 1
+WhipColor = Color(0.05, 0.05, 0.05, 1)
+FoamGrip = true
+Length = 3.0
+Model = "factory/rod_karp_junior_300"

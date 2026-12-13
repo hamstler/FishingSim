@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Nordkapp Long Range 3,9 m · karpiówka dystansowa"
+Kind = 3
+CastMult = 1.29
+MaxLoad = 9.98
+ShockAbsorb = 0.129
+Action = 0.216
+Price = 480
+RequiredLevel = 4
+Description = "13-14 stóp na bardzo dalekie zestawy: duże wody i wiatr. Wędka ma akcję szybką: pracuje górna część blanku."
+BlankColor = Color(0.04, 0.06, 0.08, 1)
+BlankFinish = 0
+WhipColor = Color(0.74, 0.76, 0.8, 1)
+FoamGrip = true
+Length = 3.9
+Model = "factory/rod_nordkapp_390"

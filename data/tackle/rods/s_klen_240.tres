@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Kleń 2,4 m · rzeczny spinning"
+Kind = 1
+CastMult = 0.938
+MaxLoad = 4.99
+ShockAbsorb = 0.331
+Action = 0.661
+Price = 250
+RequiredLevel = 2
+Description = "Średni, miękki spinning na klenie i jazie: woblerki z prądem. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 5–20 g."
+BlankColor = Color(0.2, 0.12, 0.07, 1)
+BlankFinish = 0
+WhipColor = Color(0.72, 0.58, 0.28, 1)
+FoamGrip = false
+Length = 2.4
+Model = "factory/rod_klen_240"

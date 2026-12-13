@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Dal 14000 · big pit, długi rzut"
+DragMax = 20.0
+ReelSpeed = 4.292
+LineCapacity = 1080.0
+Price = 2075
+RequiredLevel = 9
+Description = "Hokuto Dal 14000 (Project Precision), big pit, długi rzut: przełożenie 4,3:1, 103 cm żyłki na obrót korbki, hamulec do 20 kg, 1080 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r022_hokuto_dal_14000"
+ModelScale = 1.0

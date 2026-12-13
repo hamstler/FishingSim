@@ -335,8 +335,8 @@ namespace FishingSim.Game
             LoadLog.End("prepare");
         }
 
-        private static string WantedRod(Profile p) => Tackle.Rod(p.Rod) is { } r && r.Model.Length > 0 ? r.Model : "rods/float_ostoja";
-        private static string WantedReel(Profile p) => Tackle.Reel(p.Reel) is { } r && r.Model.Length > 0 ? r.Model : "reels/small_hokuto";
+        private static string WantedRod(Profile p) => ShownGear.Rod(Tackle.Rod(p.Rod));
+        private static string WantedReel(Profile p) => ShownGear.Reel(Tackle.Reel(p.Reel));
 
         private IEnumerator MakeArms()
         {
@@ -695,8 +695,32 @@ namespace FishingSim.Game
             _messageUntil = Time.unscaledTime + 4.5f;
         }
 
+        private float _sweepAt;
+        private readonly HashSet<string> _keepModels = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Every 5 s the factory rods and reels no one uses are released (ModelLibrary.Sweep): the shop browses 200+
+        /// models, each loaded when looked at; kept are the tackle in hand and the anglers' gear.
+        /// </summary>
+        private void SweepModels()
+        {
+            if (Time.unscaledTime < _sweepAt)
+                return;
+            _sweepAt = Time.unscaledTime + 5f;
+            _keepModels.Clear();
+            if (_profile != null)
+            {
+                _keepModels.Add(WantedRod(_profile));
+                _keepModels.Add(WantedReel(_profile));
+            }
+            foreach (var id in AnglerMotion.ModelIds)
+                _keepModels.Add(id);
+            ModelLibrary.Sweep(_keepModels);
+        }
+
         private void Update()
         {
+            SweepModels();
             if (_screen != Screen.Play)
                 return;
             // the tournament's clock stops while a panel (pause, shop, settings...) is open
@@ -2613,8 +2637,11 @@ namespace FishingSim.Game
             string? spool = item is LineData line
                 ? $"line_{line.Kind.ToString().ToLowerInvariant()}_{Mathf.RoundToInt(line.LineColor.R * 255f):x2}{Mathf.RoundToInt(line.LineColor.G * 255f):x2}{Mathf.RoundToInt(line.LineColor.B * 255f):x2}"
                 : null;
+            // a factory rod or reel: its own model's picture first (the item ids' old pictures show the Meshy models)
+            bool factoryModel = item is RodData or ReelData && thumbnail.StartsWith("factory/", StringComparison.Ordinal);
             if (item != null && _gearAtlas != null &&
-                (_gearRegions.TryGetValue(item.ItemId, out var uv) || spool != null && _gearRegions.TryGetValue(spool, out uv)
+                (factoryModel && _gearRegions.TryGetValue(thumbnail, out var uv)
+                 || _gearRegions.TryGetValue(item.ItemId, out uv) || spool != null && _gearRegions.TryGetValue(spool, out uv)
                  || _gearRegions.TryGetValue(thumbnail, out uv)))
                 GUI.DrawTextureWithTexCoords(rect, _gearAtlas, uv);
             else
@@ -2949,8 +2976,8 @@ namespace FishingSim.Game
             string query = _shopSearch.Trim().ToLowerInvariant();
             int sizeOf(TackleItem it)
             {
-                var m = System.Text.RegularExpressions.Regex.Match(it.DisplayName, @"\b(\d{4,5})\b");
-                return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                // "Hokuto Szczyt C2500S", "Wolny Bieg ABF-500": the size inside a model name too (SpoolCapacity)
+                return it is ReelData reel ? (int)Core.Physics.SpoolCapacity.SizeFromName(reel.DisplayName, reel.LineCapacity) : 0;
             }
             bool fits(TackleItem it) => _shopFilter == 0 || it switch
             {
@@ -3044,6 +3071,27 @@ namespace FishingSim.Game
         // reels sold in several sizes: r_<brand>_<model>_<size>[hs|pro] (one card per model and variant, sizes as chips)
         private static readonly System.Text.RegularExpressions.Regex ReelSeriesId = new(@"^(r_.+)_(\d{4,5})(hs|pro)?$");
         private static readonly System.Text.RegularExpressions.Regex SizeInName = new(@"\s+\d{4,5}(?=\s|$)");
+        // Project Precision's reels: fr_r<catalogue row>_<brand>_<model>..._<size> ("C2500S", "8000-H", "ABF-500"); a row
+        // made in several sizes is one card (FactorySeries)
+        private static readonly System.Text.RegularExpressions.Regex FactoryReelRow = new(@"^(fr_r\d{3})_");
+        private static readonly System.Text.RegularExpressions.Regex FactorySizeInName = new(@"\s+[A-Za-z]*-?\d{2,5}[A-Za-z-]*(?=\s|$)");
+        private static readonly System.Text.RegularExpressions.Regex FactorySizeWord = new(@",?\s*rozmiar\s*$");
+        private static Dictionary<string, int>? _factoryRows;
+
+        /// <summary>The catalogue row of a factory reel sold in more than one size (null for one sold in one size).</summary>
+        private static string? FactorySeries(TackleItem item)
+        {
+            if (FactoryReelRow.Match(item.ItemId) is not { Success: true } m)
+                return null;
+            if (_factoryRows == null)
+            {
+                _factoryRows = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var r in Tackle.Reels)
+                    if (FactoryReelRow.Match(r.ItemId) is { Success: true } rm)
+                        _factoryRows[rm.Groups[1].Value] = _factoryRows.GetValueOrDefault(rm.Groups[1].Value) + 1;
+            }
+            return _factoryRows.GetValueOrDefault(m.Groups[1].Value) > 1 ? m.Groups[1].Value : null;
+        }
         private static readonly System.Text.RegularExpressions.Regex HookSizeInName = new(@"\s+(?:#\d+|\d+/0)(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthInName = new(@"\s+\d+(?:[.,]\d+)?\s*m(?=\s|$)");
         private static readonly System.Text.RegularExpressions.Regex LengthWord = new(@"\s*\((?:krótka|średnia|długa|krótki|średni|długi)\)");
@@ -3053,6 +3101,7 @@ namespace FishingSim.Game
         {
             RodData when SeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value,
             ReelData when ReelSeriesId.Match(item.ItemId) is { Success: true } m => m.Groups[1].Value + "#" + m.Groups[3].Value,
+            ReelData when FactorySeries(item) is { } row => row,
             HookData hook when hook.Series.Length > 0 => "hook:" + hook.Series,
             _ => null,
         };
@@ -3074,6 +3123,8 @@ namespace FishingSim.Game
         /// <summary>A series' name without the length ("Ostoja Jesion · drewniana spławikówka").</summary>
         private static string SeriesTitle(TackleItem item) =>
             RodSeries(item) == null ? item.DisplayName
+            : item is ReelData && item.ItemId.StartsWith("fr_", StringComparison.Ordinal)
+                ? FactorySizeWord.Replace(FactorySizeInName.Replace(item.DisplayName, "", 1), "").Trim()
             : item is ReelData ? SizeInName.Replace(item.DisplayName, "", 1).Trim()
             : item is HookData ? HookSizeInName.Replace(item.DisplayName, "", 1).Trim()
             : LengthWord.Replace(LengthInName.Replace(item.DisplayName, ""), "").Trim();

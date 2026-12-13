@@ -21,6 +21,10 @@ namespace FishingSim.Game
         private static readonly Dictionary<string, Task> Loading = new();
         private static readonly Dictionary<string, Bounds> BoundsCache = new();
         private static readonly List<GltfImport> Imports = new();
+        private static readonly Dictionary<string, GltfImport> ImportOf = new();
+        // the factory gear's copies alive and when each model was last asked for (Sweep releases the unused ones)
+        private static readonly Dictionary<string, List<GameObject>> Live = new();
+        private static readonly Dictionary<string, float> Touched = new();
         private static Transform? _cache;
 
         public static string Root => Path.Combine(Application.streamingAssetsPath, "Models");
@@ -67,6 +71,7 @@ namespace FishingSim.Game
         /// <summary>Starts loading one model (null when it is loaded, missing or loading already).</summary>
         public static Task? Start(string id)
         {
+            Touched[id] = Time.realtimeSinceStartup;
             if (Templates.ContainsKey(id))
                 return null;
             if (Loading.TryGetValue(id, out var running))
@@ -99,7 +104,10 @@ namespace FishingSim.Game
                         template = null;
                     }
                     else
+                    {
                         Imports.Add(gltf);   // keeps the meshes, pictures and materials alive
+                        ImportOf[id] = gltf;
+                    }
                 }
                 else
                     Debug.LogWarning($"Model {id} could not be read");
@@ -135,12 +143,88 @@ namespace FishingSim.Game
             var go = Object.Instantiate(template, parent, false);
             go.name = id;
             go.SetActive(true);
+            Touched[id] = Time.realtimeSinceStartup;
+            if (Releasable(id))
+            {
+                if (!Live.TryGetValue(id, out var live))
+                    Live[id] = live = new List<GameObject>();
+                live.Add(go);
+            }
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 r.receiveShadows = true;
             }
             return go;
+        }
+
+        /// <summary>
+        /// The models Sweep may release: Project Precision's rods and reels (198 rods and the reels, 3-7 MB each: the
+        /// shop browses them all, so keeping every one loaded for the session would grow without end). The rest (fish,
+        /// buildings, props, people) belong to the fishery and stay.
+        /// </summary>
+        public static bool Releasable(string id) => id.StartsWith("factory/rod_", StringComparison.Ordinal)
+                                                    || id.StartsWith("factory/reel_", StringComparison.Ordinal);
+
+        /// <summary>How many models Sweep has released (the smoke reads it).</summary>
+        public static int Released { get; private set; }
+
+        /// <summary>The releasable models loaded now (the smoke reads it).</summary>
+        public static int LoadedReleasable
+        {
+            get
+            {
+                int n = 0;
+                foreach (var kv in Templates)
+                    if (kv.Value != null && Releasable(kv.Key))
+                        n++;
+                return n;
+            }
+        }
+
+        private static readonly List<string> Unused = new();
+
+        /// <summary>
+        /// Releases the factory gear no one uses: not in <paramref name="keep"/> (the tackle in hand, the anglers' gear),
+        /// no copy alive, not asked for in the last <paramref name="idleSeconds"/>. Its template, meshes, materials and
+        /// pictures go (GltfImport.Dispose); asked for again it loads again.
+        /// </summary>
+        public static void Sweep(ICollection<string> keep, float idleSeconds = 20f)
+        {
+            float now = Time.realtimeSinceStartup;
+            Unused.Clear();
+            foreach (var kv in Templates)
+            {
+                if (kv.Value == null || !Releasable(kv.Key) || keep.Contains(kv.Key))
+                    continue;
+                if (Touched.TryGetValue(kv.Key, out float t) && now - t < idleSeconds)
+                    continue;
+                if (Live.TryGetValue(kv.Key, out var live))
+                {
+                    live.RemoveAll(g => g == null);
+                    if (live.Count > 0)
+                        continue;
+                }
+                Unused.Add(kv.Key);
+            }
+            foreach (var id in Unused)
+                Release(id);
+        }
+
+        private static void Release(string id)
+        {
+            if (Templates.TryGetValue(id, out var template) && template != null)
+                Object.Destroy(template);
+            Templates.Remove(id);
+            BoundsCache.Remove(id);
+            Live.Remove(id);
+            if (ImportOf.TryGetValue(id, out var gltf))
+            {
+                Imports.Remove(gltf);
+                ImportOf.Remove(id);
+                gltf.Dispose();
+            }
+            Released++;
         }
 
         /// <summary>The template itself (for reading its animation clips).</summary>

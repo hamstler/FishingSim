@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 3,
- "Model": "rods/spin_ironwood",
+ "Model": "factory/rod_grizzly_300",
  "ModelTint": {
   "R": 0.45,
   "G": 0.62,

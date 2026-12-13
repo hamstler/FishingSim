@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Fjordline Nordkapp Long Range 4,2 m · karpiówka dystansowa",
+ "Kind": 3,
+ "CastMult": 1.345,
+ "MaxLoad": 9.98,
+ "ShockAbsorb": 0.127,
+ "Action": 0.208,
+ "Price": 480,
+ "RequiredLevel": 4,
+ "Description": "13-14 stóp na bardzo dalekie zestawy: duże wody i wiatr. Wędka ma akcję szybką: pracuje górna część blanku.",
+ "BlankColor": {
+  "R": 0.04,
+  "G": 0.06,
+  "B": 0.08,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 4.2,
+ "Model": "factory/rod_nordkapp_420"
+}

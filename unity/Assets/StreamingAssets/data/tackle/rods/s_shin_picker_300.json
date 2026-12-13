@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Shin Picker 3 m · picker (długa)",
+ "Kind": 2,
+ "CastMult": 1.092,
+ "MaxLoad": 3.99,
+ "ShockAbsorb": 0.193,
+ "Action": 0.416,
+ "Price": 195,
+ "RequiredLevel": 1,
+ "Description": "Czuły picker z białą szczytówką: płocie i krąpie pod nogami. Ciężar wyrzutu 5–35 g.",
+ "BlankColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.055,
+  "A": 1.0
+ },
+ "BlankFinish": 6,
+ "WhipColor": {
+  "R": 0.55,
+  "G": 0.07,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 3.0,
+ "Model": "factory/rod_shin_picker_300"
+}

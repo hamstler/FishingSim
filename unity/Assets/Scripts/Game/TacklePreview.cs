@@ -125,8 +125,9 @@ namespace FishingSim.Game
             _item = item;
             _modelId = item switch
             {
-                RodData rod => string.IsNullOrEmpty(rod.Model) ? "rods/float_ostoja" : rod.Model,
-                ReelData reel => string.IsNullOrEmpty(reel.Model) ? "reels/small_hokuto" : reel.Model,
+                // the item's own model, also when the factory pair stands in the hands for Meshy items
+                RodData rod => !string.IsNullOrEmpty(rod.Model) && (!FactoryRod.Is(rod.Model) || ShownGear.Has(rod.Model)) ? rod.Model : ShownGear.Rod(rod),
+                ReelData reel => !string.IsNullOrEmpty(reel.Model) && (!FactoryReel.Is(reel.Model) || ShownGear.Has(reel.Model)) ? reel.Model : ShownGear.Reel(reel),
                 // the hook item's factory model (tools/equipment_factory/cad/hook_series.py), real size
                 HookData hook => "hooks/" + hook.ItemId,
                 FishSpecies fish => "fish/" + Path.GetFileNameWithoutExtension(fish.ResourcePath),
@@ -158,7 +159,20 @@ namespace FishingSim.Game
                 model.transform.SetParent(_stage.transform, false);
 
             Color tint = Color.white;
-            if (item is RodData rod)
+            if (item is RodData && FactoryRod.Is(_modelId))
+            {
+                // a factory rod: its sections at their real length on its own joints, its own materials
+                float section = FactoryRod.Section(_modelId) ?? Fishing.SectionLength(null);
+                for (int i = 0; i < 10; i++)
+                    if (ModelLibrary.Find(model.transform, $"Seg{i}") is { } segment)
+                    {
+                        segment.SetParent(model.transform, false);
+                        segment.localPosition = new Vector3(0f, Fishing.BlankStart + i * section, 0f);
+                        segment.localRotation = Quaternion.identity;
+                        segment.localScale = Vector3.one;
+                    }
+            }
+            else if (item is RodData rod)
             {
                 float section = Fishing.SectionLength(rod);
                 bool dressed = TackleLook.DressRod(model, _modelId, rod) != null;
