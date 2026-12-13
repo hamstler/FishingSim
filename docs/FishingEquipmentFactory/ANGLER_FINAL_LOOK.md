@@ -325,3 +325,34 @@ Użytkownik wznowił prace nad modelami, żeby oba ciała trafiły do gry. Szkie
 - Karty pasm kończą się na karku prostą, twardą linią, jak przy podgolonym karku.
 - Z boku między czaszką a początkiem kucyka widać szczelinę.
 - W grze włosy łapią szary połysk na czubku.
+
+## Wędkarka v09: włosy (2026-12-13)
+
+**Co było źle w v08 i co się zmieniło:**
+
+- **Kark: twarda, prosta linia.**
+  - Przyczyna: karty o szerokości 7–9 mm dochodziły do samej krawędzi.
+  - Teraz: linia jest niżej (`nape_drop_m` 0.04) i ma szerszy pas przejścia (`fade_m` 0.016). Karty zwężają się na ostatnich 2 cm (`edge_m` 0.02, `edge_width` 0.3).
+  - Doszła warstwa meszku (`fuzz`, 994 karty): krótkie pasemka 2–3 mm z kilkoma pojedynczymi włosami (wycinek komórki atlasu, `u_window` 0.14). Rosną z wnętrza krawędzi w dół, leżą na skórze i kończą się cienkimi końcówkami.
+- **Szczelina z boku między głową a kucykiem.**
+  - Przyczyna: wszystkie karty z głowy kończyły się na gumce.
+  - Teraz: 40 % kart przechodzi przez gumkę do kucyka (`into_tail`, `into_tail_reach` 0.12–0.55 długości). Część na głowie jest skórowana jak skóra, część w kucyku jak kucyk.
+- **Szary połysk na czubku w grze.**
+  - Przyczyna: anizotropowy odblask HDRP w shaderze FS/Hair (`_Smooth` 0.55, `_Aniso` 0.8, na sztywno w AnglerMotion) na kartach o zgodnych normalnych.
+  - Teraz: karty są skręcone mocniej (`head_twist` 0.35, `tail_twist` 0.3), a json ma `materials.hair` `smooth` 0.4 i `aniso` 0.6.
+  - angler-game czyta te klucze od 0.22.3. Już w 0.22.1, bez nich, płachta zniknęła.
+
+**Wyniki:**
+- Build: `anglerka_v09b`.
+- QA: see_qa, cloth_qa i qa na klipach gry przechodzą. Na animacjach wieśniaków, jak w v08, zostaje tylko `ground_vs_reference` w siedzeniu.
+- Włosy mają 119 650 trójkątów (było 99 988).
+- LOD w formacie gry:
+
+  | LOD0 | LOD1 | LOD2 |
+  |---|---|---|
+  | 190 586 | 79 942 | 26 621 |
+
+**Pliki:**
+- Format gry: `game_import/ka09b`.
+- Porównania: `final_look/anglerka_hair_v08_v09.jpg` i `game_shots/anglerka_hair_game_v08_v09.jpg`.
+- `HAIR_DUMP=plik.pkl outfit.py ...` zapisuje wejścia kucyka i zatrzymuje build, żeby dało się pracować nad `hair.py` osobno.
