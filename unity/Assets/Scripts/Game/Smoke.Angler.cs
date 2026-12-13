@@ -1169,8 +1169,8 @@ namespace FishingSim.Game
             float seatLo = 9f, seatHi = 0f, pitchLo = 90f, pitchHi = -90f;
             float t0 = Time.realtimeSinceStartup;
             int frameNo = 0, clothN = 0;
-            float clothMm = 0f;
-            string clothAt = "none";
+            float clothMm = 0f, clothFarMm = 0f;
+            string clothAt = "none", clothFarAt = "none";
             while (Time.realtimeSinceStartup - t0 < 120f)
             {
                 frameNo++;
@@ -1198,12 +1198,22 @@ namespace FishingSim.Game
                     cranks[i].Note(m, m.isActiveAndEnabled && m.PoseNow == AnglerMotion.Pose.Reel && !m.NpcSkipping);
                     if ((frameNo + i) % 15 == 0 && m.isActiveAndEnabled && !m.NpcSkipping)
                     {
+                        // the angler nearest the camera gives (within 8 m): judged there; the others (LOD1 clothes
+                        // drawn further off, no give) only reported
                         var (mm, where) = m.ClothThroughRod();
-                        clothN++;
-                        if (mm > clothMm)
+                        if (m.GiveActive)
                         {
-                            clothMm = mm;
-                            clothAt = $"{ps[i].Name} {where}, pose {m.PoseNow}, butt gap {m.ButtGap * 1000f:0} mm";
+                            clothN++;
+                            if (mm > clothMm)
+                            {
+                                clothMm = mm;
+                                clothAt = $"{ps[i].Name} {where}, pose {m.PoseNow}";
+                            }
+                        }
+                        else if (mm > clothFarMm)
+                        {
+                            clothFarMm = mm;
+                            clothFarAt = $"{ps[i].Name} {m.CamDistance:0.0} m from the camera, {where}, pose {m.PoseNow}";
                         }
                     }
                     if (!m.isActiveAndEnabled || !ElbowPose(m.PoseNow) || m.LeftElbow == default)
@@ -1257,7 +1267,8 @@ namespace FishingSim.Game
                         for (int k = 0; k < mesh.subMeshCount; k++)
                             tris += mesh.GetIndexCount(k) / 3;
                 }
-            Debug.Log($"SMOKE anglers clothes and rod: {clothN} angler-frames measured (all poses), deepest {clothMm:0.0} mm into the rod ({clothAt}); " +
+            Debug.Log($"SMOKE anglers clothes and rod further off (no give, their LOD1 clothes drawn): deepest {clothFarMm:0.0} mm ({clothFarAt})");
+            Debug.Log($"SMOKE anglers clothes and rod: {clothN} angler-frames measured near the camera (all poses), deepest {clothMm:0.0} mm into the rod ({clothAt}); " +
                       $"the sleeves' give costs {(AnglerMotion.GiveFrames > 0 ? AnglerMotion.GiveMs / AnglerMotion.GiveFrames : 0):0.000} ms a frame (all bodies: " +
                       $"first person {AnglerMotion.GiveMsBy[0] / Mathf.Max(1, AnglerMotion.GiveFrames):0.000}, world body {AnglerMotion.GiveMsBy[1] / Mathf.Max(1, AnglerMotion.GiveFrames):0.000}, " +
                       $"the anglers {AnglerMotion.GiveMsBy[2] / Mathf.Max(1, AnglerMotion.GiveFrames):0.000})");
@@ -1552,7 +1563,8 @@ namespace FishingSim.Game
             var wristLo = new Vector2(999f, 999f);
             var wristHi = new Vector2(-999f, -999f);
             Vector2 wristRest = default;
-            float wristLift = 0f;
+            float wristLift = 0f, wristShare = 0f;
+            string wristWorst = "";
             bool wristWatch = false;
             // the left wrist through the whole view check in the body the camera shows, on the knob (the game's key pinch)
             // and off it (the clip's hand), against the clip factory's ROM (flexion 70, extension 60, radial 20, ulnar 35)
@@ -1636,6 +1648,13 @@ namespace FishingSim.Game
                     wristLo = Vector2.Min(wristLo, new Vector2(fl, dv));
                     wristHi = Vector2.Max(wristHi, new Vector2(fl, dv));
                     wristLift = Mathf.Min(wristLift, Rod.ArmLiftShown);
+                    // the share of its range (the clip factory's limits: flexion 70, extension 60, radial 20, ulnar 35)
+                    float sh = Mathf.Max(Mathf.Max(fl, 0f) / 70f, Mathf.Max(-fl, 0f) / 60f, Mathf.Max(dv, 0f) / 20f, Mathf.Max(-dv, 0f) / 35f);
+                    if (sh > wristShare)
+                    {
+                        wristShare = sh;
+                        wristWorst = $"flexion {fl:0}, deviation {dv:0} deg, rod {Rod.State}, lift {Rod.ArmLiftShown:0}";
+                    }
                 }
             }
             var wristWatcher = StartCoroutine(WatchWrist());
@@ -1644,8 +1663,13 @@ namespace FishingSim.Game
                 Debug.Log($"SMOKE view3 1p right wrist {where}: flexion {wristLo.x:0}..{wristHi.x:0} deg, deviation {wristLo.y:0}..{wristHi.y:0} deg " +
                           $"(at rest {wristRest.x:0} / {wristRest.y:0}; the rod lifted up to {-wristLift:0} deg, the wrist at most {Fishing.LiftWristLimit:0} deg of it)");
                 // the wrist's range of motion (the clip factory's QA limits: flexion 70, extension 60, radial 20, ulnar 35)
+                Debug.Log($"SMOKE view3 1p right wrist {where}: worst {wristShare * 100f:0} % of its range ({wristWorst})");
                 if (wristLo.x < -60f || wristHi.x > 70f || wristLo.y < -35f || wristHi.y > 20f)
                     Fail($"first person, {where}: the right wrist left its range (flexion {wristLo.x:0}..{wristHi.x:0}, deviation {wristLo.y:0}..{wristHi.y:0} deg)");
+                // the user's rule (point 16 on 0.22.2): the wrist in the middle of its range, at most 60 % of it
+                else if (wristShare > 0.6f)
+                    Fail($"first person, {where}: the right wrist at {wristShare * 100f:0} % of its range ({wristWorst}); the goal is at most 60 %");
+                wristShare = 0f;
                 wristLo = new Vector2(999f, 999f);
                 wristHi = new Vector2(-999f, -999f);
                 wristLift = 0f;

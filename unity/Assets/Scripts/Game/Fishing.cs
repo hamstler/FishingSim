@@ -598,6 +598,13 @@ namespace FishingSim.Game
         /// <summary>The wrist's share of a lift (the rest is the arm's; the wrist takes more only when the frame stops the arm).</summary>
         private const float LiftWristShare = 0.3f;
         private const float LiftElbowShare = 0.6f, LiftWristMax = 30f, ArmFrameMargin = 0.04f, ArmFrameDepth = 0.22f;
+
+        /// <summary>The cast's charge: the whole arm takes the rod back from the shoulder, the wrist keeps its grip and takes
+        /// at most this much where the frame stops the arm (Codex's point 16 on 0.22.2, the user: "przy zarzucaniu rusz całą
+        /// ręką, to wtedy ten nadgarstek nie będzie się łamał"; the wrist within 60 % of its range: at rest it is ~17 deg
+        /// ulnar, radial limit 20, so 8 deg keeps it near the middle). The rod goes back less than CastBack then.</summary>
+        private const float CastWristMax = 8f;
+        private bool _castLift;
         private Vector3 _armShoulder;
         private bool _armKnown, _armLogged;
         private float _liftShown;
@@ -641,7 +648,8 @@ namespace FishingSim.Game
             float sign = lift < 0f ? -1f : 1f, want = Mathf.Abs(lift);
             // the arm's share: all but the wrist's LiftWristShare of the lift (at most LiftWristMax), but only while the
             // hand stays in view (a small lift went all to the wrist while the wrist could take 30 deg: smoke g)
-            float WristOf(float arm) => Mathf.Min(want - arm, LiftWristMax);
+            float wristMax = _castLift ? CastWristMax : LiftWristMax;
+            float WristOf(float arm) => Mathf.Min(want - arm, wristMax);
             Vector3 HandAt(float arm)
             {
                 float e = arm * LiftElbowShare * sign, sh = arm * sign - e;
@@ -654,7 +662,7 @@ namespace FishingSim.Game
                 var v = cam.WorldToViewportPoint(parent.TransformPoint(HandAt(arm)));
                 return v.z > ArmFrameDepth && v.x > ArmFrameMargin && v.x < 1f - ArmFrameMargin && v.y > ArmFrameMargin && v.y < 1f - ArmFrameMargin;
             }
-            float armWant = want - Mathf.Min(want * LiftWristShare, LiftWristMax), arm = armWant;
+            float armWant = _castLift ? want : want - Mathf.Min(want * LiftWristShare, LiftWristMax), arm = armWant;
             if (!Visible(arm))
             {
                 float lo = 0f, hi = arm;
@@ -3317,6 +3325,8 @@ namespace FishingSim.Game
                 : State == RodState.Fight ? -FightCarry : 0f;
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
             _liftShown = Mathf.Lerp(_liftShown, lift, 1f - Mathf.Exp(-dt * rate));
+            // the charge and the swing after it: the arm's lift (the fight's lift keeps its wrist share)
+            _castLift = State is RodState.Charging or RodState.Flying;
             if (_framed && _armKnown)
                 ArmLift(_liftShown);
             else

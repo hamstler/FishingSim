@@ -253,6 +253,7 @@ namespace FishingSim.Game
         // its animation stopped beyond NpcStillAt
         private const float NpcEveryOtherAt = 45f, NpcSparseAt = 90f, NpcStillAt = 160f;
         private float _camDistance;
+        public float CamDistance => _camDistance;
         private bool NpcSkipsGrip => Auto && Rod == null && !FirstPerson && this != PlayerWorld
             && (_camDistance > NpcSparseAt ? (Time.frameCount + _npcPhase) % 6 != 0
                 : _camDistance > NpcEveryOtherAt && (Time.frameCount + _npcPhase) % 2 != 0);
@@ -2692,6 +2693,7 @@ namespace FishingSim.Game
                     Reach(_right, wrist, rot, Map(_right.Lower.position) + Vector3.down * ElbowDrop + transform.right * ElbowOut);
                 if (Rod.RodModelRoot != null)
                     ClearButt(_right, Rod.RodModelRoot, g);
+                EaseRightWrist(_right);
                 _rightToGrip = Vector3.Distance(_right.Hand.position, Rod.GripRight.position) * 1000f;
                 RightWrist = WristAngles(_right);
             }
@@ -3052,6 +3054,7 @@ namespace FishingSim.Game
                 _downBody = Body(-up0) / 1000f;
                 _wristFromClip = 0f;
                 ClearButt(_right, _npcRod != null ? _npcRod : _clipRod, _clipRod);
+                EaseRightWrist(_right);
                 // the left hand's key pinch on the knob (the user's choice on 0.22.1) over the clip's own pinch
                 if (_left != null && SpinOf(_crankPart) is { } spin0)
                 {
@@ -3081,6 +3084,7 @@ namespace FishingSim.Game
             Reach(_right, wrist + a * _stemSlide, rot, pole);
             CloseOnHandle(_right, o, a, foot, radius, top);
             ClearButt(_right, rod, _clipRod);
+            EaseRightWrist(_right);
             var up = -Vector3.ProjectOnPlane(foot - o, a).normalized;
             HandleView = (o + a * Vector3.Dot(foot - o, a), a, up, _clipCrank.TransformPoint(_knobGrip), _clipCrank.right);
             if (_left != null)
@@ -3502,6 +3506,57 @@ namespace FishingSim.Game
 
         /// <summary>How far the clavicle carried the left shoulder this frame (m, world).</summary>
         public Vector3 ClavicleShift { get; private set; }
+
+        private float _rightSwivel;
+
+        /// <summary>
+        /// The right wrist within 60 % of its range by the whole arm (Codex's point 16, the user on 0.22.2: "przy
+        /// zarzucaniu rusz całą ręką, to wtedy ten nadgarstek nie będzie się łamał"): when the hand on the handle bends
+        /// over WristShare - 0.05, the elbow turns about the shoulder-to-wrist line to where the bend is least; the hand,
+        /// its grip and its fingers stay where they are. The elbow never goes higher or wider than the clip had it or
+        /// the elbow rules allow.
+        /// </summary>
+        private void EaseRightWrist(Arm arm)
+        {
+            if (arm.Fingers.Length != 4 || arm.ThumbFinger == null)
+                return;
+            var w = arm.Hand.position;
+            var r = arm.Hand.rotation;
+            var a = arm.Upper.position;
+            var axis = (w - a).normalized;
+            var elbow0 = arm.Lower.position;
+            var (drop0, angle0) = ElbowOf(arm);
+            var torsoUp = TorsoUp;
+            float minDrop = Mathf.Min(ElbowMinDrop, drop0) - 0.002f, maxAngle = Mathf.Max(ElbowMaxAngle, angle0) + 0.2f;
+            float target = 0f;
+            if (RomShare(WristAngles(arm)) > WristShare - 0.05f)
+            {
+                float best = float.MaxValue;
+                for (float deg = -SwivelMax; deg <= SwivelMax + 0.01f; deg += SwivelStep)
+                {
+                    var e = a + Quaternion.AngleAxis(deg, axis) * (elbow0 - a);
+                    var ev = e - a;
+                    if (deg != 0f && (-Vector3.Dot(ev, torsoUp) < minDrop || Vector3.Angle(ev, -torsoUp) > maxAngle))
+                        continue;
+                    Reach(arm, w, r, e);
+                    float sc = Mathf.Max(RomShare(WristAngles(arm)), WristShare - 0.12f) + 0.0015f * Mathf.Abs(deg);
+                    if (sc < best)
+                    {
+                        best = sc;
+                        target = deg;
+                    }
+                }
+            }
+            _rightSwivel = Mathf.MoveTowards(_rightSwivel, target, SwivelSpeed * Mathf.Min(Time.deltaTime, 0.1f));
+            for (int i = 0; i < 18 && Mathf.Abs(_rightSwivel) > 0.01f; i++)
+            {
+                var ev = Quaternion.AngleAxis(_rightSwivel, axis) * (elbow0 - a);
+                if (-Vector3.Dot(ev, torsoUp) >= minDrop && Vector3.Angle(ev, -torsoUp) <= maxAngle)
+                    break;
+                _rightSwivel = Mathf.MoveTowards(_rightSwivel, 0f, SwivelStep);
+            }
+            Reach(arm, w, r, a + Quaternion.AngleAxis(_rightSwivel, axis) * (elbow0 - a));
+        }
 
         private void EaseLeftWrist(Arm arm, bool onKnob)
         {
@@ -4735,30 +4790,38 @@ namespace FishingSim.Game
             public Matrix4x4[] Bind = null!;
             public Transform[] Bones = null!;
             public BoneWeight[] Weights = null!;
-            public Vector3[] Deltas = null!;
-            public readonly List<int> Pushed = new();
+            public Vector3[] Rest = null!;
+            public Vector3[] Deltas = null!, Shown = null!;
+            public Matrix4x4[] Skin = null!;
+            public bool[] Near = null!;
+            public int[][] ByBone = null!;
+            public readonly List<int> Pushed = new(), WasPushed = new();
             public bool Shape;
-            public float Shown;
         }
 
         private List<Give>? _gives;
+        private int _giveFrame = -1;
         private static readonly System.Diagnostics.Stopwatch GiveWatch = new();
         private static int GiveFrameSeen = -1;
+        // the anglers by the water: only the one nearest the camera gives (within 8 m), chosen from the frame before
+        private static int _npcGiveFrame = -1;
+        private static AnglerMotion? _npcGive, _npcGiveNext;
+        private static float _npcGiveNextDist;
 
         /// <summary>The sleeves' give, all bodies: milliseconds and frames since the start (the smoke's cost per frame).</summary>
         public static double GiveMs;
         /// <summary>The same by body: first person, world body, the anglers by the water.</summary>
         public static readonly double[] GiveMsBy = new double[3];
         public static int GiveFrames;
-        private int _giveFrame = -1;
-        private Mesh? _giveBake;
-        private readonly List<Vector3> _giveVerts = new();
 
         /// <summary>How far the sleeve gave this frame at most (mm), for the smoke.</summary>
         public float SleeveGaveMm { get; private set; }
 
+        /// <summary>The give ran for this body this frame (the first person, the world body, the nearest angler).</summary>
+        public bool GiveActive { get; private set; }
+
         /// <summary>The sleeve's soft give before contact (m): it starts bending this far from the rod's surface.</summary>
-        private const float GiveSoft = 0.008f, GiveMargin = 0.0015f;
+        private const float GiveSoft = 0.008f, GiveMargin = 0.0015f, GiveBoneReach = 0.2f;
 
         /// <summary>FISHSIM_SLEEVE_GIVE=0: the clothes left as skinned (the smoke's before).</summary>
         public static bool SleeveGiveOn = System.Environment.GetEnvironmentVariable("FISHSIM_SLEEVE_GIVE") != "0";
@@ -4768,8 +4831,10 @@ namespace FishingSim.Game
         /// rod" lifting it; "it is enough that the cloth bends a little, do not change the hand much"): after the pose is
         /// final, before the frame is drawn, each cloth vertex near the rod's capsules (butt, fore grip, blank) is moved out
         /// to the capsule's surface plus a margin, softly from <see cref="GiveSoft"/> before contact (no crease), through a
-        /// blend shape on the part's own mesh copy (the skinning carries it, its motion vectors too). The hand, the grip and
-        /// the arm stay as they are. Only near the camera (the first person, the world body, anglers within 8 m).
+        /// blend shape on the part's own mesh copy (the skinning carries it). The hand, the grip and the arm stay as they are.
+        /// Cheap: only the vertices of bones within <see cref="GiveBoneReach"/> of the rod are skinned here (no BakeMesh),
+        /// and the shape is sent again only when it moved by more than 0.3 mm. The first person, the world body and the
+        /// angler nearest the camera (within 8 m).
         /// </summary>
         private void SleeveGive()
         {
@@ -4777,8 +4842,29 @@ namespace FishingSim.Game
                 return;
             _giveFrame = Time.frameCount;
             SleeveGaveMm = 0f;
-            bool near = FirstPerson || this == PlayerWorld || (!NpcSkipping && _camDistance < 8f && _anim != null && _anim.enabled);
+            bool npc = !FirstPerson && this != PlayerWorld;
+            bool near;
+            if (npc)
+            {
+                if (_npcGiveFrame != Time.frameCount)
+                {
+                    _npcGiveFrame = Time.frameCount;
+                    _npcGive = _npcGiveNext;
+                    _npcGiveNext = null;
+                    _npcGiveNextDist = float.MaxValue;
+                }
+                bool can = !NpcSkipping && _camDistance < 8f && _anim != null && _anim.enabled;
+                if (can && _camDistance < _npcGiveNextDist)
+                {
+                    _npcGiveNext = this;
+                    _npcGiveNextDist = _camDistance;
+                }
+                near = can && _npcGive == this;
+            }
+            else
+                near = true;
             bool on = SleeveGiveOn && near && _model != null && _model.gameObject.activeInHierarchy && RodCapsules(_caps);
+            GiveActive = on;
             if (_gives == null)
             {
                 if (!on)
@@ -4791,94 +4877,164 @@ namespace FishingSim.Game
                     var mesh = Instantiate(r.sharedMesh);
                     mesh.name = r.sharedMesh.name + "_give";
                     r.sharedMesh = mesh;
-                    _gives.Add(new Give { R = r, Mesh = mesh, Bind = mesh.bindposes, Bones = r.bones, Weights = mesh.boneWeights, Deltas = new Vector3[mesh.vertexCount] });
+                    int n = mesh.vertexCount, nb = r.bones.Length;
+                    var weights = mesh.boneWeights;
+                    // each vertex under the bone that carries it most (the rod is looked for only near those bones)
+                    var lists = new List<int>[nb];
+                    for (int v = 0; v < n; v++)
+                    {
+                        int b = weights[v].boneIndex0;
+                        if (b < 0 || b >= nb)
+                            continue;
+                        (lists[b] ??= new List<int>()).Add(v);
+                    }
+                    var byBone = new int[nb][];
+                    for (int b = 0; b < nb; b++)
+                        byBone[b] = lists[b]?.ToArray() ?? System.Array.Empty<int>();
+                    _gives.Add(new Give
+                    {
+                        R = r, Mesh = mesh, Bind = mesh.bindposes, Bones = r.bones, Weights = weights, Rest = mesh.vertices,
+                        Deltas = new Vector3[n], Shown = new Vector3[n], Skin = new Matrix4x4[nb], Near = new bool[nb], ByBone = byBone,
+                    });
                 }
             }
-            _giveBake ??= new Mesh();
             foreach (var g in _gives)
             {
                 if (g.R == null)
                     continue;
-                if (g.Shape)
-                    g.R.SetBlendShapeWeight(0, 0f);
+                g.WasPushed.Clear();
                 foreach (int i in g.Pushed)
+                {
                     g.Deltas[i] = Vector3.zero;
+                    g.WasPushed.Add(i);
+                }
                 g.Pushed.Clear();
                 float most = 0f;
                 if (on && g.R.gameObject.activeInHierarchy)
                 {
-                    g.R.BakeMesh(_giveBake, true);
-                    _giveBake.GetVertices(_giveVerts);
-                    // BakeMesh with its scale: the renderer's place and turn only (as ClothThroughRod)
-                    var tr = g.R.transform;
-                    var at = tr.position;
-                    var turn = tr.rotation;
-                    var bones = g.Bones;
-                    for (int v = 0; v < _giveVerts.Count && v < g.Deltas.Length; v++)
+                    // every bone's skinning matrix (bone x bind pose); the bones near the rod: the bone or one of its
+                    // children within reach of a capsule (an upper arm's first child is its twist bone by the shoulder)
+                    for (int b = 0; b < g.Bones.Length; b++)
                     {
-                        var w = at + turn * _giveVerts[v];
-                        Vector3 push = Vector3.zero;
-                        float pushLen = 0f;
-                        foreach (var c in _caps)
+                        var bone = g.Bones[b];
+                        g.Near[b] = false;
+                        if (bone == null || b >= g.Bind.Length)
+                            continue;
+                        g.Skin[b] = bone.localToWorldMatrix * g.Bind[b];
+                        if (g.ByBone[b].Length == 0)
+                            continue;
+                        var bp = bone.position;
+                        for (int ci = -1; ci < bone.childCount && !g.Near[b]; ci++)
                         {
-                            var ab = c.B - c.A;
-                            float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
-                            var axis = c.A + ab * k;
-                            var off = w - axis;
-                            float d = off.magnitude;
-                            float x = d - (c.R + GiveMargin);
-                            if (x >= GiveSoft)
-                                continue;
-                            // C1 soft contact: (soft - x)^2 / 2 soft before it, the whole way out (plus soft/2) inside
-                            float p = x > 0f ? (GiveSoft - x) * (GiveSoft - x) / (2f * GiveSoft) : GiveSoft * 0.5f - x;
-                            if (p <= pushLen)
-                                continue;
-                            var dir = d > 1e-6f ? off / d : Vector3.ProjectOnPlane(Vector3.up, ab).normalized;
-                            push = dir * p;
-                            pushLen = p;
+                            var be = ci < 0 ? bp : bone.GetChild(ci).position;
+                            foreach (var c in _caps)
+                                if (SegmentSegment(bp, be, c.A, c.B) < GiveBoneReach + c.R)
+                                {
+                                    g.Near[b] = true;
+                                    break;
+                                }
                         }
-                        if (pushLen <= 0f)
+                    }
+                    for (int b = 0; b < g.Bones.Length; b++)
+                    {
+                        if (!g.Near[b])
                             continue;
-                        // into the mesh's own space: the inverse of the vertex's skinning (weighted bone x bind pose)
-                        var bw = g.Weights[v];
-                        var m = Scaled(bones, g.Bind, bw.boneIndex0, bw.weight0);
-                        Add(ref m, Scaled(bones, g.Bind, bw.boneIndex1, bw.weight1));
-                        Add(ref m, Scaled(bones, g.Bind, bw.boneIndex2, bw.weight2));
-                        Add(ref m, Scaled(bones, g.Bind, bw.boneIndex3, bw.weight3));
-                        m.m33 = 1f;
-                        if (Mathf.Abs(m.determinant) < 1e-9f)
-                            continue;
-                        g.Deltas[v] = m.inverse.MultiplyVector(push);
-                        g.Pushed.Add(v);
-                        most = Mathf.Max(most, pushLen);
+                        foreach (int v in g.ByBone[b])
+                        {
+                            var bw = g.Weights[v];
+                            var m = Mix(g, bw);
+                            var w = m.MultiplyPoint3x4(g.Rest[v]);
+                            Vector3 push = Vector3.zero;
+                            float pushLen = 0f;
+                            foreach (var c in _caps)
+                            {
+                                var ab = c.B - c.A;
+                                float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                                var off = w - (c.A + ab * k);
+                                float d = off.magnitude;
+                                float x = d - (c.R + GiveMargin);
+                                if (x >= GiveSoft)
+                                    continue;
+                                // C1 soft contact: (soft - x)^2 / 2 soft before it, the whole way out (plus soft/2) inside
+                                float p = x > 0f ? (GiveSoft - x) * (GiveSoft - x) / (2f * GiveSoft) : GiveSoft * 0.5f - x;
+                                if (p <= pushLen)
+                                    continue;
+                                push = (d > 1e-6f ? off / d : Vector3.ProjectOnPlane(Vector3.up, ab).normalized) * p;
+                                pushLen = p;
+                            }
+                            if (pushLen <= 0f)
+                                continue;
+                            // into the mesh's own space: the inverse of the vertex's skinning
+                            m.m33 = 1f;
+                            if (Mathf.Abs(m.determinant) < 1e-9f)
+                                continue;
+                            g.Deltas[v] = m.inverse.MultiplyVector(push);
+                            g.Pushed.Add(v);
+                            most = Mathf.Max(most, pushLen);
+                        }
                     }
                 }
-                if (g.Pushed.Count > 0)
+                // sent again only when the give moved by more than 0.3 mm somewhere (the hold pose is nearly still)
+                bool send = false;
+                foreach (int i in g.Pushed)
+                    if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > 0.0003f * 0.0003f) { send = true; break; }
+                if (!send)
+                    foreach (int i in g.WasPushed)
+                        if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > 0.0003f * 0.0003f) { send = true; break; }
+                if (send)
                 {
+                    foreach (int i in g.WasPushed)
+                        g.Shown[i] = g.Deltas[i];
+                    foreach (int i in g.Pushed)
+                        g.Shown[i] = g.Deltas[i];
                     g.Mesh.ClearBlendShapes();
-                    g.Mesh.AddBlendShapeFrame("rod_give", 100f, g.Deltas, null, null);
+                    g.Mesh.AddBlendShapeFrame("rod_give", 100f, g.Shown, null, null);
                     g.Shape = true;
-                    g.Shown = most;
                     g.R.SetBlendShapeWeight(0, 100f);
-                    SleeveGaveMm = Mathf.Max(SleeveGaveMm, most * 1000f);
                 }
+                if (g.Pushed.Count > 0)
+                    SleeveGaveMm = Mathf.Max(SleeveGaveMm, most * 1000f);
             }
         }
 
-        private static Matrix4x4 Scaled(Transform[] bones, Matrix4x4[] bind, int i, float w)
+        private static Matrix4x4 Mix(Give g, BoneWeight bw)
         {
-            if (w <= 0f || i < 0 || i >= bones.Length || i >= bind.Length || bones[i] == null)
-                return Matrix4x4.zero;
-            var m = bones[i].localToWorldMatrix * bind[i];
-            for (int j = 0; j < 16; j++)
-                m[j] *= w;
+            var m = Scale(g.Skin[bw.boneIndex0], bw.weight0);
+            if (bw.weight1 > 0f) AddScaled(ref m, g.Skin[bw.boneIndex1], bw.weight1);
+            if (bw.weight2 > 0f) AddScaled(ref m, g.Skin[bw.boneIndex2], bw.weight2);
+            if (bw.weight3 > 0f) AddScaled(ref m, g.Skin[bw.boneIndex3], bw.weight3);
             return m;
         }
 
-        private static void Add(ref Matrix4x4 a, in Matrix4x4 b)
+        private static Matrix4x4 Scale(in Matrix4x4 a, float w) => new()
         {
-            for (int j = 0; j < 16; j++)
-                a[j] += b[j];
+            m00 = a.m00 * w, m01 = a.m01 * w, m02 = a.m02 * w, m03 = a.m03 * w,
+            m10 = a.m10 * w, m11 = a.m11 * w, m12 = a.m12 * w, m13 = a.m13 * w,
+            m20 = a.m20 * w, m21 = a.m21 * w, m22 = a.m22 * w, m23 = a.m23 * w,
+            m33 = 1f,
+        };
+
+        private static void AddScaled(ref Matrix4x4 m, in Matrix4x4 a, float w)
+        {
+            m.m00 += a.m00 * w; m.m01 += a.m01 * w; m.m02 += a.m02 * w; m.m03 += a.m03 * w;
+            m.m10 += a.m10 * w; m.m11 += a.m11 * w; m.m12 += a.m12 * w; m.m13 += a.m13 * w;
+            m.m20 += a.m20 * w; m.m21 += a.m21 * w; m.m22 += a.m22 * w; m.m23 += a.m23 * w;
+        }
+
+        /// <summary>The least distance between two segments (sampled along the first: bones are short).</summary>
+        private static float SegmentSegment(Vector3 p0, Vector3 p1, Vector3 a, Vector3 b)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i <= 8; i++)
+                best = Mathf.Min(best, SegmentPoint(Vector3.Lerp(p0, p1, i / 8f), a, b));
+            return best;
+        }
+
+        private static float SegmentPoint(Vector3 p, Vector3 a, Vector3 b)
+        {
+            var ab = b - a;
+            float k = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+            return (p - (a + ab * k)).magnitude;
         }
 
         private static float HandleRadiusOf(Transform rod, Transform frame, float y)
