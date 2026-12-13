@@ -255,17 +255,19 @@ def main():
     ap.add_argument("model")
     ap.add_argument("--frames", type=int, default=12)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--anims", default=None, help="a glb of clips for this skeleton (the factory's fishing clips) "
+                                                  "instead of the shared villager animations (no pelvis scale)")
     a = ap.parse_args()
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.model)), "qa")
     os.makedirs(out, exist_ok=True)
     model = rq.Model(a.model)
-    anims = rq.Animations(model.info.get("sex", "M"))
+    anims = rq.Animations(model.info.get("sex", "M"), a.anims)
     meshes = {m["name"]: m for m in model.meshes}
     pi = model.joints[model.names.index("pelvis")]
     par_world = model.world(model.rest_local)[model.parent[pi]]
     up = np.linalg.inv(par_world[:3, :3]) @ np.array([0.0, 1.0, 0.0])
     up /= np.linalg.norm(up)
-    ps = float(model.info.get("pelvis_scale", 1.0))
+    ps = float(model.info.get("pelvis_scale", 1.0)) if not a.anims else 1.0
 
     def posed_all(local):
         mats, _ = model.skin_matrices(local)

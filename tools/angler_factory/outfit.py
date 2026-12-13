@@ -80,12 +80,14 @@ def open_edge(faces, P):
 
 
 def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002, mine=None, poke_mm=12.0, skin=None, sink=0.0,
-               surface=False, gap_factor=0.0):
+               surface=False, gap_factor=0.0, follow=None):
     """The inner surface under the outer layer: vertices within reach, behind it, whose nearest outer points are not
     on its open edge. Those farther than margin from the outer layer's open edge are never seen: their faces go (as
     MakeHuman's delete_verts does for the skin; marked in inner["hidden"], removed by the caller after all pairs). The
     rest (near a cuff, a hem, an armhole) are skinned like the layer over them, so the two move together and the inner
-    one stays inside."""
+    one stays inside. follow (near, far, m): only points within near of the outer layer take its weights wholly,
+    fading to their own at far (the skin over the collar's fold, up the back of the head, lies behind the collar's
+    plane within reach but is not under the cloth)."""
     ofaces = [outer["faces"][i] for i in outer["keep"]]
     used_o = np.unique(np.concatenate([np.asarray(f) for f in ofaces]))
     edge = open_edge(ofaces, outer["P"])
@@ -135,9 +137,19 @@ def hide_under(inner, outer, reach=0.05, inside=-0.0005, margin=0.03, lip=0.002,
         cand = cl.candidates(tri, outer["P"], Pi[under])
         t, bary = cl.partner(Pi[under], outer["P"], tri, cand)
         Wf_s = np.einsum("vk,vkb->vb", bary, outer["W"][tri[t]])
-        inner["W"][fol] = Wf_s
+        W_new = Wf_s
     else:
-        inner["W"][fol] = Wf[under]
+        W_new = Wf[under]
+    if follow is not None and under.any():
+        # distance to the outer surface itself (its vertices lie centimetres apart on a coarse shirt)
+        tri_f = np.array([t for i in outer["keep"] for t in fan(outer["faces"][i])], np.int64)
+        cand_f = cl.candidates(tri_f, outer["P"], Pi[under])
+        t_f, b_f = cl.partner(Pi[under], outer["P"], tri_f, cand_f)
+        q_f = np.einsum("vk,vkc->vc", b_f, outer["P"][tri_f[t_f]])
+        ds = np.linalg.norm(Pi[under] - q_f, axis=1)
+        h = np.clip((follow[1] - ds) / max(follow[1] - follow[0], 1e-9), 0, 1)[:, None]
+        W_new = h * W_new + (1 - h) * inner["W"][fol]
+    inner["W"][fol] = W_new
     inner["hidden"] = inner.get("hidden", np.zeros(len(inner["P"]), bool)) | hidden
     under_all = np.zeros(len(inner["P"]), bool)
     under_all[used_i[under]] = True
@@ -516,6 +528,37 @@ def smooth_garment_weights(g, iterations, factor=0.5):
         avg = np.array([Ww[x].mean(0) if len(x) else Ww[i] for i, x in enumerate(nb)])
         Ww = (1 - factor) * Ww + factor * avg
     g["W"] = Ww[weld]
+
+
+def smooth_weights_near(g, centres, radius, iterations, factor=0.5):
+    """smooth_garment_weights only round given points (m), fading out at radius: where one coarse garment triangle
+    spans the arm's and the chest's weights (the front of the shoulder) its corners turn very differently when the arm
+    reaches forward and up, the triangle folds over itself and the skin under it comes through (cloth_qa). Spreading
+    the change over a few triangles keeps them from folding. Returns the vertices changed."""
+    _, weld = np.unique(np.round(g["P"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    n = weld.max() + 1
+    Ww = np.zeros((n, g["W"].shape[1]))
+    np.add.at(Ww, weld, g["W"])
+    Ww /= np.maximum(np.bincount(weld, minlength=n), 1)[:, None]
+    Pw = np.zeros((n, 3))
+    Pw[weld] = g["P"]
+    d, _ = cKDTree(np.asarray(centres, np.float64)).query(Pw)
+    a = np.clip(1 - d / radius, 0, 1) ** 0.5
+    nb = [set() for _ in range(n)]
+    for i in g["keep"]:
+        f = weld[np.asarray(g["faces"][i])]
+        for k in range(len(f)):
+            x, y = int(f[k]), int(f[(k + 1) % len(f)])
+            if x != y:
+                nb[x].add(y)
+                nb[y].add(x)
+    nb = [np.array(sorted(x), np.int64) for x in nb]
+    for _ in range(iterations):
+        avg = np.array([Ww[x].mean(0) if len(x) and a[i] > 0 else Ww[i] for i, x in enumerate(nb)])
+        Ww = Ww + factor * a[:, None] * (avg - Ww)
+    g["W"] = Ww[weld]
+    return int((a[weld] > 0).sum())
 
 
 def stiffen_collar(g, ctx, band=0.055, fade=0.03, sigma_deg=15.0, radius=0.14, bones=("neck",), source_mm=None,
@@ -921,6 +964,16 @@ def build(spec_path, out_dir, size, folds=None):
             outer["W"] = remap(outer["W"], ctx["names"], item["reweight"])
         if item.get("smooth_weights"):
             smooth_garment_weights(outer, item["smooth_weights"])
+        if item.get("smooth_weights_near"):
+            sw = item["smooth_weights_near"]
+            jp = ctx["jpos"]
+            centres = []
+            for side in ("l", "r"):
+                j = np.asarray(jp[f"{sw['joint']}_{side}"], np.float64)
+                off = np.asarray(sw.get("offset_m", (0.0, 0.0, 0.0)), np.float64)
+                centres.append(j + off)                     # offsets lie in front/above: the same on both sides
+            report.setdefault("weights_smoothed_near", {})[gid] = smooth_weights_near(
+                outer, centres, sw.get("radius_m", 0.08), sw.get("iterations", 40))
         if "stiff_collar" in item:
             report.setdefault("stiff_collar", {})[gid] = stiffen_collar(outer, ctx, **item["stiff_collar"])
         if "cuff_follow" in outer:
@@ -1059,7 +1112,8 @@ def build(spec_path, out_dir, size, folds=None):
                        gap_factor=spec.get("hide_gap_factor", {}).get(f"{inner_id}>{outer_id}", 0.0),
                        skin=None if inner_id == "Body" else body_g["P"],
                        sink=spec.get("sink", {}).get(f"{inner_id}>{outer_id}", 0.0),
-                       surface=f"{inner_id}>{outer_id}" in spec.get("surface_weights", []))
+                       surface=f"{inner_id}>{outer_id}" in spec.get("surface_weights", []),
+                       follow=spec.get("follow_reach_m", {}).get(f"{inner_id}>{outer_id}"))
         report.setdefault("hidden", []).append(dict(inner=inner_id, outer=outer_id, **r))
     if W_bare is not None:
         # hands and head keep their own weights too (a hand's skin under a cuff followed the forearm while the rest
@@ -1300,7 +1354,11 @@ def build(spec_path, out_dir, size, folds=None):
         body_d = {"P": np.asarray(P_body0, np.float64), "T": tb, "W": body_g["W"]}
         gh = dict(garments[hair_item["id"]], texture=os.path.join(assets, hair_item["material"]["albedo"]["path"]))
         hat = garments.get(hair_item.get("hair", {}).get("hat", "Hat"))
-        hdata, report["hair"] = hr.build_hair(hair_item, gh, hat, body_d, ctx, lm, hair_item.get("hair", {}))
+        if hair_item.get("hair", {}).get("style") == "ponytail":
+            # combed back into a ponytail: MakeHuman's shell gives the bundle's shape, the hair is cards
+            hdata, report["hair"] = hr.build_ponytail(hair_item, gh, body_d, ctx, lm, hair_item["hair"])
+        else:
+            hdata, report["hair"] = hr.build_hair(hair_item, gh, hat, body_d, ctx, lm, hair_item.get("hair", {}))
         print("[outfit] hair:", report["hair"], flush=True)
         brow_item = next((it for it in spec["items"] if it.get("procedural") == "brows"), None)
         bdata = None
@@ -1357,6 +1415,19 @@ def build(spec_path, out_dir, size, folds=None):
         images.append((skin_png, "image/png"))
         materials = [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0,
                                                                 "roughnessFactor": skin["roughness"]}}]
+    # the last say on the weights before they are written (weight_fit still refits the inner layers after): a garment's
+    # smoothing among its layer passes was overwritten by the steps after it (the boots' toes and ankles tore in the
+    # game's stance: 130 triangles of the 267 over the limit in hold_idle); {"mesh", "iterations"} over the whole mesh,
+    # or with "centre" and "radius_m" faded out from that point
+    for fs_ in spec.get("final_smooth", []):
+        g_ = body_g if fs_["mesh"] == "Body" else garments[fs_["mesh"]]
+        if "centre" in fs_:
+            n_ = smooth_weights_near(g_, [np.asarray(fs_["centre"], np.float64)], fs_.get("radius_m", 0.08),
+                                     fs_["iterations"])
+        else:
+            smooth_garment_weights(g_, fs_["iterations"])
+            n_ = len(g_["W"])
+        report.setdefault("final_smooth", []).append({"mesh": fs_["mesh"], "vertices": int(n_)})
     meshes = [bd.skinned_mesh(ctx, keep_body, P_body, body_g["W"], "Body", 0)]
     report["body"] = {"faces_kept": len(keep_body), "mh_delete_list_vertices": int(dele[:nbody].sum())}
 
@@ -1485,7 +1556,11 @@ def build(spec_path, out_dir, size, folds=None):
         # the skin's weights refitted where the blend brings it out through the shirt in the animations (weight_fit.py:
         # the glb's JOINTS_0/WEIGHTS_0 rewritten, positions and faces kept)
         import weight_fit
+        # "passes": the fit again from the weights the last pass left (a vertex no weights over its own and its
+        # partner's joints kept under can be held once its joints changed: the collar's skin in Walk_Carry_Loop)
         report["weight_fit"] = weight_fit.fit(path, spec["weight_fit"])
+        for _ in range(int(spec["weight_fit"].get("passes", 1)) - 1):
+            report.setdefault("weight_fit_more", []).append(weight_fit.fit(path, spec["weight_fit"]))
     report["triangles"] = int(sum(len(m["T"]) for m in meshes))
     report["glb_bytes"] = os.path.getsize(path)
     json.dump(report, open(os.path.join(out_dir, "outfit_report.json"), "w"), indent=1)

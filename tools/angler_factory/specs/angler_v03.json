@@ -326,7 +326,7 @@
    "components": [
     1
    ],
-   "smooth_weights": 10,
+   "smooth_weights": 20,
    "smooth_status": "(W) weights smoothed over the trousers' own (welded) surface, 10 passes of 0.5",
    "material": {
     "albedo": {
@@ -357,7 +357,8 @@
     "ao_weight": 0.15,
     "realism_status": "(W) after the user's review (2026-12-11): MakeHuman's jeans AO at 0.15: its painted creases ran down the legs as dark smudges that matched no fold of the simulated cloth"
    },
-   "status": "(W) olive cotton work trousers (twill), the jeans' cut and seams"
+   "status": "(W) olive cotton work trousers (twill), the jeans' cut and seams",
+   "smooth_weights_status": "(W) 10 passes against the crotch seam tearing; 20 since 2026-12-13: the fly and the crotch stretched in the game's stance with bent knees (qa --anims: 55 -> 38 triangles at 20 passes)"
   },
   {
    "id": "Vest",
@@ -460,7 +461,9 @@
    },
    "status": "(W) the boots' own detail (CC0 picture's brightness) in oiled brown leather",
    "closed_below": true,
-   "closed_below_status": "(W) the boot is closed but for its top: skin below the opening that a ray straight down crosses an even number of times is outside it (toes 5-8 mm out through its sides: removed, and not counted as holes; the nearest-surface test read them as inside, the insole being nearest)"
+   "closed_below_status": "(W) the boot is closed but for its top: skin below the opening that a ray straight down crosses an even number of times is outside it (toes 5-8 mm out through its sides: removed, and not counted as holes; the nearest-surface test read them as inside, the insole being nearest)",
+   "smooth_weights": 10,
+   "smooth_weights_status": "(W) 2026-12-13: the boots took the weights of the nearest skin point; over the instep the nearest point jumped between the foot and the calf, and in the game's fishing stance (feet apart, the back foot turned) triangles 1.3 mm long tore to 32 mm (qa --anims: 117 triangles). 10 passes over the boot's surface: 10"
   },
   {
    "id": "Hat",
@@ -514,8 +517,8 @@
      0.8,
      0.68
     ],
-    "blotch": 0.8,
-    "capillaries": 0.45,
+    "blotch": 0.5,
+    "capillaries": 0.3,
     "lips": 0.8,
     "lips_colour": [
      0.86,
@@ -524,7 +527,7 @@
     ],
     "spots": 1.0,
     "veins": 0.35,
-    "red": 0.75,
+    "red": 0.5,
     "mottle": 0.22,
     "fine_mottle": 0.25,
     "pore_dark": 0.16,
@@ -551,9 +554,9 @@
    },
    "normal_strength": 2.0,
    "roughness": {
-    "face": 0.44,
+    "face": 0.48,
     "hand": 0.48,
-    "t_zone": 0.34,
+    "t_zone": 0.4,
     "lips": 0.3,
     "pore": 0.14,
     "cavity": 0.1,
@@ -574,7 +577,8 @@
   },
   "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here",
   "detail_colour_status": "(W) the final look (2026-12-11): an outdoorsman's weathering on the bare skin (warmer, darker, most where the skin faces the sun), blotchy redness over the face, broken capillaries on the nose's wings and cheeks, deeper rose-brown lips darker where they meet, freckles, sun spots and a few moles, soft veins on the hands; values are looks, not measurements",
-  "detail_relief_status": "(W) after the user's review of the final look (2026-12-11: 'too smooth, no realism'): pores about 2.5x deeper, the surface net deeper on the face, a micro relief between the pores (0.35 and 1.6 mm noise), wrinkles 1.6-2x deeper, normal strength 2 (the first try at 1.25 left the normal map's spread at a third of a scanned skin's); stronger uneven pigment, darker pores and creases; the face glossier and its gloss broken up (T-zone 0.34, cheeks 0.44, oily/dry patches, rougher pores) so the highlight shows the skin's texture instead of a waxy sheen"
+  "detail_relief_status": "(W) after the user's review of the final look (2026-12-11: 'too smooth, no realism'): pores about 2.5x deeper, the surface net deeper on the face, a micro relief between the pores (0.35 and 1.6 mm noise), wrinkles 1.6-2x deeper, normal strength 2 (the first try at 1.25 left the normal map's spread at a third of a scanned skin's); stronger uneven pigment, darker pores and creases; the face glossier and its gloss broken up (T-zone 0.34, cheeks 0.44, oily/dry patches, rougher pores) so the highlight shows the skin's texture instead of a waxy sheen",
+  "detail_colour_game_status": "(W) 2026-12-13, Codex on game 58: the face read orange and shiny (nose, cheeks) next to the hands and the neck. The blotches 0.8 -> 0.5, the redness 0.75 -> 0.5, the capillaries 0.45 -> 0.3; the T-zone's roughness 0.34 -> 0.4 and the face's 0.44 -> 0.48"
  },
  "hide": [
   [
@@ -637,11 +641,23 @@
  "sink_status": "(W) a trouser leg under a boot's shaft is set at least 4 mm under it",
  "weight_fit": {
   "pairs": [
+   "Shirt>Vest",
+   "Trousers>Shirt",
+   "Trousers>Vest",
+   "Trousers>Boots",
    "Body>Shirt"
   ],
   "frames": 24,
   "select_mm": -0.5,
-  "clear_mm": 1.0
+  "clear_mm": 1.0,
+  "anims": {
+   "M": [
+    "X:/Gra/angler-factory-builds/game_clips/angler_anim_v05_1213.glb"
+   ]
+  },
+  "cut_through_mm": 0.5,
+  "cut_keep_from_edge_m": 0.05,
+  "passes": 2
  },
  "weight_fit_status": "(W) weight_fit.py after the glb is written: at the front of the shoulder one shirt triangle spans upper-arm weights 0.13-0.5 and when the arm reaches forward and up the blend collapses (determinant 0.49), so the skin under it came 2.5 mm through (Fixing_Kneeling, Yes, Idle_Rail_Call; v03h). Sinking the skin 5 mm did not help (v03i: 2.9 mm, and 6 hole pixels) and cutting it opened a hole seen down the collar (see_qa 5-15 pixels); the skin vertices that come within 0.5 mm of the shirt in any of 24 frames of every animation get the nearest weights that keep them 1 mm under in all of them",
  "tuck": [
@@ -733,5 +749,56 @@
   ],
   "depth_mm": 1.5,
   "status": "(W) inner vertices on the outer side of the layer over them, or less than 1.5 mm under it, go in to 1.5 mm under it (the coarse outer layers cut chords between their vertices; restored faces lay over them); not where the closest point is on the outer layer's open edge (a sleeve past an armhole)"
- }
+ },
+ "follow_reach_m": {
+  "Body>Shirt": [
+   0.015,
+   0.03
+  ]
+ },
+ "follow_reach_status": "(W) 2026-12-13: the skin up the back of the head (up to 5 cm over the collar's fold) lay behind the collar's plane within reach and took the collar's weights (spine_03 0.65): with the head bent over the reel in the game's clips it stayed behind and stretched 3 cm under the hair. Now only skin within 1.5 cm of the shirt's surface takes its weights wholly, fading to its own at 3 cm",
+ "weight_fit_anims_status": "(W) 2026-12-13: the game plays the factory's fishing clips on this body, not only the shared villager animations; on them (cloth_qa --anims) the shirt came 5.5 mm through the vest in 97 of 180 frames and the skin through the shirt in land_hand. weight_fit now refits over both sets (a snapshot of the game's clips in angler-factory-builds/game_clips), the shirt under the vest first, then the skin under the shirt",
+ "final_smooth": [
+  {
+   "mesh": "Boots",
+   "iterations": 10
+  },
+  {
+   "mesh": "Trousers",
+   "iterations": 20
+  },
+  {
+   "mesh": "Shirt",
+   "iterations": 15,
+   "centre": [
+    -0.18,
+    1.36,
+    0.03
+   ],
+   "radius_m": 0.1
+  },
+  {
+   "mesh": "Shirt",
+   "iterations": 15,
+   "centre": [
+    0.18,
+    1.36,
+    0.03
+   ],
+   "radius_m": 0.1
+  },
+  {
+   "mesh": "Body",
+   "iterations": 30,
+   "centre": [
+    0.0,
+    1.54,
+    0.05
+   ],
+   "radius_m": 0.08
+  }
+ ],
+ "final_smooth_status": "(W) 2026-12-13, QA on the game's 15 fishing clips: 0.61-0.90 % of the triangles stretched in every clip (limit 0.5 %), even in hold_idle: the boots' toes and ankles (130 of the 267: the item's smooth_weights was overwritten by the steps after it), the shirt over the upper arms, the crotch and the throat under the chin as the head looks down at the reel. The last smoothing before the weights are written (weight_fit refits the inner layers after it): 0.17-0.45 % in every clip",
+ "weight_fit_cut_status": "(W) 2026-12-13: the trousers too (under the shirt, the vest and the boots: their smoothing above moved them); and what no weights keep under the shirt (its triangle at the front of the shoulder folds over itself when the arm reaches forward in the casts and land_hand: 4-9 mm whatever the skin's weights) is cut out of the skin, away from the shirt's open edges (5 cm: collar, cuffs, armholes); see_qa finds no hole",
+ "weight_fit_passes_status": "(W) 2026-12-13: a second pass from the first one's weights held the collar's skin (vertex 5098, 2.8 mm in Walk_Carry_Loop) that the first could not: villager cloth_qa PASS"
 }

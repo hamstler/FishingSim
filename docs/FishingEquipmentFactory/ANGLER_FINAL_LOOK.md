@@ -254,3 +254,40 @@ Spec: `specs/anglerka_v01.json`, ciało: `specs/anglerka_body_v01.json`. Ta sama
   - **otwarte:** wagi koszuli pod pachą.
 
 **Pliki:** build `X:/Gra/angler-factory-builds/anglerka_v05`, rendery `final_look/anglerka5`, arkusz [renders/anglerka_final_look.jpg](renders/anglerka_final_look.jpg).
+
+## Do gry: wędkarz v13, wędkarka v08 (2026-12-13)
+
+Użytkownik wznowił prace nad modelami, żeby oba ciała trafiły do gry. Szkielet i poza spoczynkowa się nie zmieniły (od nich zależą klipy angler-game).
+
+**QA także na klipach gry.** Gra odtwarza na tym ciele 15 klipów wędkarskich z fabryki (a nogom przy chodzeniu daje Walk_Loop z animacji wieśniaków). Dotąd QA sprawdzało tylko animacje wieśniaków.
+- `cloth_qa.py`, `qa.py` i `weight_fit.py` biorą teraz klipy gry: `--anims GLB` w CLI, `"anims": {"M": [...]}` w specu `weight_fit`.
+- Kopie klipów gry: `X:/Gra/angler-factory-builds/game_clips/` (`angler_anim_v05_1213.glb`, `anglerka_anim_ka40.glb`).
+- `build_qa.sh SPEC OUT ID REFERENCE CLIPS` buduje model i uruchamia see_qa, cloth_qa ×2 i qa ×2. Wynik trafia do `OUT/qa_summary.txt`.
+
+**Co QA na klipach gry znalazło w v11:**
+- rozciągnięcia 0,61–0,90 % trójkątów w każdym klipie (limit 0,5 %), nawet w `hold_idle`. Źródła:
+  - palce i kostki butów: 130 z 267 trójkątów. Wygładzenie wag butów z pozycji ubrania nadpisywał późniejszy krok;
+  - koszula nad ramionami;
+  - krok spodni;
+  - gardło pod brodą, gdy głowa patrzy na kołowrotek;
+- `cloth_qa`: skóra wychodzi przez koszulę z przodu barków do 5,5 mm. Trójkąt koszuli składa się tam sam na siebie, gdy ręka idzie do przodu.
+
+**Co zmieniono w fabryce:**
+- `final_smooth` (`outfit.py`): ostatnie wygładzenie wag przed zapisem (buty, spodnie, koszula przy ramionach, skóra gardła). Daje 0,17–0,45 % w każdym klipie gry.
+- `weight_fit`:
+  - nowe pary: spodnie pod koszulą, kamizelką i butami (ich wygładzenie je przesunęło);
+  - `cut_through_mm`: skóra, której żadne wagi nie utrzymają pod koszulą (z przodu barków, pod pachą), jest wycinana z siatki. Tylko dalej niż 5 cm od otwartych krawędzi koszuli (kołnierz, mankiety, pachy), więc nie widać dziury. see_qa to potwierdza;
+- wędkarka:
+  - prawa pacha: lokalne wygładzenie wag koszuli (`smooth_weights_near`) i wycięcie;
+  - włosy: kucyk z kart pasm (`hair.py` `build_ponytail`) zamiast skorupy MakeHumana. Na głowie karty płyną do gumki, ogon to wiązka kart od gumki w dół, gumkę oplata 6 kart. Na LOD0 około 100 tys. trójkątów, tyle co włosy wędkarza;
+- skóra twarzy:
+  - wędkarz: mniej czerwieni i plam, mniej połysku strefy T (uwaga Codexa z rundy 58: twarz pomarańczowa i błyszcząca przy dłoniach);
+  - wędkarka: więcej opalenizny na odsłoniętej skórze (Codex: twarz i dłonie bardzo jasne).
+
+**Jasna kropka na kamizelce w arkuszach gry** to celownik HUD w środku kadru, nie wada modelu.
+
+**Zdjęcia z gry:** `tools/angler_factory/game_shots.py --player KOPIA_BUILDU --models DIR --out DIR [--body anglerka]`.
+- Podmienia modele w kopii buildu. Każdy plik najpierw usuwa, więc przy kopii z twardymi dowiązaniami nie nadpisuje oryginału.
+- Uruchamia smoke `angler` gry: ciało gracza z 3,2 m (`angler_around_*`), potem wędkarza nad wodą w pozach klipów z bliska (`FISHSIM_NPC_LIVE`), w południe.
+
+**Zbliżenia w Cycles:** `final_look.py --clips GLB --pose cast_side_p70@0.46` daje pozy z klipów gry. Ujęcia `hair_back`, `hair_side`, `collar`, `collar_back`, `armpit`, `cuff_r`, `cuff_l`, `hem_waist`, `hem_boot` celują w stawy pozy.

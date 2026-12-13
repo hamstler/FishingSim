@@ -131,8 +131,10 @@ class Model:
 
 
 class Animations:
-    def __init__(self, sex):
-        self.g = qt.Gltf(os.path.join(CHARS, f"anims_{'male' if sex == 'M' else 'female'}.glb"))
+    def __init__(self, sex, path=None):
+        """The shared villager animations of the sex, or the animations of the glb at path (e.g. the factory's own
+        fishing clips: the same skeleton's node names)."""
+        self.g = qt.Gltf(path or os.path.join(CHARS, f"anims_{'male' if sex == 'M' else 'female'}.glb"))
         self.by_name = {a["name"]: a for a in self.g.j["animations"]}
 
     def sample(self, model, name, frac, pelvis_scale):

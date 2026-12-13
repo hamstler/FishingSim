@@ -109,10 +109,11 @@ def merged_mesh(model):
     return out
 
 
-def evaluate(path, frames, fit, write_back):
-    """Every animation of anims_<sex>.glb at FRAMES times on the model: stretch, thrown, contacts, soles."""
+def evaluate(path, frames, fit, write_back, anims_path=None):
+    """Every animation of anims_<sex>.glb (or of the glb at anims_path: the factory's fishing clips, made for this
+    very skeleton, so no pelvis scale) at FRAMES times on the model: stretch, thrown, contacts, soles."""
     model = rq.Model(path)
-    anims = rq.Animations(model.info.get("sex", "M"))
+    anims = rq.Animations(model.info.get("sex", "M"), anims_path)
     mesh = merged_mesh(model)
     part, keys = part_of(model, mesh)
     part = finger_aware(model, mesh, part, keys)
@@ -120,7 +121,7 @@ def evaluate(path, frames, fit, write_back):
     B, _ = model.posed(bind_mats, mesh)
     I = mesh["I"]
     e_bind = np.stack([np.linalg.norm(B[I[:, a]] - B[I[:, b]], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))], 1)
-    pelvis = float(model.info.get("pelvis_scale", 1.0))
+    pelvis = float(model.info.get("pelvis_scale", 1.0)) if not anims_path else 1.0
 
     def volume(P):
         # an open surface (eye sockets, a villager's separate clothes): about its own centre, so moving the figure
@@ -145,7 +146,7 @@ def evaluate(path, frames, fit, write_back):
         return P, N, world
 
     fitted = None
-    if fit:
+    if fit and not anims_path:
         # the lowest sole over Idle_Loop's frames is linear in the pelvis scale (slope = the pelvis's animated height)
         lows = [pose("Idle_Loop", f, pelvis)[0][:, 1].min() for f in np.linspace(0, 1, frames, endpoint=False)]
         a = anims.by_name["Idle_Loop"]
@@ -193,9 +194,10 @@ def summary(rows):
                 contact=max((max((c["max_mm"] for c in r["contacts"].values()), default=0.0) for r in rows)))
 
 
-def run(path, frames, fit, out_dir, reference):
-    me = evaluate(path, frames, fit, True)
-    ref = evaluate(reference, frames, True, False) if reference else None
+def run(path, frames, fit, out_dir, reference, anims_path=None):
+    me = evaluate(path, frames, fit, True, anims_path)
+    ref = evaluate(reference, frames, True, False) if reference and not anims_path else None
+    standing = set(me["animations"]) if anims_path else set(STANDING)   # the fishing clips all stand
     report = {"model": me, "reference": ref, "limits": LIMITS}
     rows, fails = [], {"stretch": [], "thrown": [], "ground": [], "ground_vs_reference": []}
     contact_worst = {}
@@ -206,7 +208,7 @@ def run(path, frames, fit, out_dir, reference):
             fails["stretch"].append(name)
         if s["thrown"] > LIMITS["thrown"]:
             fails["thrown"].append(name)
-        if name in STANDING and not (LIMITS["ground_mm"][0] <= s["low_min"] and s["low_max"] <= LIMITS["ground_mm"][1]):
+        if name in standing and not (LIMITS["ground_mm"][0] <= s["low_min"] and s["low_max"] <= LIMITS["ground_mm"][1]):
             fails["ground"].append(name)
         if rs and (abs(s["low_min"] - rs["low_min"]) > LIMITS["vs_reference_mm"]
                    or abs(s["low_max"] - rs["low_max"]) > LIMITS["vs_reference_mm"]):
@@ -255,9 +257,11 @@ def main():
     ap.add_argument("--fit-pelvis", action="store_true")
     ap.add_argument("--out", default=None)
     ap.add_argument("--reference", default="mh_male_worker")
+    ap.add_argument("--anims", default=None, help="a glb of clips for this skeleton (the factory's fishing clips) "
+                                                  "instead of the shared villager animations; no reference, no pelvis fit")
     a = ap.parse_args()
     out = a.out or os.path.join(os.path.dirname(a.model), "qa")
-    r = run(a.model, a.frames, a.fit_pelvis, out, a.reference)
+    r = run(a.model, a.frames, a.fit_pelvis, out, a.reference, a.anims)
     print(open(os.path.join(out, "qa.md"), encoding="utf-8").read())
     sys.exit(0 if all(r["checks"].values()) else 1)
 
