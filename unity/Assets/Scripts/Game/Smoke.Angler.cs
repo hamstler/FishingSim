@@ -843,6 +843,22 @@ namespace FishingSim.Game
                 Debug.Log("SMOKE FAIL view3: " + what);
                 _partFailed = true;
             }
+            // the right hand's grip on the rod through every pose and change the views go through (the user on 0.22.1:
+            // the hand holding the rod stays still on it in every animation): drift from the grip, first person and world
+            var gripWatch = new float[4];
+            bool gripWatching = true;
+            IEnumerator WatchGrip()
+            {
+                while (gripWatching)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var (fm, fd) = first.GripDrift();
+                    var (wm, wd) = world.GripDrift();
+                    if (fm >= 0f) { gripWatch[0] = Mathf.Max(gripWatch[0], fm); gripWatch[1] = Mathf.Max(gripWatch[1], fd); }
+                    if (wm >= 0f && world.gameObject.activeInHierarchy) { gripWatch[2] = Mathf.Max(gripWatch[2], wm); gripWatch[3] = Mathf.Max(gripWatch[3], wd); }
+                }
+            }
+            var watcher = StartCoroutine(WatchGrip());
             IEnumerator Wait(float seconds)
             {
                 float w = 0f;
@@ -941,13 +957,35 @@ namespace FishingSim.Game
 
                 // 2b. at rest the fingers stand still on the handle and the knob (the user on 0.22.1: they trembled):
                 // the fingertips over 3 s, the right hand's in the rod's frame, the left hand's from the knob
-                var tips = new Vector3[12];
-                var firstTips = new Vector3[12];
+                var tips = new Vector3[14];
+                var firstTips = new Vector3[14];
                 int tipCount = 0, rightCount = first.RightTipCount;
-                float worstTip = 0f;
+                float worstTip = 0f, worstSleeve = 0f;
+                var sleeve = new System.Collections.Generic.List<Vector3>();
+                var sleeve0 = new System.Collections.Generic.List<Vector3>();
+                var armStart = new Vector3[3];
+                var armDrift = new float[3];
                 yield return Wait(0.6f);
                 for (float t3 = 0f; t3 < 3f; t3 += Time.deltaTime)
                 {
+                    // the right sleeve in the camera's frame (the user on 0.22.1: the shirt trembled in the corner)
+                    first.SleevePoints(sleeve);
+                    var camT = Camera.main != null ? Camera.main.transform : null;
+                    if (camT != null)
+                        foreach (var (bn, k) in new[] { ("upperarm_r", 0), ("lowerarm_r", 1), ("clavicle_r", 2) })
+                            if (first.Bone(bn) is { } bt)
+                            {
+                                var lp = camT.InverseTransformPoint(bt.position);
+                                if (sleeve0.Count == 0)
+                                    armStart[k] = lp;
+                                else
+                                    armDrift[k] = Mathf.Max(armDrift[k], Vector3.Distance(lp, armStart[k]));
+                            }
+                    if (sleeve0.Count == 0)
+                        sleeve0.AddRange(sleeve);
+                    else
+                        for (int i = 0; i < Mathf.Min(sleeve.Count, sleeve0.Count); i++)
+                            worstSleeve = Mathf.Max(worstSleeve, Vector3.Distance(sleeve[i], sleeve0[i]));
                     var frame = Rod.Frame!;
                     var knobNow = Rod.GripLeft.position;
                     int n = first.FingerTips(tips);
@@ -962,7 +1000,9 @@ namespace FishingSim.Game
                     tipCount = n;
                     yield return null;
                 }
-                Debug.Log($"SMOKE view3 1p rest: fingertips moved at most {worstTip * 1000f:0.00} mm on the gear in 3 s ({tipCount} tips)");
+                Debug.Log($"SMOKE view3 1p rest: fingertips and wrists moved at most {worstTip * 1000f:0.000} mm on the gear in 3 s ({tipCount} points), the right sleeve {worstSleeve * 1000f:0.000} mm in the view ({sleeve0.Count} vertices); shoulder joint {armDrift[0] * 1000f:0.00}, elbow {armDrift[1] * 1000f:0.00}, clavicle {armDrift[2] * 1000f:0.00} mm");
+                if (sleeve0.Count == 0 || worstSleeve > 0.0002f)
+                    Fail($"first person at rest: the right sleeve moves {worstSleeve * 1000f:0.00} mm (limit 0.2 mm, {sleeve0.Count} vertices)");
                 // 2c. no stretched skin on the hands in the grip (the user on 0.22.1: sharp triangles between the fingers)
                 {
                     var (n, worstEdge, report) = first.HandStretch();
@@ -975,8 +1015,8 @@ namespace FishingSim.Game
                     if (first.LodShownInView != 0 || world.LodShownInView != 0 || world.GetComponent<LODGroup>() == null)
                         Fail($"coarse body levels drawn with the full ones (first person {first.LodShownInView}, world {world.LodShownInView})");
                 }
-                if (tipCount == 0 || worstTip > 0.001f)
-                    Fail($"first person at rest: the fingertips move {worstTip * 1000f:0.0} mm on the gear (limit 1 mm)");
+                if (tipCount == 0 || worstTip > 0.0002f)
+                    Fail($"first person at rest: the fingertips or wrists move {worstTip * 1000f:0.00} mm on the gear (limit 0.2 mm)");
 
                 // 3. third person: the camera over the right shoulder, the hands and the reel in its frame, the line from
                 // the world body's tip
@@ -1148,9 +1188,15 @@ namespace FishingSim.Game
                     yield return null;
                 yield return AnglerShot("view_help");
                 Help(false);
+                gripWatching = false;
+                Debug.Log($"SMOKE view3 right grip on the rod through every pose and change: first person {gripWatch[0]:0.000} mm {gripWatch[1]:0.000} deg, world body {gripWatch[2]:0.000} mm {gripWatch[3]:0.000} deg (limit 1 mm, 1 deg)");
+                if (gripWatch[0] > 1f || gripWatch[1] > 1f || gripWatch[2] > 1f || gripWatch[3] > 1f)
+                    Fail("the right hand moves on the rod between the animations");
             }
             finally
             {
+                gripWatching = false;
+                StopCoroutine(watcher);
                 UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnCam;
                 Rod.SmokeCharge = Rod.SmokeReel = false;
                 Player.SetThirdPerson(false);

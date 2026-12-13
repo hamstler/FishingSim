@@ -482,21 +482,23 @@ namespace FishingSim.Game
                 motion._clips[clip.name] = c;
                 motion._all.Add(c);
             }
-            // a second state of the hold at one frame: the hold plays blended with it (RestMotion), so its sway is a
-            // quarter as wide (the user on 0.22.1: the hands trembled while standing)
-            if (motion._clips.TryGetValue("hold_idle", out var hold) && hold.State.clip is { } holdClip)
-            {
-                motion._anim.AddClip(holdClip, HoldStill);
-                var st = motion._anim[HoldStill];
-                st.speed = 0f;
-                st.wrapMode = WrapMode.ClampForever;
-                st.blendMode = AnimationBlendMode.Blend;
-                st.weight = 0f;
-                st.enabled = false;
-                var still = new ClipInfo { Name = HoldStill, State = st, Length = hold.Length };
-                motion._clips[HoldStill] = still;
-                motion._all.Add(still);
-            }
+            // the rest clips' still copies: the hold and the fight's hold stand on one frame (the user on 0.22.1: no
+            // trembling at all, the rest poses static)
+            foreach (var restClip in RestClips)
+                if (motion._clips.TryGetValue(restClip, out var hold) && hold.State.clip is { } holdClip)
+                {
+                    string stillName = restClip + StillSuffix;
+                    motion._anim.AddClip(holdClip, stillName);
+                    var st = motion._anim[stillName];
+                    st.speed = 0f;
+                    st.wrapMode = WrapMode.ClampForever;
+                    st.blendMode = AnimationBlendMode.Blend;
+                    st.weight = 0f;
+                    st.enabled = false;
+                    var still = new ClipInfo { Name = stillName, State = st, Length = hold.Length };
+                    motion._clips[stillName] = still;
+                    motion._all.Add(still);
+                }
             if (ModelLibrary.Json(ReelId) is { } reelJson)
             {
                 var r = JObject.Parse(reelJson);
@@ -1486,13 +1488,13 @@ namespace FishingSim.Game
         }
 
         /// <summary>
-        /// The hold at rest (the user on 0.22.1: the hands and fingers trembled on the rod while the angler stood; the
-        /// factory's hold_idle sways the rod 6.7 deg and the forearm 16 deg in 5 s): this share of the clip's motion stays
-        /// (the rest is one still frame of it), played at this pace.
+        /// The rest clips played as one still frame (the user on 0.22.1: "the trembling of the hands is not needed at
+        /// all, the animations should be clean, most of them static"; the factory's hold_idle swayed the rod 6.7 deg and
+        /// the forearm 16 deg in 5 s with the base's breathing).
         /// </summary>
-        private const float RestMotion = 0.25f, RestPace = 0.6f;
+        private static readonly string[] RestClips = { "hold_idle", "fight_hold" };
 
-        private const string HoldStill = "hold_idle_still";
+        private const string StillSuffix = "_still";
 
         /// <summary>A hand held fixed on the gear at rest (in the rod's frame from an anchor: the handle or the knob).</summary>
         private struct RestLock
@@ -1503,7 +1505,99 @@ namespace FishingSim.Game
             public float Blend;
         }
 
-        private RestLock _restRight, _restLeft;
+        private RestLock _restLeft;
+
+        // the right hand's one grip on the game's rod (first person): taken once the angler has stood at rest 0.4 s,
+        // in the rod's frame, with the fingers' turns; taken again when the rod's model changes
+        private bool _gripTaken;
+        private Transform? _gripModel;
+        private Vector3 _gripWrist, _gripPole, _gripMiss;
+        private Quaternion _gripTurn;
+        private readonly List<Quaternion> _gripFingers = new();
+        private float _restFor;
+
+        private void KeepFingers(Arm arm)
+        {
+            _gripFingers.Clear();
+            foreach (var f in arm.Fingers)
+                for (int j = 0; j < 3; j++)
+                    _gripFingers.Add(f.Bones[j].localRotation);
+            if (arm.ThumbFinger is { } t)
+                for (int j = 0; j < 3; j++)
+                    _gripFingers.Add(t.Bones[j].localRotation);
+        }
+
+        private void RestoreFingers(Arm arm)
+        {
+            int k = 0;
+            foreach (var f in arm.Fingers)
+                for (int j = 0; j < 3 && k < _gripFingers.Count; j++)
+                    f.Bones[j].localRotation = _gripFingers[k++];
+            if (arm.ThumbFinger is { } t)
+                for (int j = 0; j < 3 && k < _gripFingers.Count; j++)
+                    t.Bones[j].localRotation = _gripFingers[k++];
+        }
+
+        /// <summary>
+        /// The right hand on its rod: the hand's place (mm) and turn (deg) in the rod's frame now against the grip taken
+        /// (first person: the one grip; the world's body: the hold's), for the smoke; (-1, -1) before a grip is taken.
+        /// </summary>
+        public (float Mm, float Deg) GripDrift()
+        {
+            if (_right == null || Rod == null)
+                return (-1f, -1f);
+            if (FirstPerson)
+            {
+                if (!_gripTaken || Rod.Frame is not { } g)
+                    return (-1f, -1f);
+                var inv = Quaternion.Inverse(g.rotation);
+                return (Vector3.Distance(inv * (_right.Hand.position - g.position), _gripWrist) * 1000f,
+                    Quaternion.Angle(inv * _right.Hand.rotation, _gripTurn));
+            }
+            if (!_rodHeld)
+                return (-1f, -1f);
+            var now = _right.Hand.worldToLocalMatrix * _clipRod.localToWorldMatrix;
+            var dp = (Vector3)(now.GetColumn(3) - _rodFromHand.GetColumn(3));
+            var qa = Quaternion.LookRotation(now.GetColumn(2), now.GetColumn(1));
+            var qb = Quaternion.LookRotation(_rodFromHand.GetColumn(2), _rodFromHand.GetColumn(1));
+            return (dp.magnitude * 1000f, Quaternion.Angle(qa, qb));
+        }
+
+        /// <summary>The right sleeve's vertices (the shirt's, weighted most to the right arm) in the camera's frame, for
+        /// the smoke's stillness check.</summary>
+        public int SleevePoints(List<Vector3> into)
+        {
+            into.Clear();
+            SkinnedMeshRenderer? shirt = null;
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.gameObject.name == "Shirt")
+                    shirt = r;
+            if (shirt == null || shirt.sharedMesh == null || !shirt.sharedMesh.isReadable || Camera.main == null)
+                return 0;
+            if (_sleeveIdx == null)
+            {
+                var bones = shirt.bones;
+                var w = shirt.sharedMesh.boneWeights;
+                var list = new List<int>();
+                for (int v = 0; v < w.Length; v++)
+                {
+                    var b = bones[w[v].boneIndex0];
+                    if (b != null && (b.name.StartsWith("lowerarm_r") || b.name.StartsWith("hand_r") || b.name.StartsWith("upperarm_r")))
+                        list.Add(v);
+                }
+                _sleeveIdx = list.ToArray();
+            }
+            _sleeveBaked ??= new Mesh();
+            shirt.BakeMesh(_sleeveBaked, false);
+            var verts = _sleeveBaked.vertices;
+            var cam = Camera.main.transform;
+            foreach (int v in _sleeveIdx)
+                into.Add(cam.InverseTransformPoint(shirt.transform.TransformPoint(verts[v])));
+            return into.Count;
+        }
+
+        private int[]? _sleeveIdx;
+        private Mesh? _sleeveBaked;
 
         /// <summary>
         /// At rest the hand stays where it took hold (the fingers re-closed round the handle each frame over a hand that
@@ -1536,7 +1630,7 @@ namespace FishingSim.Game
         /// <summary>Standing still with the rod: the hold settled (no fade), the reel not turning.</summary>
         private bool AtRest => _pose == Pose.Hold && _fade <= 0.01f && Rod != null && !Rod.CrankTurning;
 
-        /// <summary>The fingertips (right hand, then left; thumbs included) for the smoke's steadiness check.</summary>
+        /// <summary>The fingertips and the wrist (right hand, then left; thumbs included) for the smoke's steadiness check.</summary>
         public int FingerTips(Vector3[] into)
         {
             int n = 0;
@@ -1549,6 +1643,9 @@ namespace FishingSim.Game
                         into[n++] = f.Bones[3].position;
                 if (arm.ThumbFinger is { } t && t.Bones[3] != null && n < into.Length)
                     into[n++] = t.Bones[3].position;
+                // and the wrist
+                if (n < into.Length)
+                    into[n++] = arm.Hand.position;
             }
             return n;
         }
@@ -1731,7 +1828,7 @@ namespace FishingSim.Game
         }
 
         /// <summary>How many of <see cref="FingerTips"/> are the right hand's.</summary>
-        public int RightTipCount => _right == null ? 0 : _right.Fingers.Length + (_right.ThumbFinger != null ? 1 : 0);
+        public int RightTipCount => _right == null ? 0 : _right.Fingers.Length + (_right.ThumbFinger != null ? 1 : 0) + 1;
 
         /// <summary>The player's cast preparation runs this much faster than its clip (2.5 s: a cast would wait for it).</summary>
         private const float PrepSpeed = 2.2f;
@@ -1845,15 +1942,11 @@ namespace FishingSim.Game
             switch (_pose)
             {
                 case Pose.Hold:
-                    // calmer than the clip: a quarter of its sway (blended with one still frame of it), played slower
-                    if (Clip(HoldStill) is { } holdStill)
-                    {
-                        Set(0, Clip("hold_idle"), _t * RestPace, RestMotion);
-                        Set(1, holdStill, 0f, 1f - RestMotion);
-                        _curN = 2;
-                    }
-                    else
-                        Set(0, Clip("hold_idle"), _t, 1f);
+                    // static: one frame of the clip (its breathing and the rod's sway left out)
+                    Set(0, Clip("hold_idle" + StillSuffix) ?? Clip("hold_idle"), 0f, 1f);
+                    break;
+                case Pose.FightHold:
+                    Set(0, Clip("fight_hold" + StillSuffix) ?? Clip("fight_hold"), 0f, 1f);
                     break;
                 case Pose.Reel:
                     Set(0, Clip("reel_loop"), ReelTime(dt), 1f);
@@ -2116,7 +2209,10 @@ namespace FishingSim.Game
             }
             if (!_rodHeld)
                 return;
-            _rodInHand = Mathf.MoveTowards(_rodInHand, _pose == Pose.Hold ? 1f : 0f, dt / 0.25f);
+            // in every pose and every blend between them (the user on 0.22.1: the hand holding the rod is to stay still on
+            // it in every animation; the clips all hold it the same way, 0.0 mm and 0.0 deg from the hold's grip, but
+            // blending two clips mixed the arm's bones and the rod's own keys apart, and the hand slid on the handle)
+            _rodInHand = Mathf.MoveTowards(_rodInHand, 1f, dt / 0.25f);
             if (_rodInHand > 0f)
             {
                 var m = hand.localToWorldMatrix * _rodFromHand;
@@ -2214,6 +2310,9 @@ namespace FishingSim.Game
             _head.localScale = Vector3.one * (HideHead ? 0.001f : 1f);
             foreach (var r in _headParts)
                 r.enabled = !HideHead;
+            // last frame's reach top-up undone first (see the right hand's grip)
+            _model.position -= _gripMiss;
+            _gripMiss = Vector3.zero;
             // the body under the eyes: the eyes (12 cm over the neck joint, 9 cm ahead) 6 cm behind the camera
             var eyes = _neck.position + transform.rotation * new Vector3(0f, 0.12f, 0.09f);
             var want = _camera.transform.position - transform.forward * EyeBack;
@@ -2264,11 +2363,44 @@ namespace FishingSim.Game
                     float top = HandleTopOf(Rod.RodModelRoot, g, Vector3.Dot(foot - g.position, g.up), -(foot - g.position), radius);
                     (wrist, rot, var pole) = GripRight(_right, g.position, g.up, foot, radius, wrist, Map(_right.Lower.position), FirstPersonElbow, 0f,
                         FirstPersonElbowOut.x, FirstPersonElbowOut.y, FirstPersonSlantMax, FirstPersonRoll.x, FirstPersonRoll.y);
-                    (wrist, rot) = Steady(ref _restRight, g, g.position, wrist, rot, AtRest, Mathf.Min(Time.deltaTime, 0.1f));
-                    Reach(_right, wrist, rot, pole);
-                    _stemSlide = StemSlide(_right, g.position, g.up, foot, radius);
-                    Reach(_right, wrist + g.up * _stemSlide, rot, pole);
-                    CloseOnHandle(_right, g.position, g.up, foot, radius, top);
+                    _restFor = AtRest ? _restFor + Time.deltaTime : 0f;
+                    if (_gripTaken && _gripModel != Rod.RodModelRoot)
+                        _gripTaken = false;
+                    if (_gripTaken)
+                    {
+                        // the one grip, fixed on the rod: the hand and its fingers as they closed at rest, the arm reaching
+                        // it from the shoulder (the rod and the hand move as one, the wrist, elbow and shoulder do the rest)
+                        // the elbow's pole kept as it was when the grip was taken, in the body's frame (searched again each
+                        // frame it swung the elbow and the sleeve trembled in the view's corner: the user on 0.22.1)
+                        var gripAt = g.position + g.rotation * _gripWrist;
+                        Reach(_right, gripAt, g.rotation * _gripTurn, _right.Upper.position + transform.rotation * _gripPole);
+                        RestoreFingers(_right);
+                        // out of the arm's reach (the step eases in over frames): the body follows the few millimetres the
+                        // hand falls short, so the hand never leaves its grip
+                        var miss = gripAt - _right.Hand.position;
+                        if (miss.sqrMagnitude > 1e-10f)
+                        {
+                            _model.position += miss;
+                            _gripMiss = miss;
+                        }
+                    }
+                    else
+                    {
+                        Reach(_right, wrist, rot, pole);
+                        _stemSlide = StemSlide(_right, g.position, g.up, foot, radius);
+                        Reach(_right, wrist + g.up * _stemSlide, rot, pole);
+                        CloseOnHandle(_right, g.position, g.up, foot, radius, top);
+                        if (_restFor > 0.4f)
+                        {
+                            var inv = Quaternion.Inverse(g.rotation);
+                            _gripWrist = inv * (_right.Hand.position - g.position);
+                            _gripTurn = inv * _right.Hand.rotation;
+                            _gripPole = Quaternion.Inverse(transform.rotation) * (pole - _right.Upper.position);
+                            KeepFingers(_right);
+                            _gripModel = Rod.RodModelRoot;
+                            _gripTaken = true;
+                        }
+                    }
                 }
                 else
                     // the elbow down and out (the clip's elbow carried up with the rod came up into the view)

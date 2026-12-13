@@ -1687,7 +1687,7 @@
   "hold_idle": {
    "kind": "hold",
    "length": 5.0,
-   "sway_deg": 0.8,
+   "sway_deg": 0.0,
    "status": "(W) the rod held ready, the left hand on the knob"
   },
   "reel_loop": {

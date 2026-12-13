@@ -7,7 +7,8 @@
    solves them again).
 2. Clips: each is made by a function below from the spec's numbers (keys of the rod's path, the torso, which thing
    the left hand holds, the reel's crank/bail/drag) and evaluated at the spec's fps:
-     base       the game's Idle_Loop (anims_male.glb, Quaternius CC0) for breathing and the spine's sway, the feet
+     base       the game's Idle_Loop (anims_male.glb, Quaternius CC0): its first frame (static by default; the spec's
+                "breathing": true plays the loop's breathing and the spine's sway), the feet
                 planted at the stance by two-bone leg IK
      torso      yaw/lean/side bend spread over pelvis and the three spine bones
      rod        world placement from the grip point, yaw, pitch and roll; its bend (illustration) from the load;
@@ -368,6 +369,11 @@ class Builder:
         """Idle_Loop's local pose at time t (s), the pelvis's vertical scaled like the game's PelvisFit; with
         track_smooth_s averaged over the same Hann window as the keyed channels (the loop's own seam and its keys'
         steps in acceleration read as jerks of the calves and the hands), on a grid of 2000 times a cycle."""
+        # static by default (the user on 0.22.1, 2026-12-13: "the trembling of the hands is not needed at all, the
+        # animations should be clean, most of them static"): the base body stands on Idle_Loop's first frame, no
+        # breathing or sway of the spine; the spec's "breathing": true brings the loop back
+        if not self.spec.get("breathing", False):
+            t = 0.0
         w = Track.SMOOTH_S
         if w <= 0.0:
             return self.idle_raw(t)
