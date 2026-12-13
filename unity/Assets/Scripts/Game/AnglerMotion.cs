@@ -437,10 +437,15 @@ namespace FishingSim.Game
                 }
                 GiveMs += ms;
                 GiveMsBy[FirstPerson ? 0 : this == PlayerWorld ? 1 : 2] += ms;
+                // by what the player's rod does: holding and waiting, the fight, the cast
+                var st = PlayerFirst != null && PlayerFirst.Rod != null ? PlayerFirst.Rod.State : RodState.Idle;
+                int bucket = st == RodState.Fight ? 1 : st is RodState.Charging or RodState.Flying ? 2 : 0;
+                GiveMsState[bucket] += ms;
                 if (GiveFrameSeen != Time.frameCount)
                 {
                     GiveFrameSeen = Time.frameCount;
                     GiveFrames++;
+                    GiveFramesState[bucket]++;
                 }
             }
             if (_viewCamera == null)
@@ -2712,6 +2717,7 @@ namespace FishingSim.Game
                 if (Rod.RodModelRoot != null)
                     ClearButt(_right, Rod.RodModelRoot, g);
                 EaseRightWrist(_right);
+                PinCastWrist(g);
                 _rightToGrip = Vector3.Distance(_right.Hand.position, Rod.GripRight.position) * 1000f;
                 RightWrist = WristAngles(_right);
             }
@@ -3526,6 +3532,55 @@ namespace FishingSim.Game
         public Vector3 ClavicleShift { get; private set; }
 
         private float _rightSwivel;
+        public float RightSwivel => _rightSwivel;
+
+        // the first-person wrist as it holds at rest (the hand's turn against the forearm) and its share of the range
+        private Quaternion _restWrist = Quaternion.identity;
+        private float _restWristShare;
+        private bool _restWristKnown;
+
+        private const float PinMax = 6.5f;
+
+        /// <summary>How far the pinned wrist turned the rod back this frame (deg, 0 when not pinned).</summary>
+        public float WristPinDeg { get; private set; }
+
+        /// <summary>
+        /// The first person's cast with the wrist pinned (Dostęp for the user on 0.22.3, Codex's point 16: the wrist at most
+        /// 60 % of its range, the grip and the frame A unchanged): while the rod is charged, swung and comes back, a wrist
+        /// bent further than it is at rest is turned back to its resting bend against the forearm, and the rod with it about
+        /// the wrist, so the hand keeps its grip and the rod comes back a few degrees less that frame instead (the arm's
+        /// model, Fishing.ArmLift, and the body's arm differ by those degrees while the rod swings back). The game sets the
+        /// rod again next frame, so nothing adds up.
+        /// </summary>
+        private void PinCastWrist(Transform grip)
+        {
+            WristPinDeg = 0f;
+            if (Rod == null || Rod.RodRoot is not { } root || !_gripTaken || _right == null || _right.Fingers.Length != 4)
+                return;
+            if (AtRest && _restFor > 0.4f)
+            {
+                _restWrist = Quaternion.Inverse(_right.Lower.rotation) * _right.Hand.rotation;
+                _restWristShare = RomShare(WristAngles(_right));
+                _restWristKnown = true;
+                return;
+            }
+            if (!_restWristKnown)
+                return;
+            // at most PinMax a frame (the left hand on the knob follows the rod: 9 deg bent its wrist to 38 deg, smoke am;
+            // eased in steps of 2 deg it pinned too little, 61 %, smoke an)
+            if (Rod.State is not (RodState.Charging or RodState.Flying))
+                return;
+            if (RomShare(WristAngles(_right)) <= Mathf.Max(_restWristShare, 0.5f) + 0.002f)
+                return;
+            var rest = _right.Lower.rotation * _restWrist;
+            float amount = PinMax;
+            var want = Quaternion.RotateTowards(_right.Hand.rotation, rest, amount);
+            var delta = want * Quaternion.Inverse(_right.Hand.rotation);
+            var pivot = _right.Hand.position;
+            _right.Hand.rotation = want;
+            root.SetPositionAndRotation(pivot + delta * (root.position - pivot), delta * root.rotation);
+            WristPinDeg = Quaternion.Angle(Quaternion.identity, delta);
+        }
 
         /// <summary>
         /// The right wrist within 60 % of its range by the whole arm (Codex's point 16, the user on 0.22.2: "przy
@@ -4741,6 +4796,43 @@ namespace FishingSim.Game
             return true;
         }
 
+        private readonly List<Vector3> _skinRest = new();
+        private readonly List<BoneWeight> _skinWeights = new();
+        private Matrix4x4[] _skinMats = System.Array.Empty<Matrix4x4>();
+
+        /// <summary>The renderer's vertices in world space by the skinning's own sum (bones x bind poses), with the give's
+        /// shape when the part has one: the vertex as the GPU draws it whatever the parents' scale.</summary>
+        private void SkinnedWorld(SkinnedMeshRenderer r, List<Vector3> into)
+        {
+            into.Clear();
+            var mesh = r.sharedMesh;
+            var bones = r.bones;
+            var bind = mesh.bindposes;
+            if (_skinMats.Length < bones.Length)
+                _skinMats = new Matrix4x4[bones.Length];
+            for (int b = 0; b < bones.Length && b < bind.Length; b++)
+                _skinMats[b] = bones[b] != null ? bones[b].localToWorldMatrix * bind[b] : Matrix4x4.identity;
+            mesh.GetVertices(_skinRest);
+            mesh.GetBoneWeights(_skinWeights);
+            Give? give = null;
+            if (_gives != null)
+                foreach (var g in _gives)
+                    if (g.R == r && g.Shape)
+                        give = g;
+            for (int v = 0; v < _skinRest.Count; v++)
+            {
+                var bw = _skinWeights[v];
+                var m = Scale(_skinMats[bw.boneIndex0], bw.weight0);
+                if (bw.weight1 > 0f) AddScaled(ref m, _skinMats[bw.boneIndex1], bw.weight1);
+                if (bw.weight2 > 0f) AddScaled(ref m, _skinMats[bw.boneIndex2], bw.weight2);
+                if (bw.weight3 > 0f) AddScaled(ref m, _skinMats[bw.boneIndex3], bw.weight3);
+                var p = _skinRest[v];
+                if (give != null)
+                    p += give.Shown[v];
+                into.Add(m.MultiplyPoint3x4(p));
+            }
+        }
+
         private static bool IsCloth(Renderer r)
         {
             foreach (var m in r.sharedMaterials)
@@ -4756,7 +4848,7 @@ namespace FishingSim.Game
             if (!RodCapsules(_caps))
                 return (0f, "no rod");
             var caps = _caps;
-            float worst = 0f;
+            float worst = 0f, bakeWorst = 0f;
             string where = "none";
             _clothBake ??= new Mesh();
             foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
@@ -4775,9 +4867,22 @@ namespace FishingSim.Game
                 var tr = r.transform;
                 var pos = tr.position;
                 var turn = tr.rotation;
+                // the bake's reading (renderer space with its own scale): the anglers' bodies are scaled by their height
+                // on a parent, which the bake leaves out; the skinning's own sum (bones x bind poses, plus the give's
+                // shape) is the vertex as drawn, so that is judged and the bake only reported
                 foreach (var v in _clothVerts)
                 {
                     var w = pos + turn * v;
+                    foreach (var c in caps)
+                    {
+                        var ab = c.B - c.A;
+                        float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                        bakeWorst = Mathf.Max(bakeWorst, c.R - (w - (c.A + ab * k)).magnitude);
+                    }
+                }
+                SkinnedWorld(r, _clothVerts);
+                foreach (var w in _clothVerts)
+                {
                     foreach (var c in caps)
                     {
                         var ab = c.B - c.A;
@@ -4793,7 +4898,7 @@ namespace FishingSim.Game
                 }
             }
             // the elbows in the same frame (Dostęp: the gap must never come from lifting the elbow)
-            where += $"; the sleeve gave {SleeveGaveMm:0.0} mm; elbows right {RightElbow.Drop * 100f:0} cm under the shoulder / {RightElbow.Angle:0} deg, left {LeftElbow.Drop * 100f:0} cm / {LeftElbow.Angle:0} deg, butt swivel {_buttSwivel:0} deg";
+            where += $"; the bake read {bakeWorst * 1000f:0.0} mm; the sleeve gave {SleeveGaveMm:0.0} mm; elbows right {RightElbow.Drop * 100f:0} cm under the shoulder / {RightElbow.Angle:0} deg, left {LeftElbow.Drop * 100f:0} cm / {LeftElbow.Angle:0} deg, butt swivel {_buttSwivel:0} deg";
             return (worst * 1000f, where);
         }
 
@@ -4832,6 +4937,10 @@ namespace FishingSim.Game
         public static readonly double[] GiveMsBy = new double[3];
         public static int GiveFrames;
 
+        /// <summary>The give's milliseconds and frames by the player's rod: 0 holding/waiting, 1 the fight, 2 the cast.</summary>
+        public static readonly double[] GiveMsState = new double[3];
+        public static readonly int[] GiveFramesState = new int[3];
+
         /// <summary>How far the sleeve gave this frame at most (mm), for the smoke.</summary>
         public float SleeveGaveMm { get; private set; }
 
@@ -4850,6 +4959,13 @@ namespace FishingSim.Game
         private float _giveGap;
 
         /// <summary>The sleeve's soft give before contact (m): it starts bending this far from the rod's surface.</summary>
+        /// <summary>How far the give must move before its shape is sent again (m), and how many shapes were sent.</summary>
+        private const float GiveResend = 0.001f, GiveStill = 0.0005f;
+        private readonly Vector3[] _giveSig = new Vector3[8], _giveSigLast = new Vector3[8];
+        private bool _giveSigKnown;
+        private float _giveLastMm;
+        public static int GiveSends;
+
         private const float GiveSoft = 0.008f, GiveMargin = 0.0015f, GiveBoneReach = 0.2f;
 
         /// <summary>FISHSIM_SLEEVE_GIVE=0: the clothes left as skinned (the smoke's before).</summary>
@@ -4894,6 +5010,23 @@ namespace FishingSim.Game
                 near = true;
             bool on = SleeveGiveOn && near && _model != null && _model.gameObject.activeInHierarchy && RodCapsules(_caps);
             GiveActive = on;
+            // nothing moved since the last reckoning (the arms against the rod within GiveStill): the shape stays
+            if (on && _gives != null && _caps.Count > 0 && _right != null && _left != null)
+            {
+                _giveSig[0] = _caps[0].A; _giveSig[1] = _caps[0].B; _giveSig[2] = _caps[_caps.Count - 1].B;
+                _giveSig[3] = _right.Lower.position; _giveSig[4] = _right.Upper.position; _giveSig[5] = _left.Lower.position;
+                _giveSig[6] = _left.Upper.position; _giveSig[7] = _right.Hand.position;
+                bool still = _giveSigKnown;
+                for (int i = 0; i < _giveSig.Length && still; i++)
+                    still = (_giveSig[i] - _giveSigLast[i]).sqrMagnitude < GiveStill * GiveStill;
+                if (still)
+                {
+                    SleeveGaveMm = _giveLastMm;
+                    return;
+                }
+                System.Array.Copy(_giveSig, _giveSigLast, _giveSig.Length);
+                _giveSigKnown = true;
+            }
             if (_gives == null)
             {
                 if (!on)
@@ -5009,15 +5142,17 @@ namespace FishingSim.Game
                         }
                     }
                 }
-                // sent again only when the give moved by more than 0.3 mm somewhere (the hold pose is nearly still)
+                // sent again only when the give moved by more than GiveResend somewhere (the hold pose is nearly still;
+                // a shape sent is the mesh's whole blend frame uploaded again, the give's main cost)
                 bool send = false;
                 foreach (int i in g.Pushed)
-                    if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > 0.0003f * 0.0003f) { send = true; break; }
+                    if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > GiveResend * GiveResend) { send = true; break; }
                 if (!send)
                     foreach (int i in g.WasPushed)
-                        if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > 0.0003f * 0.0003f) { send = true; break; }
+                        if ((g.Deltas[i] - g.Shown[i]).sqrMagnitude > GiveResend * GiveResend) { send = true; break; }
                 if (send)
                 {
+                    GiveSends++;
                     foreach (int i in g.WasPushed)
                         g.Shown[i] = g.Deltas[i];
                     foreach (int i in g.Pushed)
@@ -5030,6 +5165,7 @@ namespace FishingSim.Game
                 if (g.Pushed.Count > 0)
                     SleeveGaveMm = Mathf.Max(SleeveGaveMm, most * 1000f);
             }
+            _giveLastMm = SleeveGaveMm;
             GiveInfo = $"{_gives.Count} cloth parts ({(on ? "on" : "off")}), {_giveNearBones} bones near the rod, {_giveTried} vertices tried, nearest {(_giveGap < 1e9f ? _giveGap * 1000f : 0f):0.0} mm from the rod's skin";
         }
 
