@@ -95,6 +95,110 @@ namespace FishingSim.Game
         public Vector3 Eye => Camera.transform.position;
         public Vector3 Forward => Camera.transform.forward;
 
+        // ------------------------------------------------------------------ the view from behind (key C)
+
+        /// <summary>
+        /// The view from behind the angler (the user, version 0.22: a key to switch to third person). The first-person
+        /// camera keeps its place at the eyes, so everything that reads it (the rod held under it, the cast's aim, the
+        /// first-person body, the sound) works as before; a second camera behind the back and a little to the left draws
+        /// the frame instead. Every camera but the eyes' sees the player's world body (AnglerMotion.CreatePlayerWorld:
+        /// the clips 1:1 on their own rod and reel), so in this view the whole angler shows with its animations.
+        /// </summary>
+        public bool ThirdPerson { get; private set; }
+
+        /// <summary>The camera behind the angler (null until third person is first switched on).</summary>
+        public Camera? ThirdCamera { get; private set; }
+
+        /// <summary>The world shown (play) or not (the login and loading screens): GameRoot.ShowWorld.</summary>
+        public bool ViewOn
+        {
+            get => _viewOn;
+            set { _viewOn = value; ShowView(); }
+        }
+
+        private bool _viewOn;
+
+        /// <summary>The camera's place behind the angler: metres back from the pivot, to the left, the pivot over the feet.</summary>
+        private const float ThirdBack = 2.7f, ThirdSide = 0.55f, ThirdPivot = 1.55f, ThirdLift = 0.25f;
+
+        /// <summary>The nearest the camera comes to the ground or a wall (m).</summary>
+        private const float ThirdClearance = 0.3f;
+
+        private float _thirdDistance = ThirdBack;
+
+        public void SetThirdPerson(bool on)
+        {
+            if (on && ThirdCamera == null)
+                MakeThirdCamera();
+            ThirdPerson = on;
+            _thirdDistance = ThirdBack;
+            ShowView();
+            PlaceThirdCamera(0f);
+        }
+
+        private void MakeThirdCamera()
+        {
+            var go = new GameObject("CameraThird");
+            go.transform.SetParent(transform.parent, false);
+            var cam = go.AddComponent<Camera>();
+            cam.CopyFrom(Camera);
+            cam.nearClipPlane = 0.05f;
+            cam.enabled = false;
+            go.AddComponent<PostFx>();
+            Settings.Apply(cam);
+            ThirdCamera = cam;
+        }
+
+        /// <summary>One of the two cameras draws (and is the scene's main camera: the forest, the water and the fish
+        /// follow Camera.main); the eyes' camera keeps its AudioListener either way.</summary>
+        private void ShowView()
+        {
+            bool third = ThirdPerson && ThirdCamera != null;
+            Camera.enabled = _viewOn && !third;
+            Camera.gameObject.tag = third ? "Untagged" : "MainCamera";
+            if (ThirdCamera != null)
+            {
+                ThirdCamera.enabled = _viewOn && third;
+                ThirdCamera.gameObject.tag = third ? "MainCamera" : "Untagged";
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (ThirdPerson)
+                PlaceThirdCamera(Mathf.Min(Time.deltaTime, 0.05f));
+        }
+
+        /// <summary>The camera behind the angler, turned as the eyes look: pulled in where the ground, a building's
+        /// collider or the rising slope behind would come between it and the angler.</summary>
+        private void PlaceThirdCamera(float dt)
+        {
+            if (ThirdCamera == null || World == null || World.Lake == null)
+                return;
+            var turn = Quaternion.Euler(_pitch, _yaw, 0f);
+            var pivot = transform.position + Vector3.up * ThirdPivot + Quaternion.Euler(0f, _yaw, 0f) * new Vector3(-ThirdSide, 0f, 0f);
+            var back = turn * Vector3.back;
+            float want = ThirdBack;
+            if (UnityEngine.Physics.SphereCast(pivot, 0.2f, back, out var hit, ThirdBack, ~0, QueryTriggerInteraction.Ignore))
+                want = Mathf.Max(0.6f, hit.distance - 0.1f);
+            // the ground under the way back (the terrain's height function: not every slope has a collider)
+            for (int i = 1; i <= 8; i++)
+            {
+                float d = want * i / 8f;
+                var p = pivot + back * d;
+                if (p.y < FloorAt(p.x, p.z) + ThirdClearance)
+                {
+                    want = Mathf.Max(0.6f, d - want / 8f);
+                    break;
+                }
+            }
+            // in at once (never through a wall), out slowly
+            _thirdDistance = dt <= 0f || want < _thirdDistance ? want : Mathf.MoveTowards(_thirdDistance, want, dt * 3f);
+            var at = pivot + back * _thirdDistance + Vector3.up * ThirdLift;
+            at.y = Mathf.Max(at.y, FloorAt(at.x, at.z) + ThirdClearance);
+            ThirdCamera.transform.SetPositionAndRotation(at, Quaternion.LookRotation(pivot + turn * Vector3.forward * 4f - at));
+        }
+
         private float FloorAt(float x, float z)
         {
             float h = World.Lake.HeightAt(x, z);

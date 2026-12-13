@@ -673,7 +673,7 @@ namespace FishingSim.Game
         /// <summary>The world's camera on (play) or off (the still login and loading screens: only the backdrop clears).</summary>
         private void ShowWorld(bool on)
         {
-            _player.Camera.enabled = on;
+            _player.ViewOn = on;
             _backdrop.enabled = !on;
             AudioListener.volume = on ? 1f : 0f;
         }
@@ -738,6 +738,12 @@ namespace FishingSim.Game
                 _interact();
             if (_panel == Panel.None && Boat.Aboard && Input.GetKeyDown(KeyCode.X))
                 Say(_boat.ToggleAnchor());
+            // the view from behind the angler and back (C; the user, version 0.22)
+            if (_panel == Panel.None && Input.GetKeyDown(KeyCode.C))
+            {
+                _player.SetThirdPerson(!_player.ThirdPerson);
+                Say(_player.ThirdPerson ? "Widok z trzeciej osoby (C: z oczu wędkarza)." : "Widok z oczu wędkarza (C: z trzeciej osoby).");
+            }
             if (_panel == Panel.None && _rod.State == RodState.Idle && Cursor.lockState == CursorLockMode.Locked)
                 UseTools();
             if (_panel == Panel.None && _rod.State != RodState.Landed)
@@ -1737,6 +1743,8 @@ namespace FishingSim.Game
         private void ApplyGraphics()
         {
             Settings.Apply(_player.Camera);
+            if (_player.ThirdCamera != null)
+                Settings.Apply(_player.ThirdCamera);
             if (_world.WaterMaterial != null)
                 _world.WaterMaterial.SetFloat("_SsrSteps", Settings.SsrSteps);
         }
@@ -1775,7 +1783,8 @@ namespace FishingSim.Game
                 "<b>I</b> – ekwipunek i montaż zestawu, <b>T</b> – katalog sklepu (kupujesz przy ladzie, E), <b>K</b> – siatka (sprzedaż w skupie), <b>J</b> – rekordy, <b>M</b> – mapa łowiska, <b>Tab</b> – szczegóły, <b>Esc</b> – pauza\n" +
                 "<b>E</b> – sklepy, skup, wędzarnia, łódka, ognisko, tablica ogłoszeń, grzyby i jagody\n" +
                 "<b>G</b> – kopanie łopatą, <b>H</b> – siatka na owady, <b>L</b> – podrywka (akcesoria ze sklepu)\n" +
-                "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n\n" +
+                "Łódka: <b>W/S</b> wiosła, <b>A/D</b> skręt, <b>X</b> kotwica\n" +
+                "<b>C</b> – widok z oczu wędkarza / z trzeciej osoby (zza pleców)\n\n" +
                 "Pasek ŻYŁKA pokazuje obciążenie żyłki z haczykiem, pasek WĘDKA obciążenie kija; biała kreska to punkt, w którym hamulec zaczyna oddawać żyłkę. Za mocny hamulec zrywa żyłkę, za słaby pozwala rybie odejść.",
                 _text);
             if (GUI.Button(new Rect(r.x, r.yMax - S(48), S(220), S(46)), "Zamknij", _button))
