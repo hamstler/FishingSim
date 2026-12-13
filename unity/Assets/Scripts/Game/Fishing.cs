@@ -595,12 +595,9 @@ namespace FishingSim.Game
         /// <summary>Degrees the rod is carried up in the fight when not lifted (first person: the hands and the reel higher).</summary>
         private const float FightCarry = 10f;
 
-        /// <summary>The wrist's share of a lift (the rest is the arm's; the wrist takes more only when the frame stops the arm).
-        /// None since 0.22.3 (the user: "the shirt goes through the rod" lifting it): the wrist cocked ulnar turned the butt
-        /// from 33 deg off the forearm to 7, through the sleeve, and the wrist to 69-77 % of its range; the arm lifts the rod
-        /// with the grip as it is.</summary>
-        private const float LiftWristShare = 0f;
-        private const float LiftElbowShare = 0.6f, LiftWristMax = 0f, ArmFrameMargin = 0.04f, ArmFrameDepth = 0.22f;
+        /// <summary>The wrist's share of a lift (the rest is the arm's; the wrist takes more only when the frame stops the arm).</summary>
+        private const float LiftWristShare = 0.3f;
+        private const float LiftElbowShare = 0.6f, LiftWristMax = 30f, ArmFrameMargin = 0.04f, ArmFrameDepth = 0.22f;
         private Vector3 _armShoulder;
         private bool _armKnown, _armLogged;
         private float _liftShown;

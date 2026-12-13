@@ -416,6 +416,20 @@ namespace FishingSim.Game
         /// <summary>Per camera: the first-person body only in the player's camera; the world's body there as a shadow only.</summary>
         private void OnCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            // the clothes give where the rod presses them, once a frame, before the first camera draws
+            if (_giveFrame != Time.frameCount)
+            {
+                GiveWatch.Restart();
+                SleeveGive();
+                double ms = GiveWatch.Elapsed.TotalMilliseconds;
+                GiveMs += ms;
+                GiveMsBy[FirstPerson ? 0 : this == PlayerWorld ? 1 : 2] += ms;
+                if (GiveFrameSeen != Time.frameCount)
+                {
+                    GiveFrameSeen = Time.frameCount;
+                    GiveFrames++;
+                }
+            }
             if (_viewCamera == null)
                 return;
             _allRenderers ??= GetComponentsInChildren<Renderer>(true);
@@ -3114,6 +3128,8 @@ namespace FishingSim.Game
         {
             public Vector3 O, A, Down, Side, Shoulder, ClipWrist, ClipElbow, Out;
             public float FootY, Radius, L1, L2, ElbowWeight, ClipWeight, OutMin, OutMax;
+            /// <summary>The butt's end along the axis from <see cref="O"/> (m; NaN: not judged).</summary>
+            public float ButtY;
         }
 
         private void HandFrame(Arm arm)
@@ -3172,6 +3188,17 @@ namespace FishingSim.Game
             float tElbow = c.ElbowWeight * (Mathf.Max(0f, 0.17f - drop) * 600f + Mathf.Max(0f, outward - c.OutMax) * 400f + Mathf.Max(0f, c.OutMin - outward) * 400f)
                 + c.ClipWeight * Vector3.Distance(elbow, c.ClipElbow) * 400f;
             float tThumb = Mathf.Max(0f, thumbUp - 40f) * 2f, tOver = over * 3000f, tWrist = Vector3.Distance(wrist, c.ClipWrist) * 60f;
+            // the butt behind the hand clear of the forearm with its sleeve (the user on 0.22.3: "the shirt goes through
+            // the rod"): 3 a millimetre inside (the grip is chosen once and then kept, so this picks how the hand holds)
+            if (!float.IsNaN(c.ButtY))
+            {
+                float yTop = Vector3.Dot(wrist - c.O, c.A) - 0.06f;
+                if (c.ButtY < yTop - 0.01f)
+                {
+                    float gap = SegmentGap(elbow, wrist, c.O + c.A * yTop, c.O + c.A * c.ButtY) - (ForearmClear + c.Radius);
+                    tOver += Mathf.Max(0f, -gap) * 3000f;
+                }
+            }
             if (record)
             {
                 _terms[0] = tFlex;
@@ -3198,7 +3225,7 @@ namespace FishingSim.Game
         /// </summary>
         private (Vector3 Wrist, Quaternion Rot, Vector3 Pole) GripRight(Arm arm, Vector3 o, Vector3 a, Vector3 foot, float radius,
             Vector3 clipWrist, Vector3 clipElbow, float elbowWeight, float clipWeight, float outMin = -0.08f, float outMax = 0.06f,
-            float slantMax = 45f, float rhoMin = -170f, float rhoMax = 40f)
+            float slantMax = 45f, float rhoMin = -170f, float rhoMax = 40f, float buttY = float.NaN)
         {
             if (!_hReady)
                 HandFrame(arm);
@@ -3216,6 +3243,7 @@ namespace FishingSim.Game
                 ClipWeight = clipWeight,
                 OutMin = outMin,
                 OutMax = outMax,
+                ButtY = buttY,
             };
             Vector3 w, pl, e;
             Quaternion q;
@@ -4516,8 +4544,9 @@ namespace FishingSim.Game
 
         private float _buttSwivel;
 
-        /// <summary>FISHSIM_BUTT_CLEAR=0: the butt left where the grip puts it (the smoke's before).</summary>
-        public static bool ButtClearOn = System.Environment.GetEnvironmentVariable("FISHSIM_BUTT_CLEAR") != "0";
+        /// <summary>FISHSIM_BUTT_CLEAR=1: the elbow also turned off the butt (off: the user on 0.22.3 wants the sleeve to
+        /// give a little where the rod presses it, the hand and the arm as they are; <see cref="SleeveGive"/>).</summary>
+        public static bool ButtClearOn = System.Environment.GetEnvironmentVariable("FISHSIM_BUTT_CLEAR") == "1";
 
         /// <summary>
         /// The rod's butt kept out of the right forearm (the user on 0.22.3: "the shirt goes through the rod" lifting the
@@ -4542,7 +4571,7 @@ namespace FishingSim.Game
             float need = ForearmClear + rb;
             var sh = arm.Upper.position;
             var elbow0 = arm.Lower.position;
-            float Gap(Vector3 e) => SegmentGap(e, e + (h - e) * 0.8f, b0, b1) - need;
+            float Gap(Vector3 e) => SegmentGap(e, h, b0, b1) - need;
             var axis = (h - sh).normalized;
             var (drop0, angle0) = ElbowOf(arm);
             bool rule = !FirstPerson;
@@ -4617,26 +4646,43 @@ namespace FishingSim.Game
         /// skinned now against the rod's capsules (the butt and the rear grip, the handle by the reel, the blank to the
         /// tip): the deepest a vertex lies inside one (mm, 0 = none) and where.
         /// </summary>
-        public (float Mm, string Where) ClothThroughRod()
+        /// <summary>The rod as capsules (world): the butt behind the hand, the fore grip ahead of it, the blank to the tip.</summary>
+        private bool RodCapsules(List<(Vector3 A, Vector3 B, float R, string Name)> caps)
         {
+            caps.Clear();
             Transform? frame, rod;
             if (FirstPerson) { frame = Rod?.Frame; rod = Rod?.RodModelRoot; }
             else { frame = _clipRod; rod = _npcRod != null ? _npcRod : _clipRod; }
             if (frame == null || rod == null || _right == null)
-                return (0f, "no rod");
+                return false;
             float yEnd = ButtYOf(rod, frame);
             float yHand = frame.InverseTransformPoint(_right.Hand.position).y;
             float yFore = yHand + 0.25f;
-            var tip = TipPoint;
-            var caps = new List<(Vector3 A, Vector3 B, float R, string Name)>
-            {
-                (frame.TransformPoint(new Vector3(0f, yEnd, 0f)), frame.TransformPoint(new Vector3(0f, yHand - 0.06f, 0f)),
-                    HandleRadiusOf(rod, frame, (yEnd + yHand - 0.06f) * 0.5f) * frame.lossyScale.y, "butt"),
-                (frame.TransformPoint(new Vector3(0f, yHand + 0.06f, 0f)), frame.TransformPoint(new Vector3(0f, yFore, 0f)),
-                    HandleRadiusOf(rod, frame, yHand + 0.15f) * frame.lossyScale.y, "fore grip"),
-            };
-            if (tip is Vector3 t)
+            float scale = frame.lossyScale.y;
+            caps.Add((frame.TransformPoint(new Vector3(0f, yEnd, 0f)), frame.TransformPoint(new Vector3(0f, yHand - 0.06f, 0f)),
+                HandleRadiusOf(rod, frame, (yEnd + yHand - 0.06f) * 0.5f) * scale, "butt"));
+            caps.Add((frame.TransformPoint(new Vector3(0f, yHand + 0.06f, 0f)), frame.TransformPoint(new Vector3(0f, yFore, 0f)),
+                HandleRadiusOf(rod, frame, yHand + 0.15f) * scale, "fore grip"));
+            if (TipPoint is Vector3 t)
                 caps.Add((frame.TransformPoint(new Vector3(0f, yFore, 0f)), t, 0.004f, "blank"));
+            return true;
+        }
+
+        private static bool IsCloth(Renderer r)
+        {
+            foreach (var m in r.sharedMaterials)
+                if (m != null && (m.name.Contains("shirt") || m.name.Contains("vest") || m.name.Contains("outfit") || m.name.Contains("sleeve")))
+                    return true;
+            return false;
+        }
+
+        private readonly List<(Vector3 A, Vector3 B, float R, string Name)> _caps = new();
+
+        public (float Mm, string Where) ClothThroughRod()
+        {
+            if (!RodCapsules(_caps))
+                return (0f, "no rod");
+            var caps = _caps;
             float worst = 0f;
             string where = "none";
             _clothBake ??= new Mesh();
@@ -4673,11 +4719,167 @@ namespace FishingSim.Game
                     }
                 }
             }
+            // the elbows in the same frame (Dostęp: the gap must never come from lifting the elbow)
+            where += $"; the sleeve gave {SleeveGaveMm:0.0} mm; elbows right {RightElbow.Drop * 100f:0} cm under the shoulder / {RightElbow.Angle:0} deg, left {LeftElbow.Drop * 100f:0} cm / {LeftElbow.Angle:0} deg, butt swivel {_buttSwivel:0} deg";
             return (worst * 1000f, where);
         }
 
         private Mesh? _clothBake;
         private readonly List<Vector3> _clothVerts = new();
+
+        /// <summary>A cloth part that gives where the rod presses it: its own copy of the mesh with one blend shape.</summary>
+        private sealed class Give
+        {
+            public SkinnedMeshRenderer R = null!;
+            public Mesh Mesh = null!;
+            public Matrix4x4[] Bind = null!;
+            public Transform[] Bones = null!;
+            public BoneWeight[] Weights = null!;
+            public Vector3[] Deltas = null!;
+            public readonly List<int> Pushed = new();
+            public bool Shape;
+            public float Shown;
+        }
+
+        private List<Give>? _gives;
+        private static readonly System.Diagnostics.Stopwatch GiveWatch = new();
+        private static int GiveFrameSeen = -1;
+
+        /// <summary>The sleeves' give, all bodies: milliseconds and frames since the start (the smoke's cost per frame).</summary>
+        public static double GiveMs;
+        /// <summary>The same by body: first person, world body, the anglers by the water.</summary>
+        public static readonly double[] GiveMsBy = new double[3];
+        public static int GiveFrames;
+        private int _giveFrame = -1;
+        private Mesh? _giveBake;
+        private readonly List<Vector3> _giveVerts = new();
+
+        /// <summary>How far the sleeve gave this frame at most (mm), for the smoke.</summary>
+        public float SleeveGaveMm { get; private set; }
+
+        /// <summary>The sleeve's soft give before contact (m): it starts bending this far from the rod's surface.</summary>
+        private const float GiveSoft = 0.008f, GiveMargin = 0.0015f;
+
+        /// <summary>FISHSIM_SLEEVE_GIVE=0: the clothes left as skinned (the smoke's before).</summary>
+        public static bool SleeveGiveOn = System.Environment.GetEnvironmentVariable("FISHSIM_SLEEVE_GIVE") != "0";
+
+        /// <summary>
+        /// The shirt and the vest give a little where the rod presses them (the user on 0.22.3: "the shirt goes through the
+        /// rod" lifting it; "it is enough that the cloth bends a little, do not change the hand much"): after the pose is
+        /// final, before the frame is drawn, each cloth vertex near the rod's capsules (butt, fore grip, blank) is moved out
+        /// to the capsule's surface plus a margin, softly from <see cref="GiveSoft"/> before contact (no crease), through a
+        /// blend shape on the part's own mesh copy (the skinning carries it, its motion vectors too). The hand, the grip and
+        /// the arm stay as they are. Only near the camera (the first person, the world body, anglers within 8 m).
+        /// </summary>
+        private void SleeveGive()
+        {
+            if (_giveFrame == Time.frameCount)
+                return;
+            _giveFrame = Time.frameCount;
+            SleeveGaveMm = 0f;
+            bool near = FirstPerson || this == PlayerWorld || (!NpcSkipping && _camDistance < 8f && _anim != null && _anim.enabled);
+            bool on = SleeveGiveOn && near && _model != null && _model.gameObject.activeInHierarchy && RodCapsules(_caps);
+            if (_gives == null)
+            {
+                if (!on)
+                    return;
+                _gives = new List<Give>();
+                foreach (var r in _model!.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (r.gameObject.name.Contains("_LOD") || r.sharedMesh == null || !IsCloth(r) || r.sharedMesh.blendShapeCount > 0)
+                        continue;
+                    var mesh = Instantiate(r.sharedMesh);
+                    mesh.name = r.sharedMesh.name + "_give";
+                    r.sharedMesh = mesh;
+                    _gives.Add(new Give { R = r, Mesh = mesh, Bind = mesh.bindposes, Bones = r.bones, Weights = mesh.boneWeights, Deltas = new Vector3[mesh.vertexCount] });
+                }
+            }
+            _giveBake ??= new Mesh();
+            foreach (var g in _gives)
+            {
+                if (g.R == null)
+                    continue;
+                if (g.Shape)
+                    g.R.SetBlendShapeWeight(0, 0f);
+                foreach (int i in g.Pushed)
+                    g.Deltas[i] = Vector3.zero;
+                g.Pushed.Clear();
+                float most = 0f;
+                if (on && g.R.gameObject.activeInHierarchy)
+                {
+                    g.R.BakeMesh(_giveBake, true);
+                    _giveBake.GetVertices(_giveVerts);
+                    // BakeMesh with its scale: the renderer's place and turn only (as ClothThroughRod)
+                    var tr = g.R.transform;
+                    var at = tr.position;
+                    var turn = tr.rotation;
+                    var bones = g.Bones;
+                    for (int v = 0; v < _giveVerts.Count && v < g.Deltas.Length; v++)
+                    {
+                        var w = at + turn * _giveVerts[v];
+                        Vector3 push = Vector3.zero;
+                        float pushLen = 0f;
+                        foreach (var c in _caps)
+                        {
+                            var ab = c.B - c.A;
+                            float k = Mathf.Clamp01(Vector3.Dot(w - c.A, ab) / Mathf.Max(ab.sqrMagnitude, 1e-10f));
+                            var axis = c.A + ab * k;
+                            var off = w - axis;
+                            float d = off.magnitude;
+                            float x = d - (c.R + GiveMargin);
+                            if (x >= GiveSoft)
+                                continue;
+                            // C1 soft contact: (soft - x)^2 / 2 soft before it, the whole way out (plus soft/2) inside
+                            float p = x > 0f ? (GiveSoft - x) * (GiveSoft - x) / (2f * GiveSoft) : GiveSoft * 0.5f - x;
+                            if (p <= pushLen)
+                                continue;
+                            var dir = d > 1e-6f ? off / d : Vector3.ProjectOnPlane(Vector3.up, ab).normalized;
+                            push = dir * p;
+                            pushLen = p;
+                        }
+                        if (pushLen <= 0f)
+                            continue;
+                        // into the mesh's own space: the inverse of the vertex's skinning (weighted bone x bind pose)
+                        var bw = g.Weights[v];
+                        var m = Scaled(bones, g.Bind, bw.boneIndex0, bw.weight0);
+                        Add(ref m, Scaled(bones, g.Bind, bw.boneIndex1, bw.weight1));
+                        Add(ref m, Scaled(bones, g.Bind, bw.boneIndex2, bw.weight2));
+                        Add(ref m, Scaled(bones, g.Bind, bw.boneIndex3, bw.weight3));
+                        m.m33 = 1f;
+                        if (Mathf.Abs(m.determinant) < 1e-9f)
+                            continue;
+                        g.Deltas[v] = m.inverse.MultiplyVector(push);
+                        g.Pushed.Add(v);
+                        most = Mathf.Max(most, pushLen);
+                    }
+                }
+                if (g.Pushed.Count > 0)
+                {
+                    g.Mesh.ClearBlendShapes();
+                    g.Mesh.AddBlendShapeFrame("rod_give", 100f, g.Deltas, null, null);
+                    g.Shape = true;
+                    g.Shown = most;
+                    g.R.SetBlendShapeWeight(0, 100f);
+                    SleeveGaveMm = Mathf.Max(SleeveGaveMm, most * 1000f);
+                }
+            }
+        }
+
+        private static Matrix4x4 Scaled(Transform[] bones, Matrix4x4[] bind, int i, float w)
+        {
+            if (w <= 0f || i < 0 || i >= bones.Length || i >= bind.Length || bones[i] == null)
+                return Matrix4x4.zero;
+            var m = bones[i].localToWorldMatrix * bind[i];
+            for (int j = 0; j < 16; j++)
+                m[j] *= w;
+            return m;
+        }
+
+        private static void Add(ref Matrix4x4 a, in Matrix4x4 b)
+        {
+            for (int j = 0; j < 16; j++)
+                a[j] += b[j];
+        }
 
         private static float HandleRadiusOf(Transform rod, Transform frame, float y)
         {

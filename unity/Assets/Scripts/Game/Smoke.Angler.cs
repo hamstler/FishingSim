@@ -1257,7 +1257,10 @@ namespace FishingSim.Game
                         for (int k = 0; k < mesh.subMeshCount; k++)
                             tris += mesh.GetIndexCount(k) / 3;
                 }
-            Debug.Log($"SMOKE anglers clothes and rod: {clothN} angler-frames measured (all poses), deepest {clothMm:0.0} mm into the rod ({clothAt})");
+            Debug.Log($"SMOKE anglers clothes and rod: {clothN} angler-frames measured (all poses), deepest {clothMm:0.0} mm into the rod ({clothAt}); " +
+                      $"the sleeves' give costs {(AnglerMotion.GiveFrames > 0 ? AnglerMotion.GiveMs / AnglerMotion.GiveFrames : 0):0.000} ms a frame (all bodies: " +
+                      $"first person {AnglerMotion.GiveMsBy[0] / Mathf.Max(1, AnglerMotion.GiveFrames):0.000}, world body {AnglerMotion.GiveMsBy[1] / Mathf.Max(1, AnglerMotion.GiveFrames):0.000}, " +
+                      $"the anglers {AnglerMotion.GiveMsBy[2] / Mathf.Max(1, AnglerMotion.GiveFrames):0.000})");
             if (clothMm > 0.5f)
                 Fail($"the clothes {clothMm:0.0} mm inside the rod ({clothAt}); the goal is none");
             Debug.Log($"SMOKE anglers fishing: {catches} fish landed, line through the watched angler's guides worst {worstMiss * 1000f:0.0} mm, " +
