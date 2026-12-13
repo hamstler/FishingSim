@@ -557,6 +557,16 @@ class Rod:
         self.handle_surface = None
         self.envelope = Envelope([(V, F) for n, (V, F, s) in self.parts.items() if s < 0])
 
+    def radius_at(self, y):
+        """The rod's radius at y along the blank (m): within the handle the envelope's median round the axis (the
+        handle's meshes are shells with vertices only at their rings: their vertices near y read the bore), beyond it
+        the first section's blank (its vertices within 3 mm of y)."""
+        if self.envelope.y0 <= y <= self.envelope.y1:
+            return float(np.median(self.envelope.radius(np.full(24, y), np.linspace(0.0, 2 * np.pi, 24, False))))
+        V = self.parts["Seg0_blank"][0] + self.seg_origin[0]
+        m = np.abs(V[:, 1] - y) < 0.003
+        return float(np.percentile(np.hypot(V[m, 0], V[m, 2]), 95)) if m.any() else 0.006
+
     def seg_frames(self, bend):
         """Each segment's 4x4 in the rod frame for joint angles bend[0..9] (rad, about X, cumulative)."""
         out = []

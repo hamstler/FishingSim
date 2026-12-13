@@ -838,6 +838,26 @@ def solve_all(rig, rod, reel, spec, log=print):
     log(f"[grip] left butt: curls {curls}, thumb {th['err_mm']} mm")
     out["left_butt"] = pack(hl, local, Gb, dict(contacts=c, curls=curls, anchor="rod"))
 
+    # left hand round the blank ahead of the reel (grips.left_fore, the pump's lift: the coordinator, 2026-12-13):
+    # the left butt's wrap at ReelMount y + ahead_m, on the rod's own radius there (its meshes measured)
+    lf = spec.get("left_fore")
+    if lf:
+        fy = float(rod.points["ReelMount"][1] + lf["ahead_m"])
+        rf = lf.get("radius_m") or rod.radius_at(fy)
+        hf = HandSolver(rig, "l")
+        local = rig.pose()
+        for f, a_ in lf["pre_flex"].items():
+            hf.set_flex(local, f, a_)
+        Gf = wrap(hf, ob, local, fy, lf["palm_roll_deg"], lf["cross_deg"], rf, log=log, label="left fore")
+        for f in ("index", "middle", "ring", "pinky"):
+            hf.set_flex(local, f, [0, 0, 0])
+        curls = hf.curl(local, Gf, ob, ("index", "middle", "ring", "pinky"))
+        th = hf.thumb_to(local, Gf, np.array([0.004, fy + 0.03, rf + 0.0007]), ob)
+        relax(hf, local, Gf, ob, log=log, label='ob')
+        c = hf.contacts(local, Gf, ob)
+        log(f"[grip] left fore at y {fy:.3f} r {rf * 1000:.1f} mm: curls {curls}, thumb {th['err_mm']} mm")
+        out["left_fore"] = pack(hf, local, Gf, dict(contacts=c, curls=curls, anchor="rod"))
+
     # left hand on the crank knob: solved in the knob's frame at theta 0 (the reel and rod seen from it). The knob is
     # a paddle (flat faces +-Y, 10 mm thick, 22 mm along the arm, 30 mm long): the thumb on its back face, the index
     # crooked round its front face, the palm towards the reel, the fingers forwards and down

@@ -637,8 +637,8 @@ class Builder:
         # clavicles: shrug towards high hands
         right_shape = tr("right", t, np.array([1.0, 0.0, 0.0, 0.0]))   # weights: seat, hook, hold, release
         Rh = Mrod @ self.grips["right_seat"]["G"]
-        left_w = tr("left", t, np.array([1.0, 0.0, 0.0, 0.0, 0.0]))     # knob, butt, bail, drag, free
-        left_names = ["left_knob", "left_butt", "left_bail", "left_drag", "left_free"]
+        left_w = tr("left", t, np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0]))     # knob, butt, bail, drag, free, fore
+        left_names = ["left_knob", "left_butt", "left_bail", "left_drag", "left_free", "left_fore"]
         frames = []
         for n_, w_ in zip(left_names, left_w):
             if w_ > 1e-4 and n_ == "left_butt" and sp.get("butt_roll"):
@@ -2197,6 +2197,19 @@ class Builder:
                load=c["load_low"])
         tr.key(T["top"], load=c["load_high"], theta=0.0)
         tr.key(T["end"], load=c["load_low"], theta=c["turns"])
+        lf = c.get("left_fore")
+        if lf:
+            # the real pump (the coordinator, 2026-12-13): the rod lifted with no cranking, the left hand off the knob
+            # round the blank ahead of the reel (grips.left_fore); lowering, it goes back to the knob and cranks the
+            # slack in. The crank stands still from the loop's start until the hand is home again (theta 0 to `home`)
+            # lf["grip"]: "fore" (the blank ahead of the reel) or "butt" (the rear grip: the hand low by the hip)
+            g_ = LEFT[lf.get("grip", "fore")]
+            tr.key(lf["off"], left=LEFT["knob"], left_lift=0.0)
+            tr.key(lf["on"], left=g_, left_lift=0.0)
+            tr.key(0.5 * (lf["off"] + lf["on"]), left_lift=lf.get("lift", 0.0))
+            tr.key(lf["back"], left=g_, left_lift=0.0)
+            tr.key(lf["home"], left=LEFT["knob"], left_lift=0.0, theta=0.0)
+            tr.key(0.5 * (lf["back"] + lf["home"]), left_lift=lf.get("lift", 0.0))
         line = c["turns"] * self.reel.ratio * np.pi * self.spec["reel"]["wound_diameter_m"]
         return tr, dict(length=T["end"], loop=True, base_cycles=round(T["end"] / self.idle_len), crank_turns=c["turns"],
                         line_m=round(line, 3), lift_deg=hi["rod_ypr"][1] - lo["rod_ypr"][1])
@@ -2233,8 +2246,8 @@ class Builder:
 
 
 SOLVER_VERSION = 14          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
-LEFT = {"knob": [1, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0], "bail": [0, 0, 1, 0, 0], "drag": [0, 0, 0, 1, 0],
-        "free": [0, 0, 0, 0, 1]}
+LEFT = {"knob": [1, 0, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0, 0], "bail": [0, 0, 1, 0, 0, 0], "drag": [0, 0, 0, 1, 0, 0],
+        "free": [0, 0, 0, 0, 1, 0], "fore": [0, 0, 0, 0, 0, 1]}   # fore: round the blank ahead of the reel (grips.left_fore)
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}
 
 
