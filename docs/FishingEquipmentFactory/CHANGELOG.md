@@ -9,7 +9,7 @@
 - **Sklep i ekwipunek:** podgląd 3D i miniatury każdej pozycji (`render_factory_thumbnails.py --lures`).
 - **Pamięć:** nieużywane modele przynęt są zwalniane jak wędki i kołowrotki.
 - **Przeliczenie 0.8:** 69 z 69 geometrii przeliczonych przez kolejkę.
-- **Cztery przypadki LOD:** szorstkość metalu na LOD3, poprawione warianty `_far`, opcjonalne rozmycie normalnych blach (domyślnie wyłączone). Nadal poza tolerancją na LOD2–3 (VISUAL_QA v0.8.1).
+- **Cztery przypadki LOD:** szorstkość metalu na LOD3, poprawione warianty `_far`, opcjonalne rozmycie normalnych blach (domyślnie wyłączone) nie wystarczyły. Zamknięte mapą poziomów `lod_map`: każdy próg pokazuje ostatni poziom w tolerancji, w razie potrzeby hero. Teraz wszystkie cztery mieszczą się w tolerancji (VISUAL_QA v0.8.1).
 - **Poprawka z 0.22.1 (Codex):** pasek podpowiedzi ekwipunku nie pokazuje już nazwy przedmiotu oglądanego w sklepie.
 - Testy smoke: `lures` sprawdza każdą przynętę, `gearcast` robi zbliżenie przynęty po rzucie.
 - Szczegóły: UNITY_INTEGRATION, „Przynęty fabryki w sklepie i w wodzie”.

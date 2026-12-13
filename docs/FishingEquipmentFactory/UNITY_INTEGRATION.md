@@ -206,6 +206,7 @@ Plan podpięcia (po akceptacji wyglądu):
   - `ModelOf(bait)` zwraca model przynęty, gdy plik jest na dysku; inaczej `null` i zostaje dotychczasowa przynęta z `LureModels`.
   - `Spawn(id, kolorystyka, rodzic, lods)` składa korzeń z `LODGroup`. Poziomy przełączają się przy wysokości na ekranie 0,06 / 0,02 / 0,006 / 0,0008; brakujący poziom oddaje swój zakres następnemu, dokładniejszemu.
   - `Dress` kopiuje materiały: części pieczone dostają obrazy kolorystyki (na LOD2–3 te z `_lodN`, jeśli fabryka je upiekła), małe części (`game_<wykończenie>`) jej czynniki. Warianty `game_<klucz>_far` biorą kolor i metaliczność klucza, a szorstkość nie mniejszą niż własna GLB. Kopie materiałów giną razem z przynętą.
+  - `MapOf` / `LodCountOf`: który poziom pokazuje każdy próg (json `lod_map` z tabeli `LOD_MAP` w `factory_lures.py`; domyślnie 0123). Próg, który pokazuje ten sam poziom co poprzedni, wydłuża jego zakres, a model powstaje raz. Cztery przypadki LOD z 0.8: VISUAL_QA v0.8.1, „Zamknięcie”.
   - `BoundsOf`, `NoseOf`, `TieOf`: obrys hero, nos (najdłuższa oś, skierowana do `pt_LineTie`) i punkt zawiązania żyłki w układzie korzenia.
 - **W wodzie** (`Fishing.ShowLure`, wołane z `UpdateLine` przy spinningu):
   - przynęta wisi na końcu żyłki punktem `pt_LineTie`, nosem wzdłuż ostatniego odcinka żyłki;
@@ -229,7 +230,7 @@ Plan podpięcia (po akceptacji wyglądu):
   - Zastępcza miniatura Raidena 3000 zniknęła już na `claude/factory-shop`.
 - **Wynik:** build Unity 6000.6.4f1 na tej gałęzi, 2026-12-13:
   - (W) pełny smoke: SMOKE OK;
-  - (W) `FISHSIM_SMOKE_ONLY=lures,gearcast`: SMOKE OK. Ze 172 przynęt w sklepie 149 jest na modelach fabryki, wszystkie się wczytują i wszystkie przechodzą (0 błędów). Każda ma 4 LOD-y i `pt_LineTie`, a długość hero to 0,81–1,64 `SizeCm`. 23 bez modelu to 14 much i 9 starych przynęt robionych ręcznie;
+  - (W) `FISHSIM_SMOKE_ONLY=lures,gearcast`: SMOKE OK. Ze 172 przynęt w sklepie 149 jest na modelach fabryki, wszystkie się wczytują i wszystkie przechodzą (0 błędów). Każda ma tyle LOD-ów, ile przewiduje jej mapa (4, a po zamknięciu: pilker 1, willow, wahadłówka wąska i spinnerbait po 2; build z `lod_map`: SMOKE OK, 0 błędów) i ma `pt_LineTie`, a długość hero to 0,81–1,64 `SizeCm`. 23 bez modelu to 14 much i 9 starych przynęt robionych ręcznie;
   - (W) pierwszy przebieg zgłosił 17 gum o długości ×0,31–0,54. Winny był test, nie modele: `BoundsOf` czytał tylko `MeshFilter`, a korpus gumy to `SkinnedMeshRenderer`. Po poprawce gumy mają ×0,99–1,07;
   - (W) pamięć: 2029 → 2103 MB po 172 przynętach; w pamięci zostały 3 modele fabryki, 401 zwolnionych;
   - (W) `gearcast`: spinning s_esox_270 + Ironwood Bitwa 1000 + obrotówka `l_spinner_headed_12_srebrna` (model `factory/lure_spinner_headed_12#srebrna`) rzucona na 24,9 m, przynęta 1,1 cm od końca żyłki; spławik 17,7 m, grunt 42,8 m;

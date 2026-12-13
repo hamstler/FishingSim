@@ -26,20 +26,43 @@ namespace FishingSim.Game
 
         private static readonly string[] Suffix = { "", "_lod1", "_lod2", "_lod3" };
 
-        /// <summary>The ids of the four levels (hero first).</summary>
-        public static IEnumerable<string> Levels(string id)
+        private static readonly int[] Identity = { 0, 1, 2, 3 };
+
+        /// <summary>
+        /// Which level each of the four LOD slots shows (json "lod_map", tools/unity/factory_lures.py LOD_MAP): a level
+        /// that fails the factory's LOD check at the sizes its slot is drawn at is replaced by the last finer one that
+        /// passes, or the hero (a pilker shows its hero to the end: a lure is a few thousand triangles, a visible flaw is
+        /// not worth them). Without the entry every slot its own level.
+        /// </summary>
+        public static int[] MapOf(string id) => InfoOf(id)?.LodMap ?? Identity;
+
+        /// <summary>The LODGroup's level count: the slots that show a different level from the slot before.</summary>
+        public static int LodCountOf(string id)
         {
-            foreach (var s in Suffix)
-                yield return id + s;
+            var map = MapOf(id);
+            int n = 1;
+            for (int i = 1; i < map.Length; i++)
+                if (map[i] != map[i - 1])
+                    n++;
+            return n;
         }
 
-        /// <summary>Starts loading every level (hero first).</summary>
+        /// <summary>The ids of the levels the lure shows (hero first).</summary>
+        public static IEnumerable<string> Levels(string id)
+        {
+            var map = MapOf(id);
+            for (int i = 0; i < map.Length; i++)
+                if (i == 0 || map[i] != map[i - 1])
+                    yield return id + Suffix[map[i]];
+        }
+
+        /// <summary>Starts loading every level it shows (hero first).</summary>
         public static void Start(string id, bool lods = true)
         {
             ModelLibrary.Start(id);
             if (lods)
-                for (int i = 1; i < Suffix.Length; i++)
-                    ModelLibrary.Start(id + Suffix[i]);
+                foreach (var level in Levels(id))
+                    ModelLibrary.Start(level);
         }
 
         /// <summary>Every level asked for is loaded or known missing, and the hero is there.</summary>
@@ -48,8 +71,8 @@ namespace FishingSim.Game
             if (!ModelLibrary.Has(id))
                 return false;
             if (lods)
-                for (int i = 1; i < Suffix.Length; i++)
-                    if (!ModelLibrary.Settled(id + Suffix[i]))
+                foreach (var level in Levels(id))
+                    if (!ModelLibrary.Settled(level))
                         return false;
             return true;
         }
@@ -65,6 +88,7 @@ namespace FishingSim.Game
             public readonly List<string> BakedParts = new();
             public readonly Dictionary<string, Colourway> Colourways = new(StringComparer.Ordinal);
             public float LengthMm;
+            public int[]? LodMap;
         }
 
         private static readonly Dictionary<string, Info?> Infos = new(StringComparer.Ordinal);
@@ -80,6 +104,12 @@ namespace FishingSim.Game
                 {
                     var j = JObject.Parse(text);
                     info = new Info { LengthMm = j.Value<float?>("length_mm") ?? 0f };
+                    if (j["lod_map"] is JArray map && map.Count == 4)
+                    {
+                        info.LodMap = new int[4];
+                        for (int i = 0; i < 4; i++)
+                            info.LodMap[i] = Mathf.Clamp((int)map[i], 0, i);
+                    }
                     if (j["baked_parts"] is JArray parts)
                         foreach (var p in parts)
                             info.BakedParts.Add((string)p!);
@@ -143,28 +173,35 @@ namespace FishingSim.Game
             if (info != null && !string.IsNullOrEmpty(colourway))
                 info.Colourways.TryGetValue(colourway!, out cw);
             var levels = new List<LOD>();
+            // each slot is drawn down to its height on the screen; a slot showing the same level as the one before (the
+            // lod_map) or whose level is missing lengthens that one's range, so its model is spawned once
             float[] heights = { 0.06f, 0.02f, 0.006f, 0.0008f };
-            for (int level = 0; level < (lods ? Suffix.Length : 1); level++)
+            var map = MapOf(id);
+            int shown = -1;
+            for (int slot = 0; slot < (lods ? Suffix.Length : 1); slot++)
             {
-                string levelId = id + Suffix[level];
-                if (!ModelLibrary.Has(levelId))
+                int level = map[slot];
+                if (level != shown && level > 0 && !ModelLibrary.Has(id + Suffix[level]))
+                    level = shown;
+                if (level == shown && levels.Count > 0)
+                {
+                    levels[levels.Count - 1] = new LOD(heights[slot], levels[levels.Count - 1].renderers);
                     continue;
-                var model = ModelLibrary.Spawn(levelId, root.transform);
+                }
+                var model = ModelLibrary.Spawn(id + Suffix[level], root.transform);
                 if (model == null)
                     continue;
+                shown = level;
                 model.name = "L" + level;
                 var renderers = model.GetComponentsInChildren<Renderer>(true);
                 if (cw != null && info != null)
                     Dress(renderers, info, cw, level, owned.Materials);
                 if (lods)
-                    levels.Add(new LOD(heights[level], renderers));
+                    levels.Add(new LOD(heights[slot], renderers));
             }
             if (lods && levels.Count > 0)
             {
-                // a missing level hands its range to the next finer one
                 var group = root.AddComponent<LODGroup>();
-                for (int i = 0; i < levels.Count; i++)
-                    levels[i] = new LOD(i == levels.Count - 1 ? Mathf.Min(levels[i].screenRelativeTransitionHeight, heights[3]) : levels[i].screenRelativeTransitionHeight, levels[i].renderers);
                 group.SetLODs(levels.ToArray());
                 group.RecalculateBounds();
             }

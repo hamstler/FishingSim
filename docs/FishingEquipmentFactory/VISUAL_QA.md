@@ -1013,3 +1013,19 @@ Rendery: [renders/lure_v0.8.1_lodcheck.jpg](renders/lure_v0.8.1_lodcheck.jpg) (h
   - LOD2 gra pokazuje dopiero poniżej 29 px, a LOD3 poniżej 9 px. Pomiar przy 40 px jest więc ostrzejszy niż to, co widać w grze, a przy 9 px przynęta ma kilka pikseli.
 - **Pilker:** hero przy 40–80 px migocze od drobnego ziarna polerowanej blachy (szum ok. 0,3 mm w `lure_mat.py`), a każdy LOD uśrednia to ziarno inaczej. Na arkuszu LOD-y wyglądają gładziej niż hero, ale nie gorzej. Rozwiązaniem jest raczej ziarno, które mięknie z odległością w samym materiale hero (np. szorstkość z mipów), niż poprawki LOD-ów. Do następnej wersji.
 - **Nie sprawdzone:** przynęty spod wody na różnych odległościach w samej grze. Smoke robi zbliżenie z 0,3 m (`gearcast_*_lure`) i rząd przynęt z bliska.
+
+### Zamknięcie: mapa poziomów zamiast poprawiania generatora (decyzja Dostępu, 2026-12-13)
+
+Przynęta ma kilka tysięcy trójkątów, więc oszczędność na LOD-ach jest pomijalna, a widoczna wada nie. Każdy z czterech modeli dostał więc w json mapę poziomów `lod_map` (tabela `LOD_MAP` w `tools/unity/factory_lures.py`, odczyt w `FactoryLure.MapOf`). Każdy z czterech progów LODGroup (0,06 / 0,02 / 0,006 / 0,0008 wysokości ekranu, czyli ok. 86 / 29 / 9 / 1 px przy 1440 px) pokazuje poziom, który mieści się w tolerancji przy rozmiarach, w jakich ten próg jest rysowany. Jeśli żaden się nie mieści, zostaje hero. Pod ostatnim progiem model znika, tak jak przy innych przynętach. Poziomy, których żaden próg nie pokazuje, nie trafiają do gry.
+
+- (P) Rozmiary, przy których sprawdzam: dla progu LOD1 pomiary przy 80 i 40 px, dla LOD2 i LOD3 najmniejszy pomiar, czyli 40 px. To więcej, niż te progi rysują, więc sprawdzian jest ostrzejszy niż gra.
+- (W) Wynik z tych samych renderów i pomiarów co tabela wyżej ([renders/lure_v0.8.1_lodmap.md](renders/lure_v0.8.1_lodmap.md)). Wszystkie cztery mieszczą się w tolerancji na każdym używanym poziomie:
+
+| Przynęta | lod_map | Slot LOD1 (29–86 px): poziom, kolor / obrys % przy 80 / 40 px | Slot LOD2 (9–29 px): przy 40 px | Slot LOD3 (1–9 px): przy 40 px | Wynik |
+|---|---|---|---|---|---|
+| spoon_jig_40 | 0000 | hero (wzorzec) | hero (wzorzec) | hero (wzorzec) | w tolerancji |
+| spinner_long_3 | 0022 | hero (wzorzec) | lod2: 3.5 / 7.7 | lod2: 3.5 / 7.7 | w tolerancji |
+| spoon_narrow_14 | 0111 | lod1: 3.9 / 1.4; 3.5 / 0.0 | lod1: 3.5 / 0.0 | lod1: 3.5 / 0.0 | w tolerancji |
+| spinnerbait_14 | 0011 | hero (wzorzec) | lod1: 2.0 / 3.9 | lod1: 2.0 / 3.9 | w tolerancji |
+
+- Pilker pokazuje hero aż do zniknięcia. Willow i spinnerbait pokazują hero na progu LOD1 (LOD1 przy 80 px miał 4,1 % koloru). Wahadłówka wąska na trzech dalszych progach pokazuje LOD1.

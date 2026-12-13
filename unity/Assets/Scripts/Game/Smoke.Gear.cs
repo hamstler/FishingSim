@@ -394,8 +394,10 @@ namespace FishingSim.Game
                 bool bad = false;
                 var group = lure.GetComponent<LODGroup>();
                 int levels = group != null ? group.lodCount : 0;
-                parts.Add($"LODs {levels}");
-                bad |= levels < 4;
+                int wanted = FactoryLure.LodCountOf(id);
+                var map = FactoryLure.MapOf(id);
+                parts.Add($"LODs {levels}" + (wanted < 4 ? $" (lod_map {string.Join("", map)})" : ""));
+                bad |= levels != wanted;
                 var tris = new List<string>();
                 for (int l = 0; l < lure.transform.childCount; l++)
                     tris.Add(Triangles(lure.transform.GetChild(l)).ToString());

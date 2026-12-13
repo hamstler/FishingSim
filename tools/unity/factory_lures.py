@@ -27,6 +27,17 @@ MODELS = os.path.join(ROOT, "unity", "Assets", "StreamingAssets", "Models")
 DATA = os.path.join(ROOT, "data", "tackle", "baits")
 JSON_DATA = os.path.join(ROOT, "unity", "Assets", "StreamingAssets", "data", "tackle", "baits")
 LEVELS = ("", "_lod1", "_lod2", "_lod3")
+# Which level each LOD slot of the game shows (FactoryLure.MapOf; the slots are drawn down to 0.06 / 0.02 / 0.006 /
+# 0.0008 of the screen's height, ~86 / 29 / 9 / 1 px at 1440p). A level outside the factory's LOD check (colour <= 4 %,
+# outline <= 8 %; cad/lure_lodcheck.py, VISUAL_QA v0.8.1) at the sizes its slot is drawn at (LOD1: 80 and 40 px, LOD2
+# and LOD3: 40 px, the smallest measured) is replaced by the last finer level that passes, or the hero. The levels no
+# slot shows are not copied. Every other size: its own four levels.
+LOD_MAP = {
+    "lure_spoon_jig_40": (0, 0, 0, 0),      # LOD1 7.3 / 8.2 % colour at 80 / 40 px, LOD2-3 worse: the hero throughout
+    "lure_spinner_long_3": (0, 0, 2, 2),    # LOD1 4.1 % at 80 px; LOD2 3.5 % / 7.7 at 40 px; LOD3 7.7 / 10.6
+    "lure_spoon_narrow_14": (0, 1, 1, 1),   # LOD1 3.9 / 3.5 %; LOD2 5.4 % and LOD3 6.4 % at 40 px
+    "lure_spinnerbait_14": (0, 0, 1, 1),    # LOD1 4.1 % at 80 px but 2.0 / 3.9 at 40; LOD2-3 outline 10-11 %
+}
 DRY = "--dry" in sys.argv
 
 
@@ -72,12 +83,20 @@ def sync_models(items):
         items_of.setdefault((sid, key), []).append(item)
     total, missing, pictures = 0, [], 0
     for sid, keys in sorted(by_size.items()):
-        files = [os.path.join(GAME, sid + s + ".glb") for s in LEVELS]
+        lod_map = LOD_MAP.get(sid, (0, 1, 2, 3))
+        used = sorted(set(lod_map))
+        files = [os.path.join(GAME, sid + LEVELS[k] + ".glb") for k in used]
         if not all(os.path.exists(f) for f in files):
             missing.append(sid)
             continue
         for f in files:
             total += copy(f, os.path.join(MODELS, "factory", os.path.basename(f)))
+        for k in range(4):
+            stale = os.path.join(MODELS, "factory", sid + LEVELS[k] + ".glb")
+            if k not in used and os.path.exists(stale) and not DRY:
+                os.remove(stale)
+                if os.path.exists(stale + ".meta"):
+                    os.remove(stale + ".meta")
         game = load(os.path.join(GAME, sid + "_game.json"))
         cws = load(os.path.join(GAME, sid + "_colourways.json"))["colourways"]
         listed = []
@@ -93,7 +112,7 @@ def sync_models(items):
                     pictures += 1
             listed.append({"key": cw["key"], "name": cw.get("name", cw["key"]), "textures": textures,
                            "factors": cw.get("factors") or {}, "items": sorted(items_of.get((sid, cw["key"]), []))})
-        info = {"id": sid, "length_mm": length_mm(sid), "baked_parts": game.get("baked_parts", []),
+        info = {"id": sid, "length_mm": length_mm(sid), "baked_parts": game.get("baked_parts", []), "lod_map": list(lod_map),
                 "levels": [{"file": l["file"], "triangles": l["triangles"]} for l in game.get("levels", [])],
                 "colourways": listed}
         if not DRY:
