@@ -66,7 +66,8 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
     float3 n1 = fc_noise(p);
     float3 n2 = fc_noise(p * 2.7 + 17.3);
     float2 g = (n1.yz + 0.5 * n2.yz) * pores * near;
-    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.18, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
+    // 0.1: at 0.18 the face read grainy close up (the woman's forehead); the factory's normal map carries the pores' shape
+    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.1, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
     // the pits hold a little shade and the sheen breaks up over them; the model's baked occlusion in the creases
     occlusion = (1.0 - 0.08 * near * pores * saturate(0.55 - n1.x)) * mr.r;
     float oil = fc_noise(uv1.xy * 25.0).x * metric + 0.5 * (1.0 - metric);
@@ -138,10 +139,15 @@ void FSEyeFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bi
     float2 uvIris = uv + shift * inIris;
     float4 c = FSSample(mainTex, uvIris) * tint;
     float limbal = smoothstep(0.7, 1.0, d) * inIris;
-    baseColour = c.rgb * (1.0 - limbalIn * limbal);
+    // the upper lid's shade on the ball: the part of the ball that faces up lies under the lid and its lashes
+    // (world up: the head is near upright in every clip), a softer one under the lower lid
+    float lidUp = smoothstep(0.12, 0.55, n.y), lidDown = smoothstep(0.35, 0.75, -n.y);
+    baseColour = c.rgb * (1.0 - limbalIn * limbal) * (1.0 - 0.42 * lidUp - 0.18 * lidDown);
     normal = n;
-    smoothness = lerp(smooth * 0.85, smooth, inIris);
-    coatMask = 1.0;
+    // the sclera duller than the cornea and with less clear coat (one wet highlight, not a glass marble: the model's
+    // own cornea and its tear film add theirs)
+    smoothness = lerp(smooth * 0.7, smooth, inIris);
+    coatMask = lerp(0.35, 1.0, inIris);
 }
 
 // ---- FS/Cornea --------------------------------------------------------------------------------------------------------
