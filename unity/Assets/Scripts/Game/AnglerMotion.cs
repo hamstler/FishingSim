@@ -37,20 +37,6 @@ namespace FishingSim.Game
         public const string FemaleBodyId = "angler/anglerka_v01", FemaleClipsId = "angler/anglerka_v01_anim";
 
         /// <summary>
-        /// The V0.7 cast (the Meshy round's meshy/cast-v07, build v07b: the hips lead, the body by the cast's power) as a
-        /// second set of the cast's clips beside V0.5's, on the same skeleton (the man only); hold_idle, reel_loop and the
-        /// fight stay V0.5's. The game's logic is the same for both: the clip gives the body's and the arms' pose only.
-        /// </summary>
-        public const string CastV07ClipsId = "angler/angler_anim_v07";
-        private static readonly string[] CastSetClips =
-            { "cast_prep", "cast_overhead_p35", "cast_overhead_p70", "cast_overhead_p100", "cast_side_p70", "bail_close_hand", "bail_close_crank" };
-        private const string V07Suffix = "@v07";
-        private static readonly string? CastEnv = System.Environment.GetEnvironmentVariable("FISHSIM_CAST_ANIM");
-
-        /// <summary>Which cast plays: FISHSIM_CAST_ANIM=v05|v07, else Settings.CastAnimV07 (Meshy v07 by default).</summary>
-        public static bool WantCastV07 => CastEnv is { Length: > 0 } e ? e != "v05" : Settings.CastAnimV07;
-
-        /// <summary>
         /// The female angler (anglerka_v05: her own skeleton, 11 cm shorter, and her own clips solved on it) in place of the
         /// man for every factory angler: FISHSIM_ANGLER_BODY=anglerka, else PlayerPrefs "angler_body" = "anglerka"; the man
         /// when her files are missing. Read once.
@@ -90,9 +76,7 @@ namespace FishingSim.Game
         public static string NpcRodId => FactoryGear ? FactoryRodId : MeshyRodId;
 
         /// <summary>What the factory anglers load (GameRoot.ModelsFor through Anglers.ModelIds, MakeArms).</summary>
-        public static string[] ModelIds => Female || !File.Exists(ModelLibrary.FileOf(CastV07ClipsId))
-            ? new[] { BodyId, ClipsId, ReelId, NpcRodId }
-            : new[] { BodyId, ClipsId, ReelId, NpcRodId, CastV07ClipsId };
+        public static string[] ModelIds => new[] { BodyId, ClipsId, ReelId, NpcRodId };
 
         /// <summary>Both bodies with their clips are there (the anglers by the water wear either: Anglers, 0.22.3).</summary>
         public static bool BothBodies => Wanted && File.Exists(ModelLibrary.FileOf(MaleBodyId)) && File.Exists(ModelLibrary.FileOf(MaleClipsId))
@@ -665,15 +649,9 @@ namespace FishingSim.Game
                 state.weight = 0f;
                 state.enabled = false;
                 var c = new ClipInfo { Name = clip.name, State = state, Length = clip.length };
-                ReadFacts(c, info?[clip.name] as JObject);
-                motion._clips[clip.name] = c;
-                motion._all.Add(c);
-            }
-            static void ReadFacts(ClipInfo c, JObject? j)
-            {
-                if (j != null)
+                if (info?[clip.name] is JObject j)
                 {
-                    c.Length = j.Value<float?>("length") ?? c.Length;
+                    c.Length = j.Value<float?>("length") ?? clip.length;
                     c.Loop = j.Value<bool?>("loop") ?? false;
                     float turns = j.Value<float?>("crank_turns_total") ?? 0f;
                     c.TurnsPerSecond = c.Length > 0f ? turns / c.Length : 0f;
@@ -690,6 +668,8 @@ namespace FishingSim.Game
                             if ((float)pitch[i] > best) { best = (float)pitch[i]; c.PumpTop = i / fps; }
                     }
                 }
+                motion._clips[clip.name] = c;
+                motion._all.Add(c);
             }
             // the rest clips' still copies: the hold and the fight's hold stand on one frame (the user on 0.22.1: no
             // trembling at all, the rest poses static)
@@ -708,29 +688,6 @@ namespace FishingSim.Game
                     motion._clips[stillName] = still;
                     motion._all.Add(still);
                 }
-            // the V0.7 cast beside V0.5's (the man's skeleton only): the same names under V07Suffix, swapped in by UseCastSet
-            if (!female && ModelLibrary.Template(CastV07ClipsId) is { } t07 && t07.GetComponentInChildren<Animation>(true) is { } src07)
-            {
-                var info07 = ModelLibrary.Json(CastV07ClipsId) is { } j07 ? JObject.Parse(j07)["clips"] as JObject : null;
-                foreach (AnimationState s in src07)
-                {
-                    if (s.clip == null || System.Array.IndexOf(CastSetClips, s.clip.name) < 0 || !motion._clips.TryGetValue(s.clip.name, out var v05))
-                        continue;
-                    string n = s.clip.name + V07Suffix;
-                    motion._anim.AddClip(s.clip, n);
-                    var st = motion._anim[n];
-                    st.speed = 0f;
-                    st.wrapMode = WrapMode.ClampForever;
-                    st.blendMode = AnimationBlendMode.Blend;
-                    st.weight = 0f;
-                    st.enabled = false;
-                    var c = new ClipInfo { Name = n, State = st, Length = s.clip.length };
-                    ReadFacts(c, info07?[s.clip.name] as JObject);
-                    motion._castSets[s.clip.name] = (v05, c);
-                    motion._all.Add(c);
-                }
-                motion.UseCastSet(WantCastV07);
-            }
             if (ModelLibrary.Json(motion.MyReel) is { } reelJson)
             {
                 var r = JObject.Parse(reelJson);
@@ -2134,27 +2091,6 @@ namespace FishingSim.Game
         }
 
         private ClipInfo? Clip(string name) => _clips.TryGetValue(name, out var c) ? c : null;
-
-        private readonly Dictionary<string, (ClipInfo V05, ClipInfo V07)> _castSets = new();
-        private bool _castV07;
-
-        /// <summary>The V0.7 cast's clips are the ones played (Settings.CastAnimV07 / FISHSIM_CAST_ANIM).</summary>
-        public bool CastV07 => _castV07;
-
-        /// <summary>The cast's clips by their names from V0.7's set or V0.5's (the other set's states stopped).</summary>
-        private void UseCastSet(bool v07)
-        {
-            _castV07 = v07 && _castSets.Count > 0;
-            foreach (var kv in _castSets)
-            {
-                var now = _castV07 ? kv.Value.V07 : kv.Value.V05;
-                var old = _castV07 ? kv.Value.V05 : kv.Value.V07;
-                old.State.weight = 0f;
-                old.State.enabled = false;
-                _clips[kv.Key] = now;
-            }
-            Debug.Log($"ANGLER cast clips: {(_castV07 ? "Meshy v07" : "v05")} ({name})");
-        }
 
         private void Set(int i, ClipInfo? c, float t, float w)
         {
@@ -3582,12 +3518,6 @@ namespace FishingSim.Game
 
         private void Update()
         {
-            // the settings' switch of the cast's clips, taken between casts (never in the middle of one)
-            if (_castSets.Count > 0 && _castV07 != WantCastV07 && _pose is not (Pose.CastPrep or Pose.Cast or Pose.BailCloseCrank))
-            {
-                UseCastSet(!_castV07);
-                MeasureLeftSpeed();
-            }
             bool npc = Auto && Rod == null && !FirstPerson && this != PlayerWorld;
             if (npc)
             {

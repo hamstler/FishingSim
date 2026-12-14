@@ -621,8 +621,6 @@ namespace FishingSim.Game
                 Settings.ReelGlance = !Settings.ReelGlance;
             if (GUI.Button(new Rect(r.x + S(536), by + S(52), S(420), S(42)), "Podgląd spławika: " + (Settings.FloatPreview ? "tak" : "nie"), _button))
                 Settings.FloatPreview = !Settings.FloatPreview;
-            if (GUI.Button(new Rect(r.x, by + S(104), S(520), S(42)), "Animacja rzutu: " + (Settings.CastAnimV07 ? "Meshy v07" : "dotychczasowa"), _button))
-                Settings.CastAnimV07 = !Settings.CastAnimV07;
             string note = _controlsNote.Length > 0 ? _controlsNote
                 : "Kliknij akcję i naciśnij nowy klawisz. Klawisz zajęty przez inną akcję przechodzi na zamianę. Esc i F1 są stałe.";
             GUI.Label(new Rect(r.x + S(276), by - S(2), r.width - S(276), S(50)), note, _small);
