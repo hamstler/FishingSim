@@ -54,6 +54,73 @@
   0.32,
   0.28
  ],
+ "posture": {
+  "targets": {
+   "back_deg": [
+    -3,
+    5
+   ],
+   "upper_max_deg": 10,
+   "neck_max_deg": 12
+  },
+  "status": "(S) the user: \"why is he so hunched?\", then \"yes, straighten him\" (Dostęp, 2026-12-14). Side-view angles of the joints (atan2(dz, dy), + forward): lower back pelvis -> spine_03 within -3..+5 deg (no leaning back from the waist), upper back spine_03 -> neck_01 at most 10 deg forward, neck neck_01 -> Head at most 12 deg; measured in the game's clips (v06r59a) -8 / +26 / +21 in the hold. upright() turns spine_01 and spine_03 after the torso's keys (before the arms: the reach goes to the shoulders, elbows and wrists), look_at() turns neck_01 back and keeps the head's world rotation (the look down becomes a nod). tools/angler_factory/posture.py measures it.",
+  "soft_deg": 2.0,
+  "clips": {
+   "strike": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "fight_hold": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "fight_pump": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "cast_prep": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "cast_overhead_p35": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "cast_overhead_p70": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "cast_overhead_p100": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "cast_side_p70": {
+    "back_deg": [
+     -20,
+     5
+    ]
+   },
+   "land_hand": {
+    "upper_max_deg": 15,
+    "neck_max_deg": 18
+   }
+  },
+  "clips_status": "(S) Dostęp, round 2: leaning back in the strike, the fight and the casts is natural (the hips work), lower back -20..+5 there, only the hunch is straightened; land_hand reaches low for the fish: bending from the hips allowed, upper back <= 15, neck <= 18. soft_deg: soft limits (smooth min/max), not a clamp. Round 1 (hard targets in all 15 clips) added new kinds of QA FAIL in 13 clips; only hold_idle and reel_loop were taken."
+ },
  "torso_share_status": "(W) yaw and lean spread over pelvis, spine_01, spine_02, spine_03",
  "clavicle": {
   "lift": 0.0,
