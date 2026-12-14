@@ -315,6 +315,120 @@ def transfer(X, ref, Fm, hands, B):
     return top, w4, d
 
 
+# ------------------------------------------------------------------ skin
+def grow_skin(X, Fm, seeds, box, crease_deg):
+    """Faces reached from the seed faces over edges that are not a sharp inward fold (the brim and the collar meet the
+    skin in a concave crease; the face's own folds are shallower), inside box(face centres)."""
+    # welded by position: the remesh splits its vertices along the UV seams, and the growth stopped at every seam
+    _, inv = np.unique(np.round(X, 6), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    Xw = np.zeros((inv.max() + 1, 3))
+    Xw[inv] = X
+    tm = trimesh.Trimesh(Xw, inv[Fm], process=False)
+    adj = tm.face_adjacency
+    ang = np.degrees(tm.face_adjacency_angles)
+    convex = tm.face_adjacency_convex
+    ok = convex | (ang < crease_deg)
+    inside = box(tm.triangles_center)
+    import scipy.sparse as sp
+    import scipy.sparse.csgraph as cg
+    e = adj[ok & inside[adj[:, 0]] & inside[adj[:, 1]]]
+    G = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(Fm), len(Fm)))
+    n, lab = cg.connected_components(G, directed=False)
+    keep = np.unique(lab[seeds])
+    return np.isin(lab, keep) & inside
+
+
+def skin_faces(X, Fm, B, crease_deg=50.0):
+    """Per triangle: the hands past the cuffs (skin_mask) and the head's skin grown from the nose and the cheeks
+    (grow_skin): a box by the head's axis gave the narrow bucket hat's brim (r 0.11-0.13 m, as the face's) to the
+    skin and the face's middle to the cloth."""
+    vmask, info = skin_mask(X, B)
+    hands = vmask[Fm].all(1) & (np.abs(X[Fm][:, :, 0]).min(1) > 0.5)
+    C = X[Fm].mean(1)
+    hz = info["head_z"]
+    nose = np.argmax(np.where((np.abs(C[:, 0]) < 0.01) & (C[:, 1] > 1.6) & (C[:, 1] < 1.68), C[:, 2], -9))
+    cheeks = [int(np.argmin(np.linalg.norm(C - [s * 0.05, 1.62, hz + 0.08], axis=1))) for s in (1, -1)]
+    chin = int(np.argmax(np.where((np.abs(C[:, 0]) < 0.01) & (C[:, 1] > 1.55) & (C[:, 1] < 1.6), C[:, 2], -9)))
+    # the brim's rim per sector (the farthest point from the head's axis between 1.62 and 1.78 m): on this fused mesh
+    # the brim meets the forehead without a fold (a 40 deg growth took the hat and the shirt), the skin stays under
+    # the rim's height; the collar: under the jaw, farther than 9.5 cm from the axis
+    r = np.hypot(X[:, 0], X[:, 2] - hz)
+    th = np.arctan2(X[:, 0], X[:, 2] - hz)
+    sec = ((th + np.pi) / (2 * np.pi) * 36).astype(int) % 36
+    rim = np.zeros(36)
+    for k in range(36):
+        sel = np.where((sec == k) & (X[:, 1] > 1.62) & (X[:, 1] < 1.78) & (r < 0.3))[0]
+        rim[k] = X[sel[np.argmax(r[sel])], 1] if len(sel) else 1.7
+    info["rim"] = rim.round(3).tolist()
+
+    def box(c):
+        rc = np.hypot(c[:, 0], c[:, 2] - hz)
+        k = ((np.arctan2(c[:, 0], c[:, 2] - hz) + np.pi) / (2 * np.pi) * 36).astype(int) % 36
+        # the collar: the neck shows down to 1.53 m in the shirt's opening in front (within 30 deg of the face's
+        # direction, 4 cm of the mid-line), elsewhere the collar stands to 1.60 m (a radius cut took the chin)
+        front = (np.abs(np.arctan2(c[:, 0], c[:, 2] - hz)) < np.radians(30)) & (np.abs(c[:, 0]) < 0.04)
+        # the collar rises toward the back: 1.565 m beside the opening, 1.575 at the sides, 1.615 behind
+        side = np.interp(np.degrees(np.abs(np.arctan2(c[:, 0], c[:, 2] - hz))), [30, 90, 180], [1.565, 1.575, 1.615])
+        low = np.where(front, 1.53, side)
+        return (c[:, 1] > low) & (c[:, 1] < rim[k] - 0.006) & (rc < 0.16)
+    head = grow_skin(X, Fm, [nose, chin] + cheeks, box, crease_deg)
+    info["head_faces"] = int(head.sum())
+    return hands | head, info
+
+
+def skin_mask(X, B):
+    """The bare skin by its place on the T-posed, fitted mesh (not by the picture's colours): the hands past the
+    shirt's cuffs and the head under the hat's brim. Returns a bool per vertex and what was found.
+
+    - the cuff: going out along the arm from 6 cm inside the wrist joint, the first 2 mm band whose height is under
+      0.75 of the sleeve's there (the sleeve 8.5 cm, the wrist 5 cm on the V0.4 Meshy model: x = 0.698 m);
+    - the brim: around the head's axis, in 24 sectors, the lowest point farther than 0.13 m from the axis above 1.58 m
+      (the bucket hat's brim falls toward the back: 1.64 m behind, 1.70 m in front); the skin is the head under
+      it, down to the collar (the part of the mesh farther than 7.5 cm from the neck's axis under the jaw is the
+      shirt's collar)."""
+    x, y, z = X[:, 0], X[:, 1], X[:, 2]
+    info = {}
+    skin = np.zeros(len(X), bool)
+    for s, nm in ((1, "l"), (-1, "r")):
+        sx = s * x
+        w = B[f"wrist_{nm}"]
+        band = lambda c: (np.abs(sx - c) < 0.003) & (np.abs(y - B["arm_y"]) < 0.1)
+        ref_h = np.ptp(y[band(w - 0.06)])
+        cuff = None
+        low = []
+        for c in np.arange(w - 0.05, w + 0.05, 0.002):
+            sel = band(c)
+            low.append(sel.sum() > 3 and np.ptp(y[sel]) < 0.75 * ref_h)
+            # four bands in a row (one thin band at a fold of the cuff read as the wrist: 0.667 for 0.698 m)
+            if len(low) >= 4 and all(low[-4:]):
+                cuff = float(c - 0.006)
+                break
+        cuff = cuff if cuff is not None else w
+        info[f"cuff_{nm}"] = cuff
+        skin |= sx > cuff + 0.002
+    # the head's axis: midway between the back of the skull and the face on the mid-line under the nose (a median of
+    # the head's points sat behind it, with the brim hanging at the back)
+    mid = (y > 1.595) & (y < 1.625) & (np.abs(x) < 0.02)
+    hz = float((z[mid].min() + z[mid].max()) / 2)
+    info["head_z"] = hz
+    r = np.hypot(x, z - hz)
+    th = np.arctan2(x, z - hz)
+    sec = ((th + np.pi) / (2 * np.pi) * 24).astype(int) % 24
+    brim = np.full(24, 9.0)
+    for k in range(24):
+        sel = (sec == k) & (r > 0.128) & (y > 1.62) & (r < 0.3)  # the nose's tip is 0.117 from the axis
+        if sel.any():
+            brim[k] = y[sel].min()
+    brim = np.where(brim > 8, np.median(brim[brim < 8]), brim)
+    info["brim"] = brim.round(3).tolist()
+    # under the brim's height and inside it (the brim's underside is at r > 0.118)
+    head = (y < brim[sec] - 0.004) & (y > 1.50) & (r < 0.125)
+    collar = (y < 1.585) & (r > 0.095)
+    skin |= head & ~collar
+    return skin, info
+
+
 # ------------------------------------------------------------------ write
 def write(out, ref, meshy_g, meshy_blob, X, N, UV, Fm, J4, W4, head_share):
     g0 = ref["g"]
@@ -324,6 +438,8 @@ def write(out, ref, meshy_g, meshy_blob, X, N, UV, Fm, J4, W4, head_share):
     hw = np.isin(J4, head_ids) * W4
     tri_head = hw.sum(1)[Fm].mean(1) > head_share
     parts = {"Body": Fm[~tri_head], "HeadMeshy": Fm[tri_head]}
+    tri_skin = SKIN
+    skin_of = {"Body": tri_skin[~tri_head], "HeadMeshy": tri_skin[tri_head]}
 
     bin_ = bytearray()
     views, accs = [], []
@@ -359,6 +475,8 @@ def write(out, ref, meshy_g, meshy_blob, X, N, UV, Fm, J4, W4, head_share):
         textures.append({"source": t["source"]})
     mat = json.loads(json.dumps(meshy_g["materials"][0]))
     mat["name"] = "meshy"
+    mat_skin = json.loads(json.dumps(mat))
+    mat_skin["name"] = "skin"
     samplers = meshy_g.get("samplers", [])
     if samplers:
         for t in textures:
@@ -378,8 +496,12 @@ def write(out, ref, meshy_g, meshy_blob, X, N, UV, Fm, J4, W4, head_share):
             "JOINTS_0": add(J4[used].astype("<u2"), 5123, "VEC4", 34962),
             "WEIGHTS_0": add(W4[used].astype("<f4"), 5126, "VEC4", 34962),
         }
-        ind = add(remap[F].astype("<u4").ravel(), 5125, "SCALAR", 34963)
-        meshes.append({"name": nm, "primitives": [{"attributes": attrs, "indices": ind, "material": 0}]})
+        prims = []
+        for mi, sel in ((0, ~skin_of[nm]), (1, skin_of[nm])):
+            if sel.any():
+                ind = add(remap[F[sel]].astype("<u4").ravel(), 5125, "SCALAR", 34963)
+                prims.append({"attributes": attrs, "indices": ind, "material": mi})
+        meshes.append({"name": nm, "primitives": prims})
 
     W = ref["W"]
     ibm = np.stack([np.linalg.inv(W[j]).T for j in joints]).astype("<f4")
@@ -412,7 +534,7 @@ def write(out, ref, meshy_g, meshy_blob, X, N, UV, Fm, J4, W4, head_share):
     if "skeleton" in g0["skins"][0]:
         skin["skeleton"] = newidx[g0["skins"][0]["skeleton"]]
     gj = {"asset": {"version": "2.0", "generator": "angler_factory/meshy_body.py"}, "scene": 0, "scenes": [scene],
-          "nodes": nodes, "meshes": meshes, "skins": [skin], "materials": [mat], "textures": textures,
+          "nodes": nodes, "meshes": meshes, "skins": [skin], "materials": [mat, mat_skin], "textures": textures,
           "images": images, "accessors": accs, "bufferViews": views, "buffers": [{"byteLength": len(bin_)}]}
     if samplers:
         gj["samplers"] = samplers
@@ -433,6 +555,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--head-share", type=float, default=0.5)
     ap.add_argument("--report", default="")
+    ap.add_argument("--crease", type=float, default=50.0, help="the skin's growth stops at concave folds sharper")
     a = ap.parse_args()
     ref = reference(a.ref)
     mg, mb = load(a.meshy)
@@ -457,8 +580,10 @@ def main():
     J4, W4, dist = transfer(X, ref, Fm, hands, B)
     # normals of the warped mesh
     Nw = trimesh.Trimesh(X, Fm, process=False).vertex_normals
+    global SKIN
+    SKIN, skin_info = skin_faces(X, Fm, B, a.crease)
     parts = write(a.out, ref, mg, mb, X, Nw, UV, Fm, J4, W4, a.head_share)
-    rep = {"meshy": A, "ref": B, "parts": parts, "transfer_dist_mm": {
+    rep = {"meshy": A, "ref": B, "parts": parts, "skin": dict(skin_info, triangles=int(SKIN.sum())), "transfer_dist_mm": {
         "median": float(np.median(dist) * 1000), "p95": float(np.percentile(dist, 95) * 1000),
         "max": float(dist.max() * 1000)}}
     print(json.dumps(rep, indent=1))
