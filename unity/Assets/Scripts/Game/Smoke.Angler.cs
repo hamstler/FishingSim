@@ -868,6 +868,7 @@ namespace FishingSim.Game
             public float ElbowSwing, FlexSwing, DevSwing, BackTilt, Drift, Lowest = 9f, Clavicle, RawDev, ReachSwing;
             private float _rLo, _rHi, _dtSum, _useAcross, _useUp;
             private int _n;
+            private readonly System.Text.StringBuilder _turnFrames = new();
             public int Frames, Stretches, LongFrames;
             // the pose's crossfades into and out of reeling (FightHold <-> Reel), measured apart (Dostęp's (a)): the elbow
             // smooth, at most TransitionSpeed deg/s and never turning back through the fade
@@ -883,6 +884,8 @@ namespace FishingSim.Game
             {
                 bool longFrame = Time.deltaTime > 0.05f;
                 NoteTransition(m, longFrame);
+                NoteEntry(m, longFrame);
+                NoteCrankPath(m);
                 // a turn counts only in the settled reeling pose (no crossfade in it) and without the screenshots' long
                 // frames (110-120 ms: the crank went 50 deg in one): a long frame still turns the crank but is left out of
                 // the turn's figures, and counted
@@ -904,6 +907,7 @@ namespace FishingSim.Game
                     _n = 0;
                     _dtSum = 0f;
                     _useAcross = _useUp = 0f;
+                    _turnFrames.Clear();
                 }
                 if (longFrame)
                 {
@@ -915,6 +919,8 @@ namespace FishingSim.Game
                 Frames++;
                 _n++;
                 _dtSum += Time.deltaTime;
+                if (_turnFrames.Length < 8000)
+                    _turnFrames.Append($"\n  phase {m.CrankPhase:0} elbow {m.LeftElbowBend:0.0} wrist {fl:0.0}/{dv:0.0} dt {Time.deltaTime * 1000f:0} ms {m.RestInfo}");
                 _useAcross = Mathf.Max(_useAcross, m.ClavicleUse.x);
                 _useUp = Mathf.Max(_useUp, m.ClavicleUse.y);
                 Clavicle = Mathf.Max(Clavicle, m.ClavicleShift.magnitude);
@@ -948,7 +954,8 @@ namespace FishingSim.Game
                     // each turn on its own (the spread between runs on the same build: Dostęp on view3 r17/r19/r19b)
                     Debug.Log($"SMOKE crank turn {Name} {Stretches}: elbow {_eLo:0.0}..{_eHi:0.0} deg (swing {_eHi - _eLo:0.0}), reach {(_rHi - _rLo) * 1000f:0} mm, " +
                               $"wrist flexion {_fHi - _fLo:0.0} deviation {_dHi - _dLo:0.0} deg, {_n} frames, {(_n > 0 ? _dtSum / _n * 1000f : 0f):0.0} ms a frame, " +
-                              $"clavicle room used across {_useAcross * 100f:0} % up/down {_useUp * 100f:0} %");
+                              $"clavicle room used across {_useAcross * 100f:0} % up/down {_useUp * 100f:0} %" +
+                              (_eHi - _eLo > 5f || _fHi - _fLo > 5f || _dHi - _dLo > 5f ? _turnFrames.ToString() : ""));
                     ReachSwing = Mathf.Max(ReachSwing, _rHi - _rLo);
                     FlexSwing = Mathf.Max(FlexSwing, _fHi - _fLo);
                     DevSwing = Mathf.Max(DevSwing, _dHi - _dLo);
@@ -958,7 +965,10 @@ namespace FishingSim.Game
 
             private void NoteTransition(AnglerMotion m, bool longFrame)
             {
-                bool fading = m.Current is AnglerMotion.Pose.Reel or AnglerMotion.Pose.FightHold && m.PoseFade > 0.001f && m.LeftOnKnob;
+                // (only between holding the fight and reeling, Dostęp's (a); the hand's way from the rest onto the knob is
+                // the rest's own)
+                bool fading = m.Current is AnglerMotion.Pose.Reel or AnglerMotion.Pose.FightHold
+                              && m.PreviousPose is AnglerMotion.Pose.Reel or AnglerMotion.Pose.FightHold && m.PoseFade > 0.001f && m.LeftOnKnob;
                 float e = m.LeftElbowBend;
                 if (!fading)
                 {
@@ -1002,13 +1012,140 @@ namespace FishingSim.Game
                 _tLast = e;
             }
 
+            // the left hand from its rest onto the knob as the reeling starts (Hold -> Reel: Dostęp, seen at every retrieve):
+            // the elbow and the wrist at most TransitionSpeed deg/s, the elbow never turning back, the hand on the rod at
+            // most EntryStep a 0.05 s (6 cm), until the pose has settled with the hand on the knob (at most 1.5 s)
+            private const float EntryStep = 0.06f;
+            private bool _eIn;
+            private float _eT, _eLast, _eExt, _eDir, _eElbow, _eWrist, _eHand;
+            private (float F, float D) _eWristLast;
+            private Vector3 _eHandLast;
+            private int _eBacks;
+            private readonly System.Text.StringBuilder _eFrames = new();
+            public int Entries, EntryReversals;
+            public float EntryElbow, EntryWrist, EntryHand;
+
+            private void NoteEntry(AnglerMotion m, bool longFrame)
+            {
+                bool start = m.Current == AnglerMotion.Pose.Reel && m.PreviousPose == AnglerMotion.Pose.Hold && m.PoseFade > 0.9f;
+                if (!_eIn)
+                {
+                    if (!start)
+                        return;
+                    _eIn = true;
+                    _eT = 0f;
+                    _eLast = _eExt = m.LeftElbowBend;
+                    _eDir = 0f;
+                    _eBacks = 0;
+                    _eElbow = _eWrist = _eHand = 0f;
+                    _eWristLast = (m.LeftWrist.Flex, m.LeftWrist.Dev);
+                    _eHandLast = m.LeftHandOnRod;
+                    _eFrames.Clear();
+                    return;
+                }
+                float dt = Time.deltaTime;
+                _eT += dt;
+                float e = m.LeftElbowBend;
+                var w = m.LeftWrist;
+                var h = m.LeftHandOnRod;
+                if (!longFrame && dt > 1e-4f)
+                {
+                    _eElbow = Mathf.Max(_eElbow, Mathf.Abs(e - _eLast) / dt);
+                    _eWrist = Mathf.Max(_eWrist, Mathf.Max(Mathf.Abs(w.Flex - _eWristLast.F), Mathf.Abs(w.Dev - _eWristLast.D)) / dt);
+                    _eHand = Mathf.Max(_eHand, Vector3.Distance(h, _eHandLast) / dt * 0.05f);
+                }
+                if (_eFrames.Length < 6000)
+                    _eFrames.Append($"\n  elbow {e:0.0} wrist {w.Flex:0}/{w.Dev:0} hand {h * 1000f} dt {dt * 1000f:0} ms {m.RestInfo}");
+                if (_eDir == 0f)
+                {
+                    if (Mathf.Abs(e - _eExt) > TransitionBack)
+                    {
+                        _eDir = Mathf.Sign(e - _eExt);
+                        _eExt = e;
+                    }
+                }
+                else if ((e - _eExt) * _eDir > 0f)
+                    _eExt = e;
+                else if (Mathf.Abs(e - _eExt) > TransitionBack)
+                {
+                    _eBacks++;
+                    _eDir = -_eDir;
+                    _eExt = e;
+                }
+                _eLast = e;
+                _eWristLast = (w.Flex, w.Dev);
+                _eHandLast = h;
+                bool settled = m.Current == AnglerMotion.Pose.Reel && m.PoseFade <= 0.001f && m.LeftOnKnob;
+                if (settled || _eT > 1.5f || m.Current != AnglerMotion.Pose.Reel)
+                {
+                    _eIn = false;
+                    Entries++;
+                    EntryElbow = Mathf.Max(EntryElbow, _eElbow);
+                    EntryWrist = Mathf.Max(EntryWrist, _eWrist);
+                    EntryHand = Mathf.Max(EntryHand, _eHand);
+                    EntryReversals += _eBacks;
+                    bool bad = _eElbow > TransitionSpeed || _eWrist > TransitionSpeed || _eHand > EntryStep || _eBacks > 0;
+                    Debug.Log($"SMOKE crank entry {Name} {Entries} Hold into Reel: elbow at most {_eElbow:0} deg/s, wrist {_eWrist:0} deg/s, the hand on the rod " +
+                              $"{_eHand * 1000f:0} mm a 0.05 s, elbow turned back {_eBacks} times, {_eT:0.00} s" + (bad ? _eFrames.ToString() : ""));
+                }
+            }
+
+            // the knob's way round (Dostęp): one continuous state of the game, forwards only, turning only while reeling;
+            // every frame with the hand on the knob, crossfades included
+            private float _cpLast = float.NaN, _cpSign, _cpGame;
+            private int _cpFrame = -10;
+            public int CrankBack, CrankJumps, CrankIdleTurns;
+            public float CrankWorstStep;
+            private string _cpWhere = "";
+
+            private void NoteCrankPath(AnglerMotion m)
+            {
+                if (m.KeyKnob == null || m.Rod == null)
+                {
+                    _cpLast = float.NaN;
+                    return;
+                }
+                float ph = m.CrankPhase;
+                bool fresh = Time.frameCount - _cpFrame > 1;
+                _cpFrame = Time.frameCount;
+                float game = m.Rod.CrankAngle * Mathf.Rad2Deg;
+                if (float.IsNaN(_cpLast) || fresh)
+                {
+                    _cpLast = ph;
+                    _cpGame = game;
+                    return;
+                }
+                float d = Mathf.DeltaAngle(_cpLast, ph);
+                float gd = game - _cpGame;
+                _cpLast = ph;
+                _cpGame = game;
+                bool turning = m.Rod.CrankTurning;
+                if (turning && _cpSign == 0f && Mathf.Abs(d) > 1f)
+                    _cpSign = Mathf.Sign(d);
+                // the knob shown moves as far as the game's crank this frame (2 deg of slack for the knob's measurement)
+                float most = Mathf.Abs(gd) + 2f;
+                string at = $"{m.Current} fade {m.PoseFade:0.00} turning {turning}";
+                if (Mathf.Abs(d) > most)
+                {
+                    CrankJumps++;
+                    if (Mathf.Abs(d) > CrankWorstStep) { CrankWorstStep = Mathf.Abs(d); _cpWhere = at; }
+                }
+                else if (_cpSign != 0f && d * _cpSign < -0.5f)
+                {
+                    CrankBack++;
+                    if (Mathf.Abs(d) > CrankWorstStep) { CrankWorstStep = Mathf.Abs(d); _cpWhere = at; }
+                }
+                else if (!turning && Mathf.Abs(d) > 0.5f)
+                    CrankIdleTurns++;
+            }
+
             private void EndTransition(AnglerMotion m)
             {
                 _tIn = false;
                 Transitions++;
                 TransitionMaxSpeed = Mathf.Max(TransitionMaxSpeed, _tSpeed);
                 TransitionReversals += _tBacks;
-                Debug.Log($"SMOKE crank transition {Name} {Transitions} into {m.Current}: elbow at most {_tSpeed:0} deg/s, turned back {_tBacks} times" +
+                Debug.Log($"SMOKE crank transition {Name} {Transitions} {m.PreviousPose} into {m.Current}: elbow at most {_tSpeed:0} deg/s, turned back {_tBacks} times" +
                           (_tSpeed > TransitionSpeed || _tBacks > 0 ? _tFrames.ToString() : ""));
             }
 
@@ -1017,7 +1154,9 @@ namespace FishingSim.Game
                 $"the back of the hand at most {BackTilt:0} deg from the sky, drift on the knob {Drift:0.0} mm, elbow at least {Lowest * 100f:0} cm under the shoulder, " +
                 $"the clavicle carried the shoulder up to {Clavicle * 100f:0.0} cm (the hand left its mean distance by up to {RawDev * 100f:0.0} cm; " +
                 $"after the clavicle the shoulder-to-hand distance still varies {ReachSwing * 100f:0.0} cm a turn); {LongFrames} frames over 50 ms left out; " +
-                $"{Transitions} crossfades FightHold/Reel, the elbow at most {TransitionMaxSpeed:0} deg/s, turned back {TransitionReversals} times";
+                $"{Transitions} crossfades FightHold/Reel, the elbow at most {TransitionMaxSpeed:0} deg/s, turned back {TransitionReversals} times; " +
+                $"the knob: {CrankJumps} jumps, {CrankBack} steps back, {CrankIdleTurns} frames turning without reeling (worst step {CrankWorstStep:0} deg, {_cpWhere}); " +
+                $"{Entries} entries from the rest onto the knob, the elbow at most {EntryElbow:0} deg/s, the wrist {EntryWrist:0} deg/s, the hand {EntryHand * 1000f:0} mm a 0.05 s, turned back {EntryReversals} times";
 
             public string? Failure()
             {
@@ -1027,6 +1166,11 @@ namespace FishingSim.Game
                 if (BackTilt > 20f) return $"{Name}: the back of the hand {BackTilt:0} deg from the sky (goal 20)";
                 if (Drift > 1f) return $"{Name}: the hand drifts {Drift:0.0} mm on the knob (goal 1)";
                 if (TransitionMaxSpeed > TransitionSpeed) return $"{Name}: the elbow moves {TransitionMaxSpeed:0} deg/s through the crossfade FightHold/Reel (goal {TransitionSpeed:0})";
+                if (CrankJumps > 0 || CrankBack > 0) return $"{Name}: the knob jumped {CrankJumps} times and went back {CrankBack} times (worst {CrankWorstStep:0} deg in a frame, {_cpWhere}; goal: forwards and continuous)";
+                if (CrankIdleTurns > 0) return $"{Name}: the knob turned in {CrankIdleTurns} frames while the player did not reel (goal 0)";
+                if (EntryElbow > TransitionSpeed || EntryWrist > TransitionSpeed) return $"{Name}: from the rest onto the knob the elbow {EntryElbow:0} / the wrist {EntryWrist:0} deg/s (goal {TransitionSpeed:0})";
+                if (EntryHand > EntryStep) return $"{Name}: from the rest onto the knob the hand moves {EntryHand * 1000f:0} mm in 0.05 s (goal {EntryStep * 1000f:0})";
+                if (EntryReversals > 0) return $"{Name}: from the rest onto the knob the elbow turns back {EntryReversals} times (goal 0)";
                 if (TransitionReversals > 0) return $"{Name}: the elbow turns back {TransitionReversals} times through the crossfades FightHold/Reel (goal 0)";
                 return null;
             }

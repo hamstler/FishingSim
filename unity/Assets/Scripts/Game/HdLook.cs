@@ -433,6 +433,9 @@ namespace FishingSim.Game
             if (cam.cullingMask != 0 && cam.cullingMask != 1 << StudioLayer)
                 cam.cullingMask &= ~(1 << Forest.MirrorOnlyLayer);
             hd.allowDynamicResolution = world && Settings.RenderPercent < 100f;
+            // the hair's dithered edges want a resolve over frames (FSCharacter.hlsl)
+            if (world)
+                Shader.SetGlobalFloat("_FSTemporalAA", hd.antialiasing == HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing || hd.allowDynamicResolution ? 1f : 0f);
             hd.allowDeepLearningSuperSampling = true;
             hd.allowFidelityFX2SuperResolution = true;
             hd.deepLearningSuperSamplingUseCustomQualitySettings = true;

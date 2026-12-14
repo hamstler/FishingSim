@@ -90,7 +90,11 @@ namespace FishingSim.Game
             go.transform.SetParent(transform, false);
             var l = go.AddComponent<Light>();
             l.type = LightType.Directional;
-            HdLook.Light(l);
+            var hd = HdLook.Light(l);
+            // the screen-space contact shadows (HdLook.Contact, by the Contact shadows setting) were never asked for by a
+            // light, so none were drawn: the eye sockets, under the nose and the lips lay flat in the noon sun
+            hd.useContactShadow.useOverride = true;
+            hd.useContactShadow.@override = shadows != LightShadows.None;
             l.lightUnit = LightUnit.Lux;
             l.intensity = intensity;
             l.shadows = shadows;

@@ -206,6 +206,15 @@ namespace FishingSim.Game
         // the pose now and the one fading out
         private Pose _pose = Pose.Hold;
         private float _t, _fade, _fadeTime = 0.25f;
+
+        /// <summary>The crossfade between holding the fight and reeling (s).</summary>
+        private const float CrankFade = 0.4f;
+
+        /// <summary>The left wrist in the rod's frame (the game's rod in first person, the clip's on the world body; m).</summary>
+        public Vector3 LeftHandOnRod => _left != null && (FirstPerson ? Rod?.Frame : _clipRod) is { } f ? f.InverseTransformPoint(_left.Hand.position) : Vector3.zero;
+
+        /// <summary>The pose before the current one (what the crossfade comes from).</summary>
+        public Pose PreviousPose { get; private set; }
         private readonly ClipInfo?[] _cur = new ClipInfo?[3], _prev = new ClipInfo?[3];
         private readonly float[] _curT = new float[3], _curW = new float[3], _prevT = new float[3], _prevW = new float[3];
         private int _curN, _prevN;
@@ -952,6 +961,82 @@ namespace FishingSim.Game
         }
 
         private static readonly Dictionary<string, Material> Mats = new();
+        private static readonly Dictionary<Texture, Texture> Bled = new();
+
+        /// <summary>
+        /// The strands' picture with their colour carried into the see-through texels around them (the factory leaves
+        /// those near black, 0.1 against the strands' 0.31/0.25/0.2: every smaller mip mixed the black in and the hair and
+        /// brows read black at any distance, Dostęp 2026-12-14). Each see-through texel takes the colour of the strands
+        /// nearest it (the finest level of an alpha-weighted pyramid that has any), its alpha kept; mipmapped and
+        /// block-compressed again. Once per picture.
+        /// </summary>
+        private static Texture StrandColourBled(Texture src)
+        {
+            if (Bled.TryGetValue(src, out var done) && done != null)
+                return done;
+            int w = src.width, h = src.height;
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var was = RenderTexture.active;
+            Graphics.Blit(src, rt);
+            RenderTexture.active = rt;
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, true, false) { name = src.name + "_bled" };
+            t.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+            RenderTexture.active = was;
+            RenderTexture.ReleaseTemporary(rt);
+            var px = t.GetPixels32();
+            // the pyramid of alpha-weighted colour (rgb * a, a) down to 1x1
+            var levels = new List<(Vector4[] V, int W, int H)>();
+            var l0 = new Vector4[w * h];
+            for (int i = 0; i < px.Length; i++)
+            {
+                float a = px[i].a / 255f;
+                l0[i] = new Vector4(px[i].r * a, px[i].g * a, px[i].b * a, a);
+            }
+            levels.Add((l0, w, h));
+            while (levels[^1].W > 1 || levels[^1].H > 1)
+            {
+                var (pv, pw, ph) = levels[^1];
+                int nw = Mathf.Max(1, pw / 2), nh = Mathf.Max(1, ph / 2);
+                var nv = new Vector4[nw * nh];
+                for (int y = 0; y < nh; y++)
+                    for (int x = 0; x < nw; x++)
+                    {
+                        Vector4 sum = default;
+                        for (int dy = 0; dy < 2; dy++)
+                            for (int dx = 0; dx < 2; dx++)
+                                sum += pv[Mathf.Min(2 * y + dy, ph - 1) * pw + Mathf.Min(2 * x + dx, pw - 1)];
+                        nv[y * nw + x] = sum * 0.25f;
+                    }
+                levels.Add((nv, nw, nh));
+            }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (px[i].a >= 128)
+                        continue;
+                    for (int k = 1; k < levels.Count; k++)
+                    {
+                        var (lv, lw, lh) = levels[k];
+                        var v = lv[Mathf.Min(y >> k, lh - 1) * lw + Mathf.Min(x >> k, lw - 1)];
+                        if (v.w > 0.02f)
+                        {
+                            px[i] = new Color32((byte)Mathf.Clamp(v.x / v.w, 0f, 255f), (byte)Mathf.Clamp(v.y / v.w, 0f, 255f),
+                                (byte)Mathf.Clamp(v.z / v.w, 0f, 255f), px[i].a);
+                            break;
+                        }
+                    }
+                }
+            t.SetPixels32(px);
+            t.Apply(true, false);
+            t.Compress(true);
+            t.Apply(false, true);
+            t.wrapMode = src.wrapMode;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = Mathf.Max(src.anisoLevel, 4);
+            Bled[src] = t;
+            return t;
+        }
 
         private static Material? MaterialFor(Material src)
         {
@@ -998,6 +1083,8 @@ namespace FishingSim.Game
             if (s == null)
                 return src;
             var m = new Material(s) { name = "angler/" + slot };
+            if (albedo != null && shader == "FS/Hair")
+                albedo = StrandColourBled(albedo);
             if (albedo != null)
                 m.SetTexture("_MainTex", albedo);
             if (normal != null && m.HasProperty("_BumpMap"))
@@ -1018,16 +1105,18 @@ namespace FishingSim.Game
                     m.SetFloat("_Thickness", 0.35f);
                     break;
                 case "FS/Eye":
-                    m.SetFloat("_Smooth", 0.9f);
+                    // the hard glassy gloss is the cornea's and the tear film's, not the iris's and the sclera's (the
+                    // Solver, 2026-12-14: the eyes read grey and glassy at 0.9)
+                    m.SetFloat("_Smooth", 0.75f);
                     m.SetVector("_Iris", _iris);
                     m.SetFloat("_IrisRadius", _irisRadius);
                     // the model's own cornea and recessed iris: the depth is in the geometry, the rim painted
                     m.SetFloat("_IrisDepth", _ownCornea ? 0f : 0.0025f);
-                    m.SetFloat("_Limbal", _ownCornea ? 0.15f : 0.45f);
+                    m.SetFloat("_Limbal", _ownCornea ? 0.3f : 0.45f);   // the iris's dark rim seen from a metre
                     break;
                 case "FS/Cornea":
                     m.SetFloat("_Smooth", 0.97f);
-                    m.SetFloat("_Alpha", 0.06f);
+                    m.SetFloat("_Alpha", 0.03f);   // the sky's reflection greyed the hazel iris at 0.06
                     break;
                 case "FS/Hair":
                     m.SetFloat("_Smooth", slot == "hair" ? _hairSmooth : 0.35f);
@@ -1916,6 +2005,11 @@ namespace FishingSim.Game
             System.Array.Copy(_curT, _prevT, 3);
             System.Array.Copy(_curW, _prevW, 3);
             _prevN = _curN;
+            // between holding the fight and reeling the crossfade takes CrankFade: in 0.25 s the elbow went 23 deg at up
+            // to 130 deg/s (Dostęp's rule for these crossfades: at most 120 deg/s, view3 r26)
+            if (fade > 0f && (_pose, pose) is (Pose.FightHold, Pose.Reel) or (Pose.Reel, Pose.FightHold))
+                fade = Mathf.Max(fade, CrankFade);
+            PreviousPose = _pose;
             _fadeTime = fade;
             _fade = fade > 0f ? 1f : 0f;
             _pose = pose;
@@ -3569,18 +3663,28 @@ namespace FishingSim.Game
                 float d = Vector3.Distance(clipWrist, clipKnob);
                 // on the knob (as close as while cranking): the game's knob plus the clip's offset; away from it the frame map
                 float onKnob = Latched(1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d)));
+                // the hand holding the knob keeps it while the player reels (r29: at the end of the rest-to-reel crossfade
+                // the clip's hand stood 9 cm off the clip's knob for a frame and the hand let go and jumped 35 mm)
+                if (_leftHeldKnob && _pose == Pose.Reel && Rod.CrankTurning)
+                    onKnob = 1f;
+                _leftHeldKnob = onKnob > 0.99f;
                 var wrist = Vector3.Lerp(Map(clipWrist), gameKnob + turn * (clipWrist - clipKnob), onKnob);
                 var rot = turn * _left.Hand.rotation;
                 (wrist, rot) = Steady(ref _restLeft, g, gameKnob, wrist, rot, AtRest && onKnob > 0.99f, Mathf.Min(Time.deltaTime, 0.1f));
                 bool leftSettled = _restLeft.Held && _restLeft.Blend >= 1f && AtRest && onKnob > 0.99f && _restFor > 0.6f;
                 if (!leftSettled || Mathf.Abs(Rod.CrankAngle - _leftKeptCrank) > 1e-4f)
+                {
+                    if (_leftKept)
+                        _leftReleased = 0f;
                     _leftKept = false;
+                }
                 if (_leftKept && _left.Upper.parent is { } keptClavicle)
                 {
                     keptClavicle.localRotation = _leftKeptClavicle;
                     _clavicleAfter = _leftKeptClavicle;
                     Reach(_left, g.TransformPoint(_leftKeptWrist), g.rotation * _leftKeptTurn, g.TransformPoint(_leftKeptElbow));
                     RestoreFingers(_left, _leftKeptFingers);
+                    _leftKeptHand = _left.Hand.localRotation;
                     _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                     LeftWrist = WristAngles(_left);
                     LeftOnKnob = true;
@@ -3601,6 +3705,13 @@ namespace FishingSim.Game
                 // turn and the wrist bent 123 deg (smoke i); it is held within WristShare of its range
                 ShoulderOnCrank(_left, gameKnob, Rod.CrankPivot != null ? Rod.CrankPivot.position : null, Rod.CrankPivot != null ? Rod.CrankPivot.right : default);
                 EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
+                // out of the kept rest the hand turns from the kept pose to the solved one (r29: 13 deg in the first frame)
+                if (_leftReleased < ReleaseEase)
+                {
+                    _leftReleased += Mathf.Min(Time.deltaTime, 0.1f);
+                    _left.Hand.localRotation = Quaternion.Slerp(_leftKeptHand, _left.Hand.localRotation,
+                        Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_leftReleased / ReleaseEase)));
+                }
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                 LeftWrist = WristAngles(_left);
                 LeftOnKnob = onKnob > 0.99f;
@@ -3614,6 +3725,7 @@ namespace FishingSim.Game
                     _leftKeptClavicle = clavicleNow.localRotation;
                     _leftKeptCrank = Rod.CrankAngle;
                     KeepFingers(_left, _leftKeptFingers);
+                    _leftKeptHand = _left.Hand.localRotation;
                     _leftKept = true;
                 }
                 BailReach(Rod.ReelModelRoot, g);
@@ -3631,6 +3743,10 @@ namespace FishingSim.Game
             }
         }
 
+        private bool _leftHeldKnob;
+        private float _leftReleased = 1f;
+        private Quaternion _leftKeptHand = Quaternion.identity;
+        private const float ReleaseEase = 0.15f;
         private Player? _player;
         private Transform? _spine1;
         private bool _spineLooked;
@@ -3937,6 +4053,63 @@ namespace FishingSim.Game
             return same;
         }
 
+        /// <summary>
+        /// The crank is the game's state, not the clips' (Dostęp, 2026-12-14: it turns only while the player reels and
+        /// always forwards; the hand follows the knob where it really is, the clips give only the arm's pose round it):
+        /// the player's world body sets its clip's crank to the game reel's crank, turned with its rod (the same model and
+        /// axis); bodies without the game's rod (the anglers by the water) keep their clips' crank, steadied.
+        /// </summary>
+        private void DriveClipCrank(float dt)
+        {
+            if (this == PlayerWorld && Rod != null && Rod.CrankPivot is { } gc && Rod.Frame is { } g && _clipCrank != _clipRod)
+            {
+                var rot = _clipRod.rotation * Quaternion.Inverse(g.rotation) * gc.rotation;
+                // (only when it turns about the same axis: another reel model would put the knob elsewhere)
+                if (Vector3.Angle(rot * Vector3.right, _clipCrank.right) < 20f)
+                {
+                    _clipCrank.rotation = rot;
+                    _crankShownSet = false;
+                    return;
+                }
+            }
+            SteadyClipCrank(dt);
+        }
+
+        /// <summary>
+        /// The clips' crank kept turning smoothly through a crossfade (view3 r28: from the fight's hold or the rest into
+        /// reeling the two clips' crank angles were blended, and where they lay half a turn apart the blend swung the knob
+        /// round the short way in one frame: the hand on it jumped 80 mm, the elbow 6 deg, 500 deg/s). The crank's angle
+        /// about its own axis (measured against the reel) moves at most CrankStepMax a second; the clip's own angle is
+        /// caught up at that pace.
+        /// </summary>
+        private void SteadyClipCrank(float dt)
+        {
+            if (_clipCrank == _clipRod || _clipCrank.parent is not { } reel)
+                return;
+            var axis = _clipCrank.right;
+            var refDir = Vector3.ProjectOnPlane(reel.up, axis);
+            if (refDir.sqrMagnitude < 1e-6f)
+                refDir = Vector3.ProjectOnPlane(reel.forward, axis);
+            float phi = Vector3.SignedAngle(refDir, Vector3.ProjectOnPlane(_clipCrank.up, axis), axis);
+            if (!_crankShownSet || Time.frameCount - _crankShownFrame > 2)
+            {
+                _crankShown = phi;
+                _crankShownSet = true;
+            }
+            else
+                _crankShown += Mathf.Clamp(Mathf.DeltaAngle(_crankShown, phi), -CrankStepMax * dt, CrankStepMax * dt);
+            _crankShownFrame = Time.frameCount;
+            float off = Mathf.DeltaAngle(phi, _crankShown);
+            if (Mathf.Abs(off) > 0.01f)
+                _clipCrank.rotation = Quaternion.AngleAxis(off, axis) * _clipCrank.rotation;
+        }
+
+        /// <summary>The fastest the clips' crank turns (deg/s): the reeling clip's own 2-3 turns a second and more.</summary>
+        private const float CrankStepMax = 1440f;
+        private float _crankShown;
+        private bool _crankShownSet;
+        private int _crankShownFrame = -10;
+
         private void GripNpc()
         {
             if (_right == null || _right.Fingers.Length != 4)
@@ -3949,6 +4122,7 @@ namespace FishingSim.Game
             if (!seen)
                 return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            DriveClipCrank(dt);
             bool cast = _pose is Pose.CastPrep or Pose.Cast;
             _elbowWeight = Mathf.MoveTowards(_elbowWeight, cast ? 0f : 1f, dt * 3f);
             var o = _clipRod.position;
@@ -4356,6 +4530,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
         // the left elbow's turn about the shoulder-wrist line that eases the wrist (deg, follows the best at SwivelSpeed)
         private float _leftSwivel;
         private const float SwivelMax = 90f, SwivelStep = 5f, SwivelSpeed = 240f;
+        private readonly float[] _swivelScore = new float[64];
 
         /// <summary>
         /// The left wrist held in the middle of its range (0.22.3 points 15 and 16: the user's key pinch and "move the whole
@@ -4630,8 +4805,10 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
             if (need > 0f)
             {
                 float best = float.MaxValue;
+                int bestK = -1, k = -1;
                 for (float deg = -SwivelMax; deg <= SwivelMax + 0.01f; deg += SwivelStep)
                 {
+                    _swivelScore[++k] = float.NaN;
                     // the elbow stays low by the body: never lifted to straighten the wrist (the hand's turn on the
                     // knob and the forearm's roll do that)
                     var e = a + Quaternion.AngleAxis(deg, axis) * (elbow0 - a);
@@ -4641,11 +4818,22 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                     Reach(arm, w, r, e);
                     // a small cost on the turn itself: the clip's elbow where the wrist is fine either way
                     float sc = Mathf.Max(RomShare(WristAngles(arm)), WristShare - 0.15f) + 0.0015f * Mathf.Abs(deg);
+                    _swivelScore[k] = sc;
                     if (sc < best)
                     {
                         best = sc;
                         target = deg;
+                        bestK = k;
                     }
+                }
+                // between the steps: the least of a parabola through the best and its neighbours (the 5 deg steps made the
+                // turn, and the wrist with it, jump a step at a time, view3 r26)
+                if (bestK > 0 && bestK < k && !float.IsNaN(_swivelScore[bestK - 1]) && !float.IsNaN(_swivelScore[bestK + 1]))
+                {
+                    float l = _swivelScore[bestK - 1], m = _swivelScore[bestK], r2 = _swivelScore[bestK + 1];
+                    float den = l - 2f * m + r2;
+                    if (den > 1e-7f)
+                        target += Mathf.Clamp(0.5f * (l - r2) / den, -0.5f, 0.5f) * SwivelStep;
                 }
             }
             target *= need;

@@ -72,7 +72,10 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
     // the pits hold a little shade and the sheen breaks up over them; the model's baked occlusion in the creases
     occlusion = (1.0 - 0.08 * near * pores * saturate(0.55 - n1.x)) * mr.r;
     float oil = fc_noise(uv1.xy * 25.0).x * metric + 0.5 * (1.0 - metric);
-    smoothness = saturate(1.0 - mr.g + (oil - 0.5) * 0.1 - 0.05 * near * pores * (1.0 - n2.x));
+    // the T-zone (forehead, nose, the middle of the face: where the factory's map is already glossier, ~0.45 against the
+    // cheeks' 0.55) down to ~0.36: the face read flat and matt at noon (Dostęp 2026-12-14)
+    float rough = mr.g - 0.09 * saturate((0.52 - mr.g) / 0.07) * useMR;
+    smoothness = saturate(1.0 - rough + (oil - 0.5) * 0.1 - 0.05 * near * pores * (1.0 - n2.x));
     // thickness (HDRP: 0 thin, the light passes; 1 thick): the factory's map, or the old guess from the curvature
     float curv = length(fwidth(normalize(normalWS))) / max(length(fwidth(posRWS)), 1e-5);
     float guess = saturate(thicknessIn * (1.0 - saturate(curv * 0.012)));
@@ -83,6 +86,10 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
 }
 
 // ---- FS/Hair (also brows and lashes) ------------------------------------------------------------------------------
+// 1 while the world's camera resolves over frames (TAA, DLSS, FSR 2, TAA Upscale: HdLook.Camera); the strands' edges are
+// then dithered (a coverage threshold hashed per pixel and frame) and the resolve makes them soft, else cut at _Cutoff
+float _FSTemporalAA;
+
 // Cut-out strands; HDRP's anisotropic specular stretched along the strand (the card's U or V by _StrandAxis), a
 // darker root (the alpha's soft edge), the albedo's own normal map where it has one.
 void FSHairFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
@@ -99,13 +106,26 @@ void FSHairFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, flo
     float mip = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy))));
     alpha = saturate(c.a * (1.0 + mip * 0.25));
     clipAt = cutoff;
+#if !(defined(SHADERPASS) && defined(SHADERPASS_SHADOWS) && SHADERPASS == SHADERPASS_SHADOWS)
+    if (_FSTemporalAA > 0.5)
+    {
+        // pixel-sized cells in the picture (the footprint's power of two: steady as the head turns), a new pattern each
+        // frame: the resolve averages a strand's soft edge to its coverage instead of a cut-out silhouette
+        // (Dostęp 2026-12-14: hair and brows read as black paper cut-outs)
+        float raw = 0.5 * log2(max(max(dot(tdx, tdx), dot(tdy, tdy)), 1e-8));
+        float2 cell = floor(texel * exp2(-floor(raw)));
+        float h = frac(fc_hash(cell) + _FrameCount * 0.6180339);
+        clipAt = lerp(0.12, 0.88, h);
+    }
+#endif
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
     tn.xy *= bumpScale;
     normal = fc_toWorld(normalize(float3(tn.xy, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
     // strand-to-strand variation keeps the highlight from being one sheet
     float v = fc_noise(uv0.xy * float2(220.0, 9.0)).x;
     baseColour = c.rgb * (0.85 + 0.3 * v);
-    occlusion = lerp(0.55, 1.0, saturate(alpha * 1.4));
+    // a soft shade towards the roots and the thin ends only (0.55 made the hair and brows near black)
+    occlusion = lerp(0.82, 1.0, saturate(alpha * 1.4));
     smoothness = saturate(smooth + (v - 0.5) * 0.1);
     float3 strand = strandAxis > 0.5 ? bitangentWS : tangentWS;
     tangentOut = normalize(strand - normal * dot(strand, normal) + 1e-5);
