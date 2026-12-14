@@ -238,8 +238,12 @@ namespace FishingSim.Game
                         Forest.Stats = null;
                     }
                 if (presets.Contains(preset) && Environment.GetEnvironmentVariable("FISHSIM_PERF_COMPARE") is { Length: > 0 } compare)
+                {
+                    string? cmpViews = Environment.GetEnvironmentVariable("FISHSIM_PERF_COMPARE_VIEWS");
                     foreach (var view in perfViews)
-                        yield return PerfCompare(preset, compare.Split(','), view.Name, view.At, view.Yaw, view.Pitch, view.Rod);
+                        if (string.IsNullOrEmpty(cmpViews) || cmpViews.Split(',').Contains(view.Name) || cmpViews.Split(',').Contains(Ascii(view.Name)))
+                            yield return PerfCompare(preset, compare.Split(','), view.Name, view.At, view.Yaw, view.Pitch, view.Rod);
+                }
                 if (abPresets.Contains(preset))
                 {
                     string abViews = Environment.GetEnvironmentVariable("FISHSIM_PERF_AB_VIEWS") is { Length: > 0 } av ? av : "woda,ląd";
@@ -575,7 +579,9 @@ namespace FishingSim.Game
             // FISHSIM_PERF_FREEZE=1: the whole world stands (Time.timeScale 0: clouds, waves, grass and leaves, the water's
             // ripples) and the wind is 0, so "a" and "b" are the same frame and differ only by the change
             bool freeze = Environment.GetEnvironmentVariable("FISHSIM_PERF_FREEZE") == "1";
-            float keepTime = Time.timeScale;
+            float keepTime = Time.timeScale, keepWind = Day.Wind, keepSlices = HdLook.FotoSliceShare;
+            // FISHSIM_PERF_UNFROZEN: comparisons run with the world moving (the cascades drawn every other frame show only then)
+            string[] thawed = (Environment.GetEnvironmentVariable("FISHSIM_PERF_UNFROZEN") ?? "").Split(',');
             if (freeze)
             {
                 Day.SetWindForTest(0f);
@@ -610,7 +616,23 @@ namespace FishingSim.Game
                     "ssgisteps" => (() => Reapply(), () => HdLook.Ssgi.maxRaySteps = 32),
                     "aohalf" => (() => Reapply(), () => HdLook.Ao.fullResolution = false),
                     "aosteps" => (() => Reapply(), () => HdLook.Ao.stepCount = 16),
-                    "stagger1" => (() => HdLook.StaggerSecond = false, () => HdLook.StaggerSecond = true),
+                    // round 3: what the land view's frame is made of (upper bounds: the part switched off) and the candidates
+                    "ssroff" => (() => Reapply(), () => HdLook.Ssr.active = false),
+                    "contactoff" => (() => Reapply(), () => HdLook.Contact.enable.Override(false)),
+                    "volfogoff" => (() => Reapply(), () => HdLook.Fog.enableVolumetricFog.Override(false)),
+                    "shforest" => (() => Forest.DebugNoShadows = false, () => Forest.DebugNoShadows = true),
+                    _ when name.StartsWith("shk:") => (() => Forest.DebugNoShadowKey = null, () => Forest.DebugNoShadowKey = name.Substring(4)),
+                    "same2" => (() => Reapply(), () => Reapply()),
+                    // round 3 together: round 2's Fotorealistyczna ("a") and with round 3's three changes ("b")
+                    "final3" => (() => { HdLook.StaggerSecondOverride = false; HdLook.FotoSliceShare = 0.6f; Reapply(); },
+                        () => { HdLook.StaggerSecondOverride = null; HdLook.FotoSliceShare = keepSlices; Reapply(); }),
+                    "fogslices75" => (() => Reapply(), () => FogSlices(0.75f)),
+                    "shpeople" => (() => ShadowsBack(), () => ShadowsOff(r => r.transform.root.name == "People")),
+                    "shprops" => (() => ShadowsBack(), () => ShadowsOff(r => r.transform.root.name is "Village" or "Camp")),
+                    "shterrain" => (() => ShadowsBack(), () => ShadowsOff(r => r.transform.root.name == "World")),
+                    "prepass" => (() => CamFrame(cam, FrameSettingsField.DepthPrepassWithDeferredRendering, null),
+                        () => CamFrame(cam, FrameSettingsField.DepthPrepassWithDeferredRendering, !CamFrameOn(cam, FrameSettingsField.DepthPrepassWithDeferredRendering))),
+                    "stagger1" => (() => HdLook.StaggerSecondOverride = false, () => HdLook.StaggerSecondOverride = true),
                     "lightao" => (() => Reapply(), () => { HdLook.Ao.fullResolution = false; HdLook.Ssgi.maxRaySteps = 32; }),
                     // Fotorealistyczna as 0.22.3 had it (native, the fog's "Both" with every slice, the 2048 mirror) and as now
                     "final" => (() => { HdLook.FotoFogLight = false; WaterLook.MirrorFull = true; Settings.RenderScale = 0; Reapply(); },
@@ -629,6 +651,12 @@ namespace FishingSim.Game
                 };
                 if (change == null)
                     continue;
+                if (freeze)
+                {
+                    bool thaw = thawed.Contains(name);
+                    Day.SetWindForTest(thaw ? keepWind : 0f);
+                    Time.timeScale = thaw ? keepTime : 0f;
+                }
                 for (int pass = 0; pass < 2; pass++)
                 {
                     if (pass == 0)
@@ -641,7 +669,7 @@ namespace FishingSim.Game
                         yield return null;
                     PerfSample s = default;
                     yield return PerfMeasure(120, 10, r => s = r);
-                    string tag = $"cmp_{PerfRes}_{preset}_{Ascii(viewName)}_{name}_{(pass == 0 ? "a" : "b")}";
+                    string tag = $"cmp_{PerfRes}_{preset}_{Ascii(viewName)}_{name.Replace(":", "_").Replace("/", "")}_{(pass == 0 ? "a" : "b")}";
                     yield return new WaitForEndOfFrame();
                     var still = ScreenCapture.CaptureScreenshotAsTexture();
                     SaveFull(still, tag);
@@ -654,10 +682,17 @@ namespace FishingSim.Game
                         SaveFull(shot, $"{tag}_ruch{f}");
                         Destroy(shot);
                     }
+                    if (name == "prepass")
+                        PerfLog($"compare {name} {(pass == 0 ? "old" : "new")}: depth prepass with deferred {CamFrameOn(cam, FrameSettingsField.DepthPrepassWithDeferredRendering)}");
                     PerfLog($"compare {Settings.QualityNames[preset]} / {viewName} {name} {(pass == 0 ? "old" : "new")}: {s}" + (name.StartsWith("dlss") ? "; " + PerfUpscale(cam) : ""));
                 }
                 HdLook.StaggerOverride = keepStagger;
-                HdLook.StaggerSecond = false;
+                HdLook.StaggerSecondOverride = null;
+                Forest.DebugNoShadows = false;
+                Forest.DebugNoShadowKey = null;
+                HdLook.FotoSliceShare = keepSlices;
+                ShadowsBack();
+                CamFrame(cam, FrameSettingsField.DepthPrepassWithDeferredRendering, null);
                 Forest.MirrorLite = true;
                 ProbeRes(probe, null);
                 ProbeFrame(probe, FrameSettingsField.Volumetrics, null);
@@ -694,6 +729,57 @@ namespace FishingSim.Game
             fog.volumeSliceCount.Override(Mathf.Max(16, Mathf.RoundToInt(slices * share)));
             PerfLog($"fog grid: {fog.screenResolutionPercentage.value:0.0} % of the screen, {fog.volumeSliceCount.value} slices (were {slices})");
         }
+
+        private readonly List<(Renderer R, ShadowCastingMode Mode)> _shadowKeep = new();
+
+        /// <summary>Round 3: the renderers chosen stop casting shadows (ShadowsBack restores them).</summary>
+        private void ShadowsOff(Func<Renderer, bool> which)
+        {
+            int n = 0;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                if (r.shadowCastingMode != ShadowCastingMode.Off && which(r))
+                {
+                    _shadowKeep.Add((r, r.shadowCastingMode));
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    n++;
+                }
+            PerfLog($"shadows off on {n} renderers");
+        }
+
+        private void ShadowsBack()
+        {
+            foreach (var (r, mode) in _shadowKeep)
+                if (r != null)
+                    r.shadowCastingMode = mode;
+            _shadowKeep.Clear();
+        }
+
+        private static readonly Dictionary<FrameSettingsField, (bool Custom, bool Overridden, bool On)> _camFrameKeep = new();
+
+        /// <summary>Round 3: a frame setting of the main camera on/off, or back to the game's own (null).</summary>
+        private static void CamFrame(UnityEngine.Camera cam, FrameSettingsField field, bool? on)
+        {
+            if (!cam.TryGetComponent<HDAdditionalCameraData>(out var hd))
+                return;
+            if (!_camFrameKeep.ContainsKey(field))
+            {
+                if (!on.HasValue)
+                    return;
+                _camFrameKeep[field] = (hd.customRenderingSettings, hd.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field],
+                    hd.renderingPathCustomFrameSettings.IsEnabled(field));
+            }
+            var keep = _camFrameKeep[field];
+            var mask = hd.renderingPathCustomFrameSettingsOverrideMask;
+            mask.mask[(uint)field] = on.HasValue || keep.Overridden;
+            hd.renderingPathCustomFrameSettingsOverrideMask = mask;
+            hd.renderingPathCustomFrameSettings.SetEnabled(field, on ?? keep.On);
+            hd.customRenderingSettings = on.HasValue || keep.Custom;
+            if (!on.HasValue)
+                _camFrameKeep.Remove(field);
+        }
+
+        private static bool CamFrameOn(UnityEngine.Camera cam, FrameSettingsField field) =>
+            HDCamera.GetOrCreate(cam).frameSettings.IsEnabled(field);
 
         /// <summary>A frame setting of the lake's mirror on (true), off (false) or back to the game's own (null).</summary>
         private static void ProbeFrame(PlanarReflectionProbe? probe, FrameSettingsField field, bool? on)

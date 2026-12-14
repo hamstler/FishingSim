@@ -162,10 +162,6 @@ namespace FishingSim.Game
         /// <see cref="RedrawShadows"/> asked for it (SnapExposure: a new map, a cut).
         /// FISHSIM_SHADOW_STAGGER=0/1 (and the smoke's A/B) override the quality's choice.
         /// </summary>
-        /// <summary>Experiment (smoke "compare stagger1"): the second cascade too every other frame (odd frames, the third on even
-        /// ones); FISHSIM_SHADOW_STAGGER1=1.</summary>
-        internal static bool StaggerSecond = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER1") == "1";
-
         internal static bool? StaggerOverride = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") switch
         {
             "1" => true,
@@ -174,6 +170,20 @@ namespace FishingSim.Game
         };
 
         internal static bool StaggerCascades => StaggerOverride ?? Settings.Quality >= 4;
+
+        /// <summary>
+        /// Fotorealistyczna (round 3): the second cascade too every other frame (odd frames, the third on even ones); the land
+        /// view -1.0 ms at 2560x1440, the same picture in a frozen A/B while the view turns (smoke perfhd "compare stagger1").
+        /// FISHSIM_SHADOW_STAGGER1=0/1 overrides it.
+        /// </summary>
+        internal static bool? StaggerSecondOverride = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER1") switch
+        {
+            "1" => true,
+            "0" => false,
+            _ => null,
+        };
+
+        internal static bool StaggerSecond => StaggerSecondOverride ?? Settings.Quality >= Settings.MaxQuality;
 
         /// <summary>Jumps since the start (the smoke checks a teleport forces a full redraw).</summary>
         internal static int ShadowRedraws;
@@ -253,9 +263,10 @@ namespace FishingSim.Game
         /// slices along the view (217 -> 130 over the 128 m), the screen grid kept; FISHSIM_FOTO_FOG=old keeps 0.22.3's.</summary>
         internal static bool FotoFogLight = System.Environment.GetEnvironmentVariable("FISHSIM_FOTO_FOG") != "old";
 
-        /// <summary>The share of the slices Fotorealistyczna's fog keeps (the slices along the view: 7-11 ms at 2560x1440 on an
-        /// RTX 3080, the haze the same: Smoke perfhd "compare fogslices").</summary>
-        internal const float FotoSliceShare = 0.6f;
+        /// <summary>The share of the slices Fotorealistyczna's fog keeps (the slices along the view: 217 -> 130 saved 7-11 ms at
+        /// 2560x1440 on an RTX 3080, round 3's 130 -> 98 another 0.3 ms on land; the haze the same in frozen A/Bs: Smoke
+        /// perfhd "compare fogslices", "fogslices75"). FISHSIM_FOTO_FOG_SLICES=130 keeps round 2's.</summary>
+        internal static float FotoSliceShare = System.Environment.GetEnvironmentVariable("FISHSIM_FOTO_FOG_SLICES") == "130" ? 0.6f : 0.45f;
 
         internal static bool FogGridFromScreen = System.Environment.GetEnvironmentVariable("FISHSIM_FOG_GRID") == "screen";
 
