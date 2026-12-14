@@ -239,6 +239,12 @@ namespace FishingSim.Game
                         if (k == 20)
                             Rod.SmokeCharge = false;
                         yield return null;
+                        // measured where the frame is drawn (after every LateUpdate), as its picture: read after the
+                        // Updates only, the first-person rod (placed in Update) had moved on while the hand was the last
+                        // frame's, 100-200 mm a frame through the stroke (leftcast 1p r41-r46: "off the butt" while the
+                        // picture showed the hand on it; the world body's clip rod moves after the reading, so it read true)
+                        if (!EarlyRead)
+                            yield return EndOfFrame;
                         var (wrist, report) = body.LeftInCast(cam);
                         // the hand's own path: in the rod's frame (the reel's foot), the swing's own speed left out (the
                         // butt it holds moves at 2-4 m/s through the stroke); the world's jump is reported beside it
@@ -270,7 +276,11 @@ namespace FishingSim.Game
                             buttFrames++;
                             if (body.CastButtGap > buttWorst) (buttWorst, buttAt) = (body.CastButtGap, at);
                         }
-                        yield return AnglerShot($"leftcast_{view}_{k:000}");
+                        if (EarlyRead)
+                            yield return EndOfFrame;
+                        var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                        SaveFull(shot, $"leftcast_{view}_{k:000}");
+                        Destroy(shot);
                         if (k > 40 && Rod.State == RodState.Waiting && body.Current == AnglerMotion.Pose.Hold && body.LeftOnKnob)
                             break;
                     }

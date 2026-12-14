@@ -960,8 +960,14 @@ namespace FishingSim.Game
                             r.enabled = false;  // a cornea without its graph: FS/Eye's own wet coat does instead
                     }
                 r.sharedMaterials = mats;
+                // FISHSIM_HIDE_MESH=Cornea,Eyes (diagnostics, the face shots): the named meshes left out
+                if (HiddenMeshes.Length > 0 && System.Array.IndexOf(HiddenMeshes, r.gameObject.name) >= 0)
+                    r.enabled = false;
             }
         }
+
+        private static readonly string[] HiddenMeshes = (System.Environment.GetEnvironmentVariable("FISHSIM_HIDE_MESH") ?? "")
+            .Split(',', System.StringSplitOptions.RemoveEmptyEntries);
 
         private static readonly Dictionary<string, Material> Mats = new();
         private static readonly Dictionary<Texture, Texture> Bled = new();
@@ -982,7 +988,13 @@ namespace FishingSim.Game
             if (!BrowMats.TryGetValue(hair, out var m))
             {
                 m = new Material(hair) { name = hair.name + "/brows" };
-                m.SetColor("_Color", new Color(1.45f, 1.35f, 1.22f, 0.85f));
+                // the picture's own colour (v23: the Solver's dark brown hairs; v21's lighter strands took 1.45/1.35/1.22),
+                // the strands a little see-through
+                m.SetColor("_Color", new Color(1f, 1f, 1f, 0.85f));
+                // short hairs lying on the skin shine as little as it does: the hair's long anisotropic highlight drew
+                // white streaks along their tips in the sun (the Solver on r35 with v22, 2026-12-14)
+                m.SetFloat("_Smooth", 0.2f);
+                m.SetFloat("_Aniso", 0f);
                 BrowMats[hair] = m;
             }
             return m;
@@ -2811,8 +2823,13 @@ namespace FishingSim.Game
             float end = _bailMet ? Mathf.Max(at, _bailMetT) + 0.35f : at + 0.5f;
             // the finger rides the wire until the bail has flipped right over (leftcast r22: met at 3 mm, then left behind
             // at 0.45 m/s while the wire swung away, 38 mm off it as the bail counted open)
-            bool flipping = _bailMet && Rod.BailOpenAmount > 0f && Rod.BailOpenAmount < 1f;
-            float w = _pose == Pose.CastPrep && (t >= at - 0.6f && t <= end || flipping) && !(FirstPerson && Rod.BailOpen && !_bailMet) ? 1f : 0f;
+            // ... and from the meeting on: the game reads the touch a frame later and the bail needs two more to swing past
+            // half open, while the clip's hand went on (leftcast r41c: met at 10 mm, 49 mm off as the bail counted open)
+            bool flipping = _bailMet && _pose == Pose.CastPrep && Rod.BailOpenAmount < 1f;
+            // ... and lets go once the bail is right over (leftcast r43: held on after it, the clip's hand went its way and the
+            // carry pulled it back 84 mm in a frame and through the reel's body)
+            bool over = _bailMet && Rod.BailOpenAmount >= 1f;
+            float w = _pose == Pose.CastPrep && !over && (t >= at - 0.6f && t <= end || flipping) && !(FirstPerson && Rod.BailOpen && !_bailMet) ? 1f : 0f;
             float dt = HandDt;
             if (w <= 0f)
             {
@@ -2872,12 +2889,50 @@ namespace FishingSim.Game
             float miss = Vector3.Distance(tip.position, near);
             if (FirstPerson && CastFrameWeight < 0.5f && miss > 0.002f && miss < 0.08f)
                 _bailFix = Vector3.ClampMagnitude(_bailFix + g.InverseTransformVector(near - tip.position) * ((miss - 0.002f) / miss) * 0.7f, 0.06f);
-            if (!_bailMet && Vector3.Distance(tip.position, near) * 1000f <= BailMetMm)
-            {
-                _bailMet = true;
-                _bailMetT = t;
-            }
+            MetBail(tip.position, near);
             LeftWrist = WristAngles(_left);
+        }
+
+        private void MetBail(Vector3 tip, Vector3 near)
+        {
+            if (_bailMet || Rod == null || Vector3.Distance(tip, near) * 1000f > BailMetMm)
+                return;
+            _bailMet = true;
+            _bailMetT = _prepClip;
+            if (BailAuthority)
+                Rod.FingerOnBail();
+        }
+
+        /// <summary>The meeting measured again on the finished left hand (after the wrist's ease and the butt's clearance:
+        /// measured in BailReach only, the finger was 10 mm off the wire in the picture two frames before it counted,
+        /// leftcast r46).</summary>
+        private void MetBailFinal()
+        {
+            if (_bailMet || _pose != Pose.CastPrep || _left == null || _left.Fingers.Length == 0 || _left.Fingers[0].Bones[^1] is not { } tip)
+                return;
+            float best = float.MaxValue;
+            var near = Vector3.zero;
+            var p = tip.position;
+            foreach (var (mf, verts) in _bailMeshes)
+            {
+                if (!mf.gameObject.activeInHierarchy)
+                    continue;
+                var lp = mf.transform.InverseTransformPoint(p);
+                float bl = float.MaxValue;
+                int bi = -1;
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    float d = (verts[v] - lp).sqrMagnitude;
+                    if (d < bl) { bl = d; bi = v; }
+                }
+                if (bi < 0)
+                    continue;
+                var vw = mf.transform.TransformPoint(verts[bi]);
+                float dw = Vector3.Distance(vw, p);
+                if (dw < best) { best = dw; near = vw; }
+            }
+            if (best < float.MaxValue)
+                MetBail(p, near);
         }
 
         /// <summary>The index's tip this near the bail's wire opens it (mm).</summary>
@@ -2899,6 +2954,15 @@ namespace FishingSim.Game
         private const float GlanceMost = 12f, GlanceEase = 0.2f;
         private float _glance;
 
+        /// <summary>The glance's deepening for the right wrist: at most this much more (deg), at most this fast (deg/s), the
+        /// wrist kept above this height in the picture (viewport).</summary>
+        private const float GlanceExtraMost = GlanceLimit - GlanceMost, GlanceExtraRate = 40f, WristLowest = 0.1f;
+
+        /// <summary>The whole glance never deeper than this (deg): it takes the player's camera (Dostęp, 2026-12-14: a hard
+        /// limit; where the right wrist is still under the frame at it, that stays a known issue).</summary>
+        private const float GlanceLimit = 14f;
+        private float _glanceExtra;
+
         /// <summary>
         /// The first person's cast (Dostęp on the first-person bail, 2026-12-14), decided in Update so the rod's own
         /// LateUpdate places the rod and its line in one go (decided after it, the line through the guides missed them by
@@ -2917,8 +2981,20 @@ namespace FishingSim.Game
             // pulled the rod half out of the clip's frame and the left hand lost the butt, leftcast r24)
             bool glance = Settings.ReelGlance && _pose == Pose.CastPrep && Rod.State == RodState.Charging && !Rod.Swinging;
             _glance = Mathf.MoveTowards(_glance, glance ? 1f : 0f, dt / GlanceEase);
+            // the glance deepened as far as the right wrist needs to stay in the picture (view3 r43: at a full charge the
+            // clip's frame holds it just under the bottom edge; lowering the rod's frame instead took the left hand's way
+            // to the bail away from the clip's, leftcast r44: a 271 mm jump); it only deepens through one preparation (up
+            // and down by the wrist's height it hunted 18-26 deg and the rod shook with the camera, leftcast r45)
+            float extraWant = 0f;
+            if (glance && _rightOnGripKnown && Rod.GripRight != null)
+            {
+                var v = _camera.WorldToViewportPoint(Rod.GripRight.TransformPoint(_rightOnGrip));
+                if (v.z > 0f)
+                    extraWant = Mathf.Clamp(_glanceExtra + Mathf.Max(0f, WristLowest - v.y) * _camera.fieldOfView, 0f, GlanceExtraMost);
+            }
+            _glanceExtra = Mathf.MoveTowards(_glanceExtra, glance ? extraWant : 0f, GlanceExtraRate * dt);
             if (_player != null)
-                _player.GlanceDown = GlanceMost * Mathf.SmoothStep(0f, 1f, _glance);
+                _player.GlanceDown = Mathf.Min(GlanceMost * Mathf.SmoothStep(0f, 1f, _glance) + _glanceExtra, GlanceLimit);
             bool castFrame = _pose is Pose.CastPrep or Pose.Cast or Pose.BailCloseCrank
                 || Rod.State is RodState.Charging or RodState.Flying || Rod.BailOpen;
             _castFrameW = Mathf.MoveTowards(_castFrameW, castFrame ? 1f : 0f, dt / CastFrameEase);
@@ -2946,17 +3022,51 @@ namespace FishingSim.Game
             GlanceShown = _player != null ? _player.GlanceDown : 0f;
         }
 
+        /// <summary>This body's left index opens the game's bail: the body the player sees (the first-person body unless the
+        /// player looks through the third-person camera, else the world body). In third person the hidden first-person
+        /// body's hands, framed for a camera that is not drawing, missed the bail and the cast waited with it shut
+        /// (leftcast side r43).</summary>
+        private bool BailAuthority
+        {
+            get
+            {
+                if (FirstPerson)
+                    return !ViewThird;
+                return PlayerFirst == null || !PlayerFirst.isActiveAndEnabled || !PlayerFirst._model.gameObject.activeInHierarchy
+                    || PlayerFirst.ViewThird;
+            }
+        }
+
+        /// <summary>The player looks through the third-person camera (the first-person body is not what is drawn).</summary>
+        private bool ViewThird => _player != null && _player.ThirdPerson;
+
         /// <summary>The look down at the reel this frame (deg).</summary>
         public float GlanceShown { get; private set; }
 
-        /// <summary>The first-person reel inside the picture: the crank's knob within the frame's inner 92 %/88 %.</summary>
+        /// <summary>The first-person reel and right hand inside the picture: the crank's knob and the rod's right grip
+        /// within the frame's inner 92 %/88 % and at least NearestShown from the eye (view3 r41: the right hand out of the
+        /// frame for 1.85 s of the swing and the follow-through, and the reel and the left fist swept past the lens).</summary>
         private bool ReelInView()
         {
             if (_camera == null || Rod == null || Rod.GripLeft == null)
                 return true;
-            var v = _camera.WorldToViewportPoint(Rod.GripLeft.position);
-            return v.z > 0.05f && v.x > 0.04f && v.x < 0.96f && v.y > 0.06f && v.y < 0.94f;
+            // (not the right wrist through the stroke: the rod held back from the clip's frame for it took the left hand
+            // off the butt, 77 mm, and jumped it 114 mm, leftcast r46; the wrist under the frame in the swing is a known
+            // issue)
+            return Shown(Rod.GripLeft.position) && (Rod.GripRight == null || Shown(Rod.GripRight.position));
         }
+
+        private Vector3 _rightOnGrip;
+        private bool _rightOnGripKnown;
+
+        private bool Shown(Vector3 p)
+        {
+            var v = _camera!.WorldToViewportPoint(p);
+            return v.z > NearestShown && v.x > 0.04f && v.x < 0.96f && v.y > 0.06f && v.y < 0.94f;
+        }
+
+        /// <summary>The nearest the first-person reel and grip come to the eye through the cast (m).</summary>
+        private const float NearestShown = 0.25f;
 
         private void CarryLeft(Vector3 off)
         {
@@ -3373,10 +3483,9 @@ namespace FishingSim.Game
             {
                 // the hands for the rod: the bail opens when the left index meets it, the stroke waits for the butt
                 bool prep = _pose == Pose.CastPrep;
-                // the bail opens when the left index meets it (measured on the last frame's hands, BailReach); the
-                // first-person body decides while it is shown, else the world body
-                bool authority = FirstPerson || PlayerFirst == null || !PlayerFirst.isActiveAndEnabled || !PlayerFirst._model.gameObject.activeInHierarchy;
-                bool touched = authority && (prep && _bailMet || _pose == Pose.Cast);
+                // the bail opens when the left index meets it (BailReach tells the rod at once; this keeps it told), by the
+                // body the player sees (BailAuthority)
+                bool touched = BailAuthority && (prep && _bailMet || _pose == Pose.Cast);
                 bool preparing = prep && Rod.State == RodState.Charging && Clip("cast_prep") is { } pc && _prepClip < pc.Length - 0.05f;
                 Rod.NoteHands(touched, preparing);
             }
@@ -3811,7 +3920,14 @@ namespace FishingSim.Game
                 if (!LeftOnKnob)
                     EaseLeftWrist(_left, false);
                 LeftOffButt();
+                MetBailFinal();
             leftDone:;
+            }
+            // where the right wrist sits on the rod's grip, for the next frame's picture limit (ReelInView)
+            if (FirstPerson && _right != null && Rod != null && Rod.GripRight != null)
+            {
+                _rightOnGrip = Rod.GripRight.InverseTransformPoint(_right.Hand.position);
+                _rightOnGripKnown = true;
             }
             Trace();
             if (Time.unscaledTime >= _logAt && SmokeLog)
@@ -4245,6 +4361,7 @@ EaseLeftWrist(_left, on0 > 0.5f && d0 < _leftPinch + LeaveSlack);
                     if (!LeftOnKnob)
                         EaseLeftWrist(_left, false);
                     LeftOffButt();
+                    MetBailFinal();
                     NoteArms();
                 }
                 return;
@@ -4282,6 +4399,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 if (!LeftOnKnob)
                     EaseLeftWrist(_left, false);
                 LeftOffButt();
+                MetBailFinal();
                 NoteArms();
             }
         }

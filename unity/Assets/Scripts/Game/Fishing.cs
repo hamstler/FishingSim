@@ -2268,6 +2268,18 @@ namespace FishingSim.Game
         /// <summary>The angler's hands are still preparing the cast (last frame).</summary>
         public bool HandsPreparing { get; private set; }
 
+        // the index met the bail (FingerOnBail), read in the next frame's Update
+        private bool _fingerOnBail;
+
+        /// <summary>The shown body's left index has met the bail (AnglerMotion.BailReach, in its LateUpdate): the bail
+        /// starts to open in the next frame (through NoteHands it waited three frames, while the clip's hand went on and the
+        /// finger was 49 mm off the wire as the bail counted open, leftcast r45).</summary>
+        public void FingerOnBail()
+        {
+            if (State == RodState.Charging)
+                _fingerOnBail = true;
+        }
+
         /// <summary>A body holding this rod reports its hands each frame (both the first-person and the world body).</summary>
         public void NoteHands(bool bailTouched, bool preparing)
         {
@@ -3383,7 +3395,9 @@ namespace FishingSim.Game
                 _bailManual = false;                                    // the crank flips the bail shut
             // the cast: opened by the left hand's index (the review of 0.22.3: it flipped open by itself 0.1 s into the
             // charge while the hand still held the knob), at the latest when the stroke starts
-            bool open = State == RodState.Charging && (BailTouched || !HandsDriven || _swing >= 0f) || State == RodState.Flying || _bailManual;
+            if (State != RodState.Charging)
+                _fingerOnBail = false;
+            bool open = State == RodState.Charging && (BailTouched || _fingerOnBail || !HandsDriven || _swing >= 0f) || State == RodState.Flying || _bailManual;
             // opened by the finger (about a third of a second), snapped shut by the crank's turn or after the cast
             SetBail(Mathf.MoveTowards(_bailOpen, open ? 1f : 0f, dt * (open ? (_bailManual ? 3.2f : 7f) : 9f)));
             // the drag knob: its full range is 3 turns (angler_anim_v05.json reel.drag_turns_full), tightened clockwise seen from the front

@@ -180,8 +180,15 @@ void FSCorneaFrag_float(float3 normalWS, float4 tint, float smooth, float alphaI
     out float3 baseColour, out float3 normal, out float smoothness, out float alpha)
 {
     baseColour = tint.rgb;
-    normal = normalize(normalWS);
-    smoothness = smooth;
+    float3 n = normalize(normalWS);
+    // the dome's rim seen edge on: the Fresnel there went to 1 and the sky drew a thin bright line along both lids (the
+    // Solver on v22/v23, 2026-12-14, unchanged with the cornea tucked 0.8 mm under them). Where the surface turns away the
+    // normal leans towards the camera (its view axis: the eye is small on the screen), so the reflection is the head-on
+    // 2 % of a wet surface, and it is rougher there
+    float3 toCamera = normalize(UNITY_MATRIX_V[2].xyz);
+    float edge = 1.0 - smoothstep(0.15, 0.5, dot(n, toCamera));
+    normal = normalize(lerp(n, toCamera, 0.85 * edge));
+    smoothness = smooth * lerp(1.0, 0.6, edge);
     alpha = alphaIn;
 }
 

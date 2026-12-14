@@ -14,6 +14,22 @@ namespace FishingSim.Game
     /// </summary>
     public sealed partial class Smoke
     {
+        /// <summary>FISHSIM_SMOKE_EARLY=1: the angler's hands read as before r48, after the frame's Updates and before its
+        /// LateUpdates (the first-person rod already placed, the hands still the last frame's); otherwise where the frame
+        /// is drawn, after every LateUpdate (Dostęp, 2026-12-14: every first-person hand measurement, to compare).</summary>
+        private static readonly bool EarlyRead = Environment.GetEnvironmentVariable("FISHSIM_SMOKE_EARLY") == "1";
+        private static readonly WaitForEndOfFrame EndOfFrame = new();
+
+        /// <summary>The next reading of the hands: the next frame's end, or (EarlyRead) the next frame after its Updates.
+        /// Always one frame on first (a WaitForEndOfFrame yielded at a frame's end came back in that same frame: the
+        /// waits counted each frame twice, r48: the charge at 0.69 after "1.5 s").</summary>
+        private static IEnumerator NextReading()
+        {
+            yield return null;
+            if (!EarlyRead)
+                yield return EndOfFrame;
+        }
+
         private IEnumerator AnglerShots()
         {
             float since = Time.realtimeSinceStartup;
@@ -882,10 +898,10 @@ namespace FishingSim.Game
 
             public void Note(AnglerMotion m, bool cranking)
             {
-                // the smoke reads the bodies before their LateUpdate: what changed since the last reading changed in the
-                // last frame, so its speed is over that frame's time (_dtChange), not this one's
+                // read at the frame's end, what changed since the last reading changed in this frame (its time); read
+                // before the LateUpdates (EarlyRead), it changed in the last frame, so over that frame's time
                 _dtChangeBefore = _dtChange;
-                _dtChange = _dtPrev > 0f ? _dtPrev : Time.deltaTime;
+                _dtChange = !EarlyRead ? Time.deltaTime : _dtPrev > 0f ? _dtPrev : Time.deltaTime;
                 _dtPrev = Time.deltaTime;
                 // a long frame and the one after it (the catch-up) apart: measured on their own (Hitch*: the game's speeds
                 // in deg/s must stay the same through a hitch, Dostęp 2026-12-14) and left out of the steady figures
@@ -1823,7 +1839,7 @@ namespace FishingSim.Game
             IEnumerator Wait(float seconds)
             {
                 float w = 0f;
-                while (w < seconds) { w += Time.deltaTime; yield return null; }
+                while (w < seconds) { w += Time.deltaTime; yield return NextReading(); }
             }
             // in a camera's frame, with a margin (the viewport's 0-1 square, in front of the camera)
             static bool InFrame(Camera cam, Vector3? p, float margin = 0.02f)
@@ -1957,7 +1973,7 @@ namespace FishingSim.Game
             {
                 while (true)
                 {
-                    yield return null;
+                    yield return NextReading();
                     NoteLeft();
                     NoteElbows();
                     if (!wristWatch)
@@ -2042,10 +2058,10 @@ namespace FishingSim.Game
                 while (Rod.State is RodState.Charging or RodState.Flying && w0 < 8f)
                 {
                     // the swing and the follow-through: the right hand stays in the frame
+                    yield return NextReading();
                     if (!InFrame(eye, first.RightHandPoint))
                         rightOut += Time.deltaTime;
                     w0 += Time.deltaTime;
-                    yield return null;
                 }
                 if (rightOut > 0.1f)
                     Fail($"first person in the swing and the follow-through: the right hand out of the frame for {rightOut:0.00} s");
