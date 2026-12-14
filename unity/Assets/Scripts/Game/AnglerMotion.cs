@@ -33,11 +33,11 @@ namespace FishingSim.Game
     [DefaultExecutionOrder(1000)]
     public sealed class AnglerMotion : MonoBehaviour
     {
-        /// <summary>The man: the Meshy body on the V0.3 skeleton (angler_v04, meshy_body.py) with the V0.7 clips (whole-body
-        /// cast, stitched seams), written by angler_import.py --body-glb .../angler_v04.glb --v05 .../v07b --as angler_v04
+        /// <summary>The man: the Meshy body (500k triangles) on the V0.3 skeleton (angler_v05, meshy_body.py) with the V0.8 clips (whole-body
+        /// cast, stitched seams), written by angler_import.py --body-glb .../angler_v05.glb --v05 .../v08 --as angler_v05
         /// (constants: the ids are read in field initializers, where StreamingAssets' path may not be asked yet; the
         /// V0.3 pair was angler/angler_v03 + angler/angler_anim_v05).</summary>
-        public const string MaleBodyId = "angler/angler_v04", MaleClipsId = "angler/angler_v04_anim";
+        public const string MaleBodyId = "angler/angler_v05", MaleClipsId = "angler/angler_v05_anim";
         public const string FemaleBodyId = "angler/anglerka_v01", FemaleClipsId = "angler/anglerka_v01_anim";
 
         /// <summary>

@@ -460,6 +460,30 @@ def skin_mask(X, B):
     return skin, info
 
 
+def skin_transfer(path, X, Fm, SKIN, info):
+    """The head's skin from another body built here (both warped onto the same skeleton): each face's centroid takes
+    the material of the nearest point on that body's surface (its rest pose); the hands keep the cuff's plane."""
+    g, b = load(path)
+    V, T, L = [], [], []
+    off = 0
+    for m in g["meshes"]:
+        for pr in m["primitives"]:
+            P = acc(g, b, pr["attributes"]["POSITION"]).astype(np.float64)
+            F = acc(g, b, pr["indices"]).reshape(-1, 3).astype(np.int64)
+            nm = g["materials"][pr["material"]].get("name", "") if "material" in pr else ""
+            V.append(P); T.append(F + off); L.append(np.full(len(F), nm == "skin"))
+            off += len(P)
+    src = trimesh.Trimesh(np.vstack(V), np.vstack(T), process=False)
+    lab = np.concatenate(L)
+    c = X[Fm].mean(1)
+    head = np.abs(c[:, 0]) < 0.5
+    _, d, tri = trimesh.proximity.closest_point(src, c[head])
+    out = SKIN.copy()
+    out[np.where(head)[0]] = lab[tri]
+    info["skin_from"] = dict(path=path, median_mm=float(np.median(d) * 1000), p99_mm=float(np.percentile(d, 99) * 1000))
+    return out
+
+
 def weld(X):
     _, inv = np.unique(np.round(X, 6), axis=0, return_inverse=True)
     return inv.ravel()
@@ -673,6 +697,9 @@ def main():
     ap.add_argument("--head-share", type=float, default=0.5)
     ap.add_argument("--report", default="")
     ap.add_argument("--crease", type=float, default=50.0, help="the skin's growth stops at concave folds sharper")
+    ap.add_argument("--skin-from", default="",
+                    help="a body this script built from the same Meshy model (another density): its head skin taken by "
+                         "the nearest point of its surface, the approved mask kept on a finer mesh")
     a = ap.parse_args()
     ref = reference(a.ref)
     mg, mb = load(a.meshy)
@@ -699,6 +726,8 @@ def main():
     Nw = trimesh.Trimesh(X, Fm, process=False).vertex_normals
     global SKIN
     SKIN, skin_info = skin_faces(X, Fm, B, a.crease)
+    if a.skin_from:
+        SKIN = skin_transfer(a.skin_from, X, Fm, SKIN, skin_info)
     X, Nw, UV, Fm, J4, W4, SKIN = cut_skin(X, Nw, UV, Fm, J4, W4, SKIN, skin_info, B)
     parts = write(a.out, ref, mg, mb, X, Nw, UV, Fm, J4, W4, a.head_share)
     rep = {"meshy": A, "ref": B, "parts": parts, "skin": dict(skin_info, triangles=int(SKIN.sum())), "transfer_dist_mm": {

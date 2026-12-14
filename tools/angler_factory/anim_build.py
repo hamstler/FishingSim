@@ -399,6 +399,31 @@ class Builder:
             cache[q] = hit
         return [m.copy() for m in hit]
 
+    def upright(self, local):
+        """(meshy v08) The spec's "upright": {bone: deg} turned back (about the angler's right, the lean's axis, < 0
+        back) on the base body before the torso's keys and the arms: Idle_Loop's chest stands 28 deg forward of the
+        vertical and the neck another 21, the head 16 cm in front of the pelvis (the user: "bardziej wyprostowany").
+        "head_keep" (0-1) gives the head its old world attitude back by that share, the gaze where it was."""
+        up = self.spec.get("upright") or {}
+        if not up:
+            return
+        rig = self.rig
+        W = rig.world(local)
+        hb = next((b for b in ("Head", "head") if b in rig.index), None)
+        Rh = W[rig.index[hb]][:3, :3].copy() if hb else None
+        for b, deg in up.items():
+            if b == "head_keep" or b not in rig.index:
+                continue
+            Rw = ac.rot([1.0, 0.0, 0.0], float(deg) * DEG) @ W[rig.index[b]][:3, :3]
+            rig.set_world_rot(local, W, b, Rw)
+            W = rig.world(local)
+        k = float(up.get("head_keep", 0.0))
+        if hb and k > 0.0:
+            from scipy.spatial.transform import Rotation as _R, Slerp as _S
+            Rn = W[rig.index[hb]][:3, :3]
+            Rk = _S([0, 1], _R.from_matrix([Rn, Rh]))([k]).as_matrix()[0]
+            rig.set_world_rot(local, W, hb, Rk)
+
     def idle_raw(self, t):
         frac = (t / self.idle_len) % 1.0
         loc = self.anims.sample(self.rig.model, "Idle_Loop", frac, 1.0)
@@ -475,6 +500,7 @@ class Builder:
             self._last_delta = self._body_delta.get(key, np.zeros(3))
             return [m.copy() for m in local], legs, torso
         local = self.idle(base_t)
+        self.upright(local)
         pi = rig.pelvis
         W0 = rig.world(local)
         Wp = W0[pi].copy()
