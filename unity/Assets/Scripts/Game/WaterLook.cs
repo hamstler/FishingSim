@@ -100,7 +100,12 @@ namespace FishingSim.Game
         /// <summary>The mirror's resolution by the Reflections setting (0 = none, the sky only).</summary>
         public static int MirrorResolution(int reflections) => Legacy
             ? reflections switch { <= 1 => 0, 2 => 512, 3 => 1024, _ => 2048 }
-            : reflections switch { <= 0 => 0, 1 or 2 => 512, 3 => 1024, _ => 2048 };
+            : reflections switch { <= 0 => 0, 1 or 2 => 512, 3 => 1024, _ => MirrorFull ? 2048 : 1024 };
+
+        /// <summary>The Maximum reflections' mirror at 2048 as in 0.22.3 (FISHSIM_MIRROR_2048=1). By default it is 1024 like
+        /// High's (with the far forest's crowns): the ripples blur it alike, and 2048 cost 3-4 ms at 2560x1440 on an RTX 3080
+        /// (Smoke perfhd "compare mirror1024").</summary>
+        internal static bool MirrorFull = Environment.GetEnvironmentVariable("FISHSIM_MIRROR_2048") == "1";
 
         /// <summary>The mirror is redrawn every <see cref="MirrorInterval"/>-th frame (Low: every other one, half the cost).</summary>
         public static int MirrorInterval => !Legacy && Settings.Reflections == 1 ? 2 : 1;
