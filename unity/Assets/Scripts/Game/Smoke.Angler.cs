@@ -882,7 +882,10 @@ namespace FishingSim.Game
 
             public void Note(AnglerMotion m, bool cranking)
             {
-                bool longFrame = Time.deltaTime > 0.05f;
+                // a long frame and the one after it (the physics catches up at its start: the game's crank turned 54 deg
+                // in a 15 ms frame after a 146 ms one, r33)
+                bool longFrame = Time.deltaTime > 0.05f || _afterLong;
+                _afterLong = Time.deltaTime > 0.05f;
                 NoteTransition(m, longFrame);
                 NoteEntry(m, longFrame);
                 NoteCrankPath(m);
@@ -1022,6 +1025,7 @@ namespace FishingSim.Game
             private Vector3 _eHandLast;
             private int _eBacks;
             private readonly string?[] _ePre = new string?[4];
+            private bool _afterLong;
             private int _ePreAt;
             private readonly System.Text.StringBuilder _eFrames = new();
             public int Entries, EntryReversals;
@@ -1029,6 +1033,13 @@ namespace FishingSim.Game
 
             private void NoteEntry(AnglerMotion m, bool longFrame)
             {
+                // the key close-up switches the old pinch on for its "before" shot: not the game's entry (r34's 1601 deg/s)
+                if (AnglerMotion.OldPinch)
+                {
+                    _eIn = false;
+                    System.Array.Clear(_ePre, 0, _ePre.Length);
+                    return;
+                }
                 bool start = m.Current == AnglerMotion.Pose.Reel && m.PreviousPose == AnglerMotion.Pose.Hold && m.PoseFade > 0.9f;
                 if (!_eIn)
                 {
