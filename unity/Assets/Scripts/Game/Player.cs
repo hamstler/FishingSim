@@ -380,8 +380,9 @@ namespace FishingSim.Game
         /// <summary>The hips' joint the body leans from (m, the player's frame).</summary>
         private static readonly Vector3 Hips = new(0f, 0.95f, -0.15f);
 
-        /// <summary>The body's lean forward when looking straight down (deg), from LeanFrom on.</summary>
-        private const float LeanMost = 14f, LeanFrom = 55f;
+        /// <summary>The body's slight lean forward when looking straight down (deg), from LeanFrom on (Dostęp: slight, from
+        /// about 60 deg; 14 deg carried the eyes so far forward that the rear boot left the frame at 80 deg).</summary>
+        private const float LeanMost = 8f, LeanFrom = 60f;
 
         /// <summary>
         /// Looking down in first person (Dostęp on the review of 0.22.3: a man looking at his feet bends his neck, the eyes

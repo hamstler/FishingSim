@@ -62,7 +62,9 @@ namespace FishingSim.Game
             var soleFailed = new System.Collections.Generic.HashSet<string>();
             void SolesCheck(string what, bool walking, string? once = null)
             {
-                foreach (var (name, body) in new[] { ("first-person", first), ("world", world) })
+                // Dostęp's goal is for the world body and the anglers (the first-person body only lifts a foot out of the
+                // ground: it keeps the rod where the view frames it); its soles are in the report
+                foreach (var (name, body) in new[] { ("world", world) })
                 {
                     if (body == null)
                         continue;
@@ -79,7 +81,7 @@ namespace FishingSim.Game
                 var (nearest, inside, report) = first.NearCamera(cam);
                 var (seen, inFrame) = first.BootsVisible(cam);
                 Debug.Log($"SMOKE legs {what}: camera pitch {cam.transform.eulerAngles.x:0} deg, rod {Rod.State}, pose {first.Current}; {report}; {Legs()}; " +
-                          $"boots: {seen} of {inFrame} sampled points in the frame seen; {Soles()}");
+                          $"boots: {seen} of {inFrame} sampled points in the frame seen (left boot {first.BootsVisible(cam, -1).Seen}, right {first.BootsVisible(cam, 1).Seen}); {Soles()}");
             }
             void BootsCheck(string what)
             {
@@ -256,9 +258,11 @@ namespace FishingSim.Game
                         if (!float.IsNaN(body.CastRodGap) && body.CastRodGap < rodGap) (rodGap, rodAt) = (body.CastRodGap, at);
                         if (!float.IsNaN(body.CastReelGap) && body.CastReelGap < reelGap) (reelGap, reelAt) = (body.CastReelGap, at);
                         // the bail's opening: where the left index was in that frame
-                        if (Rod.BailOpen && !wasOpen && float.IsNaN(bailAtOpen))
+                        // the bail this body shows: the game's on the first-person rod, the clip reel's on the world body
+                        bool open = body.FirstPerson ? Rod.BailOpen : body.ShownBailOpen;
+                        if (open && !wasOpen && float.IsNaN(bailAtOpen))
                             bailAtOpen = body.CastBailGap;
-                        wasOpen = Rod.BailOpen;
+                        wasOpen = open;
                         // the swing and the flight: the hand on the butt (the stroke's lever)
                         swung |= Rod.Swinging;
                         if (swung && Rod.State is RodState.Charging or RodState.Flying && !float.IsNaN(body.CastButtGap))

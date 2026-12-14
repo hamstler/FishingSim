@@ -2045,7 +2045,12 @@ namespace FishingSim.Game
                 yield return Wait(0.5f);
                 var poseEarly = world.Current;
                 yield return AnglerShot("view_3p_charge_prep");
-                yield return Wait(1.4f);
+                // the preparation plays at the left hand's pace (at most 6 cm a 0.05 s frame on the rod: Dostęp on the
+                // review of 0.22.3), about 2-2.5 s: the back pose is looked for once it ends, within 3 s of the press
+                float prepFor = 0.5f;
+                while (world.Current == AnglerMotion.Pose.CastPrep && prepFor < 3f) { prepFor += Time.deltaTime; yield return null; }
+                yield return Wait(0.2f);
+                Debug.Log($"SMOKE view3 3p charge: the preparation took {prepFor:0.00} s");
                 var poseLate = world.Current;
                 yield return AnglerShot("view_3p_charge_back");
                 Debug.Log($"SMOKE view3 3p charge: {poseEarly} at 0.5 s, {poseLate} at 1.9 s, power {Rod.CastPower:0.00}");
