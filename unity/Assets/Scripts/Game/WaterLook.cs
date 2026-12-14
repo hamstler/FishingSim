@@ -255,10 +255,7 @@ namespace FishingSim.Game
         {
             if (_waterBoxes.Count == 0)
                 return true;
-            // the view widened by 12 degrees: the camera may still turn this frame after this test (the third-person
-            // camera is placed in the player's LateUpdate), and water coming in at the edge needs the mirror already drawn
-            var widened = Matrix4x4.Perspective(Mathf.Min(cam.fieldOfView + 12f, 170f), cam.aspect, cam.nearClipPlane, cam.farClipPlane);
-            GeometryUtility.CalculateFrustumPlanes(widened * cam.worldToCameraMatrix, _planes);
+            GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             // as high and as low as the waves reach now (Waves.Amplitude is a typical crest: three of them and 5 cm)
             float reach = 0.05f + 3f * Waves.Amplitude;
             var box = new Bounds();
@@ -327,8 +324,43 @@ namespace FishingSim.Game
             _underLight.sharedProfile = profile;
         }
 
-        private void OnEnable() => Settings.Changed += EnsureProbe;
-        private void OnDisable() => Settings.Changed -= EnsureProbe;
+        private void OnEnable()
+        {
+            Settings.Changed += EnsureProbe;
+            RenderPipelineManager.beginContextRendering += DecideMirror;
+        }
+
+        private void OnDisable()
+        {
+            Settings.Changed -= EnsureProbe;
+            RenderPipelineManager.beginContextRendering -= DecideMirror;
+        }
+
+        /// <summary>
+        /// Whether the mirror is drawn this frame: decided as HDRP starts the frame (after every script has placed the
+        /// cameras, before it picks the probes to render), so the test sees the very view about to be drawn. The mirror
+        /// is drawn only while some water is in the player's view (looking inland it is a second render of the whole
+        /// scene that no pixel shows); the frame the water comes into view it is drawn again before that frame's
+        /// picture.
+        /// </summary>
+        private void DecideMirror(ScriptableRenderContext context, List<Camera> cameras)
+        {
+            if (_probe == null || !_probe.gameObject.activeSelf || Camera.main is not { } cam)
+                return;
+            bool live = MirrorAlways || WaterInView(cam);
+            if (_probeInterval > 1)
+            {
+                if (live && !_mirrorLive)
+                    _probe.RequestRenderNextUpdate();
+            }
+            else if (live != _mirrorLive)
+            {
+                _probe.realtimeMode = live ? ProbeSettings.RealtimeMode.EveryFrame : ProbeSettings.RealtimeMode.OnDemand;
+                if (live)
+                    _probe.RequestRenderNextUpdate();
+            }
+            _mirrorLive = live;
+        }
 
         private void LateUpdate()
         {
@@ -348,22 +380,9 @@ namespace FishingSim.Game
             if (_probe != null && _probe.gameObject.activeSelf)
             {
                 _probe.transform.SetPositionAndRotation(new Vector3(at.x, 0f, at.z), Quaternion.identity);
-                // the mirror is drawn only while some water is in the player's view (looking inland it is a second render
-                // of the whole scene that no pixel shows); the frame the water comes into view it is drawn again before
-                // that frame's picture (this runs in LateUpdate, before the cameras render)
-                bool live = MirrorAlways || WaterInView(cam);
-                if (_probeInterval > 1)
-                {
-                    if (live && (++_probeFrame % _probeInterval == 0 || !_mirrorLive))
-                        _probe.RequestRenderNextUpdate();
-                }
-                else if (live != _mirrorLive)
-                {
-                    _probe.realtimeMode = live ? ProbeSettings.RealtimeMode.EveryFrame : ProbeSettings.RealtimeMode.OnDemand;
-                    if (live)
-                        _probe.RequestRenderNextUpdate();
-                }
-                _mirrorLive = live;
+                // Low: every other frame while the water is in view (DecideMirror draws it at once when it comes back)
+                if (_probeInterval > 1 && _mirrorLive && ++_probeFrame % _probeInterval == 0)
+                    _probe.RequestRenderNextUpdate();
             }
 
             var site = Waves.SiteAt(at.x, at.z);
