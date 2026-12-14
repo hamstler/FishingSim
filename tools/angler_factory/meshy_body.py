@@ -364,6 +364,22 @@ def skin_faces(X, Fm, B, crease_deg=50.0):
         sel = np.where((sec == k) & (X[:, 1] > 1.62) & (X[:, 1] < 1.78) & (r < 0.3))[0]
         rim[k] = X[sel[np.argmax(r[sel])], 1] if len(sel) else 1.7
     info["rim"] = rim.round(3).tolist()
+    # the collar's top per sector (sides and back): going up, the last 2 mm band whose outermost point stands 1.5 cm
+    # or more off the neck's narrowest radius there (the collar stands off the neck; fixed heights cut 1-2 cm of neck)
+    ctop = np.full(36, 1.6)
+    for k in range(36):
+        sk = sec == k
+        ys = np.arange(1.50, 1.65, 0.002)
+        rmax = np.array([r[sk & (np.abs(X[:, 1] - yy) < 0.001)].max() if (sk & (np.abs(X[:, 1] - yy) < 0.001)).any()
+                         else np.nan for yy in ys])
+        neck = np.nanmin(np.where((ys > 1.55) & (ys < 1.645), rmax, np.nan))
+        # from below, the first band back near the neck (the ears and the jaw stand off higher up: the highest band
+        # off the neck found them at 1.644 m)
+        for i, yy in enumerate(ys):
+            if not np.isnan(rmax[i]) and rmax[i] <= neck + 0.012:
+                ctop[k] = yy
+                break
+    info["collar_top"] = ctop.round(3).tolist()
 
     def box(c):
         rc = np.hypot(c[:, 0], c[:, 2] - hz)
@@ -373,14 +389,21 @@ def skin_faces(X, Fm, B, crease_deg=50.0):
         front = (np.abs(np.arctan2(c[:, 0], c[:, 2] - hz)) < np.radians(30)) & (np.abs(c[:, 0]) < 0.04)
         # the collar rises toward the back: 1.565 m beside the opening, 1.575 at the sides, 1.615 behind
         deg = np.degrees(np.abs(np.arctan2(c[:, 0], c[:, 2] - hz)))
-        side = np.interp(deg, [30, 90, 140, 180], [1.565, 1.575, 1.60, CB])
-        low = np.where(front, 1.53, side)
+        # beside the face the jaw stands off the neck too: the fixed 1.565 m there, the measured collar from 60 deg
+        low = np.where(front, 1.53, np.where(deg < 60, 1.565, np.maximum(ctop[k] + 0.003, 1.56)))
         # the nape: the brim falls toward the back (rim 1.636 m behind), so the head meets it higher than the rim;
         # above the rim the skin only near the skull (the brim's underside is farther out), up to UP over the rim
         up = np.interp(deg, [115, 145, 180], [0.0, UP, UP])
         near = (c[:, 1] < rim[k] - 0.006) | ((c[:, 1] < rim[k] + up) & (rc < NR))
         return (c[:, 1] > low) & near & (rc < 0.16)
-    head = grow_skin(X, Fm, [nose, chin] + cheeks, box, crease_deg)
+    # the ears (behind a sharp fold the growth from the face does not cross): their outermost point a side
+    ears = []
+    for s in (1, -1):
+        sel = (C[:, 1] > 1.6) & (C[:, 1] < 1.65) & (np.abs(C[:, 2] - hz) < 0.04) & (s * C[:, 0] > 0) & (np.abs(C[:, 0]) < 0.095)
+        if sel.any():
+            ears.append(int(np.where(sel)[0][np.argmax(s * C[sel, 0])]))
+    info["ears"] = [C[e].round(3).tolist() for e in ears]
+    head = grow_skin(X, Fm, [nose, chin] + cheeks + ears, box, crease_deg)
     info["head_faces"] = int(head.sum())
     return hands | head, info
 
@@ -435,6 +458,92 @@ def skin_mask(X, B):
     collar = (y < 1.585) & (r > 0.095)
     skin |= head & ~collar
     return skin, info
+
+
+def weld(X):
+    _, inv = np.unique(np.round(X, 6), axis=0, return_inverse=True)
+    return inv.ravel()
+
+
+def cut_skin(X, N, UV, Fm, J4, W4, skin, info, B, iters=12):
+    """The skin's border cut through the triangles along a smooth line instead of following their edges (a border by
+    whole triangles, ~1 cm, read ragged, and single triangles were left on the brim): a signed value per vertex, the
+    triangles crossing its zero split there (new vertices on the edges: position, normal, UV and the four strongest
+    joints of both ends interpolated).
+
+    - the hands: |x| - the cuff's x (the cuff's plane exactly);
+    - the head: the selected triangles' share at each vertex, smoothed `iters` times over the welded mesh, minus 0.5
+      (stray single triangles fall under 0.5 and go)."""
+    n = len(X)
+    inv = weld(X)
+    nw = inv.max() + 1
+    cx = np.abs(X[Fm][:, :, 0]).min(1)
+    head_f = skin & (cx < 0.5)
+    # the head's share per welded vertex
+    share = np.zeros(nw)
+    cnt = np.zeros(nw)
+    np.add.at(share, inv[Fm].ravel(), np.repeat(head_f.astype(float), 3))
+    np.add.at(cnt, inv[Fm].ravel(), 1)
+    share /= np.maximum(cnt, 1)
+    Fw = inv[Fm]
+    E = np.unique(np.sort(np.vstack([Fw[:, [0, 1]], Fw[:, [1, 2]], Fw[:, [2, 0]]]), axis=1), axis=0)
+    deg = np.bincount(E.ravel(), minlength=nw).astype(float)
+    for _ in range(iters):
+        acc_ = np.zeros(nw)
+        np.add.at(acc_, E[:, 0], share[E[:, 1]])
+        np.add.at(acc_, E[:, 1], share[E[:, 0]])
+        share = 0.5 * share + 0.5 * acc_ / np.maximum(deg, 1)
+    g = share[inv] - 0.5
+    # the hands: the cuff's plane
+    for s, nm in ((1, "l"), (-1, "r")):
+        arm = (s * X[:, 0] > 0.5) & (np.abs(X[:, 1] - B["arm_y"]) < 0.2)
+        g = np.where(arm, s * X[:, 0] - info[f"cuff_{nm}"] + 0.004, g)  # the cuff's rim: 4 mm short of the band
+    g = np.where(np.abs(g) < 1e-7, 1e-7, g)
+
+    # the split
+    Xs, Ns, UVs, Js, Ws = [X], [N], [UV], [J4], [W4]
+    extra = {}
+    nxt = [n]
+
+    def mid(i, j):
+        key = (min(i, j), max(i, j))
+        if key in extra:
+            return extra[key]
+        t = g[i] / (g[i] - g[j])
+        p = X[i] + t * (X[j] - X[i])
+        nn = N[i] + t * (N[j] - N[i])
+        nn /= max(np.linalg.norm(nn), 1e-9)
+        uv = UV[i] + t * (UV[j] - UV[i])
+        w = {}
+        for J_, W_, k in ((J4[i], W4[i], 1 - t), (J4[j], W4[j], t)):
+            for jj, ww in zip(J_, W_):
+                w[int(jj)] = w.get(int(jj), 0.0) + float(ww) * k
+        top = sorted(w.items(), key=lambda q: -q[1])[:4]
+        top += [(0, 0.0)] * (4 - len(top))
+        tw = np.array([q[1] for q in top])
+        Xs.append(p[None]); Ns.append(nn[None]); UVs.append(uv[None])
+        Js.append(np.array([[q[0] for q in top]])); Ws.append((tw / max(tw.sum(), 1e-9))[None])
+        extra[key] = nxt[0]
+        nxt[0] += 1
+        return extra[key]
+
+    pos = g[Fm] > 0
+    mixed = pos.any(1) & ~pos.all(1)
+    F_out = [Fm[~mixed]]
+    L_out = [pos[~mixed].all(1)]
+    for f in np.where(mixed)[0]:
+        a = Fm[f]
+        p = pos[f]
+        lone = int(np.where(p != (p.sum() >= 2))[0][0])
+        i, j, k = a[lone], a[(lone + 1) % 3], a[(lone + 2) % 3]
+        pj, pk = mid(i, j), mid(i, k)
+        side = bool(p[lone])
+        F_out.append(np.array([[i, pj, pk], [pj, j, k], [pj, k, pk]]))
+        L_out.append(np.array([side, not side, not side]))
+    Fn = np.vstack(F_out)
+    Ln = np.concatenate(L_out)
+    info["cut_triangles"] = int(mixed.sum())
+    return (np.vstack(Xs), np.vstack(Ns), np.vstack(UVs), Fn, np.vstack(Js).astype(np.int64), np.vstack(Ws), Ln)
 
 
 # ------------------------------------------------------------------ write
@@ -590,6 +699,7 @@ def main():
     Nw = trimesh.Trimesh(X, Fm, process=False).vertex_normals
     global SKIN
     SKIN, skin_info = skin_faces(X, Fm, B, a.crease)
+    X, Nw, UV, Fm, J4, W4, SKIN = cut_skin(X, Nw, UV, Fm, J4, W4, SKIN, skin_info, B)
     parts = write(a.out, ref, mg, mb, X, Nw, UV, Fm, J4, W4, a.head_share)
     rep = {"meshy": A, "ref": B, "parts": parts, "skin": dict(skin_info, triangles=int(SKIN.sum())), "transfer_dist_mm": {
         "median": float(np.median(dist) * 1000), "p95": float(np.percentile(dist, 95) * 1000),
