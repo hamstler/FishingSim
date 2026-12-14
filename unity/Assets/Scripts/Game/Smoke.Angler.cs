@@ -882,12 +882,19 @@ namespace FishingSim.Game
 
             public void Note(AnglerMotion m, bool cranking)
             {
-                // a long frame and the one after it (the physics catches up at its start: the game's crank turned 54 deg
-                // in a 15 ms frame after a 146 ms one, r33)
-                bool longFrame = Time.deltaTime > 0.05f || _afterLong;
-                _afterLong = Time.deltaTime > 0.05f;
+                // the smoke reads the bodies before their LateUpdate: what changed since the last reading changed in the
+                // last frame, so its speed is over that frame's time (_dtChange), not this one's
+                _dtChangeBefore = _dtChange;
+                _dtChange = _dtPrev > 0f ? _dtPrev : Time.deltaTime;
+                _dtPrev = Time.deltaTime;
+                // a long frame and the one after it (the catch-up) apart: measured on their own (Hitch*: the game's speeds
+                // in deg/s must stay the same through a hitch, Dostęp 2026-12-14) and left out of the steady figures
+                bool longFrame = _dtChange > 0.05f || _dtChangeBefore > 0.05f;
                 NoteTransition(m, longFrame);
                 NoteEntry(m, longFrame);
+                // FISHSIM_SMOKE_HITCH: a 100 ms frame every 20 frames while the crank is watched
+                if (HitchEvery > 0 && Time.frameCount % HitchEvery == 0)
+                    System.Threading.Thread.Sleep(100);
                 NoteCrankPath(m);
                 // a turn counts only in the settled reeling pose (no crossfade in it) and without the screenshots' long
                 // frames (110-120 ms: the crank went 50 deg in one): a long frame still turns the crank but is left out of
@@ -990,7 +997,7 @@ namespace FishingSim.Game
                     _tFrames.Append($"\n  elbow {e:0.0} dt {Time.deltaTime * 1000f:0} ms {m.RestInfo}");
                     return;
                 }
-                float dt = Time.deltaTime;
+                float dt = _dtChange;
                 if (_tFrames.Length < 6000)
                     _tFrames.Append($"\n  elbow {e:0.0} dt {dt * 1000f:0} ms {m.RestInfo}");
                 if (!longFrame && dt > 1e-4f)
@@ -1025,7 +1032,12 @@ namespace FishingSim.Game
             private Vector3 _eHandLast;
             private int _eBacks;
             private readonly string?[] _ePre = new string?[4];
-            private bool _afterLong;
+            private float _dtPrev, _dtChange, _dtChangeBefore;
+            private float _eElbowH, _eWristH;
+            public float EntryElbowHitch, EntryWristHitch;
+            public int EntryHitchFrames;
+            private int _eHitchN;
+            public static readonly int HitchEvery = System.Environment.GetEnvironmentVariable("FISHSIM_SMOKE_HITCH") == "1" ? 20 : 0;
             private int _ePreAt;
             private readonly System.Text.StringBuilder _eFrames = new();
             public int Entries, EntryReversals;
@@ -1054,6 +1066,8 @@ namespace FishingSim.Game
                     _eDir = 0f;
                     _eBacks = 0;
                     _eElbow = _eWrist = _eHand = 0f;
+                    _eElbowH = _eWristH = 0f;
+                    _eHitchN = 0;
                     _eWristLast = (m.LeftWrist.Flex, m.LeftWrist.Dev);
                     _eHandLast = m.LeftHandOnRod;
                     _eFrames.Clear();
@@ -1063,7 +1077,7 @@ namespace FishingSim.Game
                     System.Array.Clear(_ePre, 0, _ePre.Length);
                     return;
                 }
-                float dt = Time.deltaTime;
+                float dt = _dtChange;
                 _eT += dt;
                 float e = m.LeftElbowBend;
                 var w = m.LeftWrist;
@@ -1073,6 +1087,12 @@ namespace FishingSim.Game
                     _eElbow = Mathf.Max(_eElbow, Mathf.Abs(e - _eLast) / dt);
                     _eWrist = Mathf.Max(_eWrist, Mathf.Max(Mathf.Abs(w.Flex - _eWristLast.F), Mathf.Abs(w.Dev - _eWristLast.D)) / dt);
                     _eHand = Mathf.Max(_eHand, Vector3.Distance(h, _eHandLast) / dt * 0.05f);
+                }
+                else if (dt > 1e-4f)
+                {
+                    _eHitchN++;
+                    _eElbowH = Mathf.Max(_eElbowH, Mathf.Abs(e - _eLast) / dt);
+                    _eWristH = Mathf.Max(_eWristH, Mathf.Max(Mathf.Abs(w.Flex - _eWristLast.F), Mathf.Abs(w.Dev - _eWristLast.D)) / dt);
                 }
                 if (_eFrames.Length < 6000)
                     _eFrames.Append($"\n  elbow {e:0.0} wrist {w.Flex:0}/{w.Dev:0} hand {h * 1000f} dt {dt * 1000f:0} ms {m.RestInfo}");
@@ -1102,11 +1122,16 @@ namespace FishingSim.Game
                     Entries++;
                     EntryElbow = Mathf.Max(EntryElbow, _eElbow);
                     EntryWrist = Mathf.Max(EntryWrist, _eWrist);
+                    EntryElbowHitch = Mathf.Max(EntryElbowHitch, _eElbowH);
+                    EntryWristHitch = Mathf.Max(EntryWristHitch, _eWristH);
+                    EntryHitchFrames += _eHitchN;
                     EntryHand = Mathf.Max(EntryHand, _eHand);
                     EntryReversals += _eBacks;
                     bool bad = _eElbow > TransitionSpeed || _eWrist > TransitionSpeed || _eHand > EntryStep || _eBacks > 0;
+                    bad |= _eHitchN > 0 && HitchBad(_eElbowH, _eElbow, _eWristH, _eWrist);
                     Debug.Log($"SMOKE crank entry {Name} {Entries} Hold into Reel: elbow at most {_eElbow:0} deg/s, wrist {_eWrist:0} deg/s, the hand on the rod " +
-                              $"{_eHand * 1000f:0} mm a 0.05 s, elbow turned back {_eBacks} times, {_eT:0.00} s" + (bad ? _eFrames.ToString() : ""));
+                              $"{_eHand * 1000f:0} mm a 0.05 s, elbow turned back {_eBacks} times, {_eT:0.00} s; through {_eHitchN} long or catch-up frames " +
+                              $"elbow {_eElbowH:0}, wrist {_eWristH:0} deg/s" + (bad ? _eFrames.ToString() : ""));
                 }
             }
 
@@ -1176,7 +1201,11 @@ namespace FishingSim.Game
                 $"after the clavicle the shoulder-to-hand distance still varies {ReachSwing * 100f:0.0} cm a turn); {LongFrames} frames over 50 ms left out; " +
                 $"{Transitions} crossfades FightHold/Reel, the elbow at most {TransitionMaxSpeed:0} deg/s, turned back {TransitionReversals} times; " +
                 $"the knob: {CrankJumps} jumps, {CrankBack} steps back, {CrankIdleTurns} frames turning without reeling (worst step {CrankWorstStep:0} deg, {_cpWhere}); " +
-                $"{Entries} entries from the rest onto the knob, the elbow at most {EntryElbow:0} deg/s, the wrist {EntryWrist:0} deg/s, the hand {EntryHand * 1000f:0} mm a 0.05 s, turned back {EntryReversals} times";
+                $"{Entries} entries from the rest onto the knob, the elbow at most {EntryElbow:0} deg/s, the wrist {EntryWrist:0} deg/s, the hand {EntryHand * 1000f:0} mm a 0.05 s, turned back {EntryReversals} times; through {EntryHitchFrames} long or catch-up frames the elbow {EntryElbowHitch:0}, the wrist {EntryWristHitch:0} deg/s" + (HitchEvery > 0 ? $" (a 100 ms hitch every {HitchEvery} frames)" : "");
+
+            // through a hitch the speed in deg/s as without (Dostęp: within 20 %; a speed under the goal passes)
+            private static bool HitchBad(float elbowH, float elbow, float wristH, float wrist) =>
+                elbowH > Mathf.Max(TransitionSpeed, 1.2f * elbow) || wristH > Mathf.Max(TransitionSpeed, 1.2f * wrist);
 
             public string? Failure()
             {
@@ -1189,6 +1218,8 @@ namespace FishingSim.Game
                 if (CrankJumps > 0 || CrankBack > 0) return $"{Name}: the knob jumped {CrankJumps} times and went back {CrankBack} times (worst {CrankWorstStep:0} deg in a frame, {_cpWhere}; goal: forwards and continuous)";
                 if (CrankIdleTurns > 0) return $"{Name}: the knob turned in {CrankIdleTurns} frames while the player did not reel (goal 0)";
                 if (EntryElbow > TransitionSpeed || EntryWrist > TransitionSpeed) return $"{Name}: from the rest onto the knob the elbow {EntryElbow:0} / the wrist {EntryWrist:0} deg/s (goal {TransitionSpeed:0})";
+                if (EntryHitchFrames > 0 && HitchBad(EntryElbowHitch, EntryElbow, EntryWristHitch, EntryWrist))
+                    return $"{Name}: from the rest onto the knob through long frames and their catch-up the elbow {EntryElbowHitch:0} / the wrist {EntryWristHitch:0} deg/s, without {EntryElbow:0} / {EntryWrist:0} (goal: the same within 20 % or under {TransitionSpeed:0})";
                 if (EntryHand > EntryStep) return $"{Name}: from the rest onto the knob the hand moves {EntryHand * 1000f:0} mm in 0.05 s (goal {EntryStep * 1000f:0})";
                 if (EntryReversals > 0) return $"{Name}: from the rest onto the knob the elbow turns back {EntryReversals} times (goal 0)";
                 if (TransitionReversals > 0) return $"{Name}: the elbow turns back {TransitionReversals} times through the crossfades FightHold/Reel (goal 0)";
