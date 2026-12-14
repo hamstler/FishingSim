@@ -700,6 +700,20 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     for e in (lm["eye_l"], lm["eye_r"]):
         lids = np.maximum(lids, smooth_mask(np.hypot((qx - e[0]) / 1.25, qy - e[1] + 0.001), 0.012, 0.017) * front)
     put(lids, 2.0, 0.08, 0.008)
+    # face stage: the lids' margins (the skin hugging the eyeball: within 2.5 mm of its sphere), the lower one wet with
+    # the tear film; the caruncle in the inner corner (towards the nose, at the eye's height)
+    m_margin_lo, m_car = np.zeros(n), np.zeros(n)
+    er_ = lm["eye_radius"]
+    for e in (lm["eye_l"], lm["eye_r"]):
+        d3 = np.linalg.norm(q - e, axis=1) - er_
+        # only the rim itself: hugging the ball within ~1 mm and facing up (the lid's outer skin faces forward and
+        # down; within 2.8 mm the first build glossed it into droplets under the lashes)
+        hug = smooth_mask(d3, 0.0006, 0.0014) * front * smooth_mask(-(Nt @ R[1]), -0.6, -0.25)
+        m_margin_lo = np.maximum(m_margin_lo, hug * smooth_mask(qy - e[1] + 0.002, -0.004, 0.0) * (qz > e[2]))
+        inner = np.abs(qx) < np.abs(e[0]) - er_ * 0.55
+        m_car = np.maximum(m_car, smooth_mask(d3, 0.0015, 0.0035) * smooth_mask(np.abs(qy - e[1] + 0.001), 0.002, 0.0045)
+                           * inner * smooth_mask(np.abs(qx) - (np.abs(e[0]) - er_ * 0.75), 0.0, 0.004) * front)
+    rep["lid_margin_texels"], rep["caruncle_texels"] = int((m_margin_lo > 0.5).sum()), int((m_car > 0.5).sum())
     Hp, Cp = np.zeros(n, np.float32), np.zeros(n, np.float32)
     on = band(ra / 1000, mpp) > 0                                     # only where a pore is bigger than ~0.6 texel
     Hp[on], Cp[on] = pores(Pt[on], Nt[on], sp[on] / 1000, ra[on] / 1000, de[on] / 1000, mpp[on])
@@ -969,6 +983,11 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         col *= tint(m_lips * cz["lips"], cz.get("lips_colour", (0.86, 0.6, 0.58)))
         col *= tint(meet * 0.6, (0.55, 0.4, 0.4))
     # freckles, sun spots and a few moles on the exposed skin: spots in random 3D cells, seen where the surface passes
+    lz_ = det.get("lids", {})
+    if lz_.get("caruncle", 0.0) > 0:
+        car_c = to_lin(np.asarray(lz_.get("caruncle_srgb", (205, 128, 124)), np.float64)[None])[0]
+        ca_ = (m_car * lz_["caruncle"])[:, None]
+        col = col * (1 - ca_) + car_c[None] * ca_
     if cz.get("spots", 0.0) > 0:
         for cell, rmin, rmax, keep, dark, seed in ((0.006, 0.00025, 0.0007, 0.55, (0.86, 0.76, 0.68), 81),
                                                    (0.02, 0.0006, 0.0013, 0.12, (0.6, 0.45, 0.38), 83)):
@@ -1039,6 +1058,8 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     rough += np.clip(wd, 0, 1) * (rz.get("hand", 0.5) - rough)
     tz = np.clip(m_fore * 0.8 + m_nose, 0, 1)
     rough += tz * (rz.get("t_zone", 0.4) - rough)
+    if "cheek" in rz:
+        rough += m_cheek * (1 - tz) * (rz["cheek"] - rough)
     rough += m_lips * (rz.get("lips", 0.33) - rough)
     rough += (0.5 * m_beard + 0.5 * cov) * (rz.get("stubble", 0.65) - rough)
     rough += np.clip(m_scalp + m_brow, 0, 1) * (rz.get("hair", 0.6) - rough)
@@ -1050,6 +1071,9 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         rough -= rz["micro"] * np.clip(Hm / (mc["depth_mm"] / 1000 * 0.5), -1, 1)
     if hx is not None:
         rough += hx["nail"] * (rz.get("nail", 0.3) - rough)
+    lz_ = det.get("lids", {})
+    if "margin_roughness" in lz_:
+        rough += np.clip(m_margin_lo + m_car, 0, 1) * (lz_["margin_roughness"] - rough)
     rough = np.clip(rough, 0.05, 1)
 
     def picture(vals):

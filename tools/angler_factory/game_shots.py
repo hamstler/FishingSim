@@ -52,7 +52,8 @@ DIAG = [
 
 # --set s0: the realism stages' before/after (needs a build whose NpcLive reads "hour", "weather" and "female"): the same
 # shots at noon and in the golden hour under a clear sky, the man and the woman
-_noon, _gold = dict(hour=12.0, weather="clear"), dict(hour=18.6, weather="clear")
+# golden hour 17.2: the game's sun sets at 18:00 (18.6 is dusk, 9 deg under the horizon: the frames came out white)
+_noon, _gold = dict(hour=12.0, weather="clear"), dict(hour=17.2, weather="clear")
 S0 = []
 for _who, _fem in (("man", False), ("woman", True)):
     for _when, _t in (("noon", _noon), ("gold", _gold)):
@@ -63,6 +64,19 @@ for _who, _fem in (("man", False), ("woman", True)):
                (f"{_who}_{_when}_hand_r_top", dict(aim="hand_r", yaw=20, dist=0.4, up=0.25, fov=35)),
                (f"{_who}_{_when}_chest", dict(aim="body", yaw=20, dist=1.0, up=0.3, fov=40)),
                (f"{_who}_{_when}_hold_3m", dict(aim="body", yaw=30, dist=3.0, up=0.15, fov=42))]
+
+# --set face: the face stage's before/after: noon close-ups (face, eye, ear in the light, hands) and two evening shots
+# in the golden hour (17.2 h)
+FACE = []
+for _who, _fem in (("man", False), ("woman", True)):
+    FACE += [(f"{_who}_noon_face_front", dict(_noon, female=_fem, clip="hold_idle", u=0.5, mark="", aim="head", yaw=12,
+                                                dist=0.55, up=-0.02, fov=30)),
+             (f"{_who}_noon_face_34", dict(aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+             (f"{_who}_noon_eye", dict(aim="head", yaw=20, dist=0.36, up=-0.02, fov=22)),   # the head's aim point is ~2 cm over the eyes
+             (f"{_who}_noon_ear", dict(aim="head", yaw=95, dist=0.45, up=0.0, fov=28)),
+             (f"{_who}_noon_hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35)),
+             (f"{_who}_gold_face_34", dict(_gold, aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+             (f"{_who}_gold_hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35))]
 
 
 def main():
@@ -78,7 +92,7 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     dst = os.path.join(a.player, "FishingSim_Data", "StreamingAssets", "Models", "angler")
-    shots = {"diag": DIAG, "s0": S0}.get(a.set, SHOTS)
+    shots = {"diag": DIAG, "s0": S0, "face": FACE}.get(a.set, SHOTS)
     for f in (sorted(os.listdir(a.models)) if a.models else []):
         if f.endswith((".glb", ".json")):
             target = os.path.join(dst, f)
