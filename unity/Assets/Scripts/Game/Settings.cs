@@ -236,8 +236,10 @@ namespace FishingSim.Game
 
         public static void Apply(Camera? camera)
         {
-            QualitySettings.vSyncCount = VSync ? 1 : 0;
-            Application.targetFrameRate = FpsLimits[Fps] == 0 ? -1 : FpsLimits[Fps];
+            // the smoke never waits for the screen (BackgroundRun: a monitor asleep at night held the loading at 4 fps)
+            bool free = BackgroundRun.Free;
+            QualitySettings.vSyncCount = VSync && !free ? 1 : 0;
+            Application.targetFrameRate = FpsLimits[Fps] == 0 || free ? -1 : FpsLimits[Fps];
             // (HDRP's shadows are the Volume's and the sun's HDRP data: HdLook.ApplySettings; the Built-in values stay for
             // the code that reads them: Forest's tree shadow reach)
             QualitySettings.shadows = Shadows == 0 ? ShadowQuality.Disable : ShadowQuality.All;
