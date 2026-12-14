@@ -33,7 +33,11 @@ namespace FishingSim.Game
     [DefaultExecutionOrder(1000)]
     public sealed class AnglerMotion : MonoBehaviour
     {
-        public const string MaleBodyId = "angler/angler_v03", MaleClipsId = "angler/angler_anim_v05";
+        /// <summary>The man: the Meshy body on the V0.3 skeleton (angler_v04, meshy_body.py) with the V0.7 clips (whole-body
+        /// cast, stitched seams), written by angler_import.py --body-glb .../angler_v04.glb --v05 .../v07b --as angler_v04
+        /// (constants: the ids are read in field initializers, where StreamingAssets' path may not be asked yet; the
+        /// V0.3 pair was angler/angler_v03 + angler/angler_anim_v05).</summary>
+        public const string MaleBodyId = "angler/angler_v04", MaleClipsId = "angler/angler_v04_anim";
         public const string FemaleBodyId = "angler/anglerka_v01", FemaleClipsId = "angler/anglerka_v01_anim";
 
         /// <summary>
@@ -708,7 +712,9 @@ namespace FishingSim.Game
                 // four bones a vertex whatever the quality level (High keeps two, and the cloth then bends at the
                 // joints unlike the body under it)
                 r.quality = SkinQuality.Bone4;
-                if (r.gameObject.name.StartsWith("Body"))
+                // the skin under the sleeves: only a body with its clothes apart (the Meshy body is one surface: its
+                // arms' vertices are the sleeves themselves)
+                if (r.gameObject.name.StartsWith("Body") && ModelLibrary.Find(body.transform, "Shirt") != null)
                     HideUnderSleeves(r);
                 bool lod = r.gameObject.name.Contains("_LOD");
                 if (firstPerson && lod)
@@ -729,7 +735,7 @@ namespace FishingSim.Game
         private static readonly HashSet<Mesh> Tangented = new();
 
         /// <summary>The meshes on the head (hidden with it in first person).</summary>
-        private static readonly string[] HeadParts = { "Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue", "Hat" };
+        private static readonly string[] HeadParts = { "Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue", "Hat", "HeadMeshy" };
 
         private readonly List<Renderer> _headParts = new();
 
