@@ -892,8 +892,9 @@ namespace FishingSim.Game
                 bool longFrame = _dtChange > 0.05f || _dtChangeBefore > 0.05f;
                 NoteTransition(m, longFrame);
                 NoteEntry(m, longFrame);
-                // FISHSIM_SMOKE_HITCH: a 100 ms frame every 20 frames while the crank is watched
-                if (HitchEvery > 0 && Time.frameCount % HitchEvery == 0)
+                // FISHSIM_SMOKE_HITCH: a 100 ms frame every 20 frames while reeling (the entries and the turns; not the
+                // cast's charge: the game's time runs at most 50 ms a frame, so hitches there slowed the charge, r41h)
+                if (HitchEvery > 0 && cranking && Time.frameCount % HitchEvery == 0)
                     System.Threading.Thread.Sleep(100);
                 NoteCrankPath(m);
                 // a turn counts only in the settled reeling pose (no crossfade in it) and without the screenshots' long
@@ -2031,7 +2032,7 @@ namespace FishingSim.Game
                 if (!handsIn)
                     Fail("first person at a full charge: the right hand left the frame");
                 if (Rod.CastPower < 0.99f)
-                    Fail($"the cast power fell back while held ({Rod.CastPower:0.00} after 2.1 s)");
+                    Fail($"the cast power not full after 2.1 s held ({Rod.CastPower:0.00}; it builds with the game's time, at most 50 ms a frame)");
                 Rod.SmokeCharge = false;
                 float ws = 0f;
                 while (!Rod.Swinging && ws < 0.5f) { ws += Time.deltaTime; yield return null; }

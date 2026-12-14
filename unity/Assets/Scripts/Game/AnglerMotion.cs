@@ -2218,7 +2218,7 @@ namespace FishingSim.Game
         private RestLock _restLeft;
 
         /// <summary>The rest lock's state for the smoke's steadiness check.</summary>
-        public string RestInfo => $"pose {_pose} fade {_fade:0.00} crank turning {Rod?.CrankTurning} angle {Rod?.CrankAngle:0.000} restFor {_restFor:0.00} left lock {_restLeft.Blend:0.00} held {_restLeft.Held} key {_keyOn} pinch {_pinchOn:0.00} swivel {_leftSwivel:0.00} clavicle {ClavicleShift.magnitude * 1000f:0.0} mm path {(_pathFrame == Time.frameCount ? _pathBits : -_pathBits)} on {_onKnobEff:0.00} d {_leftD * 1000f:0}";
+        public string RestInfo => $"pose {_pose} fade {_fade:0.00} crank turning {Rod?.CrankTurning} angle {Rod?.CrankAngle:0.000} restFor {_restFor:0.00} left lock {_restLeft.Blend:0.00} held {_restLeft.Held} key {_keyOn} pinch {_pinchOn:0.00} swivel {_leftSwivel:0.00} clavicle {ClavicleShift.magnitude * 1000f:0.0} mm path {(_pathFrame == Time.frameCount ? _pathBits : -_pathBits)} on {_onKnobEff:0.00} d {_leftD * 1000f:0} off {_diagOff} turn {_diagTurn}";
         // which way the left hand went this frame (smoke dumps; no allocation): 1 the first person's solve, 2 the hold
         // kept on the knob, 4 PinchKnob, 8 KeyPinch, 16 KeyPinch done, 32 KeyPinch off (onKnob), 64 KeyPinch no finger
         // line, 128 the old pinch, 256 no knob spin, 512 the kept rest, 1024 no axis; negative: last set in an earlier frame
@@ -2233,6 +2233,7 @@ namespace FishingSim.Game
             _pathBits |= bit;
         }
         private float _leftD;
+        private Vector3 _diagOff, _diagTurn;
 
         // the right hand's one grip on the game's rod (first person): taken once the angler has stood at rest 0.4 s,
         // in the rod's frame, with the fingers' turns; taken again when the rod's model changes
@@ -2691,7 +2692,7 @@ namespace FishingSim.Game
             if (!_buttKept)
                 return;
             bool hold = _pose == Pose.Cast || flying;
-            _buttBlend = hold ? 1f : Mathf.MoveTowards(_buttBlend, 0f, Mathf.Min(Time.deltaTime, 0.1f) / ButtReturn);
+            _buttBlend = hold ? 1f : Mathf.MoveTowards(_buttBlend, 0f, HandDt / ButtReturn);
             if (_buttBlend <= 0f)
             {
                 _buttKept = false;
@@ -2712,7 +2713,7 @@ namespace FishingSim.Game
             // butt behind the hip the clip had it 63-74 deg back, view3 and the anglers on the round of 0.22.3)
             if (!FirstPerson)
             {
-                _elbowDownW = Mathf.MoveTowards(_elbowDownW, 1f, Mathf.Min(Time.deltaTime, 0.1f) / 0.2f);
+                _elbowDownW = Mathf.MoveTowards(_elbowDownW, 1f, HandDt / 0.2f);
                 ElbowDown(_left, _elbowDownW);
             }
             for (int i = 0; i < _solvedFingers.Count && i < _buttFingers.Count; i++)
@@ -2812,7 +2813,7 @@ namespace FishingSim.Game
             // at 0.45 m/s while the wire swung away, 38 mm off it as the bail counted open)
             bool flipping = _bailMet && Rod.BailOpenAmount > 0f && Rod.BailOpenAmount < 1f;
             float w = _pose == Pose.CastPrep && (t >= at - 0.6f && t <= end || flipping) && !(FirstPerson && Rod.BailOpen && !_bailMet) ? 1f : 0f;
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = HandDt;
             if (w <= 0f)
             {
                 _bailFix = Vector3.zero;
@@ -2910,7 +2911,7 @@ namespace FishingSim.Game
         {
             if (!FirstPerson || Rod == null || _camera == null)
                 return;
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = HandDt;
             _player ??= _camera.GetComponentInParent<Player>();
             // (through the whole preparation, back as the stroke starts: ended at the bail's opening the picture's limit
             // pulled the rod half out of the clip's frame and the left hand lost the butt, leftcast r24)
@@ -3031,7 +3032,7 @@ namespace FishingSim.Game
             if (_onKnobFrame == Time.frameCount)
                 return _onKnobEff;
             float want = Mathf.Min(onKnob, Mathf.SmoothStep(0f, 1f, _knobLatch));
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = HandDt;
             _onKnobEff = _onKnobEff < 0f ? want : Mathf.MoveTowards(_onKnobEff, want, dt * OnKnobRate);
             _onKnobFrame = Time.frameCount;
             return _onKnobEff;
@@ -3357,7 +3358,7 @@ namespace FishingSim.Game
 
         private void UpdateBody()
         {
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = HandDt;
             if (Rod != null)
             {
                 Follow(Rod, dt);
@@ -3484,7 +3485,7 @@ namespace FishingSim.Game
             if (_right == null)
                 return;
             var hand = _right.Hand;
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = HandDt;
             if (!_rodHeld && AtRest)
             {
                 _rodFromHand = hand.worldToLocalMatrix * _clipRod.localToWorldMatrix;
@@ -3737,8 +3738,14 @@ namespace FishingSim.Game
                     onKnob = 1f;
                 _leftHeldKnob = onKnob > 0.99f;
                 var wrist = Vector3.Lerp(Map(clipWrist), gameKnob + turn * (clipWrist - clipKnob), onKnob);
+                if (SmokeDiag)
+                {
+                    // the clip's hand about the clip's knob in the clip crank's frame, and the clip's hand turn there (smoke dumps)
+                    _diagOff = _clipCrank.InverseTransformVector(clipWrist - clipKnob) * 1000f;
+                    _diagTurn = (Quaternion.Inverse(_clipCrank.rotation) * _left.Hand.rotation).eulerAngles;
+                }
                 var rot = turn * _left.Hand.rotation;
-                (wrist, rot) = Steady(ref _restLeft, g, gameKnob, wrist, rot, AtRest && onKnob > 0.99f, Mathf.Min(Time.deltaTime, 0.1f));
+                (wrist, rot) = Steady(ref _restLeft, g, gameKnob, wrist, rot, AtRest && onKnob > 0.99f, HandDt);
                 bool leftSettled = _restLeft.Held && _restLeft.Blend >= 1f && AtRest && onKnob > 0.99f && _restFor > 0.6f;
                 if (!leftSettled || Mathf.Abs(Rod.CrankAngle - _leftKeptCrank) > 1e-4f)
                 {
@@ -3779,7 +3786,7 @@ namespace FishingSim.Game
                 // out of the kept rest the hand turns from the kept pose to the solved one (r29: 13 deg in the first frame)
                 if (_leftReleased < ReleaseEase)
                 {
-                    _leftReleased += Mathf.Min(Time.deltaTime, 0.1f);
+                    _leftReleased += HandDt;
                     _left.Hand.localRotation = Quaternion.Slerp(_leftKeptHand, _left.Hand.localRotation,
                         Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_leftReleased / ReleaseEase)));
                 }
@@ -3843,6 +3850,8 @@ namespace FishingSim.Game
 
         /// <summary>Prints the deviations every second (the smoke).</summary>
         public static bool SmokeLog;
+        /// <summary>The smoke's dumps (any part): a few transforms a frame, no allocation.</summary>
+        private static readonly bool SmokeDiag = System.Environment.GetEnvironmentVariable("FISHSIM_SMOKE") == "1";
 
         // ------------------------------------------------------------------ the elbow trace (the smoke)
 
@@ -4192,7 +4201,7 @@ namespace FishingSim.Game
                 seen |= r.isVisible;
             if (!seen)
                 return;
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = HandDt;
             DriveClipCrank(dt);
             bool cast = _pose is Pose.CastPrep or Pose.Cast;
             _elbowWeight = Mathf.MoveTowards(_elbowWeight, cast ? 0f : 1f, dt * 3f);
@@ -4429,8 +4438,8 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 _gripCost = GripCost(c, _rho, _gam, _sw, out _, out _, out _, out _, out _, out _);
             // the grip's turns are limited per second, not per frame (the anatomy rules' C2: a game frame of 7 ms took the
             // whole 7.5 deg swivel step, and a full search's new answer was taken at once: the first-person right elbow
-            // jumped 5 cm up in one frame while holding, game round 47); a frame's time is capped at 50 ms (a hitch)
-            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            // jumped 5 cm up in one frame while holding, game round 47); a frame counts whole (HandDt)
+            float dt = HandDt;
             float stepRho = Mathf.Min(5f, GripRollRate * dt), stepGam = Mathf.Min(2.5f, GripSlantRate * dt), stepSw = Mathf.Min(7.5f, GripSwivelRate * dt);
             if (!_gripSolved || (_gripCost > 40f && Time.unscaledTime >= _nextFull))
             {
@@ -4600,6 +4609,14 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
 
         // the left elbow's turn about the shoulder-wrist line that eases the wrist (deg, follows the best at SwivelSpeed)
         private float _leftSwivel;
+        /// <summary>
+        /// One step of time for everything the arms and hands do in a frame (fades, eases, rate limits, the clips' crank):
+        /// the frame's whole time, so they keep step with the game's crank, which turns by the whole frame (Dostęp
+        /// 2026-12-14: limits at 0.05 / 0.1 s left the wrist 7-9 deg off its line in a 100-115 ms frame and back the next,
+        /// 130-460 deg/s); only a stall over a quarter of a second (a load) is cut short.
+        /// </summary>
+        private static float HandDt => Mathf.Min(Time.deltaTime, 0.25f);
+
         private const float SwivelMax = 90f, SwivelStep = 5f, SwivelSpeed = 240f, SwivelEase = 0.07f;
         private float _swivelVel;
         private readonly float[] _swivelScore = new float[64];
@@ -4846,7 +4863,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                     }
                 }
             }
-            _rightSwivel = Mathf.MoveTowards(_rightSwivel, target, SwivelSpeed * Mathf.Min(Time.deltaTime, 0.1f));
+            _rightSwivel = Mathf.MoveTowards(_rightSwivel, target, SwivelSpeed * HandDt);
             for (int i = 0; i < 18 && Mathf.Abs(_rightSwivel) > 0.01f; i++)
             {
                 var ev = Quaternion.AngleAxis(_rightSwivel, axis) * (elbow0 - a);
@@ -4912,7 +4929,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
             Reach(arm, w, r, elbow0);
             // eased, not stepped: a target that spikes for a frame or two as the pose flips Hold/Reel moved the turn 8 deg
             // in one long frame and back in the next, the wrist's deviation -13 deg and back at 800 deg/s (r34 entries)
-            _leftSwivel = Mathf.SmoothDamp(_leftSwivel, target, ref _swivelVel, SwivelEase, SwivelSpeed, Mathf.Min(Time.deltaTime, 0.1f));
+            _leftSwivel = Mathf.SmoothDamp(_leftSwivel, target, ref _swivelVel, SwivelEase, SwivelSpeed, HandDt);
             // the eased turn (still on its way back from a turn the hand's new place forbids) never lifts the elbow
             for (int i = 0; i < 18 && Mathf.Abs(_leftSwivel) > 0.01f; i++)
             {
@@ -6018,7 +6035,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                     }
             }
             // eased (no jump of the sleeve in the view), quick enough to stay out of the butt
-            _buttSwivel = Mathf.MoveTowardsAngle(_buttSwivel, target, 400f * Mathf.Min(Time.deltaTime, 0.05f));
+            _buttSwivel = Mathf.MoveTowardsAngle(_buttSwivel, target, 400f * HandDt);
             if (Mathf.Abs(_buttSwivel) > 0.01f)
             {
                 var rot = arm.Hand.rotation;
