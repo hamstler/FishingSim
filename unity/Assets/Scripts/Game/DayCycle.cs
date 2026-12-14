@@ -16,6 +16,9 @@ namespace FishingSim.Game
         public Weather Weather { get; private set; } = Weather.Clear;
         public float TimeScale { get; set; } = 1f;
 
+        /// <summary>The smoke's golden-hour trial: a floor under the day's automatic exposure (EV100; NaN: none).</summary>
+        public static float EvFloorTest = float.NaN;
+
         /// <summary>The sun, sky and fog change in steps of 1/StepsPerHour hours (2 game minutes in play; the marketing
         /// director's timelapse takes use finer steps so the shadows glide).</summary>
         public static float StepsPerHour = 30f;
@@ -153,6 +156,8 @@ namespace FishingSim.Game
             var state = (Mathf.Floor(Hour * StepsPerHour) / StepsPerHour, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             if (!state.Equals(_applied))
                 Apply();
+            else
+                ExposureFloor();
             _rainMat?.SetFloat("_Shown", _rain > 0.02f ? Mathf.Clamp(_rain, 0.05f, 1f) : 0f);
             if (_rainRenderer != null)
                 _rainRenderer.enabled = _rain > 0.02f;
@@ -161,6 +166,51 @@ namespace FishingSim.Game
         }
 
         private (float, float, float) _applied = (float.NaN, 0f, 0f);
+
+        // the exposure band Apply worked out, the sun's elevation (sine) and its direction on the ground
+        private float _evMinBase = -4f, _evMaxBase = 16f, _evEl = 1f;
+        private Vector3 _evSunFlat = Vector3.forward;
+
+        /// <summary>The camera the exposure's floor follows (null: Camera.main; the smoke's own cameras set it).</summary>
+        public static Camera? ExposureCamera;
+
+        /// <summary>
+        /// A floor under the automatic exposure while the sun is low (Dostęp on the round of 0.22.3, the smoke golden:
+        /// at 17.2 h the sunlit angler came out 2.7x as bright as at noon, EV 8.9 against 12-13, the meter reading the
+        /// shaded land; at 18.6 h, the sun 9 deg under the horizon, the view towards the bright western sky was metered on
+        /// the dark ground at the night band's floor, EV -2.8, and 75-80 % of the frame clipped white). Golden hour: up to
+        /// EV 10.3 as the sun stands 12 deg up, none from 24 deg; dusk: looking towards where the sun went down the eye takes
+        /// the sky's light (up to EV 2.8 at 9 deg down, less under clouds, none from 13 deg down), looking away the night
+        /// band's own floor stays, so the side turned from the west is dark, not black. Set every frame (the camera turns);
+        /// a volume parameter, no sky re-bake.
+        /// </summary>
+        private void ExposureFloor()
+        {
+            float el = _evEl, floor = float.NegativeInfinity;
+            if (el > 0f && el < 0.4f)
+                floor = Mathf.Lerp(6f, 10.3f, Mathf.InverseLerp(0f, 0.2f, el)) - 20f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.4f, el));
+            else if (el <= 0f && el > -0.22f)
+            {
+                var cam = ExposureCamera != null && ExposureCamera.enabled ? ExposureCamera : Camera.main;
+                float facing = 0.5f;
+                if (cam != null)
+                {
+                    var f = cam.transform.forward;
+                    f.y = 0f;
+                    if (f.sqrMagnitude > 1e-6f)
+                        facing = Vector3.Dot(f.normalized, _evSunFlat);
+                }
+                float towards = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, 0.7f, facing));
+                float deep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.22f, -0.156f, el));
+                float atEl = Mathf.Lerp(2.8f, 6f, Mathf.InverseLerp(-0.156f, 0f, el)) - 0.5f * _cloud;
+                floor = Mathf.Lerp(_evMinBase, atEl, towards * deep);
+            }
+            if (!float.IsNaN(EvFloorTest) && el > -0.25f)
+                floor = EvFloorTest;
+            float min = Mathf.Max(_evMinBase, floor);
+            HdLook.Exposure.limitMin.Override(min);
+            HdLook.Exposure.limitMax.Override(Mathf.Max(_evMaxBase, min + 0.5f));
+        }
         private float _cloudTime, _flash, _nextFlash = 20f;
         private Light? _lightning;
         private Material? _rainMat, _mistMat;
@@ -280,8 +330,13 @@ namespace FishingSim.Game
             float bandDay = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, -0.02f, el));
             // under clouds the band opens further (Codex on 0.22.1: a cloudy evening went from bright to nearly black in
             // five seconds standing still at 19:20: the moon dimmed by the cover and the clear night's floor held the eye)
-            HdLook.Exposure.limitMin.Override(Mathf.Lerp(HdLook.NightEvMin - HdLook.NightCloudEv * _cloud, -4f, bandDay));
-            HdLook.Exposure.limitMax.Override(Mathf.Lerp(HdLook.NightEvMax - HdLook.NightCloudEv * 0.8f * _cloud, 16f, bandDay));
+            float evMin = Mathf.Lerp(HdLook.NightEvMin - HdLook.NightCloudEv * _cloud, -4f, bandDay);
+            float evMax = Mathf.Lerp(HdLook.NightEvMax - HdLook.NightCloudEv * 0.8f * _cloud, 16f, bandDay);
+            _evMinBase = evMin;
+            _evMaxBase = evMax;
+            _evEl = el;
+            _evSunFlat = new Vector3(-sunTravel.x, 0f, -sunTravel.z).normalized;
+            ExposureFloor();
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
             float golden = Mathf.Clamp01(1f - Mathf.Abs(el - 0.12f) / 0.16f) * (1f - _cloud * 0.8f);
