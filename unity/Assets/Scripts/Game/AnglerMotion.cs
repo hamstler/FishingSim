@@ -752,7 +752,8 @@ namespace FishingSim.Game
         private static float _irisRadius = 0.11f;
         private static bool _ownCornea;
         // the hair's shine from the body's json (materials.hair.smooth / aniso): long uncovered hair combed back showed the
-        // anisotropic highlight as one grey sheet on the crown (the woman); the man's hat hides it
+        // anisotropic highlight as one grey sheet on the crown (the woman); the man's hat hides it. Under FS/Hair's HDRP Hair
+        // (Kajiya-Kay) aniso is the first (surface) highlight's strength
         private static float _hairSmooth = 0.55f, _hairAniso = 0.8f;
 
         // the body Dress is dressing now (its materials are cached per body: the two bodies share slot names)
@@ -939,7 +940,7 @@ namespace FishingSim.Game
 
         /// <summary>
         /// HDRP materials per slot of the V0.3 body: skin with subsurface scattering (FS/Skin, the Skin diffusion
-        /// profile), hair, brows and lashes anisotropic and alpha-clipped (FS/Hair), the eyes with a refracted iris under
+        /// profile), hair, brows and lashes alpha-clipped HDRP Hair (FS/Hair: Kajiya-Kay, highlights in the hair's colour), the eyes with a refracted iris under
         /// a clear coat (FS/Eye), clothes woven (FS/Cloth: the weave as a detail normal and a fibre sheen), the rest
         /// FS/LitTex. The pictures are glTFast's.
         /// </summary>

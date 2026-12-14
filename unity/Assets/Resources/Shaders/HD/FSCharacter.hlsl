@@ -92,12 +92,16 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
 // then dithered (a coverage threshold hashed per pixel and frame) and the resolve makes them soft, else cut at _Cutoff
 float _FSTemporalAA;
 
-// Cut-out strands; HDRP's anisotropic specular stretched along the strand (the card's U or V by _StrandAxis), a
-// darker root (the alpha's soft edge), the albedo's own normal map where it has one.
+// Cut-out strands lit by HDRP's Hair (Kajiya-Kay on cards): the strand runs along the card's U or V (_StrandAxis), a
+// darker root (the alpha's soft edge), the albedo's own normal map where it has one. Both highlights take the hair's own
+// colour: the first (the strand's surface, _Aniso its strength: 0 for the brows) half white, half the hair's hue, the
+// second (the light through the strand) and the sky's reflection (HDRP tints it with the second) the hair's hue. Under
+// HDRP Lit's anisotropy the reflected sky gave dark hair a bluish sheen (Dostęp 2026-12-14).
 void FSHairFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0,
     UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, float smooth, float cutoff, float strandAxis, float aniso,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion, out float alpha, out float clipAt,
-    out float3 tangentOut, out float anisotropy)
+    out float3 strandTS, out float3 transmittance, out float rim, out float3 specTint, out float specShift,
+    out float3 specTint2, out float smoothness2, out float specShift2)
 {
     float4 c = FSSample(mainTex, uv0.xy) * tint;
     // thin strands keep their coverage in the smaller mips (their alpha averages out with the gaps there, below the
@@ -129,9 +133,18 @@ void FSHairFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, flo
     // a soft shade towards the roots and the thin ends only (0.55 made the hair and brows near black)
     occlusion = lerp(0.82, 1.0, saturate(alpha * 1.4));
     smoothness = saturate(smooth + (v - 0.5) * 0.1);
-    float3 strand = strandAxis > 0.5 ? bitangentWS : tangentWS;
-    tangentOut = normalize(strand - normal * dot(strand, normal) + 1e-5);
-    anisotropy = aniso;
+    // the strand in the card's tangent space (HDRP turns it to the world with the geometry's frame)
+    strandTS = strandAxis > 0.5 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    // the hair's hue at full brightness, a fifth of the way back to white (a dark brown's hue alone was a strong orange)
+    float3 hue = lerp(1.0, baseColour / max(max(baseColour.r, max(baseColour.g, baseColour.b)), 1e-3), 0.8);
+    specTint = lerp(1.0, hue, 0.5) * aniso;
+    specTint2 = hue * 0.75;
+    smoothness2 = smoothness * 0.8;
+    // the highlights' shift along the strand wanders from strand to strand
+    specShift = 0.1 + (v - 0.5) * 0.08;
+    specShift2 = -0.1 + (v - 0.5) * 0.08;
+    transmittance = sqrt(saturate(baseColour)) * 0.6;
+    rim = 0.15;
 }
 
 // ---- FS/Eye -----------------------------------------------------------------------------------------------------------

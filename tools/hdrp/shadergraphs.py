@@ -9,7 +9,8 @@ property names (_Color, _Grain, ...), so the C# that makes and sets the material
 A spec (SPECS below):
     name      shader name under FS/ (= file name)
     hlsl      the HLSL file (in the same folder) with <frag>_float and <vert>_float
-    target    "lit" | "unlit"
+    target    "lit" | "unlit" | "hair" (HDRP Hair, Kajiya-Kay on cards: HairStrandDirection (tangent space), SpecularTint,
+              SecondarySpecularTint, ... blocks instead of Metallic/anisotropy)
     props     [(reference, kind, default)], kind: float, color, vector, tex (default white|grey|black|bump), texarray
     vert      (function, [inputs], [outputs]) or None; outputs from Position, Normal, Tangent (object space)
     frag      (function, [inputs], [outputs]); outputs are block names (BaseColor, NormalTS, NormalWS, Metallic,
@@ -120,8 +121,17 @@ BLOCKS = {
     "TransmissionMask": ("SurfaceDescription.TransmissionMask", "float", "Transmission Mask", {"stage": 2, "value": 1.0}),
     "TangentWS": ("SurfaceDescription.TangentWS", "tangent", "Tangent (World Space)", {"stage": 2, "space": 2}),
     "Anisotropy": ("SurfaceDescription.Anisotropy", "float", "Anisotropy", {"stage": 2}),
+    # HDRP Hair (Kajiya-Kay, "Approximate")
+    "HairStrandDirection": ("SurfaceDescription.HairStrandDirection", "vec3", "Hair Strand Direction", {"stage": 2, "value": {"x": 0.0, "y": -1.0, "z": 0.0}}),
+    "Transmittance": ("SurfaceDescription.Transmittance", "vec3", "Transmittance", {"stage": 2, "value": {"x": 0.3, "y": 0.195, "z": 0.09}}),
+    "RimTransmissionIntensity": ("SurfaceDescription.RimTransmissionIntensity", "float", "Rim Transmission Intensity", {"stage": 2, "value": 0.2}),
+    "SpecularTint": ("SurfaceDescription.SpecularTint", "color", "Specular Tint", {"stage": 2, "value": {"x": 1.0, "y": 1.0, "z": 1.0}}),
+    "SpecularShift": ("SurfaceDescription.SpecularShift", "float", "Specular Shift", {"stage": 2, "value": 0.1}),
+    "SecondarySpecularTint": ("SurfaceDescription.SecondarySpecularTint", "color", "Secondary Specular Tint", {"stage": 2, "value": {"x": 0.5, "y": 0.5, "z": 0.5}}),
+    "SecondarySmoothness": ("SurfaceDescription.SecondarySmoothness", "float", "Secondary Smoothness", {"stage": 2, "value": 0.5}),
+    "SecondarySpecularShift": ("SurfaceDescription.SecondarySpecularShift", "float", "Secondary Specular Shift", {"stage": 2, "value": -0.1}),
 }
-BLOCK_KIND = {"position": "vec3", "normal": "vec3", "tangent": "vec3", "color": "vec3", "float": "float"}
+BLOCK_KIND = {"position": "vec3", "normal": "vec3", "tangent": "vec3", "color": "vec3", "vec3": "vec3", "float": "float"}
 
 # built-in inputs: (node type, extra fields, output slot kind, slot id)
 BUILTINS = {
@@ -284,9 +294,12 @@ def build(spec):
         block(b)
     fn, ins, outs = spec["frag"]
     function(fn, ins, outs, 2)
-    lit = spec.get("target", "lit") == "lit"
+    hair = spec.get("target") == "hair"
+    lit = spec.get("target", "lit") in ("lit", "hair")
     frag_blocks = ["BaseColor", "Emission", "Alpha"] if not lit else ["BaseColor", "NormalWS" if spec.get("normal_space") == "world" else "NormalTS",
                                                                      "BentNormal", "Metallic", "Smoothness", "Occlusion", "Emission", "Alpha"]
+    if hair:
+        frag_blocks.remove("Metallic")   # the hair's specular is its own (Kajiya-Kay's two tinted lobes)
     if spec.get("clip"):
         frag_blocks.append("AlphaClipThreshold")
     if lit and spec.get("coat"):
@@ -349,8 +362,16 @@ def build(spec):
                         # Custom (3) when the graph writes its own Specular Occlusion block, else from the AO (1)
                         "m_SpecularOcclusionMode": 3 if "SpecularOcclusion" in spec["frag"][2] else 1,
                         "m_OverrideBakedGI": False})
-        datas += [litdata, lighting]
-        sub = add({"m_SGVersion": 0, "m_Type": hd + "HDLitSubTarget", "m_ObjectId": oid("subtarget")})
+        if hair:
+            # Approximate (Kajiya-Kay) on cards: the two lobes' tints are the graph's own blocks
+            hairdata = add({"m_SGVersion": 0, "m_Type": hd + "HairData", "m_ObjectId": oid("hairdata"), "m_MaterialType": 0,
+                            "m_DirectionalFractionMode": 0, "m_ColorParameterization": 0, "m_GeometryType": 0,
+                            "m_EnvironmentSamples": 1, "m_AreaLightSamples": 1})
+            datas += [hairdata, lighting]
+            sub = add({"m_SGVersion": 0, "m_Type": hd + "HairSubTarget", "m_ObjectId": oid("subtarget")})
+        else:
+            datas += [litdata, lighting]
+            sub = add({"m_SGVersion": 0, "m_Type": hd + "HDLitSubTarget", "m_ObjectId": oid("subtarget")})
     else:
         unlit = add({"m_SGVersion": 0, "m_Type": hd + "HDUnlitData", "m_ObjectId": oid("unlitdata"),
                      "m_EnableShadowMatte": False, "m_DistortionOnly": False})
@@ -525,12 +546,13 @@ spec(name="Skin", hlsl="FSCharacter.hlsl", normal_space="world", material="subsu
      frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "uv1", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_MRMap", "_UseMR",
                          "_Smooth", "_Pores", "_PoreScale", "_Thickness"],
            ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Thickness", "SubsurfaceMask"]))
-spec(name="Hair", hlsl="FSCharacter.hlsl", normal_space="world", material="anisotropy", clip=True, sided=1,
+spec(name="Hair", hlsl="FSCharacter.hlsl", target="hair", normal_space="world", clip=True, sided=1,
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_Smooth", "float", 0.55), ("_Cutoff", "float", 0.45), ("_StrandAxis", "float", 1.0), ("_Aniso", "float", 0.8), ("_Cull", "float", 0.0)],
      frag=("FSHairFrag", ["normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Cutoff",
                          "_StrandAxis", "_Aniso"],
-           ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Alpha", "AlphaClipThreshold", "TangentWS", "Anisotropy"]))
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Alpha", "AlphaClipThreshold", "HairStrandDirection", "Transmittance",
+            "RimTransmissionIntensity", "SpecularTint", "SpecularShift", "SecondarySpecularTint", "SecondarySmoothness", "SecondarySpecularShift"]))
 spec(name="Eye", hlsl="FSCharacter.hlsl", normal_space="world", coat=True,
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_Iris", "vector", (0.293, 0.291, 0.707, 0.703)),
             ("_IrisRadius", "float", 0.11), ("_IrisDepth", "float", 0.0025), ("_Limbal", "float", 0.45), ("_Smooth", "float", 0.9),
