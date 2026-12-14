@@ -272,6 +272,9 @@ def add_lods(js, binary):
 
 
 SKIN_MAX = 4096   # the skin's atlas keeps the factory's 4K (face and hands: ~1.2 px a millimetre); the game compresses it
+# the garments the factory paints at 4096 keep it too (the user, 2026-12-14: "tekstury wysokiej jakości"; block compressed
+# in the game: ~21 MB a garment with its normal map and roughness)
+CLOTH_4K = {"shirt", "trousers", "vest"}
 
 
 def recode_pictures(js, binary, max_side, skin_max=SKIN_MAX):
@@ -283,6 +286,11 @@ def recode_pictures(js, binary, max_side, skin_max=SKIN_MAX):
     for m in js.get("materials", []):
         if "normalTexture" in m:
             normal_images.add(src_of(m["normalTexture"]))
+        if m.get("name", "").lower() in CLOTH_4K:
+            pbr = m.get("pbrMetallicRoughness", {})
+            for t in (m.get("normalTexture"), pbr.get("baseColorTexture"), pbr.get("metallicRoughnessTexture")):
+                if t:
+                    skin_images.add(src_of(t))
         if m.get("name", "").lower() == "skin":
             pbr = m.get("pbrMetallicRoughness", {})
             for t in (m.get("normalTexture"), m.get("occlusionTexture"), pbr.get("baseColorTexture"), pbr.get("metallicRoughnessTexture")):

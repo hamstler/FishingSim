@@ -110,6 +110,7 @@ namespace FishingSim.Game
                     {
                         Imports.Add(gltf);   // keeps the meshes, pictures and materials alive
                         ImportOf[id] = gltf;
+                        ReadDetailMaps(id, bytes, template);
                         if (id.StartsWith("factory/"))
                             ShareTextures(id, template, gltf);
                     }
@@ -515,6 +516,67 @@ namespace FishingSim.Game
                 TexCache.WriteLater(key, e);
             }
             return TexCache.Make(e, t.name, t.wrapMode, t.anisoLevel);
+        }
+
+        /// <summary>The photographed cloth's threads per garment material: (detail map, tiles per metre of TEXCOORD_1).</summary>
+        private static readonly Dictionary<Material, (Texture2D Map, float TilesPerMetre)> DetailMaps = new();
+
+        /// <summary>
+        /// The detail map a factory garment carries for this material (glb material extras "detail_map": one tile of a
+        /// CC0 photographed cloth, Unity HDRP detail packing, linear; tile_m metres a tile on TEXCOORD_1, which the game
+        /// import turns into metres), or null. glTFast does not read material extras, and the picture is used by no
+        /// material slot: ReadDetailMaps decodes it itself, linear.
+        /// </summary>
+        public static (Texture2D Map, float TilesPerMetre)? DetailMapOf(Material m)
+            => m != null && DetailMaps.TryGetValue(m, out var d) ? d : null;
+
+        private static void ReadDetailMaps(string id, byte[] glb, GameObject template)
+        {
+            try
+            {
+                if (glb.Length < 20 || BitConverter.ToUInt32(glb, 0) != 0x46546C67)
+                    return;
+                int jsonLen = BitConverter.ToInt32(glb, 12);
+                string text = System.Text.Encoding.UTF8.GetString(glb, 20, jsonLen);
+                if (!text.Contains("detail_map"))
+                    return;
+                var root = Newtonsoft.Json.Linq.JObject.Parse(text);
+                if (root["materials"] is not Newtonsoft.Json.Linq.JArray materials)
+                    return;
+                int binStart = 20 + jsonLen + 8;
+                var byName = new Dictionary<string, (Texture2D, float)>();
+                foreach (var mat in materials)
+                {
+                    var dm = mat["extras"]?["detail_map"];
+                    if (dm == null || dm["texture"] == null || dm["tile_m"] == null)
+                        continue;
+                    float tile = (float)dm["tile_m"]!;
+                    var img = root["images"]?[(int)root["textures"]![(int)dm["texture"]!]!["source"]!];
+                    var view = img?["bufferView"] != null ? root["bufferViews"]?[(int)img["bufferView"]!] : null;
+                    if (view == null || tile <= 0f)
+                        continue;
+                    int off = (int?)view["byteOffset"] ?? 0;
+                    int len = (int)view["byteLength"]!;
+                    var data = new byte[len];
+                    Buffer.BlockCopy(glb, binStart + off, data, 0, len);
+                    var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, true) { name = $"{mat["name"]}_detail", wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+                    if (!t.LoadImage(data, true))
+                    {
+                        Object.Destroy(t);
+                        continue;
+                    }
+                    byName[(string?)mat["name"] ?? ""] = (t, 1f / tile);
+                }
+                foreach (var r in template.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && byName.TryGetValue(m.name.Replace(" (Instance)", "").Trim(), out var d))
+                            DetailMaps[m] = d;
+                Debug.Log($"MODELS {id}: {byName.Count} cloth detail maps");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Model {id}: detail maps not read ({e.Message})");
+            }
         }
 
         /// <summary>A transform anywhere under <paramref name="root"/> with this name.</summary>

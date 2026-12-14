@@ -544,9 +544,9 @@ spec(name="Cornea", hlsl="FSCharacter.hlsl", normal_space="world", surface="tran
 spec(name="Cloth", hlsl="FSCharacter.hlsl", normal_space="world",
      props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
             ("_Smooth", "float", 0.15), ("_Weave", "float", 0.0), ("_Threads", "float", 900.0), ("_Detail", "float", 1.0), ("_Sheen", "float", 0.08),
-            ("_Cull", "float", 2.0)],
+            ("_DetailMap", "tex", "grey"), ("_DetailTile", "float", 0.0), ("_Cull", "float", 2.0)],
      frag=("FSClothFrag", ["normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "uv1", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Weave",
-                          "_Threads", "_Detail", "_Sheen"],
+                          "_Threads", "_Detail", "_Sheen", "_DetailMap", "_DetailTile"],
            ["BaseColor", "NormalWS", "Smoothness", "Occlusion"]))
 
 # ---- the lake ---------------------------------------------------------------------------------------------------------

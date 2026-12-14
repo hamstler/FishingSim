@@ -191,6 +191,7 @@ float fc_weave(float2 p, float kind)
 
 void FSClothFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, float3 viewWS, float4 uv0, float4 uv1,
     UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, float smooth, float weave, float threads, float detail, float sheen,
+    UnityTexture2D detailMap, float detailTile,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion)
 {
     float4 c = FSSample(mainTex, uv0.xy) * tint;
@@ -206,12 +207,26 @@ void FSClothFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, fl
     float h = fc_weave(p, weave);
     float hx = fc_weave(p + float2(e, 0), weave), hy = fc_weave(p + float2(0, e), weave);
     float2 g = float2(hx - h, hy - h) / e * near * 0.18;
+    float dAlb = 1.0, dSmooth = 0.0;
+    if (detailTile > 0.0 && metric > 0.5)
+    {
+        // the factory's photographed cloth (a CC0 Poly Haven set: the garment's own threads, extras.detail_map): one tile
+        // of detailTile per metre of TEXCOORD_1, Unity HDRP detail packing (R albedo, 0.5 neutral; G normal Y; B
+        // smoothness, 0.5 neutral; A normal X; OpenGL), high-passed, so its far mips average out to neutral by themselves.
+        // In place of the procedural weave (the user, 2026-12-14: "tekstury wysokiej jakości")
+        float4 d = FSSample(detailMap, uv1.xy * detailTile);
+        g = -(float2(d.a, d.g) * 2.0 - 1.0) * detail;
+        dAlb = 1.0 + (d.r - 0.5) * 2.0 * detail;
+        dSmooth = (d.b - 0.5) * 2.0 * detail;
+        h = 0.5 + 0.5 * saturate(dAlb - 0.5);
+        near = 0.0;
+    }
     float3 nTS = normalize(float3(tn.xy - g, max(tn.z, 0.2)));
     normal = fc_toWorld(nTS, normalWS, tangentWS, bitangentWS);
     occlusion = 1.0 - 0.25 * near * (1.0 - h);
     float rim = pow(1.0 - saturate(dot(normalize(normalWS), normalize(viewWS))), 4.0);
-    baseColour = c.rgb * (0.94 + 0.12 * h * near) + sheen * rim * (0.35 + c.rgb);
-    smoothness = smooth;
+    baseColour = c.rgb * dAlb * (0.94 + 0.12 * h * near) + sheen * rim * (0.35 + c.rgb);
+    smoothness = saturate(smooth + dSmooth * 0.5);
 }
 
 #endif

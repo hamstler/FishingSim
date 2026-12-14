@@ -1044,6 +1044,13 @@ namespace FishingSim.Game
                     m.SetFloat("_Sheen", slot == "vest" ? 0.05f : 0.08f);
                     m.SetFloat("_Smooth", Mathf.Clamp01(1f - rough) * 0.9f);
                     m.SetFloat("_BumpScale", 1f);
+                    // the factory's photographed threads (a CC0 cloth's detail map, extras.detail_map of the glb) in place
+                    // of the procedural weave, where the garment carries one
+                    if (ModelLibrary.DetailMapOf(src) is { } detail)
+                    {
+                        m.SetTexture("_DetailMap", detail.Map);
+                        m.SetFloat("_DetailTile", detail.TilesPerMetre);
+                    }
                     break;
                 default:
                     m.SetFloat("_Glossiness", Mathf.Clamp01(1f - rough));
