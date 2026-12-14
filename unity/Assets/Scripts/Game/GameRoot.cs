@@ -130,6 +130,8 @@ namespace FishingSim.Game
         private void Awake()
         {
             LoadLog.Mark("start");
+            if (Smoke.Enabled)
+                BackgroundRun.ForSmoke();
             DataStore.Root = Path.Combine(Application.streamingAssetsPath, "data");
             bool noSave = Environment.GetEnvironmentVariable("FISHSIM_NO_SAVE") == "1";
             Profile.SavePath = null;            // a profile is saved once an account logs in (Accounts.ProfilePath)
@@ -500,7 +502,8 @@ namespace FishingSim.Game
                     {
                         restartAt = now + 60f;
                         var missing = ids.FindAll(i => !ModelLibrary.Settled(i) && File.Exists(ModelLibrary.FileOf(i)));
-                        Debug.LogWarning($"LOAD models still not ready after {now - modelsSince:0} s ({done}/{ids.Count}): {string.Join(", ", missing)}");
+                        Debug.LogWarning($"LOAD models still not ready after {now - modelsSince:0} s ({done}/{ids.Count}; frame {Time.frameCount}, " +
+                                         $"{Time.frameCount / Mathf.Max(1f, now):0} fps since start, focused {Application.isFocused}): {string.Join(", ", missing)}");
                         foreach (var id in missing)
                             ModelLibrary.Start(id);
                     }
@@ -513,6 +516,7 @@ namespace FishingSim.Game
                     yield return null;
                 }
                 LoadLog.Mark("models ready");
+                Debug.Log($"LOAD models: {Time.frameCount} frames since start ({Time.frameCount / Mathf.Max(1f, Time.realtimeSinceStartup):0} fps), focused {Application.isFocused}");
                 Village.RegisterReach();   // the doors in front of the models, before the map's paths are laid
                 _rod.ApplyTackle();
                 _loadStep = "Budowanie łowiska";

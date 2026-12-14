@@ -51,6 +51,19 @@ namespace FishingSim.Game
         private readonly Plane[] _planes = new Plane[6];
         private bool _mirrorLive = true;
 
+        /// <summary>
+        /// Smoke (perfhd A/B): water behind the bank counts as seen (only the view's edges decide, as the first version
+        /// of this test did: the land view kept the mirror on for the bank's water hidden under the ground at its feet).
+        /// </summary>
+        internal static bool MirrorIgnoresGround = Environment.GetEnvironmentVariable("FISHSIM_MIRROR_GROUND") == "0";
+        // the ground's height (Lake.HeightAt) on a 2 m grid, filled per 32 m block as the view test first needs it (at
+        // most one block a frame: a block not filled yet counts as "water seen"); only cells within GroundReach of the
+        // camera are followed over the ground (farther ones count as seen: the sight lines over the whole map made the
+        // loading screen's camera fill a block every frame for minutes, and the models' loading crawled)
+        private const float GroundStep = 2f, GroundReach = 150f;
+        private readonly Dictionary<(int, int), float[]> _groundBlocks = new();
+        private int _groundFilledFrame = -1;
+
         /// <summary>True while the camera is under the water (for screenshots and tests).</summary>
         public bool Underwater { get; private set; }
 
@@ -181,6 +194,9 @@ namespace FishingSim.Game
         {
             _waterBoxes.Clear();
             _waterGroups.Clear();
+            _groundBlocks.Clear();
+            _waterCells = 0;
+            _lastSeen = -1;
             if (!surface.TryGetComponent<MeshFilter>(out var mf) || mf.sharedMesh == null || !mf.sharedMesh.isReadable)
                 return;
             // 8 m cells of triangles over real water (the mesh runs 2 m and more under the bank to hide the shore's
@@ -228,6 +244,7 @@ namespace FishingSim.Game
             // ring tiles first, each its own group; then the 8 m cells per 64 m
             for (int i = 0; i < _waterBoxes.Count; i++)
                 _waterGroups.Add((_waterBoxes[i], i, 1));
+            _waterCells = _waterBoxes.Count;
             var groups = new Dictionary<(int, int), List<Vector4>>();
             foreach (var (key, r) in cells)
             {
@@ -258,7 +275,19 @@ namespace FishingSim.Game
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             // as high and as low as the waves reach now (Waves.Amplitude is a typical crest: three of them and 5 cm)
             float reach = 0.05f + 3f * Waves.Amplitude;
+            // a camera at the water (in the boat, wading, under it) sees it anyway
+            if (cam.transform.position.y < reach + 0.4f)
+                return true;
             var box = new Bounds();
+            int budget = 4000;
+            // the cell seen last frame first (looking at the water it is nearly always still in view)
+            if (_lastSeen >= 0 && _lastSeen < _waterBoxes.Count)
+            {
+                var r = _waterBoxes[_lastSeen];
+                box.SetMinMax(new Vector3(r.x, -reach, r.y), new Vector3(r.z, reach, r.w));
+                if (GeometryUtility.TestPlanesAABB(_planes, box) && (_lastSeen < _waterCells || CellSeen(cam, r, ref budget)))
+                    return true;
+            }
             foreach (var (g, start, count) in _waterGroups)
             {
                 box.SetMinMax(new Vector3(g.x, -reach, g.y), new Vector3(g.z, reach, g.w));
@@ -268,14 +297,96 @@ namespace FishingSim.Game
                 {
                     var r = _waterBoxes[i];
                     box.SetMinMax(new Vector3(r.x, -reach, r.y), new Vector3(r.z, reach, r.w));
-                    if (GeometryUtility.TestPlanesAABB(_planes, box))
+                    if (GeometryUtility.TestPlanesAABB(_planes, box) && (i < _waterCells || CellSeen(cam, r, ref budget)))
                     {
                         SeenWater = r;
+                        _lastSeen = i;
                         return true;
                     }
                 }
             }
             return false;
+        }
+
+        // ring tiles come first in _waterBoxes: boxes from this index on are the grid's 8 m cells
+        private int _waterCells;
+        private int _lastSeen = -1;
+
+        /// <summary>
+        /// Whether some of an 8 m water cell inside the view's edges is not hidden by the ground: 4x4 points of it over
+        /// water, each in the picture, followed from the camera over the ground's grid (a point counts as hidden when the
+        /// ground stands 15 cm over the sight line somewhere on the way). Trees, buildings and the pier are not looked at
+        /// (the mirror stays on behind them). Out of budget or ground not ready: seen.
+        /// </summary>
+        private bool CellSeen(Camera cam, Vector4 r, ref int budget)
+        {
+            if (MirrorIgnoresGround || Lake == null)
+                return true;
+            Vector3 eye = cam.transform.position;
+            float cx = Mathf.Clamp(eye.x, r.x, r.z) - eye.x, cz = Mathf.Clamp(eye.z, r.y, r.w) - eye.z;
+            if (cx * cx + cz * cz > GroundReach * GroundReach)
+                return true;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < 4; j++)
+                {
+                    float x = Mathf.Lerp(r.x, r.z, (i + 0.5f) / 4f), z = Mathf.Lerp(r.y, r.w, (j + 0.5f) / 4f);
+                    float g = Ground(x, z);
+                    if (float.IsNaN(g))
+                        return true;
+                    if (g > -0.02f)
+                        continue;   // land (the cell's box runs a little over the bank)
+                    var target = new Vector3(x, 0f, z);
+                    var v = cam.WorldToViewportPoint(target);
+                    if (v.z <= cam.nearClipPlane || v.x < -0.02f || v.x > 1.02f || v.y < -0.02f || v.y > 1.02f)
+                        continue;
+                    float dist = Vector3.Distance(eye, target);
+                    int n = Mathf.Clamp(Mathf.CeilToInt(dist), 4, 64);
+                    budget -= n;
+                    if (budget < 0)
+                        return true;
+                    bool hidden = false;
+                    for (int k = 1; k < n && !hidden; k++)
+                    {
+                        var q = Vector3.LerpUnclamped(eye, target, k / (float)n);
+                        float h = Ground(q.x, q.z);
+                        if (float.IsNaN(h))
+                            return true;
+                        hidden = h > q.y + 0.15f;
+                    }
+                    if (!hidden)
+                        return true;
+                }
+            return false;
+        }
+
+        /// <summary>The ground's height from the 2 m grid (bilinear), NaN while its block waits for the next frame.</summary>
+        private float Ground(float x, float z)
+        {
+            float gx = x / GroundStep, gz = z / GroundStep;
+            int ix = Mathf.FloorToInt(gx), iz = Mathf.FloorToInt(gz);
+            float fx = gx - ix, fz = gz - iz;
+            float a = GroundAt(ix, iz), b = GroundAt(ix + 1, iz), c = GroundAt(ix, iz + 1), d = GroundAt(ix + 1, iz + 1);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fz);
+        }
+
+        private float GroundAt(int ix, int iz)
+        {
+            var key = (ix >> 4, iz >> 4);
+            if (!_groundBlocks.TryGetValue(key, out var block))
+            {
+                if (_groundFilledFrame == Time.frameCount || Lake == null)
+                    return float.NaN;
+                _groundFilledFrame = Time.frameCount;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                block = new float[16 * 16];
+                for (int u = 0; u < 16; u++)
+                    for (int w = 0; w < 16; w++)
+                        block[u * 16 + w] = Lake.HeightAt(((key.Item1 << 4) + u) * GroundStep, ((key.Item2 << 4) + w) * GroundStep);
+                _groundBlocks[key] = block;
+                if (_groundBlocks.Count is 1 or 10 or 100)
+                    Debug.Log($"WATER ground grid: block {_groundBlocks.Count} (256 heights) in {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.00} ms");
+            }
+            return block[(ix & 15) * 16 + (iz & 15)];
         }
 
         /// <summary>The mirror's state for the smoke log.</summary>
