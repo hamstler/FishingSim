@@ -518,6 +518,9 @@ namespace FishingSim.Game
         /// <summary>Smoke (perfhd): what parts of the forest cost: no far-level cells, no close plant models, no tree
         /// shadows, or the forest drawn only into the player's camera (not the lake's mirror).</summary>
         internal static bool DebugNoFar, DebugNoModels, DebugNoShadows, DebugMainOnly;
+
+        /// <summary>Smoke (perfhd round 3): batches whose "mesh/material[/model]" contains this cast no shadows.</summary>
+        internal static string? DebugNoShadowKey;
         internal readonly Dictionary<string, Vector3> ShowcaseTrees = new();
 
         /// <summary>A few of the biggest slope rocks inside the map, for the smoke test's views.</summary>
@@ -2061,7 +2064,7 @@ namespace FishingSim.Game
             var proxy = shadows == ShadowCastingMode.On ? b.ShadowNear : null;
             if (proxy != null)
                 shadows = ShadowCastingMode.Off;
-            if (DebugNoShadows)
+            if (DebugNoShadows || DebugNoShadowKey != null && (mesh.name + "/" + b.Mat.name + (b.CloseModel ? "/model" : "")).Contains(DebugNoShadowKey))
             {
                 shadows = ShadowCastingMode.Off;
                 proxy = null;
