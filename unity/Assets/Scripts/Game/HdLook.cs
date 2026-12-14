@@ -244,6 +244,14 @@ namespace FishingSim.Game
         /// Smoke (perfhd A/B): the volumetric fog's voxel grid by the screen's size as HDRP makes it (0.22.3) instead of
         /// at most the grid a 1080p screen gets (<see cref="FitFogGrid"/>).
         /// </summary>
+        /// <summary>Fotorealistyczna's lighter fog (0.22.4): the Gaussian filter only and <see cref="FotoSliceShare"/> of the
+        /// slices along the view (217 -> 130 over the 128 m), the screen grid kept; FISHSIM_FOTO_FOG=old keeps 0.22.3's.</summary>
+        internal static bool FotoFogLight = System.Environment.GetEnvironmentVariable("FISHSIM_FOTO_FOG") != "old";
+
+        /// <summary>The share of the slices Fotorealistyczna's fog keeps (the slices along the view: 7-11 ms at 2560x1440 on an
+        /// RTX 3080, the haze the same: Smoke perfhd "compare fogslices").</summary>
+        internal const float FotoSliceShare = 0.6f;
+
         internal static bool FogGridFromScreen = System.Environment.GetEnvironmentVariable("FISHSIM_FOG_GRID") == "screen";
 
         /// <summary>The screen height whose fog grid every larger screen keeps.</summary>
@@ -274,7 +282,7 @@ namespace FishingSim.Game
                 Fog.volumetricFogBudget = 0.85f;
                 Fog.resolutionDepthRatio = 0.5f;
             }
-            if (FogGridFromScreen || h <= FogReferenceHeight)
+            if (FogGridFromScreen || h <= FogReferenceHeight && !(Settings.FogQuality >= 3 && FotoFogLight))
                 return;
             // HDRP's Balance (HDRenderPipeline.ComputeVolumetricFogSliceCountAndScreenFraction) with the level's values
             float budget = Fog.volumetricFogBudget, ratio = Fog.resolutionDepthRatio;
@@ -285,7 +293,9 @@ namespace FishingSim.Game
             Fog.volumetricFogBudget = budget;
             Fog.resolutionDepthRatio = ratio;
             Fog.fogControlMode = FogControl.Manual;
-            Fog.screenResolutionPercentage.Override(Mathf.Max(minPercent, percent * FogReferenceHeight / h));
+            if (Settings.FogQuality >= 3 && FotoFogLight)
+                slices = Mathf.RoundToInt(slices * FotoSliceShare);
+            Fog.screenResolutionPercentage.Override(Mathf.Max(minPercent, percent * Mathf.Min(1f, (float)FogReferenceHeight / h)));
             Fog.volumeSliceCount.Override(slices);
         }
 
@@ -340,7 +350,9 @@ namespace FishingSim.Game
             Fog.enabled.Override(Settings.Fog > 0);
             Fog.enableVolumetricFog.Override(Settings.VolumetricFog);
             FitFogGrid();
-            Fog.denoisingMode.Override(Settings.FogQuality >= 2 ? FogDenoisingMode.Both : FogDenoisingMode.Gaussian);
+            // Fotorealistyczna: the Gaussian filter alone (the reprojection of "Both" cost 7-10 ms at 2560x1440 on an RTX 3080;
+            // the haze looks the same in stills and in a turning view: Smoke perfhd "compare fog")
+            Fog.denoisingMode.Override(Settings.FogQuality == 2 || Settings.FogQuality >= 3 && !FotoFogLight ? FogDenoisingMode.Both : FogDenoisingMode.Gaussian);
             Fog.depthExtent.Override(Settings.FogQuality >= 3 ? 128f : Settings.FogQuality == 2 ? 96f : 64f);
             // volumetric clouds: ray-march steps, light steps, the quality mode and the clouds' shadow on the land
             int c = Mathf.Clamp(Settings.Clouds, 0, 3);
