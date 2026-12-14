@@ -3121,8 +3121,11 @@ namespace FishingSim.Game
             var terrain = GameObject.Find("Terrain");
             if (terrain != null)
             {
-                var m = terrain.GetComponent<MeshFilter>().sharedMesh;
-                var vs = m.vertices;
+                // one mesh, or its tiles under the Terrain object
+                var vs = new List<Vector3>();
+                foreach (var tmf in terrain.GetComponentsInChildren<MeshFilter>())
+                    if (tmf.sharedMesh != null)
+                        vs.AddRange(tmf.sharedMesh.vertices);
                 float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
                 foreach (var v in vs) { x0 = Mathf.Min(x0, v.x); x1 = Mathf.Max(x1, v.x); z0 = Mathf.Min(z0, v.z); z1 = Mathf.Max(z1, v.z); }
                 float hiEdge = float.MinValue, loEdge = float.MaxValue;

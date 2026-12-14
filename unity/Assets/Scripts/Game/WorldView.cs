@@ -342,9 +342,11 @@ namespace FishingSim.Game
             }
             mesh.tangents = tangents;
             mesh.RecalculateBounds();
-            var go = Part("Terrain", mesh, material, true);
             TerrainMat = material;
-            go.GetComponent<MeshRenderer>().receiveShadows = true;
+            if (TerrainTiles)
+                Tiles(mesh, material);
+            else
+                Part("Terrain", mesh, material, true).GetComponent<MeshRenderer>().receiveShadows = true;
 
             bool IsDetailed(int x, int z) => x >= 0 && x < cols && z >= 0 && z < rows && detailed[z * cols + x];
 
@@ -386,6 +388,87 @@ namespace FishingSim.Game
                 Triangle(centre, a, middle);
                 Triangle(centre, middle, b);
             }
+        }
+
+        /// <summary>The ground cut into tiles (<see cref="Tiles"/>); FISHSIM_TERRAIN_TILES=0 keeps one mesh (to compare).</summary>
+        internal static bool TerrainTiles = System.Environment.GetEnvironmentVariable("FISHSIM_TERRAIN_TILES") != "0";
+
+        /// <summary>Tile side (m) of the ground's meshes.</summary>
+        private const float TerrainTile = 64f;
+
+        /// <summary>
+        /// The ground as tiles under one "Terrain" object: each triangle goes to the tile of its middle, each tile is its own
+        /// mesh holding the very vertices (positions, normals, tangents, colours, weights) of the whole one, so the picture
+        /// is the same to the bit. The whole ground (1.06 M triangles on the big maps) was one mesh that went whole into
+        /// every pass: the camera's depth and colour, the lake's mirror (twice) and each of the four shadow cascades; tiles
+        /// let each of them draw only what it sees (the near cascades a few tiles round the angler).
+        /// </summary>
+        private void Tiles(Mesh whole, Material material)
+        {
+            var root = new GameObject("Terrain");
+            root.transform.SetParent(transform, false);
+            _parts.Add(root);
+            var v = whole.vertices;
+            var nrm = whole.normals;
+            var tan = whole.tangents;
+            var col = whole.colors;
+            var uv0 = new List<Vector2>();
+            var uv1 = new List<Vector2>();
+            whole.GetUVs(0, uv0);
+            whole.GetUVs(1, uv1);
+            var tris = whole.triangles;
+            var bounds = whole.bounds;
+            int tx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / TerrainTile)), tz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / TerrainTile));
+            var lists = new List<int>[tx * tz];
+            for (int t = 0; t < tris.Length; t += 3)
+            {
+                var mid = (v[tris[t]] + v[tris[t + 1]] + v[tris[t + 2]]) / 3f;
+                int ix = Mathf.Clamp((int)((mid.x - bounds.min.x) / TerrainTile), 0, tx - 1);
+                int iz = Mathf.Clamp((int)((mid.z - bounds.min.z) / TerrainTile), 0, tz - 1);
+                (lists[iz * tx + ix] ??= new List<int>()).Add(t);
+            }
+            var map = new int[v.Length];
+            var pv = new List<Vector3>(); var pn = new List<Vector3>(); var pt = new List<Vector4>(); var pc = new List<Color>();
+            var p0 = new List<Vector2>(); var p1 = new List<Vector2>(); var pi = new List<int>();
+            int made = 0;
+            for (int k = 0; k < lists.Length; k++)
+            {
+                var list = lists[k];
+                if (list == null)
+                    continue;
+                System.Array.Fill(map, -1);
+                pv.Clear(); pn.Clear(); pt.Clear(); pc.Clear(); p0.Clear(); p1.Clear(); pi.Clear();
+                foreach (int t in list)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        int src = tris[t + c];
+                        if (map[src] < 0)
+                        {
+                            map[src] = pv.Count;
+                            pv.Add(v[src]); pn.Add(nrm[src]); pt.Add(tan[src]); pc.Add(col[src]); p0.Add(uv0[src]); p1.Add(uv1[src]);
+                        }
+                        pi.Add(map[src]);
+                    }
+                var tile = new Mesh { name = "Terrain", indexFormat = pv.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                tile.SetVertices(pv);
+                tile.SetNormals(pn);
+                tile.SetTangents(pt);
+                tile.SetColors(pc);
+                tile.SetUVs(0, p0);
+                tile.SetUVs(1, p1);
+                tile.SetTriangles(pi, 0);
+                tile.RecalculateBounds();
+                var go = new GameObject("Terrain " + (k % tx) + "," + (k / tx));
+                go.transform.SetParent(root.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = tile;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = material;
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+                made++;
+            }
+            Debug.Log($"WORLD terrain: {tris.Length / 3} triangles in {made} tiles of {TerrainTile:0} m");
+            Destroy(whole);
         }
 
         private void MakeWater(Data.LocationData loc)

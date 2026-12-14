@@ -278,7 +278,7 @@ namespace FishingSim.Game
                     $"keys [{string.Join(" ", m.shaderKeywords)}] map {m.GetTexture("_BaseColorMap")?.name} base {m.GetColor("_BaseColor")}"));
             }
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
-                if (r.name == "Terrain" && r.sharedMaterial is { } t)
+                if (r.name.StartsWith("Terrain") && r.sharedMaterial is { } t)
                     Debug.Log($"DECAL terrain material {t.shader.name} keys [{string.Join(" ", t.shaderKeywords)}] layer {r.gameObject.layer}");
         }
 
