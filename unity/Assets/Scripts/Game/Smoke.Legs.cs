@@ -228,6 +228,8 @@ namespace FishingSim.Game
                 string worstAt = "", rodAt = "", reelAt = "", buttAt = "";
                 bool wasOpen = false, swung = false;
                 int buttFrames = 0;
+                float sleeveNear = float.MaxValue;
+                string sleeveAt = "-";
                 int k = 0;
                 Time.captureDeltaTime = 0.05f;
                 try
@@ -246,6 +248,13 @@ namespace FishingSim.Game
                         if (!EarlyRead)
                             yield return EndOfFrame;
                         var (wrist, report) = body.LeftInCast(cam);
+                        if (view == "1p")
+                        {
+                            float sleeve = body.ClothDepthFrom(cam);
+                            report += $", clothes from the camera {sleeve * 100f:0.0} cm";
+                            if (sleeve < sleeveNear)
+                                (sleeveNear, sleeveAt) = (sleeve, $"frame {k} ({k * 0.05f:0.00} s, rod {Rod.State}, pose {body.Current})");
+                        }
                         // the hand's own path: in the rod's frame (the reel's foot), the swing's own speed left out (the
                         // butt it holds moves at 2-4 m/s through the stroke); the world's jump is reported beside it
                         float moved = last is Vector3 l ? Vector3.Distance(wrist, l) * 1000f : 0f;
@@ -292,6 +301,8 @@ namespace FishingSim.Game
                     if (own != null)
                         Destroy(own.gameObject);
                 }
+                if (view == "1p")
+                    Debug.Log($"SMOKE leftcast 1p clothes: nearest {sleeveNear * 100f:0.0} cm in front of the camera at {sleeveAt} (the reel's own limit 25 cm)");
                 Debug.Log($"SMOKE leftcast {view}: {k + 1} frames, the largest jump of the left wrist on the rod {worstJump:0} mm in one frame of 0.05 s ({worstJump / 50f:0.00} m/s) at {worstAt}; " +
                           $"in the world {worldJump:0} mm at {worldAt} (with the rod's own swing)");
                 Debug.Log($"SMOKE leftcast {view}: fingers from the rod at least {rodGap:0.0} mm ({rodAt}), from the reel {reelGap:0.0} mm ({reelAt}); " +

@@ -881,7 +881,8 @@ namespace FishingSim.Game
             public string Name = "";
             private bool _in;
             private float _eLo, _eHi, _fLo, _fHi, _dLo, _dHi, _turned, _lastPhase;
-            public float ElbowSwing, FlexSwing, DevSwing, BackTilt, Drift, Lowest = 9f, Clavicle, RawDev, ReachSwing;
+            public float ElbowSwing, FlexSwing, DevSwing, BackTilt, Drift, Lowest = 9f, Clavicle, RawDev, ReachSwing, RollRateHi;
+            private float _rollHi, _bLo = float.MaxValue, _bHi;
             private float _rLo, _rHi, _dtSum, _useAcross, _useUp;
             private int _n;
             private readonly System.Text.StringBuilder _turnFrames = new();
@@ -947,11 +948,13 @@ namespace FishingSim.Game
                 _n++;
                 _dtSum += Time.deltaTime;
                 if (_turnFrames.Length < 8000)
-                    _turnFrames.Append($"\n  phase {m.CrankPhase:0} elbow {m.LeftElbowBend:0.0} wrist {fl:0.0}/{dv:0.0} dt {Time.deltaTime * 1000f:0} ms {m.RestInfo}");
+                    _turnFrames.Append($"\n  phase {m.CrankPhase:0} elbow {m.LeftElbowBend:0.0} wrist {fl:0.0}/{dv:0.0} back {m.BackTilt:0.0} roll {m.KeyRollNow:0.0} dt {Time.deltaTime * 1000f:0} ms {m.RestInfo}");
                 _useAcross = Mathf.Max(_useAcross, m.ClavicleUse.x);
                 _useUp = Mathf.Max(_useUp, m.ClavicleUse.y);
                 Clavicle = Mathf.Max(Clavicle, m.ClavicleShift.magnitude);
                 RawDev = Mathf.Max(RawDev, Mathf.Abs(m.ReachDeviation));
+                _rollHi = Mathf.Max(_rollHi, m.KeyRollRate);
+                _bLo = Mathf.Min(_bLo, m.BackTilt); _bHi = Mathf.Max(_bHi, m.BackTilt);
                 _rLo = Mathf.Min(_rLo, m.LeftReach); _rHi = Mathf.Max(_rHi, m.LeftReach);
                 _eLo = Mathf.Min(_eLo, m.LeftElbowBend); _eHi = Mathf.Max(_eHi, m.LeftElbowBend);
                 _fLo = Mathf.Min(_fLo, fl); _fHi = Mathf.Max(_fHi, fl);
@@ -979,15 +982,18 @@ namespace FishingSim.Game
                     Stretches++;
                     ElbowSwing = Mathf.Max(ElbowSwing, _eHi - _eLo);
                     // each turn on its own (the spread between runs on the same build: Dostęp on view3 r17/r19/r19b)
+                    RollRateHi = Mathf.Max(RollRateHi, _rollHi);
                     Debug.Log($"SMOKE crank turn {Name} {Stretches}: elbow {_eLo:0.0}..{_eHi:0.0} deg (swing {_eHi - _eLo:0.0}), reach {(_rHi - _rLo) * 1000f:0} mm, " +
+                              $"the hand's turn on the knob up to {_rollHi:0} deg/s, the back of the hand {_bLo:0}..{_bHi:0} deg from the sky, " +
                               $"wrist flexion {_fHi - _fLo:0.0} deviation {_dHi - _dLo:0.0} deg, {_n} frames, {(_n > 0 ? _dtSum / _n * 1000f : 0f):0.0} ms a frame, " +
                               $"clavicle room used across {_useAcross * 100f:0} % up/down {_useUp * 100f:0} %" +
-                              (_eHi - _eLo > 5f || _fHi - _fLo > 5f || _dHi - _dLo > 5f ? _turnFrames.ToString() : ""));
+                              (_eHi - _eLo > 5f || _fHi - _fLo > 5f || _dHi - _dLo > 5f || _bHi > 20f ? _turnFrames.ToString() : ""));
                     ReachSwing = Mathf.Max(ReachSwing, _rHi - _rLo);
                     FlexSwing = Mathf.Max(FlexSwing, _fHi - _fLo);
                     DevSwing = Mathf.Max(DevSwing, _dHi - _dLo);
                 }
                 _in = false;
+                (_rollHi, _bLo, _bHi) = (0f, float.MaxValue, 0f);
             }
 
             private void NoteTransition(AnglerMotion m, bool longFrame)
@@ -1213,7 +1219,7 @@ namespace FishingSim.Game
 
             public string Report() =>
                 $"{Name}: {Stretches} whole turns in {Frames} frames, elbow swings {ElbowSwing:0.0} deg, wrist flexion {FlexSwing:0.0} / deviation {DevSwing:0.0} deg, " +
-                $"the back of the hand at most {BackTilt:0} deg from the sky, drift on the knob {Drift:0.0} mm, elbow at least {Lowest * 100f:0} cm under the shoulder, " +
+                $"the back of the hand at most {BackTilt:0} deg from the sky, the hand's turn on the knob up to {RollRateHi:0} deg/s, drift on the knob {Drift:0.0} mm, elbow at least {Lowest * 100f:0} cm under the shoulder, " +
                 $"the clavicle carried the shoulder up to {Clavicle * 100f:0.0} cm (the hand left its mean distance by up to {RawDev * 100f:0.0} cm; " +
                 $"after the clavicle the shoulder-to-hand distance still varies {ReachSwing * 100f:0.0} cm a turn); {LongFrames} frames over 50 ms left out; " +
                 $"{Transitions} crossfades FightHold/Reel, the elbow at most {TransitionMaxSpeed:0} deg/s, turned back {TransitionReversals} times; " +

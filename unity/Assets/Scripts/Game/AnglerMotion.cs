@@ -3899,6 +3899,7 @@ namespace FishingSim.Game
                     _left.Hand.localRotation = Quaternion.Slerp(_leftKeptHand, _left.Hand.localRotation,
                         Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_leftReleased / ReleaseEase)));
                 }
+                _onKnobNow = onKnob;
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                 LeftWrist = WristAngles(_left);
                 LeftOnKnob = onKnob > 0.99f;
@@ -4688,8 +4689,15 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 if (_keyOn && _pinchOn >= 0.999f && KeyFollow && !KeyRollOn && pd.sqrMagnitude > 1e-6f && pf.sqrMagnitude > 1e-6f)
                 {
                     _rollWant = Vector3.SignedAngle(pd, pf, _keyOutwardW);
+                    // the first reading: the forearm's turn as if the hand were at the crank's hub, the middle of the circle
+                    // it swings round (from the turn of the moment the mean took ~2 s to centre: the first turn's roll
+                    // stopped at KeyFollowMax on one side and the wrist took the rest, 7.2 deg against 2 in the later
+                    // turns, view3 r49-r53)
                     if (!_rollMeanSet)
-                        _rollMean = _rollWant;
+                    {
+                        var ph = Vector3.ProjectOnPlane(_left.Hand.position - _left.Lower.position + _keyToHubW, _keyOutwardW);
+                        _rollMean = RollFromHub && ph.sqrMagnitude > 1e-6f ? Vector3.SignedAngle(pd, ph, _keyOutwardW) : _rollWant;
+                    }
                     else
                         _rollMean += Mathf.DeltaAngle(_rollMean, _rollWant) * Mathf.Min(1f, Time.deltaTime / 2f);
                     _rollMeanSet = true;
@@ -5548,7 +5556,19 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
         private static readonly bool KeyFollow = System.Environment.GetEnvironmentVariable("FISHSIM_KEY_FOLLOW") != "0";
         private const float KeyFollowMax = 15f;
         private Vector3 _keyDistal0W, _keyOutwardW;
-        private float _rollMean, _rollWant;
+        // FISHSIM_ROLL_HUB=0: the mean's first reading the turn of the moment (before view3 r55)
+        private static readonly bool RollFromHub = System.Environment.GetEnvironmentVariable("FISHSIM_ROLL_HUB") != "0";
+        private float _rollMean, _rollWant, _keyRollPrev;
+        private bool _keyRollPrevSet;
+
+        /// <summary>The left hand's turn about the knob's spindle this frame (deg/s; the key pinch only).</summary>
+        public float KeyRollRate { get; private set; }
+
+        /// <summary>The left hand's turn about the knob's spindle (deg; the smoke's dumps).</summary>
+        public float KeyRollNow => _keyRoll;
+        private Vector3 _keyToHubW;
+        // the smoke's: the blend onto the knob (first person)
+        private float _onKnobNow;
         private bool _rollMeanSet;
         private static readonly float[] KeyEase = { 1f, 1.1f, 0.9f, 1.2f, 0.8f, 1.3f, 0.7f, 0.6f };
         private string _keyOtherWho = "";
@@ -5636,6 +5656,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
             var distal0 = (outward * dirC.x + up * dirC.y + fore * dirC.z).normalized;
             _keyDistal0W = distal0;
             _keyOutwardW = outward;
+            _keyToHubW = hub - c;
             if (!KeyRollOn)
                 _keyRoll = KeyFollow && onKnob >= 0.999f && _rollMeanSet
                     ? Mathf.Clamp(Mathf.DeltaAngle(_rollMean, _rollWant), -KeyFollowMax, KeyFollowMax) : 0f;
@@ -5716,6 +5737,11 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                     break;
                 _keyRoll = want;
             }
+            // the smoke's: how fast the hand turns about the knob's spindle (deg/s; 0 off the knob)
+            bool rollHeld = onKnob >= 0.999f && _keyRollPrevSet;
+            KeyRollRate = rollHeld ? Mathf.Abs(Mathf.DeltaAngle(_keyRollPrev, _keyRoll)) / Mathf.Max(HandDt, 1e-4f) : 0f;
+            _keyRollPrev = _keyRoll;
+            _keyRollPrevSet = onKnob >= 0.999f;
             // the middle, ring and little fingers curled loosely under the index, stopped by the knob
             {
                 var palm = Palm(arm);
@@ -6346,6 +6372,19 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
         /// surface (below 0 inside), the nearest finger from the butt's surface, the index tip from the bail's wire.</summary>
         public float CastRodGap, CastReelGap, CastButtGap, CastBailGap;
 
+        /// <summary>A mesh of the reel's level drawn at the camera: not in a LODGroup's level other than its current one
+        /// (the first person sees the reel within a metre: level 0; the world body's clip reel has no LODGroup).</summary>
+        private bool DrawnLevel(MeshFilter mf)
+        {
+            if (mf.GetComponentInParent<LODGroup>() is not { } group || mf.GetComponent<Renderer>() is not { } r)
+                return true;
+            var lods = group.GetLODs();
+            for (int i = 1; i < lods.Length; i++)
+                if (System.Array.IndexOf(lods[i].renderers, r) >= 0 && System.Array.IndexOf(lods[0].renderers, r) < 0)
+                    return false;
+            return true;
+        }
+
         /// <summary>LeftInCast's left wrist from the reel's foot in the rod's frame (mm).</summary>
         public Vector3 CastWristOnRod;
 
@@ -6389,7 +6428,9 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
             if (reelRoot != null)
                 foreach (var mf in reelRoot.GetComponentsInChildren<MeshFilter>(false))
                 {
-                    if (mf.sharedMesh == null)
+                    // the level of detail drawn only (the factory reel's LODGroup keeps its coarser levels active: the
+                    // index read 2.8 mm "inside" the knob's LOD2 while it touched the drawn LOD0, leftcast r49/r51)
+                    if (mf.sharedMesh == null || !DrawnLevel(mf))
                         continue;
                     var m = mf.transform.localToWorldMatrix;
                     mf.sharedMesh.GetVertices(_reelVerts);
@@ -6433,7 +6474,8 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                             if (signed < reelMin)
                             {
                                 reelMin = signed;
-                                reelAt = $"{f.Bones[j].name} on {mf.gameObject.name}";
+                                reelAt = $"{f.Bones[j].name} on {mf.gameObject.name}" + (FirstPerson && SpinOf(Rod.CrankPivot) is { } sk
+                                    ? $"; the knob's model {(sk.Gap(p) * 1000f):0.0} mm, on {_onKnobNow:0.00}" : "");
                             }
                         }
                 }
@@ -6449,6 +6491,37 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 $"nearest finger from the butt {CastButtGap:0.0} mm, index tip from the bail {CastBailGap:0.0} mm, cast frame {CastFrameWeight:0.00} glance {GlanceShown:0.0} deg, " +
                 $"bail {(Rod.BailOpen ? "open" : "shut")}, pose {_pose}";
             return (w, report);
+        }
+
+        /// <summary>The smoke: the clothes' nearest point in front of <paramref name="cam"/> (its depth along the view, m;
+        /// Dostęp on the cast's sheet: the left sleeve a quarter of the frame at 1.4 s, as the reel, under 25 cm).</summary>
+        public float ClothDepthFrom(Camera cam)
+        {
+            float least = float.MaxValue;
+            _clothBake ??= new Mesh();
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+            {
+                if ((FirstPerson ? _lodOff.Contains(r) : !r.enabled) || r.gameObject.name.Contains("_LOD") || r.sharedMesh == null)
+                    continue;
+                bool cloth = false;
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && (m.name.Contains("shirt") || m.name.Contains("vest") || m.name.Contains("outfit") || m.name.Contains("sleeve")))
+                        cloth = true;
+                if (!cloth)
+                    continue;
+                r.BakeMesh(_clothBake, true);
+                _clothBake.GetVertices(_clothVerts);
+                var pos = r.transform.position;
+                var turn = r.transform.rotation;
+                // only what the frame shows (r53: the collar under the eyes read 1 cm, outside the picture)
+                foreach (var v in _clothVerts)
+                {
+                    var vp = cam.WorldToViewportPoint(pos + turn * v);
+                    if (vp.z > cam.nearClipPlane && vp.z < least && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f)
+                        least = vp.z;
+                }
+            }
+            return least;
         }
 
         public (float Mm, string Where) ClothThroughRod()
