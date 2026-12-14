@@ -148,6 +148,55 @@ namespace FishingSim.Game
                 Exposure.adaptationMode.Override(AdaptationMode.Progressive);
             if (_volume != null && FogRenderHeight() != _fogFitHeight)
                 FitFogGrid();
+            TickCascades();
+        }
+
+        /// <summary>
+        /// Experiment (off unless FISHSIM_SHADOW_STAGGER=1 or the smoke's A/B): the sun's two nearest shadow cascades
+        /// drawn every frame, the third every second frame and the fourth every fourth (HDRP's on-demand shadows: a
+        /// cascade not redrawn keeps its map and, through the camera's offset, its place in the world). On Ultra at
+        /// 1440p the land view's sun shadows cost ~7 ms of GPU, most of it the forest in the far cascades.
+        /// </summary>
+        internal static bool StaggerCascades = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") == "1";
+
+        private static Light? _staggerSun;
+        private static HDAdditionalLightData? _staggerHd;
+        private static bool _staggered;
+        private static int _staggerFrame;
+
+        private static void TickCascades()
+        {
+            var sun = RenderSettings.sun;
+            if (sun == null)
+                return;
+            if (sun != _staggerSun)
+            {
+                if (_staggerHd != null && _staggered)
+                    _staggerHd.shadowUpdateMode = ShadowUpdateMode.EveryFrame;
+                _staggerSun = sun;
+                _staggerHd = Light(sun);
+                _staggered = false;
+            }
+            var hd = _staggerHd!;
+            int cascades = Settings.ShadowCascades;
+            bool on = StaggerCascades && Settings.Shadows > 0 && cascades >= 3;
+            if (on != _staggered)
+            {
+                hd.shadowUpdateMode = on ? ShadowUpdateMode.OnDemand : ShadowUpdateMode.EveryFrame;
+                _staggered = on;
+                if (on)
+                    hd.RequestShadowMapRendering();
+                return;
+            }
+            if (!on)
+                return;
+            int f = ++_staggerFrame;
+            hd.RequestSubShadowMapRendering(0);
+            hd.RequestSubShadowMapRendering(1);
+            if ((f & 1) == 0)
+                hd.RequestSubShadowMapRendering(2);
+            if (cascades >= 4 && (f & 3) == 1)
+                hd.RequestSubShadowMapRendering(3);
         }
 
         /// <summary>

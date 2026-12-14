@@ -371,9 +371,9 @@ namespace FishingSim.Game
             var steps = new List<(string Name, Action On, Action Off)>
             {
                 // the optimisations of this pass, each switched back to 0.22.3's way (pictures of both: "jak 0.22.3")
-                ("mgła: siatka wokseli z rozdzielczości ekranu (jak 0.22.3)", () => { HdLook.FogGridFromScreen = true; Reapply(); PerfLog("fog " + PerfFogState()); }, () => { HdLook.FogGridFromScreen = false; Reapply(); }),
                 ("lustro jeziora także bez wody w kadrze (jak 0.22.3)", () => WaterLook.MirrorAlways = true, () => WaterLook.MirrorAlways = false),
                 ("las: dalekie komórki osobno (bez łączenia w grupy, jak 0.22.3)", () => Forest.MergeFar = false, () => Forest.MergeFar = true),
+                ("cienie: dalsze kaskady co 2./4. klatkę (eksperyment, porównanie)", () => HdLook.StaggerCascades = true, () => HdLook.StaggerCascades = false),
                 ("cienie słońca wyłączone", () => { Settings.Shadows = 0; Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
                 ($"mapa cieni słońca {sunRes} -> 2048", () => { sunHd?.SetShadowResolution(2048); }, () => { sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)); }),
                 ("cienie kontaktowe wyłączone", () => HdLook.Contact.active = false, () => Reapply()),
@@ -419,6 +419,9 @@ namespace FishingSim.Game
                     ("odbicia: jak Ultra (3)", () => { Settings.Reflections = Mathf.Min(Settings.Reflections, 3); Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
                     ("TAA jakość średnia", () => hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.Medium, () => Reapply()),
                 });
+            // last: HDRP keeps the other grid's buffers pooled after the switch back (the baselines after it ran 4-9 ms
+            // slower on Fotorealistyczna in the first run)
+            steps.Add(("mgła: siatka wokseli z rozdzielczości ekranu (jak 0.22.3)", () => { HdLook.FogGridFromScreen = true; Reapply(); PerfLog("fog " + PerfFogState()); }, () => { HdLook.FogGridFromScreen = false; Reapply(); }));
             PerfLog($"fog {Settings.QualityNames[preset]}: {PerfFogState()}");
             md.AppendLine($"## A/B: {Settings.QualityNames[preset]}, {PerfRes}, widok: {viewName}");
             md.AppendLine();
@@ -452,12 +455,12 @@ namespace FishingSim.Game
                     yield return PerfMeasure(frames, 45, r => s = r);
                 // an optimisation's switch ("... jak 0.22.3"): the same view with the old way and, after it is restored,
                 // with the new one, for a picture-by-picture comparison
-                bool compare = !failed && name.Contains("jak 0.22.3");
+                bool compare = !failed && (name.Contains("jak 0.22.3") || name.Contains("porównanie"));
                 if (compare)
                 {
                     yield return new WaitForEndOfFrame();
                     var shotOld = ScreenCapture.CaptureScreenshotAsTexture();
-                    SaveFull(shotOld, $"perf_ab_{PerfRes}_{preset}_{Ascii(viewName)}_{k}_stary");
+                    SaveFull(shotOld, $"perf_ab_{PerfRes}_{preset}_{Ascii(viewName)}_{k}_{(name.Contains("porównanie") ? "eksperyment" : "stary")}");
                     Destroy(shotOld);
                 }
                 try
@@ -476,7 +479,7 @@ namespace FishingSim.Game
                         yield return null;
                     yield return new WaitForEndOfFrame();
                     var shotNew = ScreenCapture.CaptureScreenshotAsTexture();
-                    SaveFull(shotNew, $"perf_ab_{PerfRes}_{preset}_{Ascii(viewName)}_{k}_nowy");
+                    SaveFull(shotNew, $"perf_ab_{PerfRes}_{preset}_{Ascii(viewName)}_{k}_{(name.Contains("porównanie") ? "obecny" : "nowy")}");
                     Destroy(shotNew);
                 }
                 // the baseline again every few steps (the times wander as the card warms up)
@@ -589,7 +592,7 @@ namespace FishingSim.Game
             _perfMd.AppendLine($"Światła włączone: kierunkowe {dir}, punktowe/reflektory {point} (z mgłą wolumetryczną {pointVol}, z cieniem {pointShadow}).");
             _perfMd.AppendLine();
             var look = FindFirstObjectByType<WaterLook>();
-            PerfLog($"lights {what}: directional {dir}, local {point} (volumetric {pointVol}, shadows {pointShadow}); lake mirror drawn {look?.MirrorLive}");
+            PerfLog($"lights {what}: directional {dir}, local {point} (volumetric {pointVol}, shadows {pointShadow}); lake mirror drawn {look?.MirrorLive} (water seen {look?.SeenWater})");
             _perfMd.AppendLine($"Lustro jeziora rysowane w tej klatce: {(look == null ? "?" : look.MirrorLive ? "tak" : "nie (żadnej wody w kadrze)")}.");
             _perfMd.AppendLine();
             _perfMd.AppendLine($"Wszystkie grupy: {seen.Count}; skinned widocznych: {FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None).Count(r => r.isVisible)}");
