@@ -1655,7 +1655,12 @@ namespace FishingSim.Game
                         Go(Pose.Hold, 0.2f);
                     break;
                 case RodState.Waiting or RodState.Nibble or RodState.Bite:
-                    if (_lastState == RodState.Flying && entered && !rod.Reeling)
+                    // (meshy cast v07) the rig landed during the follow-through: it finishes, then the bail closes
+                    // (EvaluateCast); cutting into it cross-faded the rod 10 cm / 22 deg in 0.2 s
+                    if (_pose == Pose.Cast && _castStage == CastStage.Follow && !rod.Reeling)
+                    {
+                    }
+                    else if (_lastState == RodState.Flying && entered && !rod.Reeling)
                         Go(Pose.BailCloseCrank, 0.2f);
                     else if (rod.Reeling)
                         Go(Pose.Reel, 0.2f);
@@ -2071,6 +2076,12 @@ namespace FishingSim.Game
         /// <summary>The player's cast preparation runs this much faster than its clip (2.5 s: a cast would wait for it).</summary>
         private const float PrepSpeed = 2.2f;
 
+        /// <summary>(meshy cast v07) Seconds after the release over which the cast clip's rate eases from the swing's
+        /// speed-up back to its own.</summary>
+        private const float FollowEase = 0.3f;
+
+        private float _followT;
+
         /// <summary>The anglers by the water: hold, cast, retrieve, sometimes a fish, now and then the drag.</summary>
         private void AutoStep(float dt)
         {
@@ -2266,7 +2277,11 @@ namespace FishingSim.Game
                     _castU += dt * _castSpeed;
                     break;
                 case CastStage.Follow:
-                    _castU += dt;
+                    // (meshy cast v07) the stroke runs at the game's swing (up to 4x its clip); after the release the
+                    // clip's rate eases back to 1x over FollowEase s instead of dropping there in one frame (the body
+                    // whipped through the stroke and stopped dead at the release)
+                    _followT += dt;
+                    _castU += dt * Mathf.Lerp(_castSpeed, 1f, Mathf.SmoothStep(0f, 1f, _followT / FollowEase));
                     break;
             }
             float Time(ClipInfo? c)
@@ -2283,16 +2298,23 @@ namespace FishingSim.Game
             }
             if (_castStage == CastStage.Swing && p70 != null && Time(p70) >= (p70.Release > 0f ? p70.Release : 1.24f))
             {
+                // (the stroke's overshoot past the release carried on: the old reset to 0 stepped the clip back a frame)
+                float over = Time(p70) - (p70.Release > 0f ? p70.Release : 1.24f);
                 _castStage = CastStage.Follow;
-                _castU = 0f;
+                _castU = Mathf.Max(0f, over);
+                _followT = 0f;
             }
             Set(0, p35, Time(p35), w35);
             Set(1, p70, Time(p70), w70);
             Set(2, p100, Time(p100), w100);
             _curN = 3;
             // the follow-through ends in the hold (the angler) or the bail's closing (Follow does it from the rod)
+            // (meshy cast v07: the clips end on bail_close_crank's first frame, so the player's angler closes the bail
+            // from the follow-through too when the rig is out, instead of a cross-fade into the hold and a second one
+            // into the bail's closing)
             if (_castStage == CastStage.Follow && p70 != null && Time(p70) >= p70.Length - 0.05f)
-                Go(Auto ? Pose.BailCloseCrank : Pose.Hold, 0.3f);
+                Go(Auto || (Rod != null && Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite && !Rod.Reeling)
+                    ? Pose.BailCloseCrank : Pose.Hold, 0.2f);
         }
 
         /// <summary>

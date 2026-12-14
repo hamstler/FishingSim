@@ -454,6 +454,10 @@ class Builder:
         sp = self.spec
         shift = np.asarray(tr("pelvis", t, np.zeros(3)), float)
         yaw, lean, side = (float(v) for v in tr("torso", t, np.zeros(3)))
+        # (meshy cast v07) the hips' own turn about the vertical (deg, the torso's sign): the pelvis leads by `hips`,
+        # the spine takes it back by its shares so the shoulders still end at the keyed torso yaw (the X-factor of a
+        # cast: the hips open first and pull the trunk round; v06 turned the pelvis only by torso_share[0] of the yaw)
+        hips = float(tr("hips", t, 0.0) or 0.0)
         kmax = tr("knee_max", t, None)
         kmax = None if kmax is None else float(kmax)
         # the bake's second pass (bake_smooth.pelvis_s): the knee limiter's pelvis move given per frame (the first
@@ -463,6 +467,7 @@ class Builder:
         if fpz is not None and getattr(self, "_frame", None) is not None:
             fd = np.asarray(fpz[self._frame], float)
         key = (round(float(base_t), 5), tuple(np.round(shift, 6)), round(yaw, 4), round(lean, 4), round(side, 4),
+               round(hips, 4),
                None if kmax is None else round(kmax, 3), None if fd is None else tuple(np.round(fd, 6)))
         hit = self._body_cache.get(key)
         if hit is not None:
@@ -475,14 +480,15 @@ class Builder:
         Wp = W0[pi].copy()
         Wp[:3, 3] = Wp[:3, 3] + shift
         share = sp["torso_share"]
-        Rt = ac.rot([0.0, 1.0, 0.0], share[0] * yaw * DEG) @ ac.rot([1.0, 0.0, 0.0], share[0] * lean * DEG)
+        Rt = ac.rot([0.0, 1.0, 0.0], (share[0] * yaw + hips) * DEG) @ ac.rot([1.0, 0.0, 0.0], share[0] * lean * DEG)
+        spine_sum = max(float(sum(share[1:4])), 1e-6)
         Wp[:3, :3] = Rt @ Wp[:3, :3]
         local[pi] = np.linalg.inv(W0[rig.parent[pi]]) @ Wp
         W = rig.world(local)
         for k, b in enumerate(("spine_01", "spine_02", "spine_03")):
             s = share[k + 1]
             i = rig.index[b]
-            Rw = ac.rot([0.0, 1.0, 0.0], s * yaw * DEG) @ ac.rot([1.0, 0.0, 0.0], s * lean * DEG) @ \
+            Rw = ac.rot([0.0, 1.0, 0.0], (s * yaw - hips * s / spine_sum) * DEG) @ ac.rot([1.0, 0.0, 0.0], s * lean * DEG) @ \
                 ac.rot([0.0, 0.0, 1.0], -s * side * DEG) @ W[i][:3, :3]
             rig.set_world_rot(local, W, b, Rw)
             W = rig.world(local)
@@ -1878,6 +1884,8 @@ class Builder:
         P.update(over)
         tr.key(t, rod_at=P["rod_at"], rod_ypr=P["rod_ypr"], torso=P.get("torso", [0, 0, 0]),
                poles=P["poles"], look=P["look"], pelvis=P.get("pelvis", self.spec["pelvis_drop"]))
+        if "hips" in P or "hips" in tr.keys:
+            tr.key(t, hips=float(P.get("hips", 0.0)))
         return tr
 
     def hold_keys(self, tr, t, theta=0.0, left="knob", right="seat", load=0.0, bail=0.0, drag=0.0, lift=0.0):
@@ -2015,11 +2023,26 @@ class Builder:
         sr = np.array(sc["seat_release"], float)
         tb = np.array(sc["torso_back"], float)
         trl = np.array(sc["torso_release"], float)
+        tfl = np.array(sc["torso_follow"], float)
         # the weight: the pelvis back over the rear foot in the backswing, forwards over the front foot through the
         # follow-through (pelvis_back/_release/_follow; absent = the stance's pelvis throughout)
-        pd = np.asarray(self.spec["pelvis_drop"], float)
+        pd = np.asarray(self.spec["poses"]["cast_ready"].get("pelvis", self.spec["pelvis_drop"]), float)
         pb = np.asarray(sc.get("pelvis_back", pd), float)
         prl = np.asarray(sc.get("pelvis_release", pd), float)
+        pfl = np.asarray(sc.get("pelvis_follow", pd), float)
+        # (meshy cast v07) the body works with the power: the weight shift, the trunk's and the hips' turn scaled
+        # about the cast-ready stance by body_gain (at power 0 .. 1); v06 moved the body the same for p35 and p100
+        bg = cs.get("body_gain")
+        gain = 1.0 if not bg else float(bg[0] + (bg[1] - bg[0]) * c["power"])
+        tr0 = np.asarray(self.spec["poses"]["cast_ready"].get("torso", [0, 0, 0]), float)
+        h0 = float(self.spec["poses"]["cast_ready"].get("hips", 0.0))
+
+        def g_(v, base):
+            return base + (np.asarray(v, float) - base) * gain
+        pb, prl, pfl = g_(pb, pd), g_(prl, pd), g_(pfl, pd)
+        hb = float(g_(sc.get("hips_back", h0), h0))
+        hr = float(g_(sc.get("hips_release", h0), h0))
+        hf = float(g_(sc.get("hips_follow", h0), h0))
         # forward stroke, keyed at 8 steps (the anatomy rules' E: proximal to distal). Each part's share of its way
         # from the back position to the release is prof(u) = (1 - mix) u^2 + mix (3u^2 - 2u^3): mix 0 = constant
         # acceleration, its speed highest at the release; mix > 0 peaks earlier (at u = (2 + 4 mix) / 12 mix) and
@@ -2036,8 +2059,12 @@ class Builder:
 
         def prof(u, mix):
             return (1.0 - mix) * u * u + mix * (3.0 * u * u - 2.0 * u ** 3)
-        self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb)
-        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb + (prl - pb) * lead)
+        if bg:
+            tb, trl, tfl = g_(tb, tr0), g_(trl, tr0), g_(tfl, tr0)
+        h_lead = float(sq.get("hips_lead", lead))
+        self.pose(tr, t_back, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb, hips=hb)
+        self.pose(tr, t_pause, "cast_ready", rod_at=sb, rod_ypr=pl["back"], torso=tb, pelvis=pb + (prl - pb) * lead,
+                  hips=hb + (hr - hb) * h_lead)
         for i in range(1, 9):
             u = i / 8.0
             f = u ** p_rod
@@ -2050,10 +2077,11 @@ class Builder:
             arc = np.asarray(sc.get("stroke_arc", [0.0, 0.0, 0.0]), float) * np.sin(np.pi * fs)
             self.pose(tr, tt, "cast_ready", rod_at=sb + (sr - sb) * fs + arc,
                       rod_ypr=pl["back"] + (pl["rel"] - pl["back"]) * f,
-                      torso=tb + (trl - tb) * ft, pelvis=pb + (prl - pb) * fp)
+                      torso=tb + (trl - tb) * ft, pelvis=pb + (prl - pb) * fp,
+                      hips=hb + (hr - hb) * (h_lead + (1.0 - h_lead) * prof(u, float(sq.get("hips_mix", 1.0)))))
             tr.key(tt, load=-cs["load_release"] * c["power"] * u)
-        self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=sc["torso_follow"],
-                  pelvis=np.asarray(sc.get("pelvis_follow", pd), float))
+        self.pose(tr, t_follow, "cast_ready", rod_at=sc["seat_follow"], rod_ypr=pl["fol"], torso=tfl,
+                  pelvis=pfl, hips=hf)
         self.pose(tr, t_end, "wait")
         tr.key(0.0, load=0.0)
         tr.key(t_pause, load=0.0)
@@ -2770,6 +2798,11 @@ def main():
         else:
             fr, meta, tr = bake(b, n)
         baked[n] = (fr, meta)
+    # the chains' seams carried onto each other (spec chain_stitch, anim_stitch.py)
+    import anim_stitch
+    anim_stitch.stitch(baked, spec, b.fps, b.rig.joints, rig=b.rig, b=b)
+    for n in names:
+        fr, meta = baked[n]
         metas[n] = meta
         for k, v in fr.items():
             arr[f"{n}|{k}"] = v
