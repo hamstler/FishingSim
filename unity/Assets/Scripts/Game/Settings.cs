@@ -72,6 +72,18 @@ namespace FishingSim.Game
                 Reflections = PReflections[_quality];
                 Sharpen = PSharpen[_quality] == 1;
                 Detail = PDetail[_quality];
+                // the 3D resolution follows only Fotorealistyczna's own choice: set on entering it, back to native on
+                // leaving it unless changed by hand in between (the other presets keep what the player picked)
+                if (PresetRenderScale(_quality) is var scale && scale > 0)
+                {
+                    _renderScale = scale;
+                    _scaleByPreset = true;
+                }
+                else if (_scaleByPreset)
+                {
+                    _renderScale = 0;
+                    _scaleByPreset = false;
+                }
             }
         }
 
@@ -112,7 +124,31 @@ namespace FishingSim.Game
         /// <summary>Model detail: the LOD bias (how far the full models stay before their lighter copies).</summary>
         public static int Detail { get; set; } = 3;
         /// <summary>Index into <see cref="RenderScales"/> (0 = native).</summary>
-        public static int RenderScale { get; set; }
+        public static int RenderScale
+        {
+            get => _renderScale;
+            set
+            {
+                _renderScale = value;
+                _scaleByPreset = false;
+            }
+        }
+
+        private static int _renderScale;
+        private static bool _scaleByPreset;
+
+        /// <summary>Fotorealistyczna's own 3D resolution on an NVIDIA RTX card: 67 % brought up by DLSS Quality (at 2560x1440
+        /// on an RTX 3080 ~8 ms of the ~31 ms frame, the picture as at the native resolution with TAA: Smoke perfhd
+        /// "compare dlss"); FISHSIM_FOTO_NATIVE=1 keeps the native resolution.</summary>
+        public const int FotoRenderScale = 3;
+
+        /// <summary>An NVIDIA RTX card (DLSS needs its tensor cores): the name says RTX (GeForce RTX, RTX A-series, Quadro RTX).</summary>
+        public static bool RtxCard =>
+            SystemInfo.graphicsDeviceVendorID == 0x10DE && SystemInfo.graphicsDeviceName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0
+            && Environment.GetEnvironmentVariable("FISHSIM_FOTO_NATIVE") != "1";
+
+        /// <summary>The 3D resolution a preset brings: Fotorealistyczna DLSS Quality on an RTX card, the others keep the option.</summary>
+        public static int PresetRenderScale(int quality) => quality >= MaxQuality && RtxCard ? FotoRenderScale : 0;
         /// <summary>0 = realistic (neutral grade), 1 = the Nordic grade (teal shadows, warm light).</summary>
         public static int Colours { get; set; } = 0;
         public static bool Vignette { get; set; } = true;
@@ -193,6 +229,17 @@ namespace FishingSim.Game
             Reflections = Mathf.Clamp(PlayerPrefs.GetInt("g_reflections", Reflections), 0, ReflectionNames.Length - 1);
             Detail = Mathf.Clamp(PlayerPrefs.GetInt("g_detail", Detail), 0, DetailNames.Length - 1);
             RenderScale = Mathf.Clamp(PlayerPrefs.GetInt("g_scale", 0), 0, RenderScales.Length - 1);
+            // Fotorealistyczna saved before its DLSS default (0.22.4): once, the native 3D resolution becomes DLSS Quality
+            // on an RTX card (the player can set 100 % again; the key marks it done)
+            if (!PlayerPrefs.HasKey("g_foto_dlss"))
+            {
+                if (Quality >= MaxQuality && RenderScale == 0 && PresetRenderScale(Quality) > 0)
+                {
+                    _renderScale = PresetRenderScale(Quality);
+                    _scaleByPreset = true;
+                }
+                PlayerPrefs.SetInt("g_foto_dlss", 1);
+            }
             Colours = Mathf.Clamp(PlayerPrefs.GetInt("g_colours", Colours), 0, 1);
             Vignette = PlayerPrefs.GetInt("g_vignette", Vignette ? 1 : 0) == 1;
             Sharpen = PlayerPrefs.GetInt("g_sharpen", Sharpen ? 1 : 0) == 1;
