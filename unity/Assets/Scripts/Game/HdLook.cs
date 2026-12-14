@@ -139,6 +139,7 @@ namespace FishingSim.Game
                 return;
             Exposure.adaptationMode.Override(AdaptationMode.Fixed);
             _snapFrames = Mathf.Max(_snapFrames, frames);
+            RedrawShadows();
         }
 
         /// <summary>Once a frame (DayCycle): back to the eye's gradual adaptation after a snap; the fog's grid follows the window.</summary>
@@ -152,17 +153,35 @@ namespace FishingSim.Game
         }
 
         /// <summary>
-        /// Experiment (off unless FISHSIM_SHADOW_STAGGER=1 or the smoke's A/B): the sun's two nearest shadow cascades
-        /// drawn every frame, the third every second frame and the fourth every fourth (HDRP's on-demand shadows: a
-        /// cascade not redrawn keeps its map and, through the camera's offset, its place in the world). On Ultra at
-        /// 1440p the land view's sun shadows cost ~7 ms of GPU, most of it the forest in the far cascades.
+        /// The sun's two nearest shadow cascades are drawn every frame, the third every second frame and the fourth every
+        /// fourth (HDRP's on-demand shadows: a cascade not redrawn keeps its map and, through the camera's offset, its place
+        /// in the world), on Ultra and Fotorealistyczna. On Fotorealistyczna at 1440p the land view's sun shadows cost
+        /// ~10 ms of GPU, most of it the forest in the far cascades. Every cascade is drawn again at once after a jump: the
+        /// camera moved over 1 m or turned over 2.5 degrees in a frame (a teleport, a cut, a new map, stepping into the boat,
+        /// a quick turn), the sun moved over 0.25 degrees (a skip of the clock), the cascades changed, or
+        /// <see cref="RedrawShadows"/> asked for it (SnapExposure: a new map, a cut).
+        /// FISHSIM_SHADOW_STAGGER=0/1 (and the smoke's A/B) override the quality's choice.
         /// </summary>
-        internal static bool StaggerCascades = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") == "1";
+        internal static bool? StaggerOverride = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") switch
+        {
+            "1" => true,
+            "0" => false,
+            _ => null,
+        };
+
+        internal static bool StaggerCascades => StaggerOverride ?? Settings.Quality >= 4;
+
+        /// <summary>Jumps since the start (the smoke checks a teleport forces a full redraw).</summary>
+        internal static int ShadowRedraws;
 
         private static Light? _staggerSun;
         private static HDAdditionalLightData? _staggerHd;
-        private static bool _staggered;
-        private static int _staggerFrame;
+        private static bool _staggered, _redrawAll;
+        private static int _staggerFrame, _staggerCascades;
+        private static Vector3 _staggerCamPos, _staggerCamFwd, _staggerSunFwd;
+
+        /// <summary>Every shadow cascade drawn again next frame (a cut, a new place, a new map).</summary>
+        public static void RedrawShadows() => _redrawAll = true;
 
         private static void TickCascades()
         {
@@ -184,12 +203,34 @@ namespace FishingSim.Game
             {
                 hd.shadowUpdateMode = on ? ShadowUpdateMode.OnDemand : ShadowUpdateMode.EveryFrame;
                 _staggered = on;
-                if (on)
-                    hd.RequestShadowMapRendering();
-                return;
+                _redrawAll = true;
             }
             if (!on)
                 return;
+            // a jump: the camera or the sun moved too far for a cascade drawn up to three frames ago
+            var cam = UnityEngine.Camera.main;
+            bool jump = _redrawAll || cascades != _staggerCascades;
+            if (cam != null)
+            {
+                var t = cam.transform;
+                if ((t.position - _staggerCamPos).sqrMagnitude > 1f || Vector3.Dot(t.forward, _staggerCamFwd) < 0.99905f)
+                    jump = true;
+                _staggerCamPos = t.position;
+                _staggerCamFwd = t.forward;
+            }
+            var sunFwd = sun.transform.forward;
+            if (Vector3.Dot(sunFwd, _staggerSunFwd) < 0.99999f)
+                jump = true;
+            _staggerSunFwd = sunFwd;
+            _staggerCascades = cascades;
+            _redrawAll = false;
+            if (jump)
+            {
+                hd.RequestShadowMapRendering();
+                ShadowRedraws++;
+                _staggerFrame = 0;
+                return;
+            }
             int f = ++_staggerFrame;
             hd.RequestSubShadowMapRendering(0);
             hd.RequestSubShadowMapRendering(1);
