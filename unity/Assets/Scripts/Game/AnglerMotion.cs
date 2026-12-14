@@ -947,6 +947,8 @@ namespace FishingSim.Game
         {
             foreach (var r in body.GetComponentsInChildren<Renderer>(true))
             {
+                if (r is SkinnedMeshRenderer brows && brows.gameObject.name.StartsWith("Brows") && brows.sharedMesh != null)
+                    BrowsFacingUp(brows.sharedMesh);
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                     if (mats[i] != null)
@@ -962,6 +964,29 @@ namespace FishingSim.Game
 
         private static readonly Dictionary<string, Material> Mats = new();
         private static readonly Dictionary<Texture, Texture> Bled = new();
+        private static readonly HashSet<Mesh> BrowsTurned = new();
+
+        /// <summary>
+        /// The brows' cards lie along the brow ridge with their normals out and down (the factory's v03: 0.34 down on
+        /// average), so the noon sun from above grazed them and the brown brows read black in the game (Dostęp
+        /// 2026-12-14). Hairs lying on the skin are lit as the skin under them is: the normals are turned towards the
+        /// forehead's (out and a little up). Once per mesh (the bind pose stands upright).
+        /// </summary>
+        private static void BrowsFacingUp(Mesh mesh)
+        {
+            if (!BrowsTurned.Add(mesh) || !mesh.isReadable)
+                return;
+            var normals = mesh.normals;
+            for (int i = 0; i < normals.Length; i++)
+            {
+                var n = normals[i];
+                var flat = new Vector3(n.x, 0f, n.z);
+                if (flat.sqrMagnitude < 1e-6f)
+                    continue;
+                normals[i] = (flat.normalized * 0.95f + Vector3.up * 0.3f).normalized;
+            }
+            mesh.normals = normals;
+        }
 
         /// <summary>
         /// The strands' picture with their colour carried into the see-through texels around them (the factory leaves
@@ -1102,7 +1127,11 @@ namespace FishingSim.Game
                     m.SetFloat("_Smooth", 0.42f);
                     m.SetFloat("_Pores", 1f);
                     m.SetFloat("_PoreScale", 900f);
-                    m.SetFloat("_Thickness", 0.35f);
+                    // thick (little sun through) where the model brings no thickness map (r31: the map's alpha was lost
+                    // in the glb's JPEG)
+                    m.SetFloat("_Thickness", 0.85f);
+                    // the painted skin a touch less red and yellow (v20 at noon: R/G 1.37, G/B 1.22; the reference ~1.25/1.18; 0.96/1/1.06 greyed it to G/B 1.08)
+                    m.SetColor("_Color", new Color(0.97f, 1f, 1.02f, 1f));
                     break;
                 case "FS/Eye":
                     // the hard glassy gloss is the cornea's and the tear film's, not the iris's and the sclera's (the
@@ -2166,7 +2195,9 @@ namespace FishingSim.Game
         private RestLock _restLeft;
 
         /// <summary>The rest lock's state for the smoke's steadiness check.</summary>
-        public string RestInfo => $"pose {_pose} fade {_fade:0.00} crank turning {Rod?.CrankTurning} angle {Rod?.CrankAngle:0.000} restFor {_restFor:0.00} left lock {_restLeft.Blend:0.00} held {_restLeft.Held} key {_keyOn} pinch {_pinchOn:0.00} swivel {_leftSwivel:0.00} clavicle {ClavicleShift.magnitude * 1000f:0.0} mm";
+        public string RestInfo => $"pose {_pose} fade {_fade:0.00} crank turning {Rod?.CrankTurning} angle {Rod?.CrankAngle:0.000} restFor {_restFor:0.00} left lock {_restLeft.Blend:0.00} held {_restLeft.Held} key {_keyOn} pinch {_pinchOn:0.00} swivel {_leftSwivel:0.00} clavicle {ClavicleShift.magnitude * 1000f:0.0} mm path {_leftPath} on {_onKnobEff:0.00} d {_leftD * 1000f:0}";
+        private string _leftPath = "";
+        private float _leftD;
 
         // the right hand's one grip on the game's rod (first person): taken once the angler has stood at rest 0.4 s,
         // in the rod's frame, with the fingers' turns; taken again when the rod's model changes
@@ -3661,6 +3692,8 @@ namespace FishingSim.Game
                 clipKnob = _clipCrank.TransformPoint(_knobLocal);
                 var clipWrist = _left.Hand.position;
                 float d = Vector3.Distance(clipWrist, clipKnob);
+                _leftD = d;
+                if (SmokeLog) _leftPath = "solve";
                 // on the knob (as close as while cranking): the game's knob plus the clip's offset; away from it the frame map
                 float onKnob = Latched(1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d)));
                 // the hand holding the knob keeps it while the player reels (r29: at the end of the rest-to-reel crossfade
@@ -5050,6 +5083,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
         private void PinchKnob(Arm arm, Vector3 wrist, Quaternion rot, Vector3 pole, Vector3 knob, Vector3 hub, Vector3 knobAxis,
             float onKnob, float half, KnobSpin? spin = null, Vector3 rodAxis = default, Vector3 awayFromReel = default)
         {
+            if (SmokeLog) _leftPath += spin == null ? ">nospin" : OldPinch ? ">old" : rodAxis.sqrMagnitude <= 1e-6f || awayFromReel.sqrMagnitude <= 1e-6f ? ">noaxis" : ">key";
             if (spin != null && OldPinch)
             {
                 spin.Pivot.localRotation = Quaternion.identity;
@@ -5392,6 +5426,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
             _keyOn = false;
             if (arm.Fingers.Length != 4 || arm.ThumbFinger == null || onKnob <= 0.01f)
             {
+                if (SmokeLog) _leftPath += $">off{onKnob:0.00}";
                 _pinchIndex = _pinchThumb = -1f;
                 _pinchOn = 0f;
                 return;
@@ -5447,7 +5482,10 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 var along = arm.Fingers[1].Bones[0].position - arm.Hand.position;
                 var palm = Palm(arm);
                 if (along.sqrMagnitude < 1e-10f)
+                {
+                    if (SmokeLog) _leftPath += ">along0";
                     return;
+                }
                 hand = Quaternion.LookRotation(distal, palmar) * Quaternion.Inverse(Quaternion.LookRotation(along, palm)) * handRest;
                 arm.Hand.rotation = hand;
                 palm = Palm(arm);

@@ -77,8 +77,10 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
     float rough = mr.g - 0.09 * saturate((0.52 - mr.g) / 0.07) * useMR;
     smoothness = saturate(1.0 - rough + (oil - 0.5) * 0.1 - 0.05 * near * pores * (1.0 - n2.x));
     // thickness (HDRP: 0 thin, the light passes; 1 thick): the factory's map, or the old guess from the curvature
-    float curv = length(fwidth(normalize(normalWS))) / max(length(fwidth(posRWS)), 1e-5);
-    float guess = saturate(thicknessIn * (1.0 - saturate(curv * 0.012)));
+    // without the map one even thickness: the old guess from the curvature made every crease, the lids, the nose's
+    // wings and the ear near 0 (all light through, HDRP's orange transmission tint): the face read orange plastic at
+    // noon (r31: R/G 1.55, G/B 1.44 against the albedo's 1.36/1.30; the factory's map was lost in a JPEG)
+    float guess = saturate(thicknessIn);
     bool mapped = mr.a < 0.997;
     thickness = mapped ? saturate(1.0 - mr.a) : guess;
     // the scattering's blur: full where the skin is thin, less over bone (a waxy forehead and cheeks otherwise)

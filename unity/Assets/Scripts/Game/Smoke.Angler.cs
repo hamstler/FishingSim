@@ -1021,6 +1021,8 @@ namespace FishingSim.Game
             private (float F, float D) _eWristLast;
             private Vector3 _eHandLast;
             private int _eBacks;
+            private readonly string?[] _ePre = new string?[4];
+            private int _ePreAt;
             private readonly System.Text.StringBuilder _eFrames = new();
             public int Entries, EntryReversals;
             public float EntryElbow, EntryWrist, EntryHand;
@@ -1030,6 +1032,9 @@ namespace FishingSim.Game
                 bool start = m.Current == AnglerMotion.Pose.Reel && m.PreviousPose == AnglerMotion.Pose.Hold && m.PoseFade > 0.9f;
                 if (!_eIn)
                 {
+                    // the frames before the entry (the wrist's jump came in its first frame)
+                    string line = $"\n  {(start ? "start" : "before")} elbow {m.LeftElbowBend:0.0} wrist {m.LeftWrist.Flex:0}/{m.LeftWrist.Dev:0} hand {m.LeftHandOnRod * 1000f} dt {Time.deltaTime * 1000f:0} ms {m.RestInfo}";
+                    _ePre[_ePreAt++ % _ePre.Length] = line;
                     if (!start)
                         return;
                     _eIn = true;
@@ -1041,6 +1046,10 @@ namespace FishingSim.Game
                     _eWristLast = (m.LeftWrist.Flex, m.LeftWrist.Dev);
                     _eHandLast = m.LeftHandOnRod;
                     _eFrames.Clear();
+                    for (int k = 0; k < _ePre.Length; k++)
+                        if (_ePre[(_ePreAt + k) % _ePre.Length] is { } pre)
+                            _eFrames.Append(pre);
+                    System.Array.Clear(_ePre, 0, _ePre.Length);
                     return;
                 }
                 float dt = Time.deltaTime;
