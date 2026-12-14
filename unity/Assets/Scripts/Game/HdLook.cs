@@ -327,11 +327,14 @@ namespace FishingSim.Game
             }
             else
                 Ao.fullResolution = Settings.AO >= 2;
-            // screen-space global illumination (the ground's and the leaves' bounced light): half resolution / full
+            // screen-space global illumination (the ground's and the leaves' bounced light): "normalne" HDRP's low quality at
+            // half resolution, "wysokie" 64 ray steps and the second denoiser pass at half resolution (-1.2 ms on land at
+            // 1440p, but the foliage comes out ~4 % flatter in a frozen A/B), "najwyższe" the same at full resolution
+            // (Fotorealistyczna's own, as before; FISHSIM_FOTO_SSGI=half gives it "wysokie")
             Ssgi.active = Settings.GI > 0;
             Ssgi.enable.Override(Settings.GI > 0);
             Ssgi.quality.Override(Settings.GI >= 2 ? CustomQuality : 0);
-            Ssgi.fullResolutionSS.Override(Settings.GI >= 2);
+            Ssgi.fullResolutionSS.Override(Settings.GI >= 3);
             if (Settings.GI >= 2)
             {
                 Ssgi.maxRaySteps = 64;

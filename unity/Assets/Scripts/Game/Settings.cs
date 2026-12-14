@@ -27,14 +27,14 @@ namespace FishingSim.Game
         public static readonly string[] ColourNames = { "realistyczne", "nordyckie" };
         public static readonly string[] LevelNames = { "niska", "średnia", "wysoka", "maksymalna" };
         public static readonly string[] ContactNames = { "wyłączone", "normalne", "wysokie" };
-        public static readonly string[] GiNames = { "wyłączone", "normalne", "wysokie" };
+        public static readonly string[] GiNames = { "wyłączone", "normalne", "wysokie", "najwyższe" };
         public static readonly string[] DetailNames = { "bardzo niska", "niska", "średnia", "wysoka", "ultra", "maksymalna" };
         /// <summary>The 3D resolution (percent of the screen) the upscaler (HdLook: DLSS, FSR 2 or TAA Upscale) brings up to the screen.</summary>
         public static readonly int[] RenderScales = { 100, 85, 77, 67, 58, 50 };
 
         /// <summary>Each option's value per preset (Bardzo niska .. Fotorealistyczna).</summary>
         private static readonly int[] PTextures = { 0, 0, 1, 2, 3, 3 }, PShadows = { 0, 1, 2, 3, 4, 5 }, PContact = { 0, 0, 0, 1, 2, 2 },
-            PAA = { 0, 1, 2, 3, 3, 3 }, PPlants = { 0, 1, 2, 3, 3, 3 }, PAO = { 0, 0, 1, 1, 2, 3 }, PGi = { 0, 0, 0, 0, 1, 2 },
+            PAA = { 0, 1, 2, 3, 3, 3 }, PPlants = { 0, 1, 2, 3, 3, 3 }, PAO = { 0, 0, 1, 1, 2, 3 }, PGi = { 0, 0, 0, 0, 1, Environment.GetEnvironmentVariable("FISHSIM_FOTO_SSGI") == "half" ? 2 : 3 },
             PBloom = { 0, 0, 1, 1, 1, 1 }, PShafts = { 0, 0, 1, 1, 1, 1 }, PFog = { 1, 2, 2, 2, 2, 2 }, PVolFog = { 0, 0, 1, 1, 1, 1 },
             PFogQuality = { 0, 0, 0, 1, 2, 3 }, PClouds = { 0, 0, 1, 2, 2, 3 }, PReflections = { 0, 0, 1, 2, 3, 4 },
             PSharpen = { 0, 0, 1, 1, 1, 1 }, PDetail = { 0, 1, 2, 3, 4, 5 };
@@ -220,6 +220,13 @@ namespace FishingSim.Game
             Plants = Mathf.Clamp(PlayerPrefs.GetInt("g_plants", Plants), 0, 3);
             AO = Mathf.Clamp(PlayerPrefs.GetInt("g_ao", AO), 0, AONames.Length - 1);
             GI = Mathf.Clamp(PlayerPrefs.GetInt("g_gi", GI), 0, GiNames.Length - 1);
+            // "wysokie" saved before 0.22.4 was full resolution, now "najwyższe" (once; the key marks it done)
+            if (!PlayerPrefs.HasKey("g_gi_full"))
+            {
+                if (PlayerPrefs.GetInt("g_gi", 0) == 2)
+                    GI = 3;
+                PlayerPrefs.SetInt("g_gi_full", 1);
+            }
             Bloom = PlayerPrefs.GetInt("g_bloom", Bloom ? 1 : 0) == 1;
             SunShafts = PlayerPrefs.GetInt("g_shafts", SunShafts ? 1 : 0) == 1;
             Fog = Mathf.Clamp(PlayerPrefs.GetInt("g_fog", Fog), 0, 3);
