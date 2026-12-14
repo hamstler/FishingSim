@@ -162,6 +162,10 @@ namespace FishingSim.Game
         /// <see cref="RedrawShadows"/> asked for it (SnapExposure: a new map, a cut).
         /// FISHSIM_SHADOW_STAGGER=0/1 (and the smoke's A/B) override the quality's choice.
         /// </summary>
+        /// <summary>Experiment (smoke "compare stagger1"): the second cascade too every other frame (odd frames, the third on even
+        /// ones); FISHSIM_SHADOW_STAGGER1=1.</summary>
+        internal static bool StaggerSecond = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER1") == "1";
+
         internal static bool? StaggerOverride = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") switch
         {
             "1" => true,
@@ -233,7 +237,8 @@ namespace FishingSim.Game
             }
             int f = ++_staggerFrame;
             hd.RequestSubShadowMapRendering(0);
-            hd.RequestSubShadowMapRendering(1);
+            if (!StaggerSecond || (f & 1) == 1)
+                hd.RequestSubShadowMapRendering(1);
             if ((f & 1) == 0)
                 hd.RequestSubShadowMapRendering(2);
             if (cascades >= 4 && (f & 3) == 1)

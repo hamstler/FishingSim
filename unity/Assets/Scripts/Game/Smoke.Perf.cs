@@ -171,7 +171,7 @@ namespace FishingSim.Game
             foreach (int preset in presets.Union(abPresets).Distinct())
             {
                 Settings.Quality = preset;
-                Settings.RenderScale = 0;
+                Settings.RenderScale = Settings.PresetRenderScale(preset);
                 Settings.View = 2;
                 Settings.Apply(cam);
                 if (mapIndex >= 0 && (Settings.Textures != loadedTextures || Settings.Plants != loadedPlants))
@@ -416,9 +416,10 @@ namespace FishingSim.Game
                 ("ludzie we wsi ukryci", () => Hide(people), Show),
                 ("7 wędkarzy ukrytych (animacja trwa)", HideAnglers, Show),
                 ("ryby, mewy, jętki ukryte", () => { Hide(swimmers); Hide(gulls); Hide(mayflies); }, Show),
-                ("rozdzielczość 3D 67 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 3; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
-                ("rozdzielczość 3D 77 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 2; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
-                ("rozdzielczość 3D 58 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 4; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
+                ("rozdzielczość 3D 100 % (natywna, jak 0.22.3)", () => { Settings.RenderScale = 0; HdLook.Camera(cam); }, () => { Settings.RenderScale = Settings.PresetRenderScale(preset); Settings.Apply(cam); HdLook.Camera(cam); }),
+                ("rozdzielczość 3D 67 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 3; HdLook.Camera(cam); }, () => { Settings.RenderScale = Settings.PresetRenderScale(preset); Settings.Apply(cam); HdLook.Camera(cam); }),
+                ("rozdzielczość 3D 77 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 2; HdLook.Camera(cam); }, () => { Settings.RenderScale = Settings.PresetRenderScale(preset); Settings.Apply(cam); HdLook.Camera(cam); }),
+                ("rozdzielczość 3D 58 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 4; HdLook.Camera(cam); }, () => { Settings.RenderScale = Settings.PresetRenderScale(preset); Settings.Apply(cam); HdLook.Camera(cam); }),
                 ("teren: bez rzucania cieni", () => { foreach (var t in terrains) t.shadowCastingMode = ShadowCastingMode.Off; }, () => { foreach (var t in terrains) t.shadowCastingMode = ShadowCastingMode.On; }),
                 ("teren: prosty materiał HDRP/Lit (koszt shadera)", () => { foreach (var t in terrains) { terrainMats[t] = t.sharedMaterial; t.sharedMaterial = PlainLit(); } }, () => { foreach (var t in terrains) if (terrainMats.TryGetValue(t, out var m)) t.sharedMaterial = m; }),
                 ("7 wędkarzy wyłączonych (bez animacji)", () => anglers?.gameObject.SetActive(false), () => anglers?.gameObject.SetActive(true)),
@@ -451,7 +452,7 @@ namespace FishingSim.Game
             md.AppendLine("|---|---|---|---|---|---|---|---|---|");
             PerfSample base0 = default;
             yield return PerfMeasure(frames, 30, r => base0 = r);
-            PerfLog($"ab {Settings.QualityNames[preset]} {viewName} baseline: {base0}");
+            PerfLog($"ab {Settings.QualityNames[preset]} {viewName} baseline: {base0}; {PerfUpscale(cam)}; fog {PerfFogState()}");
             md.AppendLine($"| (nic: pomiar bazowy) | {base0.Avg:0.00} | | {base0.Gpu:0.00} | | {base0.CpuMain:0.00} | | {base0.Batches:0} | {base0.Tris / 1e6:0.00} M |");
             var baseRuns = new List<PerfSample> { base0 };
             PerfSample prevBase = base0;
@@ -508,6 +509,12 @@ namespace FishingSim.Game
                 }
                 if (failed)
                     continue;
+                if (name.StartsWith("rozdzielczość 3D"))
+                {
+                    yield return null;
+                    yield return null;
+                    PerfLog($"ab {name} restored: {PerfUpscale(cam)}; fog {PerfFogState()}");
+                }
                 if (compare)
                 {
                     for (int i = 0; i < 10; i++)
@@ -547,7 +554,7 @@ namespace FishingSim.Game
             md.AppendLine($"Pomiary bazowe w trakcie: {string.Join(", ", baseRuns.Select(b => $"{b.Avg:0.0} ms / GPU {b.Gpu:0.0}"))}");
             md.AppendLine();
             Settings.Quality = preset;
-            Settings.RenderScale = 0;
+            Settings.RenderScale = Settings.PresetRenderScale(preset);
             Reapply();
         }
 
@@ -562,6 +569,11 @@ namespace FishingSim.Game
             var sunHd = RenderSettings.sun != null ? HdLook.Light(RenderSettings.sun) : null;
             int sunRes = Settings.ShadowResolution;
             var keepStagger = HdLook.StaggerOverride;
+            // the clock stands still (the sun's shadows moved by 3 game minutes between "a" and "b")
+            float keepScale = Day.TimeScale;
+            Day.TimeScale = 0f;
+            var probe = FindFirstObjectByType<PlanarReflectionProbe>();
+            bool keepFog = HdLook.FotoFogLight, keepMirror = WaterLook.MirrorFull;
             void Reapply()
             {
                 Settings.Apply(cam);
@@ -580,6 +592,28 @@ namespace FishingSim.Game
                     "shadow2048" => (() => sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)), () => sunHd?.SetShadowResolution(2048)),
                     "stagger" => (() => HdLook.StaggerOverride = false, () => HdLook.StaggerOverride = true),
                     "mirror" => (() => Forest.MirrorLite = false, () => Forest.MirrorLite = true),
+                    // the fog's grid with fewer slices along the view (the depth's voxels longer, the screen grid kept)
+                    "fogslices" => (() => Reapply(), () => FogSlices(0.6f)),
+                    // the screen-space GI at half resolution, with fewer ray steps; the ambient occlusion at half resolution
+                    "ssgihalf" => (() => Reapply(), () => HdLook.Ssgi.fullResolutionSS.Override(false)),
+                    "ssgisteps" => (() => Reapply(), () => HdLook.Ssgi.maxRaySteps = 32),
+                    "aohalf" => (() => Reapply(), () => HdLook.Ao.fullResolution = false),
+                    "aosteps" => (() => Reapply(), () => HdLook.Ao.stepCount = 16),
+                    "stagger1" => (() => HdLook.StaggerSecond = false, () => HdLook.StaggerSecond = true),
+                    "lightao" => (() => Reapply(), () => { HdLook.Ao.fullResolution = false; HdLook.Ssgi.maxRaySteps = 32; }),
+                    // Fotorealistyczna as 0.22.3 had it (native, the fog's "Both" with every slice, the 2048 mirror) and as now
+                    "final" => (() => { HdLook.FotoFogLight = false; WaterLook.MirrorFull = true; Settings.RenderScale = 0; Reapply(); },
+                        () => { HdLook.FotoFogLight = keepFog; WaterLook.MirrorFull = keepMirror; Settings.RenderScale = Settings.PresetRenderScale(preset); Reapply(); }),
+                    // the lake mirror at 1024 (as on Ultra) and without the volumetric fog in the mirrored view
+                    "mirror1024" => (() => ProbeRes(probe, null), () => ProbeRes(probe, PlanarReflectionAtlasResolution.Resolution1024)),
+                    "mirrorfog" => (() => ProbeFrame(probe, FrameSettingsField.Volumetrics, null), () => ProbeFrame(probe, FrameSettingsField.Volumetrics, false)),
+                    // what the steps give together: DLSS Quality with the Gaussian fog, then also the 2048 shadow map
+                    "dlssfog" => (() => { Settings.RenderScale = 0; Reapply(); },
+                        () => { Settings.RenderScale = 3; HdLook.Camera(cam); HdLook.Fog.denoisingMode.Override(FogDenoisingMode.Gaussian); }),
+                    "dlssslices" => (() => { Settings.RenderScale = 0; Reapply(); },
+                        () => { Settings.RenderScale = 3; HdLook.Camera(cam); FogSlices(0.6f); }),
+                    "all" => (() => { Settings.RenderScale = 0; Reapply(); sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)); },
+                        () => { Settings.RenderScale = 3; HdLook.Camera(cam); HdLook.Fog.denoisingMode.Override(FogDenoisingMode.Gaussian); sunHd?.SetShadowResolution(2048); }),
                     _ => null,
                 };
                 if (change == null)
@@ -591,6 +625,7 @@ namespace FishingSim.Game
                     else
                         change.Value.New();
                     PerfPlace(at, yaw, pitch, rod);
+                    PerfDay();
                     for (int i = 0; i < 120; i++)
                         yield return null;
                     PerfSample s = default;
@@ -611,16 +646,41 @@ namespace FishingSim.Game
                     PerfLog($"compare {Settings.QualityNames[preset]} / {viewName} {name} {(pass == 0 ? "old" : "new")}: {s}" + (name.StartsWith("dlss") ? "; " + PerfUpscale(cam) : ""));
                 }
                 HdLook.StaggerOverride = keepStagger;
+                HdLook.StaggerSecond = false;
                 Forest.MirrorLite = true;
+                ProbeRes(probe, null);
+                ProbeFrame(probe, FrameSettingsField.Volumetrics, null);
+                HdLook.FotoFogLight = keepFog;
+                WaterLook.MirrorFull = keepMirror;
                 Settings.Quality = preset;
-                Settings.RenderScale = 0;
+                Settings.RenderScale = Settings.PresetRenderScale(preset);
                 Reapply();
             }
             HdLook.StaggerOverride = keepStagger;
             Forest.MirrorLite = true;
             Settings.Quality = preset;
-            Settings.RenderScale = 0;
+            Settings.RenderScale = Settings.PresetRenderScale(preset);
             Reapply();
+            Day.TimeScale = keepScale;
+        }
+
+        /// <summary>The volumetric fog's slices along the view times <paramref name="share"/> (the grid set by hand).</summary>
+        private void FogSlices(float share)
+        {
+            var fog = HdLook.Fog;
+            int slices = fog.volumeSliceCount.value;
+            if (fog.fogControlMode != FogControl.Manual)
+            {
+                // Balance: HDRP's own formula for the slices (HDRenderPipeline.ComputeVolumetricFogSliceCountAndScreenFraction)
+                const float minPercent = 6.25f, maxPercent = 50f;
+                float budget = fog.volumetricFogBudget, ratio = fog.resolutionDepthRatio;
+                fog.screenResolutionPercentage.Override(Mathf.Lerp(minPercent, (1f - ratio) * (maxPercent - minPercent) + minPercent, budget));
+                slices = (int)Mathf.Lerp(1f, Mathf.Max(1f, ratio * 512f), budget);
+                fog.quality.Override(3);
+                fog.fogControlMode = FogControl.Manual;
+            }
+            fog.volumeSliceCount.Override(Mathf.Max(16, Mathf.RoundToInt(slices * share)));
+            PerfLog($"fog grid: {fog.screenResolutionPercentage.value:0.0} % of the screen, {fog.volumeSliceCount.value} slices (were {slices})");
         }
 
         /// <summary>A frame setting of the lake's mirror on (true), off (false) or back to the game's own (null).</summary>
