@@ -52,6 +52,13 @@ namespace FishingSim.Game
         }
         public float Sensitivity { get; set; } = 2.2f;
 
+        /// <summary>A look down added to the player's own pitch (deg; the first-person body's glance at the reel through
+        /// the cast's preparation): the mouse still turns the view, the aim (Forward, level) is not touched.</summary>
+        public float GlanceDown { get; set; }
+
+        /// <summary>The camera's pitch shown: the player's own plus the glance (deg, down positive).</summary>
+        private float Pitch => Mathf.Clamp(_pitch + (ThirdPerson ? 0f : GlanceDown), -80f, 80f);
+
         private const float StepSpacing = 1.6f / 2.2f;
         private float _yaw, _pitch, _bobPhase, _bobAmount, _ground, _stepDistance;
 
@@ -364,7 +371,7 @@ namespace FishingSim.Game
         private void Apply()
         {
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
-            Camera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            Camera.transform.localRotation = Quaternion.Euler(Pitch, 0f, 0f);
             Look();
             Camera.transform.localPosition = new Vector3(0f, EyeHeight + Mathf.Sin(_bobPhase) * _bobAmount * 0.025f, 0f) + LookShift;
         }
@@ -396,7 +403,7 @@ namespace FishingSim.Game
 
         private void Look()
         {
-            float down = ThirdPerson ? 0f : Mathf.Max(0f, _pitch);
+            float down = ThirdPerson ? 0f : Mathf.Max(0f, Pitch);
             NeckBend = Mathf.Max(0f, down - EyesAlone);
             float k = Mathf.Clamp01((down - LeanFrom) / (80f - LeanFrom));
             TorsoLean = LeanMost * k * k * (3f - 2f * k);

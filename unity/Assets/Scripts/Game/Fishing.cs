@@ -578,6 +578,39 @@ namespace FishingSim.Game
         // test: only the lake showed); the rod still goes back over the head
         private static readonly Vector3 CastHandsUp = new(0.06f, 0.08f, 0.02f);
 
+        // the cast's preparation in first person (Dostęp on the first-person bail, 2026-12-14): the rod held where the
+        // world body's clip holds it against the body (drawn in to the chest, both hands by the reel, where the index
+        // meets the bail 0.3-0.7 mm off), the camera only looking from the eyes; the game's framing elsewhere
+        private Transform? _castFrameSource;
+        private float _castFrameWeight;
+        private Vector3 _ownRootPos;
+        private Quaternion _ownRootRot = Quaternion.identity;
+
+        /// <summary>How much the rod now stands in the clip's frame (0..1).</summary>
+        public float CastFrameShown => _castFrameSource != null ? _castFrameWeight : 0f;
+
+        /// <summary>The rod's frame taken (by <paramref name="weight"/>) to <paramref name="source"/>'s place and turn (the
+        /// first-person body's clip rod), or the game's own framing with null / 0. Applied at once and again after each
+        /// frame's own framing, so the order of the scripts does not matter.</summary>
+        public void CastFrame(Transform? source, float weight)
+        {
+            _castFrameSource = source;
+            _castFrameWeight = Mathf.Clamp01(weight);
+            ApplyCastFrame();
+        }
+
+        private void ApplyCastFrame()
+        {
+            if (_rodRoot == null || _frame == null || _castFrameSource == null || _castFrameWeight <= 0f || _rodRoot.parent is not { } parent)
+                return;
+            var rot = _castFrameSource.rotation * Quaternion.Inverse(_frame.localRotation);
+            var pos = _castFrameSource.position - rot * _frame.localPosition;
+            var lp = parent.InverseTransformPoint(pos);
+            var lr = Quaternion.Inverse(parent.rotation) * rot;
+            _rodRoot.localPosition = Vector3.Lerp(_ownRootPos, lp, _castFrameWeight);
+            _rodRoot.localRotation = Quaternion.Slerp(_ownRootRot, lr, _castFrameWeight);
+        }
+
         // ------------------------------------------------------------------ the arm lifting the rod
         // The user on 0.22.2: with the one fixed grip the cast must come from the whole arm, so the wrist does not break.
         // The rod's lift (the cast's charge, the strike, the pump) turns it about the camera's right axis as before, but
@@ -2118,6 +2151,9 @@ namespace FishingSim.Game
         private bool _bailManual;
         public bool BailOpen => _bailOpen > 0.5f;
 
+        /// <summary>How far the bail has flipped open (0 shut .. 1 open).</summary>
+        public float BailOpenAmount => _bailOpen;
+
         /// <summary>The rod, the reel and the line drawn after the camera turned this frame (Player turns it in Update):
         /// the line inside the rod then stays in its guides and the line leaves the very tip.</summary>
         private void LateUpdate() => UpdateVisuals(_visualDt);
@@ -3397,6 +3433,10 @@ namespace FishingSim.Game
                     _rodRoot.localPosition = Vector3.Lerp(_rodRoot.localPosition, _framePos + CastHandsUp * charge, 1f - Mathf.Exp(-dt * rate));
                 ArmElbowTarget = null;
             }
+
+            _ownRootPos = _rodRoot.localPosition;
+            _ownRootRot = _rodRoot.localRotation;
+            ApplyCastFrame();
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
             bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Controls.Held(Act.Cast) && _mouseArmed || SmokeReel) && !Blocked;

@@ -605,6 +605,9 @@ namespace FishingSim.Game
                 Controls.ResetAll();
                 _controlsNote = "Przywrócono domyślne klawisze.";
             }
+            // a view option of the controls (Dostęp for the user, 2026-12-14)
+            if (GUI.Button(new Rect(r.x, by + S(52), S(520), S(42)), "Spojrzenie na kołowrotek przy rzucie: " + (Settings.ReelGlance ? "tak" : "nie"), _button))
+                Settings.ReelGlance = !Settings.ReelGlance;
             string note = _controlsNote.Length > 0 ? _controlsNote
                 : "Kliknij akcję i naciśnij nowy klawisz. Klawisz zajęty przez inną akcję przechodzi na zamianę. Esc i F1 są stałe.";
             GUI.Label(new Rect(r.x + S(276), by - S(2), r.width - S(276), S(50)), note, _small);

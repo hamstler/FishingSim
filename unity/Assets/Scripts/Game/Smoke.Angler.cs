@@ -866,12 +866,27 @@ namespace FishingSim.Game
             private bool _in;
             private float _eLo, _eHi, _fLo, _fHi, _dLo, _dHi, _turned, _lastPhase;
             public float ElbowSwing, FlexSwing, DevSwing, BackTilt, Drift, Lowest = 9f, Clavicle, RawDev, ReachSwing;
-            private float _rLo, _rHi;
-            public int Frames, Stretches;
+            private float _rLo, _rHi, _dtSum, _useAcross, _useUp;
+            private int _n;
+            public int Frames, Stretches, LongFrames;
+            // the pose's crossfades into and out of reeling (FightHold <-> Reel), measured apart (Dostęp's (a)): the elbow
+            // smooth, at most TransitionSpeed deg/s and never turning back through the fade
+            private const float TransitionSpeed = 120f, TransitionBack = 1f;
+            private bool _tIn;
+            private float _tLast, _tSpeed, _tExtreme, _tDir;
+            private int _tBacks;
+            private readonly System.Text.StringBuilder _tFrames = new();
+            public float TransitionMaxSpeed;
+            public int Transitions, TransitionReversals;
 
             public void Note(AnglerMotion m, bool cranking)
             {
-                if (!cranking || !m.LeftOnKnob || m.KeyKnob == null)
+                bool longFrame = Time.deltaTime > 0.05f;
+                NoteTransition(m, longFrame);
+                // a turn counts only in the settled reeling pose (no crossfade in it) and without the screenshots' long
+                // frames (110-120 ms: the crank went 50 deg in one): a long frame still turns the crank but is left out of
+                // the turn's figures, and counted
+                if (!cranking || !m.LeftOnKnob || m.KeyKnob == null || m.Current != AnglerMotion.Pose.Reel || m.PoseFade > 0.001f)
                 {
                     Close();
                     return;
@@ -886,8 +901,22 @@ namespace FishingSim.Game
                     _dLo = _dHi = dv;
                     _turned = 0f;
                     _lastPhase = m.CrankPhase;
+                    _n = 0;
+                    _dtSum = 0f;
+                    _useAcross = _useUp = 0f;
+                }
+                if (longFrame)
+                {
+                    LongFrames++;
+                    _turned += Mathf.Abs(Mathf.DeltaAngle(_lastPhase, m.CrankPhase));
+                    _lastPhase = m.CrankPhase;
+                    return;
                 }
                 Frames++;
+                _n++;
+                _dtSum += Time.deltaTime;
+                _useAcross = Mathf.Max(_useAcross, m.ClavicleUse.x);
+                _useUp = Mathf.Max(_useUp, m.ClavicleUse.y);
                 Clavicle = Mathf.Max(Clavicle, m.ClavicleShift.magnitude);
                 RawDev = Mathf.Max(RawDev, Mathf.Abs(m.ReachDeviation));
                 _rLo = Mathf.Min(_rLo, m.LeftReach); _rHi = Mathf.Max(_rHi, m.LeftReach);
@@ -916,6 +945,10 @@ namespace FishingSim.Game
                 {
                     Stretches++;
                     ElbowSwing = Mathf.Max(ElbowSwing, _eHi - _eLo);
+                    // each turn on its own (the spread between runs on the same build: Dostęp on view3 r17/r19/r19b)
+                    Debug.Log($"SMOKE crank turn {Name} {Stretches}: elbow {_eLo:0.0}..{_eHi:0.0} deg (swing {_eHi - _eLo:0.0}), reach {(_rHi - _rLo) * 1000f:0} mm, " +
+                              $"wrist flexion {_fHi - _fLo:0.0} deviation {_dHi - _dLo:0.0} deg, {_n} frames, {(_n > 0 ? _dtSum / _n * 1000f : 0f):0.0} ms a frame, " +
+                              $"clavicle room used across {_useAcross * 100f:0} % up/down {_useUp * 100f:0} %");
                     ReachSwing = Mathf.Max(ReachSwing, _rHi - _rLo);
                     FlexSwing = Mathf.Max(FlexSwing, _fHi - _fLo);
                     DevSwing = Mathf.Max(DevSwing, _dHi - _dLo);
@@ -923,11 +956,68 @@ namespace FishingSim.Game
                 _in = false;
             }
 
+            private void NoteTransition(AnglerMotion m, bool longFrame)
+            {
+                bool fading = m.Current is AnglerMotion.Pose.Reel or AnglerMotion.Pose.FightHold && m.PoseFade > 0.001f && m.LeftOnKnob;
+                float e = m.LeftElbowBend;
+                if (!fading)
+                {
+                    if (_tIn)
+                        EndTransition(m);
+                    return;
+                }
+                if (!_tIn)
+                {
+                    _tIn = true;
+                    _tLast = _tExtreme = e;
+                    _tSpeed = 0f;
+                    _tDir = 0f;
+                    _tBacks = 0;
+                    _tFrames.Clear();
+                    _tFrames.Append($"\n  elbow {e:0.0} dt {Time.deltaTime * 1000f:0} ms {m.RestInfo}");
+                    return;
+                }
+                float dt = Time.deltaTime;
+                if (_tFrames.Length < 6000)
+                    _tFrames.Append($"\n  elbow {e:0.0} dt {dt * 1000f:0} ms {m.RestInfo}");
+                if (!longFrame && dt > 1e-4f)
+                    _tSpeed = Mathf.Max(_tSpeed, Mathf.Abs(e - _tLast) / dt);
+                // a turn back counts once the elbow went TransitionBack deg against its way from the furthest it got
+                if (_tDir == 0f)
+                {
+                    if (Mathf.Abs(e - _tExtreme) > TransitionBack)
+                    {
+                        _tDir = Mathf.Sign(e - _tExtreme);
+                        _tExtreme = e;
+                    }
+                }
+                else if ((e - _tExtreme) * _tDir > 0f)
+                    _tExtreme = e;
+                else if (Mathf.Abs(e - _tExtreme) > TransitionBack)
+                {
+                    _tBacks++;
+                    _tDir = -_tDir;
+                    _tExtreme = e;
+                }
+                _tLast = e;
+            }
+
+            private void EndTransition(AnglerMotion m)
+            {
+                _tIn = false;
+                Transitions++;
+                TransitionMaxSpeed = Mathf.Max(TransitionMaxSpeed, _tSpeed);
+                TransitionReversals += _tBacks;
+                Debug.Log($"SMOKE crank transition {Name} {Transitions} into {m.Current}: elbow at most {_tSpeed:0} deg/s, turned back {_tBacks} times" +
+                          (_tSpeed > TransitionSpeed || _tBacks > 0 ? _tFrames.ToString() : ""));
+            }
+
             public string Report() =>
                 $"{Name}: {Stretches} whole turns in {Frames} frames, elbow swings {ElbowSwing:0.0} deg, wrist flexion {FlexSwing:0.0} / deviation {DevSwing:0.0} deg, " +
                 $"the back of the hand at most {BackTilt:0} deg from the sky, drift on the knob {Drift:0.0} mm, elbow at least {Lowest * 100f:0} cm under the shoulder, " +
                 $"the clavicle carried the shoulder up to {Clavicle * 100f:0.0} cm (the hand left its mean distance by up to {RawDev * 100f:0.0} cm; " +
-                $"after the clavicle the shoulder-to-hand distance still varies {ReachSwing * 100f:0.0} cm a turn)";
+                $"after the clavicle the shoulder-to-hand distance still varies {ReachSwing * 100f:0.0} cm a turn); {LongFrames} frames over 50 ms left out; " +
+                $"{Transitions} crossfades FightHold/Reel, the elbow at most {TransitionMaxSpeed:0} deg/s, turned back {TransitionReversals} times";
 
             public string? Failure()
             {
@@ -936,6 +1026,8 @@ namespace FishingSim.Game
                 if (FlexSwing > 5f || DevSwing > 5f) return $"{Name}: the wrist swings {Mathf.Max(FlexSwing, DevSwing):0.0} deg through a crank turn (goal 5)";
                 if (BackTilt > 20f) return $"{Name}: the back of the hand {BackTilt:0} deg from the sky (goal 20)";
                 if (Drift > 1f) return $"{Name}: the hand drifts {Drift:0.0} mm on the knob (goal 1)";
+                if (TransitionMaxSpeed > TransitionSpeed) return $"{Name}: the elbow moves {TransitionMaxSpeed:0} deg/s through the crossfade FightHold/Reel (goal {TransitionSpeed:0})";
+                if (TransitionReversals > 0) return $"{Name}: the elbow turns back {TransitionReversals} times through the crossfades FightHold/Reel (goal 0)";
                 return null;
             }
         }

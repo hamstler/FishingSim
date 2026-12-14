@@ -2648,7 +2648,10 @@ namespace FishingSim.Game
             // (not met by then: on until the finger meets it or the preparation ends; the first-person hand, slowed to
             // the game's pace, had not reached it by at + 0.35 s, leftcast r7)
             float end = _bailMet ? Mathf.Max(at, _bailMetT) + 0.35f : at + 0.5f;
-            float w = _pose == Pose.CastPrep && t >= at - 0.6f && t <= end && !(FirstPerson && Rod.BailOpen && !_bailMet) ? 1f : 0f;
+            // the finger rides the wire until the bail has flipped right over (leftcast r22: met at 3 mm, then left behind
+            // at 0.45 m/s while the wire swung away, 38 mm off it as the bail counted open)
+            bool flipping = _bailMet && Rod.BailOpenAmount > 0f && Rod.BailOpenAmount < 1f;
+            float w = _pose == Pose.CastPrep && (t >= at - 0.6f && t <= end || flipping) && !(FirstPerson && Rod.BailOpen && !_bailMet) ? 1f : 0f;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             if (w <= 0f)
             {
@@ -2693,9 +2696,9 @@ namespace FishingSim.Game
                 return;
             // (plus what the carry missed last frame: moving the wrist turns the forearm, and the tip 18 cm out did not
             // follow it, stalling 25-37 mm off the wire in first person, leftcast r8)
-            var want = g.InverseTransformVector((near - p) * (best > 0.002f ? (best - 0.002f) / best : 0f)) + _bailFix;
+            var want = g.InverseTransformVector((near - p) * (best > 0.002f ? (best - 0.002f) / best : 0f)) + (CastFrameWeight < 0.5f ? _bailFix : Vector3.zero);
             bool arrived = (_bailOff - want).magnitude < 0.001f;
-            _bailOff = Vector3.MoveTowards(_bailOff, want, BailCarryRate * dt);
+            _bailOff = Vector3.MoveTowards(_bailOff, want, BailCarryRate * (flipping ? 4f : 1f) * dt);
             CarryLeft(g.TransformVector(_bailOff));
             // once the carry has arrived, what the hand's turn with the forearm moved the tip off the wire is put back
             if (arrived && Vector3.Distance(tip.position, near) > 0.003f)
@@ -2706,7 +2709,7 @@ namespace FishingSim.Game
                 RestoreFingers(_left, _solvedFingers);
             }
             float miss = Vector3.Distance(tip.position, near);
-            if (FirstPerson && miss > 0.002f && miss < 0.08f)
+            if (FirstPerson && CastFrameWeight < 0.5f && miss > 0.002f && miss < 0.08f)
                 _bailFix = Vector3.ClampMagnitude(_bailFix + g.InverseTransformVector(near - tip.position) * ((miss - 0.002f) / miss) * 0.7f, 0.06f);
             if (!_bailMet && Vector3.Distance(tip.position, near) * 1000f <= BailMetMm)
             {
@@ -2722,6 +2725,77 @@ namespace FishingSim.Game
         // the hand's carry onto the bail (rod frame), and how fast it may change (m/s)
         private Vector3 _bailOff, _bailFix;
         private const float BailCarryRate = 0.45f;
+        /// <summary>The first-person rod's way into and out of the clip's frame for the cast's preparation (s).</summary>
+        private const float CastFrameEase = 0.4f;
+        private float _castFrameW, _castFrameShown;
+
+        /// <summary>How far the first-person rod stands in the clip's frame this frame (0..1, after the picture's limit).</summary>
+        public float CastFrameWeight { get; private set; }
+
+        /// <summary>The look down at the reel through the cast's preparation (Dostęp for the user, 2026-12-14: an angler
+        /// glances at the reel as he opens the bail): at most this far (deg), in and out over GlanceEase (s), added to the
+        /// player's own pitch (the aim and the mouse unchanged); the option "Spojrzenie na kołowrotek przy rzucie".</summary>
+        private const float GlanceMost = 12f, GlanceEase = 0.2f;
+        private float _glance;
+
+        /// <summary>
+        /// The first person's cast (Dostęp on the first-person bail, 2026-12-14), decided in Update so the rod's own
+        /// LateUpdate places the rod and its line in one go (decided after it, the line through the guides missed them by
+        /// 9 cm as the frame eased back, view3 r22): the look down at the reel while the hands prepare (until the bail is
+        /// open), then the game's rod into the clip's frame over CastFrameEase (the world body's pose of rod and hands
+        /// against the body: the index meets the bail, the left hand works the butt as a lever through the stroke) from
+        /// the preparation until the bail is shut again, only so far that the reel stays in the picture.
+        /// </summary>
+        private void FirstPersonCast()
+        {
+            if (!FirstPerson || Rod == null || _camera == null)
+                return;
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            _player ??= _camera.GetComponentInParent<Player>();
+            // (through the whole preparation, back as the stroke starts: ended at the bail's opening the picture's limit
+            // pulled the rod half out of the clip's frame and the left hand lost the butt, leftcast r24)
+            bool glance = Settings.ReelGlance && _pose == Pose.CastPrep && Rod.State == RodState.Charging && !Rod.Swinging;
+            _glance = Mathf.MoveTowards(_glance, glance ? 1f : 0f, dt / GlanceEase);
+            if (_player != null)
+                _player.GlanceDown = GlanceMost * Mathf.SmoothStep(0f, 1f, _glance);
+            bool castFrame = _pose is Pose.CastPrep or Pose.Cast or Pose.BailCloseCrank
+                || Rod.State is RodState.Charging or RodState.Flying || Rod.BailOpen;
+            _castFrameW = Mathf.MoveTowards(_castFrameW, castFrame ? 1f : 0f, dt / CastFrameEase);
+            float cw = Mathf.SmoothStep(0f, 1f, _castFrameW);
+            Rod.CastFrame(_castFrameW > 0f ? _clipRod : null, cw);
+            // the reel kept in the picture (r22: the clip holds it at the waist, 30 cm under the first person's view, and
+            // both hands left the frame): the largest weight with the crank's knob inside, found by halving (each try sets
+            // the rod at once)
+            if (cw > 0f && !ReelInView())
+            {
+                float lo = 0f, hi = cw;
+                for (int i = 0; i < 6; i++)
+                {
+                    float mid = 0.5f * (lo + hi);
+                    Rod.CastFrame(_clipRod, mid);
+                    if (ReelInView()) lo = mid; else hi = mid;
+                }
+                cw = lo;
+            }
+            // the weight shown moves at most as fast as the frame's own ease (the limit taken whole jumped the rod by a
+            // third of the way in one frame as the stroke lifted the reel back into the picture, leftcast r24: 139 mm)
+            _castFrameShown = Mathf.MoveTowards(_castFrameShown, cw, dt / CastFrameEase);
+            Rod.CastFrame(_castFrameShown > 0f ? _clipRod : null, _castFrameShown);
+            CastFrameWeight = _castFrameShown;
+            GlanceShown = _player != null ? _player.GlanceDown : 0f;
+        }
+
+        /// <summary>The look down at the reel this frame (deg).</summary>
+        public float GlanceShown { get; private set; }
+
+        /// <summary>The first-person reel inside the picture: the crank's knob within the frame's inner 92 %/88 %.</summary>
+        private bool ReelInView()
+        {
+            if (_camera == null || Rod == null || Rod.GripLeft == null)
+                return true;
+            var v = _camera.WorldToViewportPoint(Rod.GripLeft.position);
+            return v.z > 0.05f && v.x > 0.04f && v.x < 0.96f && v.y > 0.06f && v.y < 0.94f;
+        }
 
         private void CarryLeft(Vector3 off)
         {
@@ -3116,6 +3190,7 @@ namespace FishingSim.Game
                     _anim.enabled = _camDistance < NpcStillAt;
             }
             UpdateBody();
+            FirstPersonCast();
             if (npc)
                 NpcMs += NpcWatch.Elapsed.TotalMilliseconds;
         }
@@ -3524,8 +3599,8 @@ namespace FishingSim.Game
                 // off the knob the clip's hand is carried onto the game's rod, which in first person stands where the
                 // frame lets it (a full charge 71 deg up where the clip's rod is 129 deg back): the hand kept the clip's
                 // turn and the wrist bent 123 deg (smoke i); it is held within WristShare of its range
-                ShoulderOnCrank(_left);
-                EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
+                ShoulderOnCrank(_left, gameKnob, Rod.CrankPivot != null ? Rod.CrankPivot.position : null, Rod.CrankPivot != null ? Rod.CrankPivot.right : default);
+                EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                 LeftWrist = WristAngles(_left);
                 LeftOnKnob = onKnob > 0.99f;
@@ -3905,9 +3980,9 @@ namespace FishingSim.Game
                     var pole0 = Vector3.Lerp(_left.Lower.position, KnobPole(_left, spin0.CentreW, _clipCrank.position, _clipCrank.right), on0);
                     PinchKnob(_left, _left.Hand.position, _left.Hand.rotation, pole0, spin0.CentreW, _clipCrank.position, _clipCrank.right, on0, _knobHalf,
                         spin0, a, up0);
-                    ShoulderOnCrank(_left);
+                    ShoulderOnCrank(_left, spin0.CentreW, _clipCrank.position, _clipCrank.right);
                     // (the world body's elbow down where its rules are broken: 58 deg out at rest, view3 r7)
-EaseLeftWrist(_left, on0 > 0.99f && d0 < _leftPinch + LeaveSlack);
+EaseLeftWrist(_left, on0 > 0.5f && d0 < _leftPinch + LeaveSlack);
                     LeftWrist = WristAngles(_left);
                     RightWrist = WristAngles(_right);
                     LeftOnKnob = on0 > 0.99f;
@@ -3943,9 +4018,9 @@ EaseLeftWrist(_left, on0 > 0.99f && d0 < _leftPinch + LeaveSlack);
                 var lpole = Vector3.Lerp(_left.Lower.position, KnobPole(_left, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right), onKnob);
                 PinchKnob(_left, lw, _left.Hand.rotation, lpole, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right, onKnob, _knobHalf,
                     SpinOf(_crankPart), a, up);
-                ShoulderOnCrank(_left);
+                ShoulderOnCrank(_left, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right);
                 // (the world body's elbow down where its rules are broken: 58 deg out at rest, view3 r7)
-EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
+EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 LeftWrist = WristAngles(_left);
                 LeftOnKnob = onKnob > 0.99f;
                 BailReach(_clipReel, _clipRod);
@@ -4310,9 +4385,11 @@ EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
         /// (within <see cref="ClavicleAcross"/> and <see cref="ClavicleUpDown"/>), so the elbow keeps its angle. The hand,
         /// its turn and its fingers on the knob stay exactly where the key pinch put them.
         /// </summary>
-        private void ShoulderOnCrank(Arm arm)
+        private void ShoulderOnCrank(Arm arm, Vector3? knob = null, Vector3? hub = null, Vector3 axis = default)
         {
-            if (!_keyOn || _pinchOn < 0.999f || arm.Upper.parent is not { } clavicle)
+            // (weighed by the pinch, not cut at 0.999: the clip's hand off the knob by a hair through a crossfade dropped
+            // the pinch to 0.99 for one frame, the clavicle let go and the elbow jumped 5 deg there and back, view3 r25)
+            if (!_keyOn || _pinchOn < 0.01f || arm.Upper.parent is not { } clavicle)
             {
                 _shoulderReachSet = false;
                 return;
@@ -4328,29 +4405,93 @@ EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
             var hand = arm.Hand.rotation;
             var s0 = arm.Upper.position;
             float reach = Vector3.Distance(w, s0);
-            if (!_shoulderReachSet)
+            if (knob is Vector3 kn && hub is Vector3 hb)
             {
-                _shoulderReach = reach;
+                // the turn's middle: the shoulder's distance from the hand with its knob at the crank's hub, measured
+                // anew each frame (Dostęp on view3 r17/r19/r19b: the world body's elbow swung 10.7, 28.8 and 18.5 deg a
+                // turn on the same clip; the reach averaged over the last seconds started at whatever phase the pinch
+                // began in and moved with the frame rate, so the clavicle's clamp saturated on one side for turns)
+                // (the knob's arm only: its stand-off along the crank's axis turns with it, so it stays in)
+                var radial = Vector3.ProjectOnPlane(kn - hb, axis.sqrMagnitude > 1e-8f ? axis.normalized : Vector3.zero);
+                float centred = Vector3.Distance(w - radial, s0);
+                // averaged over the crank's own turn, not over time (the same at any frame rate; settled within half a
+                // turn): the clip's body sways with the crank too, so the centred reach alone still left the elbow 6 deg a
+                // turn (view3 r23-r25); its mean is what the clavicle holds the reach to
+                if (!_shoulderReachSet)
+                    _shoulderReach = centred;
+                else
+                    _shoulderReach = Mathf.Lerp(_shoulderReach, centred, 1f - Mathf.Exp(-Vector3.Angle(_lastRadial, radial) / 120f));
+                _lastRadial = radial;
                 _shoulderReachSet = true;
             }
-            _shoulderReach = Mathf.Lerp(_shoulderReach, reach, Mathf.Min(1f, Time.deltaTime / 3f));
+            else
+            {
+                if (!_shoulderReachSet)
+                {
+                    _shoulderReach = reach;
+                    _shoulderReachSet = true;
+                }
+                _shoulderReach = Mathf.Lerp(_shoulderReach, reach, Mathf.Min(1f, Time.deltaTime / 3f));
+            }
             ReachDeviation = reach - _shoulderReach;
-            var move = (w - s0).normalized * (reach - _shoulderReach);
+            float want = reach - _shoulderReach;
             var up = transform.up;
-            float upPart = Mathf.Clamp(Vector3.Dot(move, up), -ClavicleUpDown, ClavicleUpDown);
-            var across = Vector3.ClampMagnitude(move - up * Vector3.Dot(move, up), ClavicleAcross);
             var c = clavicle.position;
-            var target = s0 + across + up * upPart;
-            if ((target - c).sqrMagnitude < 1e-8f || (s0 - c).sqrMagnitude < 1e-8f)
-                return;
+            // the shoulder moves on the clavicle's sphere: only the line to the hand across the clavicle's own axis changes
+            // the reach (dT), and that within the clavicle's room, up/down the smaller part: the world body's hand hangs
+            // low in front, so the line to it runs mostly down and the old move along it stopped at the 2 cm up/down while
+            // the across room stayed half used (view3 r21: 3.5 cm carried, the reach still 3.2 cm a turn, the elbow 7-9
+            // deg); now the up/down part first, what it cannot take across (Dostęp: the clavicle takes up the reach)
+            // a few passes, each from where the last one really put the shoulder: the clavicle turns it on a sphere,
+            // so the part of the move along the clavicle is lost and the reach came 8-18 mm short a turn (view3 r23)
             var elbow = arm.Lower.position;
-            clavicle.rotation = Quaternion.FromToRotation(s0 - c, target - c) * clavicle.rotation;
+            var baseRot = clavicle.rotation;
+            var off = Vector3.zero;      // the shoulder's offset from s0 asked for
+            var got = Vector3.zero;      // and where it really went
+            float upPart = 0f;
+            var across = Vector3.zero;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                var s = s0 + got;
+                float err = Vector3.Distance(w, s) - _shoulderReach;
+                if (Mathf.Abs(err) < 0.0005f)
+                    break;
+                var d = (w - s).normalized;
+                var n = (s - c).sqrMagnitude > 1e-8f ? (s - c).normalized : Vector3.zero;
+                var dT = d - n * Vector3.Dot(d, n);
+                if (dT.sqrMagnitude < 0.04f)
+                    dT = d;
+                var move = off + dT * (err / dT.sqrMagnitude);
+                upPart = Mathf.Clamp(Vector3.Dot(move, up), -ClavicleUpDown, ClavicleUpDown);
+                across = Vector3.ClampMagnitude(move - up * Vector3.Dot(move, up), ClavicleAcross);
+                var dAcross = dT - up * Vector3.Dot(dT, up);
+                float left = err - Vector3.Dot(across + up * upPart - off, dT);
+                if (dAcross.sqrMagnitude > 0.01f && Mathf.Abs(left) > 1e-4f)
+                    across = Vector3.ClampMagnitude(across + dAcross * (left / dAcross.sqrMagnitude), ClavicleAcross);
+                off = across + up * upPart;
+                var target = s0 + off;
+                if ((target - c).sqrMagnitude < 1e-8f || (s0 - c).sqrMagnitude < 1e-8f)
+                    break;
+                clavicle.rotation = Quaternion.FromToRotation(s0 - c, target - c) * baseRot;
+                got = arm.Upper.position - s0;
+            }
+            if (_pinchOn < 0.999f && (s0 + off * _pinchOn - c).sqrMagnitude > 1e-8f)
+                clavicle.rotation = Quaternion.FromToRotation(s0 - c, s0 + off * _pinchOn - c) * baseRot;
+            ClavicleUse = new Vector2(across.magnitude / ClavicleAcross, Mathf.Abs(upPart) / ClavicleUpDown);
             // the elbow carried with the shoulder (its side kept), the hand back where it was
             Reach(arm, w, hand, elbow + (arm.Upper.position - s0));
             ClavicleShift = arm.Upper.position - s0;
             _clavicleAfter = clavicle.localRotation;
             _clavicleWritten = true;
         }
+
+        private Vector3 _lastRadial;
+
+        /// <summary>How much of the clavicle's room the crank used this frame (across, up/down; 1 = all).</summary>
+        public Vector2 ClavicleUse { get; private set; }
+
+        /// <summary>The weight of the crossfade into the current pose (1 just switched .. 0 settled).</summary>
+        public float PoseFade => _fade;
 
         /// <summary>The shoulder-to-hand distance's departure from its mean before the clavicle took it up (m).</summary>
         public float ReachDeviation { get; private set; }
@@ -4482,7 +4623,11 @@ EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
             var torsoUp = TorsoUp;
             float minDrop = Mathf.Min(ElbowMinDrop, drop0) - 0.002f, maxAngle = Mathf.Max(ElbowMaxAngle, angle0) + 0.2f;
             float target = 0f;
-            if (RomShare(WristAngles(arm)) > WristShare - 0.1f)
+            // the turn eased in as the wrist nears its limit (it was all or nothing over WristShare - 0.1: a wrist on the
+            // line chose 0 or 5 deg frame by frame, and the first-person wrist swung 6-20 deg a turn from run to run on
+            // one build, view3 r23/r25)
+            float need = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WristShare - 0.15f, WristShare - 0.05f, RomShare(WristAngles(arm))));
+            if (need > 0f)
             {
                 float best = float.MaxValue;
                 for (float deg = -SwivelMax; deg <= SwivelMax + 0.01f; deg += SwivelStep)
@@ -4503,6 +4648,8 @@ EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
                     }
                 }
             }
+            target *= need;
+            Reach(arm, w, r, elbow0);
             _leftSwivel = Mathf.MoveTowards(_leftSwivel, target, SwivelSpeed * Mathf.Min(Time.deltaTime, 0.1f));
             // the eased turn (still on its way back from a turn the hand's new place forbids) never lifts the elbow
             for (int i = 0; i < 18 && Mathf.Abs(_leftSwivel) > 0.01f; i++)
@@ -5894,7 +6041,7 @@ EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
             string report = $"wrist from the reel's foot ({rel.x:0}, {rel.y:0}, {rel.z:0}) mm, {toKnob:0} mm from the knob, on the knob {LeftOnKnob}, " +
                 $"{(inFrame ? "in" : "out of")} the frame ({vp.x:0.00}, {vp.y:0.00}, {vp.z:0.00} m), wrist flexion {wa.Flex:0} deviation {wa.Dev:0} deg, " +
                 $"fingers from the rod {(capMin == float.MaxValue ? "-" : (capMin * 1000f).ToString("0.0"))} mm ({capAt}), from the reel {(reelMin == float.MaxValue ? "> 40" : (reelMin * 1000f).ToString("0.0"))} mm ({reelAt}), " +
-                $"nearest finger from the butt {CastButtGap:0.0} mm, index tip from the bail {CastBailGap:0.0} mm, " +
+                $"nearest finger from the butt {CastButtGap:0.0} mm, index tip from the bail {CastBailGap:0.0} mm, cast frame {CastFrameWeight:0.00} glance {GlanceShown:0.0} deg, " +
                 $"bail {(Rod.BailOpen ? "open" : "shut")}, pose {_pose}";
             return (w, report);
         }
