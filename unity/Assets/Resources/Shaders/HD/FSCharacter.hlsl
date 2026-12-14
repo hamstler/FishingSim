@@ -91,6 +91,9 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
 // 1 while the world's camera resolves over frames (TAA, DLSS, FSR 2, TAA Upscale: HdLook.Camera); the strands' edges are
 // then dithered (a coverage threshold hashed per pixel and frame) and the resolve makes them soft, else cut at _Cutoff
 float _FSTemporalAA;
+// first person (Player, 0.22.6): the clothes within this of the camera are not drawn (m; 0 in third person): walking and
+// running the vest's and the collar's inside came into the picture (the user's play test of 0.22.5)
+float _FSNearCut;
 
 // Cut-out strands lit by HDRP's Hair (Kajiya-Kay on cards): the strand runs along the card's U or V (_StrandAxis), a
 // darker root (the alpha's soft edge), the albedo's own normal map where it has one. Both highlights take the hair's own
@@ -231,11 +234,12 @@ float fc_weave(float2 p, float kind)
     return max(sx, sy) * 0.8 + 0.2 * sx * sy;
 }
 
-void FSClothFrag_float(float3 normalWS, float3 tangentWS, float3 bitangentWS, float3 viewWS, float4 uv0, float4 uv1,
+void FSClothFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float3 viewWS, float4 uv0, float4 uv1,
     UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, float smooth, float weave, float threads, float detail, float sheen,
     UnityTexture2D detailMap, float detailTile,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion)
 {
+    clip(length(posRWS) - _FSNearCut);
     float4 c = FSSample(mainTex, uv0.xy) * tint;
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
     tn.xy *= bumpScale;

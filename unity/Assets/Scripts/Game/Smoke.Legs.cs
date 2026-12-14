@@ -222,6 +222,10 @@ namespace FishingSim.Game
                     cam = own;
                 }
                 Vector3? last = null, lastOnRod = null;
+                // the left hand's way from the bail to the butt (0.22.6): its largest step and whether it ever went away
+                float glideJump = 0f, glideLeft = float.NaN, glideBack = 0f;
+                int glideFrames = 0;
+                string glideJumpAt = "", glideBackAt = "";
                 float worldJump = 0f;
                 string worldAt = "";
                 float worstJump = 0f, rodGap = float.MaxValue, reelGap = float.MaxValue, buttWorst = 0f, bailAtOpen = float.NaN;
@@ -235,12 +239,39 @@ namespace FishingSim.Game
                 try
                 {
                     // the charge (1 s), the release, the swing, the flight and the way back to holding (up to 4 s)
+                    // after the release the smoke moves the mouse and walks (0.22.6: the cast runs whole, nothing moves the
+                    // angler until the bail is shut)
                     Rod.SmokeCharge = true;
-                    for (; k < 120; k++)
+                    Vector3 lockedAt = Vector3.zero;
+                    float lockedYaw = 0f;
+                    bool locking = false;
+                    for (; k < 180; k++)
                     {
                         if (k == 20)
+                        {
                             Rod.SmokeCharge = false;
+                            Player.SmokeLook = new Vector2(3f, 1.5f);
+                            Player.SmokeMove = Vector3.forward;
+                            lockedAt = Player.transform.position;
+                            lockedYaw = Player.transform.eulerAngles.y;
+                            locking = true;
+                        }
                         yield return null;
+                        if (locking)
+                        {
+                            float drift = Vector3.Distance(Player.transform.position, lockedAt) * 100f, turn = Mathf.Abs(Mathf.DeltaAngle(Player.transform.eulerAngles.y, lockedYaw));
+                            if (drift > 1f || turn > 0.5f)
+                            {
+                                if (Rod.CastLocked)
+                                    Fail($"leftcast {view}: the mouse or the keys moved the angler in the cast ({drift:0.0} cm, {turn:0.0} deg at frame {k}, rod {Rod.State})");
+                                Debug.Log($"SMOKE leftcast {view}: the lock ended at frame {k} ({k * 0.05f:0.00} s, rod {Rod.State}, bail open {Rod.BailOpen})");
+                                locking = false;
+                                Player.SmokeLook = Vector2.zero;
+                                Player.SmokeMove = Vector3.zero;
+                                Player.Place(lockedAt, 180f);
+                                Player.Look(180f, 8f);
+                            }
+                        }
                         // measured where the frame is drawn (after every LateUpdate), as its picture: read after the
                         // Updates only, the first-person rod (placed in Update) had moved on while the hand was the last
                         // frame's, 100-200 mm a frame through the stroke (leftcast 1p r41-r46: "off the butt" while the
@@ -263,6 +294,15 @@ namespace FishingSim.Game
                         lastOnRod = body.CastWristOnRod;
                         if (moved > worldJump)
                             (worldJump, worldAt) = (moved, $"frame {k} ({k * 0.05f:0.00} s, rod {Rod.State})");
+                        if (body.Gliding)
+                        {
+                            glideFrames++;
+                            if (glideFrames > 1 && jump > glideJump)
+                                (glideJump, glideJumpAt) = (jump, $"frame {k}");
+                            if (!float.IsNaN(glideLeft) && body.GlideLeftMm > glideLeft + 1f && body.GlideLeftMm - glideLeft > glideBack)
+                                (glideBack, glideBackAt) = (body.GlideLeftMm - glideLeft, $"frame {k}");
+                            glideLeft = body.GlideLeftMm;
+                        }
                         if (jump > worstJump)
                         {
                             worstJump = jump;
@@ -298,8 +338,17 @@ namespace FishingSim.Game
                 {
                     Time.captureDeltaTime = 0f;
                     Rod.SmokeCharge = false;
+                    Player.SmokeLook = Vector2.zero;
+                    Player.SmokeMove = Vector3.zero;
                     if (own != null)
                         Destroy(own.gameObject);
+                }
+                if (view == "1p")
+                {
+                    Debug.Log($"SMOKE leftcast 1p glide: {glideFrames} frames from the bail to the butt, the largest step {glideJump:0} mm on the rod ({glideJumpAt}), " +
+                              $"{(glideBack > 0f ? $"went away from the grip by {glideBack:0.0} mm ({glideBackAt})" : "the distance to the grip only shrank")}, {glideLeft:0} mm left at the end");
+                    if (glideFrames == 0 || glideJump > 40f || glideBack > 0f)
+                        Fail($"leftcast 1p: the left hand's way from the bail to the butt ({glideFrames} frames, step up to {glideJump:0} mm, the goal at most 40; away {glideBack:0.0} mm, the goal 0)");
                 }
                 if (view == "1p")
                     Debug.Log($"SMOKE leftcast 1p clothes: nearest {sleeveNear * 100f:0.0} cm in front of the camera at {sleeveAt} (the reel's own limit 25 cm)");

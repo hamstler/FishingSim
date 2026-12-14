@@ -257,12 +257,21 @@ namespace FishingSim.Game
             return Mathf.Max(h, -Lake.WadeDepth);
         }
 
+        private Fishing? _rodHere;
+
+        /// <summary>The smoke's mouse (deg a frame) and keys (the walk's direction): the cast's lock is checked with them.</summary>
+        public Vector2 SmokeLook { get; set; }
+        public Vector3 SmokeMove { get; set; }
+
         private void Update()
         {
             if (World == null || World.Lake == null)
                 return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            if (Cursor.lockState == CursorLockMode.Locked)
+            // the cast runs whole once the button is let go (0.22.6): the look and the steps wait until the bail is shut
+            _rodHere ??= GetComponent<Fishing>();
+            bool castLock = _rodHere != null && _rodHere.CastLocked;
+            if (Cursor.lockState == CursorLockMode.Locked && !castLock)
             {
                 float mx = Input.GetAxisRaw("Mouse X") * Sensitivity, my = Input.GetAxisRaw("Mouse Y") * Sensitivity;
                 if (ThirdPerson)
@@ -276,6 +285,12 @@ namespace FishingSim.Game
                     _pitch = Mathf.Clamp(_pitch - my, -80f, 80f);
                 }
             }
+            if (SmokeLook != Vector2.zero && !castLock)
+            {
+                _yaw += SmokeLook.x;
+                _orbitYaw += SmokeLook.x;
+                _pitch = Mathf.Clamp(_pitch - SmokeLook.y, -80f, 80f);
+            }
             if (Riding != null)
             {
                 transform.position = Riding.Seat;
@@ -285,15 +300,16 @@ namespace FishingSim.Game
                 return;
             }
             var move = Vector3.zero;
-            if (!Frozen)
+            if (!Frozen && !castLock)
             {
                 if (Controls.Held(Act.Forward)) move.z += 1f;
                 if (Controls.Held(Act.Back)) move.z -= 1f;
                 if (Controls.Held(Act.Right)) move.x += 1f;
                 if (Controls.Held(Act.Left)) move.x -= 1f;
+                move += SmokeMove;
             }
             float speed = Controls.Held(Act.Run) ? 4.6f : 2.3f;
-            if (ThirdPerson && (move != Vector3.zero || BodyFollowsView))
+            if (ThirdPerson && !castLock && (move != Vector3.zero || BodyFollowsView))
                 TurnToOrbit(dt);
             Walk(Quaternion.Euler(0f, ThirdPerson ? _orbitYaw : _yaw, 0f) * move.normalized * speed * dt, dt);
         }
@@ -368,8 +384,13 @@ namespace FishingSim.Game
             return Free(next.x, next.z) ? next : at;
         }
 
+        /// <summary>First person: the clothes nearer the camera than this are not drawn (m; FS/Cloth's _FSNearCut).</summary>
+        public static readonly float NearCut = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NEAR_CUT"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cut) ? cut : 0.12f;
+
         private void Apply()
         {
+            Shader.SetGlobalFloat("_FSNearCut", ThirdPerson ? 0f : NearCut);
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             Camera.transform.localRotation = Quaternion.Euler(Pitch, 0f, 0f);
             Look();

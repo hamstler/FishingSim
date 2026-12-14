@@ -237,7 +237,7 @@ namespace FishingSim.Game
             Debug.Log($"SMOKE angler cast back: power {Rod.CastPower:0.00}, {body.Report()}");
             Rod.SmokeCharge = false;
             float w = 0f;
-            while (!Rod.Swinging && w < 0.5f) { w += Time.deltaTime; yield return null; }
+            while (!Rod.Swinging && w < 4f) { w += Time.deltaTime; yield return null; }
             yield return AnglerShot("angler_cast_2_stroke");
             w = 0f;
             while (w < 0.25f) { w += Time.deltaTime; yield return null; }
@@ -2057,7 +2057,7 @@ namespace FishingSim.Game
                     Fail($"the cast power not full after 2.1 s held ({Rod.CastPower:0.00}; it builds with the game's time, at most 50 ms a frame)");
                 Rod.SmokeCharge = false;
                 float ws = 0f;
-                while (!Rod.Swinging && ws < 0.5f) { ws += Time.deltaTime; yield return null; }
+                while (!Rod.Swinging && ws < 4f) { ws += Time.deltaTime; yield return null; }
                 yield return Wait(0.06f);
                 yield return AnglerShot("view_1p_cast_swing");
                 float w0 = 0f, rightOut = 0f;
@@ -2346,29 +2346,61 @@ namespace FishingSim.Game
                 if (world.GaitWeight > 0.05f)
                     Fail("the walk stays on the legs after stopping");
 
+                // 5b. walking and running in first person, looking ahead, half down and down (the user's play test of
+                // 0.22.5: the vest or another part of the model came into the picture while moving); the clothes nearer
+                // the camera than Player.NearCut are not drawn
+                Player.SetThirdPerson(false);
+                foreach (var (pitch, speed, label) in new[] { (0f, 2.3f, "walk_ahead"), (0f, 4.6f, "run_ahead"), (45f, 4.6f, "run_half_down"), (75f, 2.3f, "walk_down") })
+                {
+                    Player.Place(Player.World.Lake.StartPoint, 0f);
+                    Player.Look(0f, pitch);
+                    yield return Wait(0.3f);
+                    float nearest = float.MaxValue, ft = 0f;
+                    bool fpShot = false;
+                    while (ft < 1.4f)
+                    {
+                        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                        Player.Walk(Player.transform.rotation * Vector3.forward * (speed * dt), dt);
+                        ft += Time.deltaTime;
+                        yield return null;
+                        nearest = Mathf.Min(nearest, first.ClothDepthFrom(Player.Camera, Player.NearCut));
+                        if (!fpShot && ft > 0.9f)
+                        {
+                            fpShot = true;
+                            yield return AnglerShot("view_1p_" + label);
+                        }
+                    }
+                    Debug.Log($"SMOKE view3 1p {label}: the nearest drawn clothes in the picture {(nearest < 100f ? $"{nearest * 100f:0.0} cm" : "none")} from the camera (cut at {Player.NearCut * 100f:0} cm)");
+                }
+                // back to the view behind for the steps after (they were written for it)
+                Player.SetThirdPerson(true);
+
                 // 6. the cast from behind: the preparation shows while the button is held, the stroke after it
                 Rod.Reset();
                 Player.Place(Player.World.Lake.StartPoint, 180f);
                 Player.Look(180f, 8f);
                 yield return Wait(0.6f);
+                // since 0.22.6 the angler stands in the hold while the power is chosen; the preparation and the stroke play
+                // whole after the release (the user's play test of 0.22.5)
                 Rod.SmokeCharge = true;
-                yield return Wait(0.5f);
+                yield return Wait(0.8f);
                 var poseEarly = world.Current;
+                yield return AnglerShot("view_3p_charge_hold");
+                Rod.SmokeCharge = false;
+                yield return Wait(0.3f);
+                var poseRelease = world.Current;
                 yield return AnglerShot("view_3p_charge_prep");
                 // the preparation plays at the left hand's pace (at most 6 cm a 0.05 s frame on the rod: Dostęp on the
-                // review of 0.22.3), about 2-2.5 s: the back pose is looked for once it ends, within 3 s of the press
-                float prepFor = 0.5f;
-                while (world.Current == AnglerMotion.Pose.CastPrep && prepFor < 3f) { prepFor += Time.deltaTime; yield return null; }
-                yield return Wait(0.2f);
-                Debug.Log($"SMOKE view3 3p charge: the preparation took {prepFor:0.00} s");
+                // review of 0.22.3), about 2-2.5 s: the back pose is looked for once it ends, within 3.5 s of the release
+                float prepFor = 0.3f;
+                while (world.Current == AnglerMotion.Pose.CastPrep && prepFor < 3.5f) { prepFor += Time.deltaTime; yield return null; }
+                Debug.Log($"SMOKE view3 3p cast: the preparation after the release took {prepFor:0.00} s");
                 var poseLate = world.Current;
-                yield return AnglerShot("view_3p_charge_back");
-                Debug.Log($"SMOKE view3 3p charge: {poseEarly} at 0.5 s, {poseLate} at 1.9 s, power {Rod.CastPower:0.00}");
-                if (poseEarly != AnglerMotion.Pose.CastPrep || poseLate != AnglerMotion.Pose.Cast)
-                    Fail($"the cast's preparation does not show while charging ({poseEarly}, {poseLate})");
-                Rod.SmokeCharge = false;
+                Debug.Log($"SMOKE view3 3p charge: {poseEarly} held at 0.8 s, {poseRelease} 0.3 s after the release, {poseLate} after it, power {Rod.CastPower:0.00}");
+                if (poseEarly != AnglerMotion.Pose.Hold || poseRelease != AnglerMotion.Pose.CastPrep || poseLate != AnglerMotion.Pose.Cast)
+                    Fail($"the cast: not the hold while charging, then the preparation and the stroke after the release ({poseEarly}, {poseRelease}, {poseLate})");
                 w = 0f;
-                while (!Rod.Swinging && w < 0.5f) { w += Time.deltaTime; yield return null; }
+                while (!Rod.Swinging && w < 4f) { w += Time.deltaTime; yield return null; }
                 yield return Wait(0.12f);
                 yield return AnglerShot("view_3p_cast_stroke");
                 Debug.Log($"SMOKE view3 motion blur: {(HdLook.MotionBlurOff ? "off" : "ON")}");
@@ -2380,6 +2412,55 @@ namespace FishingSim.Game
                 Debug.Log($"SMOKE view3 3p cast: state {Rod.State}, line {Rod.LineOut:0.0} m");
                 yield return CheckLine("third person after the cast");
                 yield return AnglerShot("view_3p_cast_landed");
+                // the float's window (0.22.6): shown while a float is in the water
+                if (FindFirstObjectByType<FloatPreview>() is { } preview)
+                {
+                    Player.SetThirdPerson(false);
+                    yield return Wait(0.5f);
+                    Debug.Log($"SMOKE view3 float preview: method {Rod.Method}, rod {Rod.State}, showing {preview.Showing}, picture {(preview.Texture != null ? "drawn" : "none")}");
+                    if (Rod.Method == Core.Methods.FishingMethod.Float && Rod.State == RodState.Waiting && preview.Texture == null)
+                        Fail("the float's window is not shown with the float in the water");
+                    yield return AnglerShot("view_1p_float_preview");
+                    // the window's cost: the mean frame time over 2 s with it and without it
+                    if (preview.Showing)
+                    {
+                        float MeanMs(int frames, float sum) => sum / frames * 1000f;
+                        float onSum = 0f, offSum = 0f;
+                        for (int f = 0; f < 120; f++) { yield return null; onSum += Time.unscaledDeltaTime; }
+                        Settings.FloatPreview = false;
+                        for (int f = 0; f < 10; f++) yield return null;
+                        for (int f = 0; f < 120; f++) { yield return null; offSum += Time.unscaledDeltaTime; }
+                        Settings.FloatPreview = true;
+                        Debug.Log($"SMOKE view3 float preview cost: {MeanMs(120, onSum):0.00} ms a frame with the window ({1000f / MeanMs(120, onSum):0} FPS), {MeanMs(120, offSum):0.00} ms without ({1000f / MeanMs(120, offSum):0} FPS), quality {Settings.Quality}");
+                    }
+                    // the rod swung three times with the bail shut (0.22.6, the user's play test of 0.22.5: the line came off
+                    // the spool as if the bail were open): the line keeps its length, the float comes towards the rod
+                    float unlock = 0f;
+                    while (Rod.CastLocked && unlock < 3f) { unlock += Time.deltaTime; yield return null; }
+                    if (Rod.State == RodState.Waiting && !Rod.BailOpen)
+                    {
+                        float len0 = Rod.LineOut, grew = 0f;
+                        var flat0 = Rod.BobberPoint - Player.transform.position;
+                        flat0.y = 0f;
+                        Rod.SmokeDrawn = 0f;
+                        for (int sw = 0; sw < 3 && Rod.State == RodState.Waiting; sw++)
+                            for (int f = 0; f < 16; f++)
+                            {
+                                Player.SmokeLook = f < 8 ? new Vector2(6f, -3f) : new Vector2(-6f, 3f);
+                                yield return null;
+                                grew = Mathf.Max(grew, Rod.LineOut - len0);
+                            }
+                        Player.SmokeLook = Vector2.zero;
+                        yield return Wait(0.3f);
+                        grew = Mathf.Max(grew, Rod.LineOut - len0);
+                        var flat1 = Rod.BobberPoint - Player.transform.position;
+                        flat1.y = 0f;
+                        Debug.Log($"SMOKE view3 rod swung 3x, bail shut: line {len0:0.00} -> {Rod.LineOut:0.00} m (grew at most {grew * 100f:0.0} cm), float {flat0.magnitude:0.00} -> {flat1.magnitude:0.00} m from the angler, drawn in {Rod.SmokeDrawn:0.00} m, rod {Rod.State}");
+                        if (grew > 0.02f || flat1.magnitude > flat0.magnitude - 0.02f)
+                            Fail($"the rod swung with the bail shut: the line grew {grew * 100f:0.0} cm (goal at most 2), the float {flat0.magnitude - flat1.magnitude:0.00} m nearer (goal: nearer)");
+                    }
+                    Player.SetThirdPerson(true);
+                }
 
                 // 7. a short cast by the boat and the pier is wound in (the user's play test: stuck at 5.7 m)
                 Rod.Reset();

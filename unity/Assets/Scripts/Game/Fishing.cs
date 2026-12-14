@@ -2077,7 +2077,7 @@ namespace FishingSim.Game
                     // the rod goes up to 60 degrees while the button is held; let go, it swings fast back to where it was
                     // and the end tackle leaves the tip at the end of the swing (the power is held from the release)
                     // RMB while charging cancels the cast (the user, 0.23): no cast, the rod back in the hold
-                    if (_swing < 0f && rmbDown)
+                    if (_swing < 0f && !_released && rmbDown)
                     {
                         CancelCast();
                         break;
@@ -2093,10 +2093,13 @@ namespace FishingSim.Game
                         // let go, the stroke starts once the angler's hands are ready (the left hand from the knob over
                         // the bail to the butt: a stroke started halfway through threw the hand 24 cm in a frame, the
                         // review of 0.22.3); the power is the release's, the wait at most HandsWaitMax
+                        // since 0.22.6 the whole cast (preparation, stroke, flight) plays only after the release: the
+                        // stroke waits for a preparation that has started and finished (or no body drives the hands)
                         if (_released)
                         {
                             _releasedFor += dt;
-                            if (!HandsPreparing || _releasedFor >= HandsWaitMax)
+                            _prepSeen |= HandsPreparing;
+                            if (!HandsDriven || _prepSeen && !HandsPreparing || _releasedFor >= HandsWaitMax)
                                 _swing = 0f;
                         }
                     }
@@ -2219,6 +2222,7 @@ namespace FishingSim.Game
             _stateTime = 0f;
             _swing = -1f;
             _released = false;
+            _prepSeen = false;
             _releasedFor = 0f;
         }
 
@@ -2255,7 +2259,19 @@ namespace FishingSim.Game
         private float _releasedFor;
 
         /// <summary>The longest the stroke waits after the release for the hands to finish the preparation (s).</summary>
-        private const float HandsWaitMax = 1.2f;
+        private const float HandsWaitMax = 3.5f;
+
+        // the hands were seen preparing the cast since the release
+        private bool _prepSeen;
+
+        /// <summary>The button held, the power building: the angler stands in the hold (since 0.22.6: the user's play test
+        /// of 0.22.5 saw the preparation broken off and jerked by odd moves while the power was still chosen).</summary>
+        public bool Aiming => State == RodState.Charging && !_released;
+
+        /// <summary>The cast is under way and runs whole: from the release (the power fixed) through the preparation,
+        /// the stroke and the flight until the crank has shut the bail. The player's look and steps wait (Player).</summary>
+        public bool CastLocked => State == RodState.Charging && _released || State == RodState.Flying
+            || State is RodState.Waiting or RodState.Nibble or RodState.Bite && _stateTime < 2f && _bailOpen > 0.02f && !_bailManual;
 
         // the angler's hands this frame and the last (AnglerMotion.NoteHands): the left hand has touched the bail, the
         // cast's preparation is still running; read from the last finished frame (the bodies run after the rod)
@@ -2488,6 +2504,9 @@ namespace FishingSim.Game
 
         /// <summary>Held by the smoke test: the cast button held (charging); let go, the rod swings and casts.</summary>
         public bool SmokeCharge { get; set; }
+
+        /// <summary>Metres the tip's moving away drew the end tackle in with the bail shut (the smoke's rod swings).</summary>
+        public float SmokeDrawn { get; set; }
 
         /// <summary>The smoke: the rod lifted as by the right mouse button (the pump in the fight).</summary>
         public bool SmokeLift { get; set; }
@@ -2785,12 +2804,38 @@ namespace FishingSim.Game
             _bobber.position = new Vector3(p.x, y, p.z);
             // a lifting bite lays the float flat on the water
             _bobber.rotation = Quaternion.Euler(_tilt * 85f, 0f, 0f);
-            // the line never stretches: when the end tackle drifts off (waves, the tip swaying), the line follows off the spool
+            // the line never stretches: with the bail open it follows off the spool when the end tackle drifts off; with the
+            // bail shut the tip moving away (the rod swung, lifted) draws the end tackle towards it over the water instead
+            // (the user's play test of 0.22.5: swinging the rod after the cast let line off as if the bail were open)
             float tipDistance = TipDistance();
             if (tipDistance > _lineLength)
             {
-                SmokePaid += tipDistance - _lineLength;
-                _lineLength = tipDistance;
+                float excess = tipDistance - _lineLength;
+                var toTip = _tip != null ? Flat(_tip.position - _bobber.position) : Vector3.zero;
+                // (only while no fish is at it: a nibbling or biting fish takes line as before; drawing the float back
+                // from under a fish made the strike's line short of the fish and the hook opened, view3 r67)
+                if (_bailOpen < 0.5f && State == RodState.Waiting && toTip.sqrMagnitude > 1e-4f)
+                {
+                    // in along the water by as much as puts it back on the line's length from the tip
+                    float drop = Mathf.Abs(_bobber.position.y - _tip!.position.y);
+                    float flatNow = toTip.magnitude, flatNew = Mathf.Sqrt(Mathf.Max(_lineLength * _lineLength - drop * drop, 0f));
+                    var at = _bobber.position + toTip / flatNow * Mathf.Clamp(flatNow - flatNew, 0f, flatNow);
+                    _bobber.position = at;
+                    DepthHere = -World.Lake.HeightAt(at.x, at.z);
+                    SmokeDrawn += excess;
+                    // what the flat step could not take (the tip straight above) stays line off the spool
+                    float left = TipDistance() - _lineLength;
+                    if (left > 0f)
+                    {
+                        SmokePaid += left;
+                        _lineLength += left;
+                    }
+                }
+                else
+                {
+                    SmokePaid += excess;
+                    _lineLength = tipDistance;
+                }
             }
 
             // a panel over the view (the F1 card, the map, the journal, the pause menu): no bite comes and one under way lets
@@ -3426,8 +3471,10 @@ namespace FishingSim.Game
             // charging: up to 60 degrees over half a second; the release swings it back fast (the cast's snap)
             // the cast: back with the power (0-100 %: the rod from where it is held to behind the head), in from the
             // first quarter second so a quick click still shows the rod going back
-            float charge = State == RodState.Charging && _swing < 0f
-                ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f * Mathf.Clamp01(_stateTime / 0.25f))) : 0f;
+            // (since 0.22.6 only once the button is let go: the rod stays in the hold while the power is chosen, then goes
+            // back with the fixed power through the preparation)
+            float charge = State == RodState.Charging && _swing < 0f && _released
+                ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f) * Mathf.Clamp01(_releasedFor / 0.35f)) : 0f;
             Lifting = (Controls.Held(Act.Lift) || SmokeLift) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
             float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
                 : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift)

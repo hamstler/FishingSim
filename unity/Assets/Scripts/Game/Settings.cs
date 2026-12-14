@@ -96,6 +96,9 @@ namespace FishingSim.Game
         /// <summary>The first-person view glances down at the reel while the hands prepare a cast (on by default).</summary>
         public static bool ReelGlance { get; set; } = true;
 
+        /// <summary>The float seen close up in a small window while it is in the water (FloatPreview; on by default).</summary>
+        public static bool FloatPreview { get; set; } = true;
+
         /// <summary>0 = 1K, 1 = 2K, 2 = 4K, 3 = 8K painted and photographed textures (applies at the next map load).</summary>
         public static int Textures { get; set; } = 2;
         /// <summary>Sun shadows: off, low .. maximum (map size, reach, cascades: <see cref="ShadowResolution"/>).</summary>
@@ -259,6 +262,7 @@ namespace FishingSim.Game
             Fullscreen = PlayerPrefs.GetInt("fullscreen", 1) == 1;
             Mouse = PlayerPrefs.GetFloat("mouse", 2.2f);
             ReelGlance = PlayerPrefs.GetInt("reel_glance", 1) == 1;
+            FloatPreview = PlayerPrefs.GetInt("float_preview", 1) == 1;
         }
 
         public static void Save()
@@ -290,6 +294,7 @@ namespace FishingSim.Game
             PlayerPrefs.SetInt("fullscreen", Fullscreen ? 1 : 0);
             PlayerPrefs.SetFloat("mouse", Mouse);
             PlayerPrefs.SetInt("reel_glance", ReelGlance ? 1 : 0);
+            PlayerPrefs.SetInt("float_preview", FloatPreview ? 1 : 0);
             PlayerPrefs.Save();
         }
 

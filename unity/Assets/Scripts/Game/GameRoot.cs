@@ -157,6 +157,9 @@ namespace FishingSim.Game
             _player.World = _world;
             _player.Sensitivity = Settings.Mouse;
             _rod = player.AddComponent<Fishing>();
+            _floatPreview = player.AddComponent<FloatPreview>();
+            _floatPreview.Rod = _rod;
+            _floatPreview.Angler = player.transform;
             _rod.Player = _player;
             _rod.World = _world;
             _rod.Day = _day;

@@ -2114,7 +2114,14 @@ namespace FishingSim.Game
                     // hand to the butt) quicker than the clip, then the rod goes back over the shoulder and waits there;
                     // let go, the stroke (version 0.22 went straight to the back pose and stood: the user's play test saw
                     // the angler standing still while the cast charged)
-                    if (rod.Swinging)
+                    // since 0.22.6 the body stands in the hold while the power is chosen; the preparation starts at the
+                    // release and the cast plays whole (the user's play test of 0.22.5: odd moves broke it off)
+                    if (rod.Aiming)
+                    {
+                        if (_pose != Pose.Hold)
+                            Go(Pose.Hold, 0.2f);
+                    }
+                    else if (rod.Swinging)
                     {
                         if (_pose != Pose.Cast)
                             Go(Pose.Cast, 0.12f);
@@ -2997,7 +3004,7 @@ namespace FishingSim.Game
             if (_player != null)
                 _player.GlanceDown = Mathf.Min(GlanceMost * Mathf.SmoothStep(0f, 1f, _glance) + _glanceExtra, GlanceLimit);
             bool castFrame = _pose is Pose.CastPrep or Pose.Cast or Pose.BailCloseCrank
-                || Rod.State is RodState.Charging or RodState.Flying || Rod.BailOpen;
+                || Rod.State == RodState.Charging && !Rod.Aiming || Rod.State == RodState.Flying || Rod.BailOpen;
             _castFrameW = Mathf.MoveTowards(_castFrameW, castFrame ? 1f : 0f, dt / CastFrameEase);
             float cw = Mathf.SmoothStep(0f, 1f, _castFrameW);
             Rod.CastFrame(_castFrameW > 0f ? _clipRod : null, cw);
@@ -3117,6 +3124,70 @@ namespace FishingSim.Game
                 Debug.Log($"ANGLER cast_prep left wrist on the rod: fastest {Mathf.Max(v):0.00} m/s at its own speed ({clip.name})");
             }
             c.LeftSpeed = v;
+            // the left hand where the preparation ends (on the butt), in the clip's rod frame: GlideToButt's goal
+            // (a hair before its end: sampled at the length itself the clip gave its first frame, the hand on the knob,
+            // and the hand went there and jumped 260 mm as the stroke began, leftcast r66)
+            clip.SampleAnimation(_anim.gameObject, Mathf.Max(c.Length - 1f / 120f, 0f));
+            _prepEndWrist = _clipRod.InverseTransformPoint(_left.Hand.position);
+            _prepEndElbow = _clipRod.InverseTransformPoint(_left.Lower.position);
+            _prepEndTurn = Quaternion.Inverse(_clipRod.rotation) * _left.Hand.rotation;
+            KeepFingers(_left, _prepEndFingers);
+            _prepEndKnown = true;
+            if (Clip("hold_idle")?.State?.clip is { } hold0)
+                hold0.SampleAnimation(_anim.gameObject, 0f);
+        }
+
+        // ------------------------------------------------------------------ the left hand from the bail to the butt
+        /// <summary>First person, once the bail is open: the left hand goes the shortest way to its grip on the butt, eased
+        /// in and out over GlideSeconds, instead of the preparation clip's wide sweep up the rod and round (the user on the
+        /// 0.22.6 frames: "039 zaczyna jakoś dziwnie rękę przesuwać, po otwarciu kabłąka w 038 ręka powinna smooth wrócić
+        /// do wędki"). The path is straight in the rod's frame, so the distance to the grip only shrinks. FISHSIM_GLIDE=0:
+        /// the clip's way.</summary>
+        private static readonly bool GlideOn = System.Environment.GetEnvironmentVariable("FISHSIM_GLIDE") != "0";
+
+        /// <summary>The way back's length (s): about 39 cm, at most 4 cm a 0.05 s frame with the smooth step's peak.</summary>
+        private static readonly float GlideSeconds = Tune("FISHSIM_GLIDE_S", 0.8f);
+
+        private bool _prepEndKnown, _glideOn;
+        private Vector3 _prepEndWrist, _prepEndElbow, _glideFromWrist, _glideFromElbow;
+        private Quaternion _prepEndTurn, _glideFromTurn;
+        private float _glideT;
+        private readonly List<Quaternion> _prepEndFingers = new(), _glideFromFingers = new(), _glideFingers = new();
+
+        /// <summary>The left hand is on its way from the bail to the butt (GlideToButt).</summary>
+        public bool Gliding => _glideOn;
+
+        /// <summary>The left wrist's distance from its grip on the butt while gliding (mm).</summary>
+        public float GlideLeftMm { get; private set; }
+
+        private void GlideToButt(Transform g)
+        {
+            bool want = GlideOn && FirstPerson && _prepEndKnown && _left != null && _pose == Pose.CastPrep && _bailMet
+                && Rod != null && Rod.BailOpen && _prepEndFingers.Count > 0;
+            if (!want)
+            {
+                _glideOn = false;
+                return;
+            }
+            if (!_glideOn)
+            {
+                _glideFromWrist = g.InverseTransformPoint(_left!.Hand.position);
+                _glideFromElbow = g.InverseTransformPoint(_left.Lower.position);
+                _glideFromTurn = Quaternion.Inverse(g.rotation) * _left.Hand.rotation;
+                KeepFingers(_left, _glideFromFingers);
+                _glideT = 0f;
+                _glideOn = true;
+            }
+            _glideT += HandDt;
+            float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_glideT / GlideSeconds));
+            var wrist = Vector3.Lerp(_glideFromWrist, _prepEndWrist, s);
+            Reach(_left!, g.TransformPoint(wrist), g.rotation * Quaternion.Slerp(_glideFromTurn, _prepEndTurn, s),
+                g.TransformPoint(Vector3.Lerp(_glideFromElbow, _prepEndElbow, s)));
+            _glideFingers.Clear();
+            for (int i = 0; i < _glideFromFingers.Count && i < _prepEndFingers.Count; i++)
+                _glideFingers.Add(Quaternion.Slerp(_glideFromFingers[i], _prepEndFingers[i], s));
+            RestoreFingers(_left!, _glideFingers);
+            GlideLeftMm = Vector3.Distance(g.InverseTransformPoint(_left!.Hand.position), _prepEndWrist) * 1000f;
         }
 
         /// <summary>How fast the preparation plays at clip time <paramref name="t"/>: up to <paramref name="most"/> times its
@@ -3918,6 +3989,7 @@ namespace FishingSim.Game
                     _leftKept = true;
                 }
                 BailReach(Rod.ReelModelRoot, g);
+                GlideToButt(g);
                 HoldButt(g, Rod.State is RodState.Flying or RodState.Charging);
                 if (!LeftOnKnob)
                     EaseLeftWrist(_left, false);
@@ -6496,7 +6568,7 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
 
         /// <summary>The smoke: the clothes' nearest point in front of <paramref name="cam"/> (its depth along the view, m;
         /// Dostęp on the cast's sheet: the left sleeve a quarter of the frame at 1.4 s, as the reel, under 25 cm).</summary>
-        public float ClothDepthFrom(Camera cam)
+        public float ClothDepthFrom(Camera cam, float beyond = 0f)
         {
             float least = float.MaxValue;
             _clothBake ??= new Mesh();
@@ -6518,7 +6590,8 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
                 foreach (var v in _clothVerts)
                 {
                     var vp = cam.WorldToViewportPoint(pos + turn * v);
-                    if (vp.z > cam.nearClipPlane && vp.z < least && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f)
+                    if (vp.z > cam.nearClipPlane && vp.z < least && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f
+                        && (pos + turn * v - cam.transform.position).magnitude >= beyond)
                         least = vp.z;
                 }
             }
