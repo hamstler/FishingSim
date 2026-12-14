@@ -65,9 +65,10 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
     float near = saturate(1.5 - px * 1.5) * metric;
     float3 n1 = fc_noise(p);
     float3 n2 = fc_noise(p * 2.7 + 17.3);
-    float2 g = (n1.yz + 0.5 * n2.yz) * pores * near;
-    // 0.1: at 0.18 the face read grainy close up (the woman's forehead); the factory's normal map carries the pores' shape
-    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.1, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
+    float2 g = (0.5 * n1.yz + n2.yz) * pores * near;
+    // 0.05, the finer octave leading: at 0.18 and still at 0.1 the woman's forehead read as orange peel in grazing sun
+    // (round 1 mm bumps); the factory's normal map carries the pores' own shape, this is only the micro-relief
+    normal = fc_toWorld(normalize(float3(tn.xy - g * 0.05, max(tn.z, 0.2))), normalWS, tangentWS, bitangentWS);
     // the pits hold a little shade and the sheen breaks up over them; the model's baked occlusion in the creases
     occlusion = (1.0 - 0.08 * near * pores * saturate(0.55 - n1.x)) * mr.r;
     float oil = fc_noise(uv1.xy * 25.0).x * metric + 0.5 * (1.0 - metric);
