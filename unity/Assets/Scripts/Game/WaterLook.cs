@@ -56,9 +56,11 @@ namespace FishingSim.Game
         /// of this test did: the land view kept the mirror on for the bank's water hidden under the ground at its feet).
         /// </summary>
         internal static bool MirrorIgnoresGround = Environment.GetEnvironmentVariable("FISHSIM_MIRROR_GROUND") == "0";
-        // the ground's height (Lake.HeightAt) on a 2 m grid, filled per 64 m block as the view test first needs it (at
-        // most one block a frame: a block not filled yet counts as "water seen")
-        private const float GroundStep = 2f;
+        // the ground's height (Lake.HeightAt) on a 2 m grid, filled per 32 m block as the view test first needs it (at
+        // most one block a frame: a block not filled yet counts as "water seen"); only cells within GroundReach of the
+        // camera are followed over the ground (farther ones count as seen: the sight lines over the whole map made the
+        // loading screen's camera fill a block every frame for minutes, and the models' loading crawled)
+        private const float GroundStep = 2f, GroundReach = 150f;
         private readonly Dictionary<(int, int), float[]> _groundBlocks = new();
         private int _groundFilledFrame = -1;
 
@@ -321,6 +323,9 @@ namespace FishingSim.Game
             if (MirrorIgnoresGround || Lake == null)
                 return true;
             Vector3 eye = cam.transform.position;
+            float cx = Mathf.Clamp(eye.x, r.x, r.z) - eye.x, cz = Mathf.Clamp(eye.z, r.y, r.w) - eye.z;
+            if (cx * cx + cz * cz > GroundReach * GroundReach)
+                return true;
             for (int i = 0; i < 4; i++)
                 for (int j = 0; j < 4; j++)
                 {
@@ -366,19 +371,22 @@ namespace FishingSim.Game
 
         private float GroundAt(int ix, int iz)
         {
-            var key = (ix >> 5, iz >> 5);
+            var key = (ix >> 4, iz >> 4);
             if (!_groundBlocks.TryGetValue(key, out var block))
             {
                 if (_groundFilledFrame == Time.frameCount || Lake == null)
                     return float.NaN;
                 _groundFilledFrame = Time.frameCount;
-                block = new float[32 * 32];
-                for (int u = 0; u < 32; u++)
-                    for (int w = 0; w < 32; w++)
-                        block[u * 32 + w] = Lake.HeightAt(((key.Item1 << 5) + u) * GroundStep, ((key.Item2 << 5) + w) * GroundStep);
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                block = new float[16 * 16];
+                for (int u = 0; u < 16; u++)
+                    for (int w = 0; w < 16; w++)
+                        block[u * 16 + w] = Lake.HeightAt(((key.Item1 << 4) + u) * GroundStep, ((key.Item2 << 4) + w) * GroundStep);
                 _groundBlocks[key] = block;
+                if (_groundBlocks.Count is 1 or 10 or 100)
+                    Debug.Log($"WATER ground grid: block {_groundBlocks.Count} (256 heights) in {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.00} ms");
             }
-            return block[(ix & 31) * 32 + (iz & 31)];
+            return block[(ix & 15) * 16 + (iz & 15)];
         }
 
         /// <summary>The mirror's state for the smoke log.</summary>
