@@ -343,6 +343,33 @@ namespace FishingSim.Game
 
         private Lake? _lake;
 
+        /// <summary>
+        /// The rig's place checked on the lake as it is now: the anglers were seated by the lake's outline before its
+        /// terrain had loaded, and a place the outline put 0.8 m deep could lie on the terrain's land (an angler's line
+        /// ended in the grass 11 m out: Dostęp on 0.22.3, the anglers smoke). Not on water, it comes nearer the angler
+        /// and turns up to 40 deg either way until it is.
+        /// </summary>
+        private void WaterTarget(Angler a)
+        {
+            if (_lake == null || _lake.DepthAt(a.Target.x, a.Target.z) >= 0.5f)
+                return;
+            var seat = a.Root.position;
+            seat.y = 0f;
+            float far = a.CastDistance;
+            foreach (float share in new[] { 1f, 0.85f, 0.7f, 0.55f, 0.4f })
+                foreach (float deg in new[] { 0f, 12f, -12f, 25f, -25f, 40f, -40f })
+                {
+                    var dir = Quaternion.AngleAxis(deg, Vector3.up) * a.ToWater;
+                    var at = seat + dir * (far * share);
+                    if (_lake.DepthAt(at.x, at.z) >= 0.8f)
+                    {
+                        a.Target = new Vector3(at.x, 0f, at.z);
+                        a.CastDistance = far * share;
+                        return;
+                    }
+                }
+        }
+
         /// <summary>The rig at an angler's line end: a float (its own colour), a feeder (lead grey, on the bottom) or a lure
         /// (hidden under the surface: the line ends at the water).</summary>
         private Transform MakeRig(AnglerMotion.Method method, Color top)
@@ -386,10 +413,16 @@ namespace FishingSim.Game
                     continue;
                 // the cast leaves: the rig flies from the tip to its place (1.1 s)
                 if (a.WasIn && !m.LineIn)
+                {
                     a.FlightT = 0f;
+                    WaterTarget(a);
+                }
                 a.WasIn = m.LineIn;
                 if (!m.LineIn && a.FlightT < 0f && (m.Waiting || m.PoseNow == AnglerMotion.Pose.BailCloseCrank))
+                {
+                    WaterTarget(a);
                     a.End = a.Target;
+                }
                 if (!m.LineIn)
                     Fishing.OtherFloats.Add((a.End, a.Name));
             }
@@ -444,11 +477,29 @@ namespace FishingSim.Game
                         var to = bank - a.End;
                         to.y = 0f;
                         float left = Mathf.Max(m.StepLeft, 0.4f);
-                        a.End += to * Mathf.Min(1f, dt / left);
+                        var next = a.End + to * Mathf.Min(1f, dt / left);
+                        // never drawn over land (a bar between the float and the bank: the line's end lay in the grass,
+                        // the anglers smoke r9): there it stays until the next cast lifts it
+                        if (_lake == null || _lake.DepthAt(next.x, next.z) >= 0.1f)
+                            a.End = next;
                         if (m.Fighting)
-                            a.End += Vector3.Cross(Vector3.up, a.ToWater) * (Mathf.Sin(a.Bob * 1.7f) * 0.6f * dt);
+                        {
+                            var side = a.End + Vector3.Cross(Vector3.up, a.ToWater) * (Mathf.Sin(a.Bob * 1.7f) * 0.6f * dt);
+                            if (_lake == null || _lake.DepthAt(side.x, side.z) >= 0.1f)
+                                a.End = side;
+                        }
                     }
                     a.End.y = 0f;
+                }
+                // a rig "on the water" over land (the spinning anglers cast again without their rig coming in: it stayed
+                // where the lake's outline, not its terrain, had it; the anglers smoke r10): to a place on the water
+                if (inWater && _lake != null && _lake.DepthAt(a.End.x, a.End.z) < 0.1f)
+                {
+                    WaterTarget(a);
+                    if (_lake.DepthAt(a.Target.x, a.Target.z) >= 0.1f)
+                        a.End = a.Target;
+                    else
+                        inWater = false;
                 }
                 a.InWater = inWater;
                 if (a.Rig != null)

@@ -2451,7 +2451,19 @@ namespace FishingSim.Game
             var low = c + down.normalized * r;
             var from = e - c;
             var to = low - c;
-            var turned = c + Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(from, to), weight) * from;
+            var full = Quaternion.FromToRotation(from, to);
+            // only as far as the rules need (the hand's bend changes with the forearm's line)
+            float k = weight;
+            for (float tryK = 0.1f; tryK < weight; tryK += 0.1f)
+            {
+                var ev = c + Quaternion.Slerp(Quaternion.identity, full, tryK) * from - s0;
+                if (-Vector3.Dot(ev, TorsoUp) >= ElbowMinDrop && Vector3.Angle(ev, -TorsoUp) <= ElbowMaxAngle)
+                {
+                    k = tryK;
+                    break;
+                }
+            }
+            var turned = c + Quaternion.Slerp(Quaternion.identity, full, k) * from;
             var rot = arm.Hand.rotation;
             KeepFingers(arm, _solvedFingers);
             Reach(arm, w, rot, turned);
@@ -2628,11 +2640,12 @@ namespace FishingSim.Game
             // the window: from 0.6 s of the clip before its touch to 0.35 s after (the finger rides the wire as it opens)
             // (not met by then: on until the finger meets it or the preparation ends; the first-person hand, slowed to
             // the game's pace, had not reached it by at + 0.35 s, leftcast r7)
-            float end = _bailMet ? Mathf.Max(at, _bailMetT) + 0.35f : float.MaxValue;
+            float end = _bailMet ? Mathf.Max(at, _bailMetT) + 0.35f : at + 0.5f;
             float w = _pose == Pose.CastPrep && t >= at - 0.6f && t <= end && !(FirstPerson && Rod.BailOpen && !_bailMet) ? 1f : 0f;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             if (w <= 0f)
             {
+                _bailFix = Vector3.zero;
                 // the carry let go at BailCarryRate
                 if (_bailOff.sqrMagnitude < 1e-10f)
                     return;
@@ -2671,7 +2684,9 @@ namespace FishingSim.Game
             }
             if (best == float.MaxValue)
                 return;
-            var want = g.InverseTransformVector((near - p) * (best > 0.002f ? (best - 0.002f) / best : 0f));
+            // (plus what the carry missed last frame: moving the wrist turns the forearm, and the tip 18 cm out did not
+            // follow it, stalling 25-37 mm off the wire in first person, leftcast r8)
+            var want = g.InverseTransformVector((near - p) * (best > 0.002f ? (best - 0.002f) / best : 0f)) + _bailFix;
             bool arrived = (_bailOff - want).magnitude < 0.001f;
             _bailOff = Vector3.MoveTowards(_bailOff, want, BailCarryRate * dt);
             CarryLeft(g.TransformVector(_bailOff));
@@ -2683,6 +2698,9 @@ namespace FishingSim.Game
                 Reach(_left, _left.Hand.position + rest, _left.Hand.rotation, _left.Lower.position + rest);
                 RestoreFingers(_left, _solvedFingers);
             }
+            float miss = Vector3.Distance(tip.position, near);
+            if (FirstPerson && miss > 0.002f && miss < 0.08f)
+                _bailFix = Vector3.ClampMagnitude(_bailFix + g.InverseTransformVector(near - tip.position) * ((miss - 0.002f) / miss) * 0.7f, 0.06f);
             if (!_bailMet && Vector3.Distance(tip.position, near) * 1000f <= BailMetMm)
             {
                 _bailMet = true;
@@ -2695,7 +2713,7 @@ namespace FishingSim.Game
         private const float BailMetMm = 16f;
 
         // the hand's carry onto the bail (rod frame), and how fast it may change (m/s)
-        private Vector3 _bailOff;
+        private Vector3 _bailOff, _bailFix;
         private const float BailCarryRate = 0.45f;
 
         private void CarryLeft(Vector3 off)
@@ -3516,11 +3534,10 @@ namespace FishingSim.Game
                     KeepFingers(_left, _leftKeptFingers);
                     _leftKept = true;
                 }
-                // the wrist eased first: eased after the bail's reach it turned the index tip off the wire (leftcast r7)
-                if (!LeftOnKnob)
-                    EaseLeftWrist(_left, false);
                 BailReach(Rod.ReelModelRoot, g);
                 HoldButt(g, Rod.State is RodState.Flying or RodState.Charging);
+                if (!LeftOnKnob)
+                    EaseLeftWrist(_left, false);
                 LeftOffButt();
             leftDone:;
             }
@@ -3882,7 +3899,8 @@ namespace FishingSim.Game
                     PinchKnob(_left, _left.Hand.position, _left.Hand.rotation, pole0, spin0.CentreW, _clipCrank.position, _clipCrank.right, on0, _knobHalf,
                         spin0, a, up0);
                     ShoulderOnCrank(_left);
-                    EaseLeftWrist(_left, on0 > 0.99f && d0 < _leftPinch + LeaveSlack);
+                    // (the world body's elbow down where its rules are broken: 58 deg out at rest, view3 r7)
+EaseLeftWrist(_left, on0 > 0.99f && d0 < _leftPinch + LeaveSlack);
                     LeftWrist = WristAngles(_left);
                     RightWrist = WristAngles(_right);
                     LeftOnKnob = on0 > 0.99f;
@@ -3919,7 +3937,8 @@ namespace FishingSim.Game
                 PinchKnob(_left, lw, _left.Hand.rotation, lpole, _clipCrank.TransformPoint(_knobGrip), _clipCrank.position, _clipCrank.right, onKnob, _knobHalf,
                     SpinOf(_crankPart), a, up);
                 ShoulderOnCrank(_left);
-                EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
+                // (the world body's elbow down where its rules are broken: 58 deg out at rest, view3 r7)
+EaseLeftWrist(_left, onKnob > 0.99f && d < _leftPinch + LeaveSlack);
                 LeftWrist = WristAngles(_left);
                 LeftOnKnob = onKnob > 0.99f;
                 BailReach(_clipReel, _clipRod);
@@ -4274,6 +4293,7 @@ namespace FishingSim.Game
         /// <summary>How far the clavicle may carry the shoulder while cranking (m): forwards/back and sideways together,
         /// and up or down (never up to the ear: Dostęp on 0.22.3).</summary>
         private const float ClavicleAcross = 0.04f, ClavicleUpDown = 0.02f;
+
 
         /// <summary>
         /// Cranking from the shoulder (the user on 0.22.3: "the left hand's motion from the shoulder while reeling, so the
