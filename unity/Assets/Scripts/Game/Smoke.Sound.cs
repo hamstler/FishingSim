@@ -20,7 +20,7 @@ namespace FishingSim.Game
         private IEnumerator SoundCheck()
         {
             WatchdogSeconds = 900f;
-            var sound = Player.Camera.GetComponent<Sound>();
+            var sound = Player.Camera.GetComponentInChildren<Sound>();
             bool ok = sound != null && sound.Recorded;
             Sound.LogEvents = true;     // every one-shot and every loop starting or stopping: SOUND ... lines
             Debug.Log($"SMOKE sound: {(sound == null ? "no Sound component" : $"{sound.LayerCount} recorded loops")}, output {AudioSettings.outputSampleRate} Hz, {AudioSettings.driverCapabilities}");

@@ -72,7 +72,6 @@ namespace FishingSim.Game
                     var from = chest + dir * 3f + Vector3.up * 0.15f;
                     cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(chest - from, Vector3.up));
                     cam.enabled = true;
-                    DayCycle.ExposureCamera = cam;
                     // each view adapted at once (progressive adaptation at the run's few frames a second left the later
                     // views on the first one's exposure, r15)
                     yield return null;
@@ -147,7 +146,6 @@ namespace FishingSim.Game
                 }
             }
             DayCycle.EvFloorTest = float.NaN;
-            DayCycle.ExposureCamera = null;
             Day.TimeScale = scale0;
             Day.HoldWeather = hold0;
             Day.SetWeatherNow(Core.Weather.Clear);

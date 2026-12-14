@@ -416,7 +416,7 @@ namespace FishingSim.Game.Marketing
                     if (live && !a.Cast && t >= 0.3f)
                     {
                         a.Cast = true;
-                        Player.Camera.GetComponent<Sound>()?.SmokeLightning();
+                        Player.Camera.GetComponentInChildren<Sound>()?.SmokeLightning();
                         a.Note("lightning");
                     }
                     break;

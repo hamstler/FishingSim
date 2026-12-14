@@ -169,7 +169,12 @@ namespace FishingSim.Game
             };
             _boat.World = _world;
             _boat.Day = _day;
-            _sound = _player.Camera.gameObject.AddComponent<Sound>();
+            // on a child of the camera: the synth's filter (OnAudioFilterRead) on the camera's own object stood beside its
+            // AudioListener, which Unity reports as an error (Dostęp on the round of 0.22.3); the child carries the synth's
+            // own (flat, 2D) source and rides with the listener, so the sound is the same
+            var soundGo = new GameObject("Sound");
+            soundGo.transform.SetParent(_player.Camera.transform, false);
+            _sound = soundGo.AddComponent<Sound>();
             _sound.Player = _player;
             _sound.Rod = _rod;
             _sound.Day = _day;

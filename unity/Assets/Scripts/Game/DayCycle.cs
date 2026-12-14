@@ -156,8 +156,6 @@ namespace FishingSim.Game
             var state = (Mathf.Floor(Hour * StepsPerHour) / StepsPerHour, Mathf.Round(_cloud * 50f) / 50f, Mathf.Round(_rain * 50f) / 50f);
             if (!state.Equals(_applied))
                 Apply();
-            else
-                ExposureFloor();
             _rainMat?.SetFloat("_Shown", _rain > 0.02f ? Mathf.Clamp(_rain, 0.05f, 1f) : 0f);
             if (_rainRenderer != null)
                 _rainRenderer.enabled = _rain > 0.02f;
@@ -167,22 +165,17 @@ namespace FishingSim.Game
 
         private (float, float, float) _applied = (float.NaN, 0f, 0f);
 
-        // the exposure band Apply worked out, the sun's elevation (sine) and its direction on the ground
+        // the exposure band Apply worked out and the sun's elevation (sine)
         private float _evMinBase = -4f, _evMaxBase = 16f, _evEl = 1f;
-        private Vector3 _evSunFlat = Vector3.forward;
 
-        /// <summary>The camera the exposure's floor follows (null: Camera.main; the smoke's own cameras set it).</summary>
-        public static Camera? ExposureCamera;
 
         /// <summary>
         /// A floor under the automatic exposure while the sun is low (Dostęp on the round of 0.22.3, the smoke golden:
         /// at 17.2 h the sunlit angler came out 2.7x as bright as at noon, EV 8.9 against 12-13, the meter reading the
         /// shaded land; at 18.6 h, the sun 9 deg under the horizon, the view towards the bright western sky was metered on
         /// the dark ground at the night band's floor, EV -2.8, and 75-80 % of the frame clipped white). Golden hour: up to
-        /// EV 10.3 as the sun stands 12 deg up, none from 24 deg; dusk: looking towards where the sun went down the eye takes
-        /// the sky's light (up to EV 2.8 at 9 deg down, less under clouds, none from 13 deg down), looking away the night
-        /// band's own floor stays, so the side turned from the west is dark, not black. Set every frame (the camera turns);
-        /// a volume parameter, no sky re-bake.
+        /// EV 10.3 as the sun stands 12 deg up, none from 24 deg; dusk: up to EV 2.8 at 9 deg down (less under clouds), none
+        /// from 13 deg down, where the night band takes over. A volume parameter, no sky re-bake.
         /// </summary>
         private void ExposureFloor()
         {
@@ -191,19 +184,11 @@ namespace FishingSim.Game
                 floor = Mathf.Lerp(6f, 10.3f, Mathf.InverseLerp(0f, 0.2f, el)) - 20f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.4f, el));
             else if (el <= 0f && el > -0.22f)
             {
-                var cam = ExposureCamera != null && ExposureCamera.enabled ? ExposureCamera : Camera.main;
-                float facing = 0.5f;
-                if (cam != null)
-                {
-                    var f = cam.transform.forward;
-                    f.y = 0f;
-                    if (f.sqrMagnitude > 1e-6f)
-                        facing = Vector3.Dot(f.normalized, _evSunFlat);
-                }
-                float towards = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, 0.7f, facing));
+                // the same whichever way the angler looks (with the floor only towards the west, the views across and
+                // away were metered to EV -0.85 and the angler came out 6-7x noon's brightness, clipped: golden r16)
                 float deep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.22f, -0.156f, el));
                 float atEl = Mathf.Lerp(2.8f, 6f, Mathf.InverseLerp(-0.156f, 0f, el)) - 0.5f * _cloud;
-                floor = Mathf.Lerp(_evMinBase, atEl, towards * deep);
+                floor = Mathf.Lerp(_evMinBase, atEl, deep);
             }
             if (!float.IsNaN(EvFloorTest) && el > -0.25f)
                 floor = EvFloorTest;
@@ -335,7 +320,6 @@ namespace FishingSim.Game
             _evMinBase = evMin;
             _evMaxBase = evMax;
             _evEl = el;
-            _evSunFlat = new Vector3(-sunTravel.x, 0f, -sunTravel.z).normalized;
             ExposureFloor();
 
             // ambient: a cool fixed colour mixed with the sky by day (AmbientLightSkyContribution)
