@@ -469,6 +469,8 @@ namespace FishingSim.Game
             public int Tag;
             /// <summary>A thinner copy of <see cref="Near"/> that casts the shadows in its place (null = Near casts).</summary>
             public Mesh? ShadowNear;
+            /// <summary>A thinner copy of <see cref="Near"/> drawn in the lake's mirror in its place (null = Near).</summary>
+            public Mesh? MirrorNear;
             public readonly List<Matrix4x4[]> Chunks = new();
             public readonly List<int> Counts = new();
             public readonly List<MaterialPropertyBlock> Props = new();
@@ -540,6 +542,8 @@ namespace FishingSim.Game
         internal static Dictionary<string, (long Instances, long Triangles, bool Shadows)>? Stats;
         /// <summary>For the smoke test: DrawMeshInstanced calls (each one per camera and pass) while <see cref="Stats"/> counts.</summary>
         internal static int StatsCalls, StatsBatches;
+        /// <summary>For the smoke test: DrawMeshInstanced calls by the same keys as <see cref="Stats"/>.</summary>
+        internal static Dictionary<string, int>? StatsCallsBy;
         private readonly Plane[] _planes = new Plane[6];
         private Camera? _mainCamera;
         private Lake _lake = null!;
@@ -889,6 +893,7 @@ namespace FishingSim.Game
                 var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
                     Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel, MinRange = minRange, Tag = tag,
                     ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
+                    MirrorNear = closeModel ? MirrorProxy(near) : null,
                     CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
                 Fill(b, list);
                 _batches.Add(b);
@@ -999,6 +1004,32 @@ namespace FishingSim.Game
         private static Vector4 Tint(Color c, float t) => new(c.r + t, c.g + t, c.b + t, 1f);
 
         private static readonly Dictionary<Mesh, Mesh?> ShadowProxies = new();
+        private static readonly Dictionary<Mesh, Mesh?> MirrorProxies = new();
+
+        /// <summary>
+        /// The layers of the close models' mirror copies: <see cref="NoMirrorLayer"/> holds what the lake's mirror leaves
+        /// out (the full model), <see cref="MirrorOnlyLayer"/> what only the mirror draws (its thinner copy); the world's
+        /// cameras leave the second out (HdLook.Camera), the mirror the first (WaterLook).
+        /// </summary>
+        public const int NoMirrorLayer = 25, MirrorOnlyLayer = 24;
+
+        /// <summary>Close tree models drawn in the lake's mirror from a thinner copy (<see cref="MirrorProxy"/>);
+        /// FISHSIM_MIRROR_LITE=0 and the smoke's A/B draw the full model there too.</summary>
+        internal static bool MirrorLite = Environment.GetEnvironmentVariable("FISHSIM_MIRROR_LITE") != "0";
+
+        /// <summary>Share of a tree model's small pieces drawn in the mirror, and how much each grows.</summary>
+        private const float MirrorKeep = 0.5f, MirrorGrow = 1.4f;
+
+        /// <summary>The close tree model as the lake's mirror draws it: half its leaf cards (each grown to cover about
+        /// as much) and the wood whole; the reflection is broken up by the waves and seen through the water's tint.</summary>
+        private static Mesh? MirrorProxy(Mesh source)
+        {
+            if (MirrorProxies.TryGetValue(source, out var cached))
+                return cached;
+            var proxy = Thinned(source, MirrorKeep, MirrorGrow, " (mirror)", keepBig: true);
+            MirrorProxies[source] = proxy;
+            return proxy;
+        }
 
         /// <summary>Share of a tree model's small pieces (leaf cards and twigs) that cast shadows, and how much each grows.</summary>
         private const float ProxyKeep = 0.35f, ProxyGrow = 1.6f;
@@ -1013,6 +1044,15 @@ namespace FishingSim.Game
         {
             if (ShadowProxies.TryGetValue(source, out var cached))
                 return cached;
+            var proxy = Thinned(source, ProxyKeep, ProxyGrow, " (shadow)", keepBig: true);
+            ShadowProxies[source] = proxy;
+            return proxy;
+        }
+
+        /// <summary>A copy of a model with a share (keep) of its small pieces (connected triangles under 200: the leaf
+        /// cards, twigs), each grown about its middle, and every bigger piece whole; null for a model under 8000 triangles.</summary>
+        private static Mesh? Thinned(Mesh source, float keep, float grow, string suffix, bool keepBig)
+        {
             Mesh? proxy = null;
             if (source.isReadable && source.subMeshCount == 1 && source.GetIndexCount(0) / 3 > 8000)
             {
@@ -1044,7 +1084,7 @@ namespace FishingSim.Game
                     members[r]++;
                 }
                 bool Small(int r) => count[r] <= 200;
-                bool Keep(int r) => !Small(r) || (uint)r * 2654435761u % 1000u < ProxyKeep * 1000f;
+                bool Keep(int r) => (!Small(r) && keepBig) || Small(r) && (uint)r * 2654435761u % 1000u < keep * 1000f;
                 var kept = new List<int>(tris.Length / 2);
                 for (int t = 0; t < tris.Length; t += 3)
                     if (Keep(Find(tris[t])))
@@ -1061,15 +1101,14 @@ namespace FishingSim.Game
                         continue;
                     }
                     var mid = centre[r] / members[r];
-                    grown[v] = mid + (verts[v] - mid) * ProxyGrow;
+                    grown[v] = mid + (verts[v] - mid) * grow;
                 }
                 proxy = UnityEngine.Object.Instantiate(source);
-                proxy.name = source.name + " (shadow)";
+                proxy.name = source.name + suffix;
                 proxy.SetVertices(grown);
                 proxy.SetTriangles(kept, 0, true);
-                Debug.Log($"TREE shadow proxy {source.name}: {tris.Length / 3} -> {kept.Count / 3} triangles");
+                Debug.Log($"TREE{suffix} proxy {source.name}: {tris.Length / 3} -> {kept.Count / 3} triangles");
             }
-            ShadowProxies[source] = proxy;
             return proxy;
         }
 
@@ -1986,6 +2025,7 @@ namespace FishingSim.Game
                 StatsBatches++;
                 StatsCalls += g.Chunks.Count;
                 string key = $"{g.Far.name}/{g.Mat.name}/far group";
+                if (StatsCallsBy != null) { StatsCallsBy.TryGetValue(key, out int calls); StatsCallsBy[key] = calls + g.Chunks.Count; }
                 Stats.TryGetValue(key, out var st);
                 long n = 0;
                 foreach (int c in g.Counts) n += c;
@@ -2027,20 +2067,28 @@ namespace FishingSim.Game
                 proxy = null;
             }
             var only = DebugMainOnly ? _mainCamera : null;
+            // a close model's thinner copy in the lake's mirror: the full model on the layer the mirror leaves out, the
+            // copy on the layer only the mirror draws (MirrorLite off: the full model in both, as before)
+            var mirror = near && MirrorLite && !DebugMainOnly ? b.MirrorNear : null;
+            int nearLayer = mirror != null ? NoMirrorLayer : 0;
             for (int i = 0; i < b.Chunks.Count; i++)
             {
                 // the far and horizon levels on the backdrop's layer: the camera's view distance (layerCullDistances, 350 m
                 // on the short view) cut whole far cells off; the forest keeps its own ranges
                 Graphics.DrawMeshInstanced(mesh, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], shadows, true,
-                    near ? 0 : b.Tag != 0 ? HorizonLayer : Backdrop.Layer, only);
+                    near ? nearLayer : b.Tag != 0 ? HorizonLayer : Backdrop.Layer, only);
                 if (proxy != null)
                     Graphics.DrawMeshInstanced(proxy, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.ShadowsOnly, false, 0, only);
+                if (mirror != null)
+                    Graphics.DrawMeshInstanced(mirror, 0, b.Mat, b.Chunks[i], b.Counts[i], b.Props[i], ShadowCastingMode.Off, false, MirrorOnlyLayer);
             }
             if (Stats != null)
             {
                 StatsBatches++;
-                StatsCalls += b.Chunks.Count * (proxy != null ? 2 : 1);
+                int callsHere = b.Chunks.Count * (1 + (proxy != null ? 1 : 0) + (mirror != null ? 1 : 0));
+                StatsCalls += callsHere;
                 string key = $"{mesh.name}/{b.Mat.name}/{(near ? "near" : mid ? "mid" : "far")}{(b.CloseModel ? "/model" : "")}";
+                if (StatsCallsBy != null) { StatsCallsBy.TryGetValue(key, out int calls); StatsCallsBy[key] = calls + callsHere; }
                 Stats.TryGetValue(key, out var st);
                 long n = 0;
                 foreach (int c in b.Counts) n += c;

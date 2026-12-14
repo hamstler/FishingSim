@@ -167,7 +167,8 @@ namespace FishingSim.Game
             ref var rs = ref _probe.settingsRaw;
             // the first-person rod and hands are drawn only in the player's camera (AnglerMotion: the mirror sees the
             // world's body with its own rod, as the water would show the angler); the arms' layer is never in it
-            rs.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer) | (horizon ? 0 : 1 << Forest.HorizonLayer));
+            rs.cameraSettings.culling.cullingMask = ~((1 << WaterLayer) | (1 << 29) | (1 << HdLook.StudioLayer) | (horizon ? 0 : 1 << Forest.HorizonLayer)
+                | (1 << Forest.NoMirrorLayer));
             // a little wider than the view: the waves tip the reflected rays past the frame's edges (they fell back to the
             // sky there)
             rs.frustum.fieldOfViewMode = ProbeSettings.Frustum.FOVMode.Viewer;

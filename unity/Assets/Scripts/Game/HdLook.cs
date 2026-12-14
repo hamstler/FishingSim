@@ -368,6 +368,9 @@ namespace FishingSim.Game
             // below 100 %: HDRP renders smaller and the upscaler (DLSS / FSR 2 / TAAU) brings it up (the percentage comes
             // from the scaler set in Ensure); only the world's cameras on the screen, not the studios' textures
             bool world = cam.targetTexture == null && cam.cullingMask != 0;
+            // the close trees' mirror copies are drawn only by the lake's mirror (Forest.MirrorOnlyLayer)
+            if (cam.cullingMask != 0 && cam.cullingMask != 1 << StudioLayer)
+                cam.cullingMask &= ~(1 << Forest.MirrorOnlyLayer);
             hd.allowDynamicResolution = world && Settings.RenderPercent < 100f;
             hd.allowDeepLearningSuperSampling = true;
             hd.allowFidelityFX2SuperResolution = true;
