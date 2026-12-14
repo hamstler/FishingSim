@@ -32,6 +32,13 @@ namespace FishingSim.Game
 
         /// <summary>Wind strength 0..1 (calm sunny days to rainy gusts), drifting slowly.</summary>
         public float Wind { get; private set; } = 0.25f;
+
+        /// <summary>Smoke (perfhd, frozen comparisons): the wind as given, at once.</summary>
+        internal void SetWindForTest(float wind)
+        {
+            Wind = wind;
+            Shader.SetGlobalFloat("_FoliageWind", Mathf.Clamp01(Wind + _rain * 0.25f));
+        }
         /// <summary>The rain falling now, eased 0..1 (the sound follows it).</summary>
         public float Rain => _rain;
         /// <summary>A lightning flash (Sound: the thunder follows after the distance's delay).</summary>

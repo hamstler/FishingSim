@@ -572,6 +572,15 @@ namespace FishingSim.Game
             // the clock stands still (the sun's shadows moved by 3 game minutes between "a" and "b")
             float keepScale = Day.TimeScale;
             Day.TimeScale = 0f;
+            // FISHSIM_PERF_FREEZE=1: the whole world stands (Time.timeScale 0: clouds, waves, grass and leaves, the water's
+            // ripples) and the wind is 0, so "a" and "b" are the same frame and differ only by the change
+            bool freeze = Environment.GetEnvironmentVariable("FISHSIM_PERF_FREEZE") == "1";
+            float keepTime = Time.timeScale;
+            if (freeze)
+            {
+                Day.SetWindForTest(0f);
+                Time.timeScale = 0f;
+            }
             var probe = FindFirstObjectByType<PlanarReflectionProbe>();
             bool keepFog = HdLook.FotoFogLight, keepMirror = WaterLook.MirrorFull;
             void Reapply()
@@ -595,7 +604,9 @@ namespace FishingSim.Game
                     // the fog's grid with fewer slices along the view (the depth's voxels longer, the screen grid kept)
                     "fogslices" => (() => Reapply(), () => FogSlices(0.6f)),
                     // the screen-space GI at half resolution, with fewer ray steps; the ambient occlusion at half resolution
-                    "ssgihalf" => (() => Reapply(), () => HdLook.Ssgi.fullResolutionSS.Override(false)),
+                    // the noise floor: twice the same settings (what differs between two captures of one frozen frame)
+                    "same" => (() => { Reapply(); HdLook.Ssgi.fullResolutionSS.Override(true); }, () => { Reapply(); HdLook.Ssgi.fullResolutionSS.Override(true); }),
+                    "ssgihalf" => (() => { Reapply(); HdLook.Ssgi.fullResolutionSS.Override(true); }, () => { Reapply(); HdLook.Ssgi.fullResolutionSS.Override(false); }),
                     "ssgisteps" => (() => Reapply(), () => HdLook.Ssgi.maxRaySteps = 32),
                     "aohalf" => (() => Reapply(), () => HdLook.Ao.fullResolution = false),
                     "aosteps" => (() => Reapply(), () => HdLook.Ao.stepCount = 16),
@@ -662,6 +673,7 @@ namespace FishingSim.Game
             Settings.RenderScale = Settings.PresetRenderScale(preset);
             Reapply();
             Day.TimeScale = keepScale;
+            Time.timeScale = keepTime;
         }
 
         /// <summary>The volumetric fog's slices along the view times <paramref name="share"/> (the grid set by hand).</summary>
