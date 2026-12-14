@@ -135,6 +135,7 @@ namespace FishingSim.Game
                         case "waterfix": yield return WaterFix(); break;
                         case "legs": yield return ResetForPart(); yield return LegsReview(); break;
                         case "leftcast": yield return ResetForPart(); yield return LeftCastReview(); break;
+                        case "golden": yield return ResetForPart(); yield return GoldenReview(); break;
                         case "light": yield return LightShots(); break;
                         case "night": yield return NightShots(); break;
                         case "perf": yield return PerfBreakdown(); break;
@@ -156,7 +157,7 @@ namespace FishingSim.Game
                         case "lures": yield return LureCheck(); break;
                         case "hud": yield return HudCheck(); _partFailed |= _hudFailed; break;
                         default:
-                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures, hud, waterfix, legs, leftcast, perfhd)");
+                            Debug.LogError($"SMOKE FAIL: unknown part {part} (trees, vegetation, plants, reeds, village, fish, lakefish, tackle, hands, retrieve, ground, horizon, perf, fisheries, pictures, inventory, quality, light, night, terrain, sound, rig, hooks, angler, view3, framing, anglers, gear, gearcast, lures, hud, waterfix, legs, leftcast, golden, perfhd)");
                             ok = false;
                             break;
                     }
