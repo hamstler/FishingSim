@@ -139,6 +139,7 @@ namespace FishingSim.Game
                 return;
             Exposure.adaptationMode.Override(AdaptationMode.Fixed);
             _snapFrames = Mathf.Max(_snapFrames, frames);
+            RedrawShadows();
         }
 
         /// <summary>Once a frame (DayCycle): back to the eye's gradual adaptation after a snap; the fog's grid follows the window.</summary>
@@ -152,17 +153,39 @@ namespace FishingSim.Game
         }
 
         /// <summary>
-        /// Experiment (off unless FISHSIM_SHADOW_STAGGER=1 or the smoke's A/B): the sun's two nearest shadow cascades
-        /// drawn every frame, the third every second frame and the fourth every fourth (HDRP's on-demand shadows: a
-        /// cascade not redrawn keeps its map and, through the camera's offset, its place in the world). On Ultra at
-        /// 1440p the land view's sun shadows cost ~7 ms of GPU, most of it the forest in the far cascades.
+        /// The sun's two nearest shadow cascades are drawn every frame, the third every second frame and the fourth every
+        /// fourth (HDRP's on-demand shadows: a cascade not redrawn keeps its map and, through the camera's offset, its place
+        /// in the world), on Ultra and Fotorealistyczna. On Fotorealistyczna at 1440p the land view's sun shadows cost
+        /// ~10 ms of GPU, most of it the forest in the far cascades. Every cascade is drawn again at once after a jump: the
+        /// camera moved over 1 m or turned over 2.5 degrees in a frame (a teleport, a cut, a new map, stepping into the boat,
+        /// a quick turn), the sun moved over 0.25 degrees (a skip of the clock), the cascades changed, or
+        /// <see cref="RedrawShadows"/> asked for it (SnapExposure: a new map, a cut).
+        /// FISHSIM_SHADOW_STAGGER=0/1 (and the smoke's A/B) override the quality's choice.
         /// </summary>
-        internal static bool StaggerCascades = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") == "1";
+        /// <summary>Experiment (smoke "compare stagger1"): the second cascade too every other frame (odd frames, the third on even
+        /// ones); FISHSIM_SHADOW_STAGGER1=1.</summary>
+        internal static bool StaggerSecond = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER1") == "1";
+
+        internal static bool? StaggerOverride = System.Environment.GetEnvironmentVariable("FISHSIM_SHADOW_STAGGER") switch
+        {
+            "1" => true,
+            "0" => false,
+            _ => null,
+        };
+
+        internal static bool StaggerCascades => StaggerOverride ?? Settings.Quality >= 4;
+
+        /// <summary>Jumps since the start (the smoke checks a teleport forces a full redraw).</summary>
+        internal static int ShadowRedraws;
 
         private static Light? _staggerSun;
         private static HDAdditionalLightData? _staggerHd;
-        private static bool _staggered;
-        private static int _staggerFrame;
+        private static bool _staggered, _redrawAll;
+        private static int _staggerFrame, _staggerCascades;
+        private static Vector3 _staggerCamPos, _staggerCamFwd, _staggerSunFwd;
+
+        /// <summary>Every shadow cascade drawn again next frame (a cut, a new place, a new map).</summary>
+        public static void RedrawShadows() => _redrawAll = true;
 
         private static void TickCascades()
         {
@@ -184,15 +207,38 @@ namespace FishingSim.Game
             {
                 hd.shadowUpdateMode = on ? ShadowUpdateMode.OnDemand : ShadowUpdateMode.EveryFrame;
                 _staggered = on;
-                if (on)
-                    hd.RequestShadowMapRendering();
-                return;
+                _redrawAll = true;
             }
             if (!on)
                 return;
+            // a jump: the camera or the sun moved too far for a cascade drawn up to three frames ago
+            var cam = UnityEngine.Camera.main;
+            bool jump = _redrawAll || cascades != _staggerCascades;
+            if (cam != null)
+            {
+                var t = cam.transform;
+                if ((t.position - _staggerCamPos).sqrMagnitude > 1f || Vector3.Dot(t.forward, _staggerCamFwd) < 0.99905f)
+                    jump = true;
+                _staggerCamPos = t.position;
+                _staggerCamFwd = t.forward;
+            }
+            var sunFwd = sun.transform.forward;
+            if (Vector3.Dot(sunFwd, _staggerSunFwd) < 0.99999f)
+                jump = true;
+            _staggerSunFwd = sunFwd;
+            _staggerCascades = cascades;
+            _redrawAll = false;
+            if (jump)
+            {
+                hd.RequestShadowMapRendering();
+                ShadowRedraws++;
+                _staggerFrame = 0;
+                return;
+            }
             int f = ++_staggerFrame;
             hd.RequestSubShadowMapRendering(0);
-            hd.RequestSubShadowMapRendering(1);
+            if (!StaggerSecond || (f & 1) == 1)
+                hd.RequestSubShadowMapRendering(1);
             if ((f & 1) == 0)
                 hd.RequestSubShadowMapRendering(2);
             if (cascades >= 4 && (f & 3) == 1)
@@ -203,6 +249,14 @@ namespace FishingSim.Game
         /// Smoke (perfhd A/B): the volumetric fog's voxel grid by the screen's size as HDRP makes it (0.22.3) instead of
         /// at most the grid a 1080p screen gets (<see cref="FitFogGrid"/>).
         /// </summary>
+        /// <summary>Fotorealistyczna's lighter fog (0.22.4): the Gaussian filter only and <see cref="FotoSliceShare"/> of the
+        /// slices along the view (217 -> 130 over the 128 m), the screen grid kept; FISHSIM_FOTO_FOG=old keeps 0.22.3's.</summary>
+        internal static bool FotoFogLight = System.Environment.GetEnvironmentVariable("FISHSIM_FOTO_FOG") != "old";
+
+        /// <summary>The share of the slices Fotorealistyczna's fog keeps (the slices along the view: 7-11 ms at 2560x1440 on an
+        /// RTX 3080, the haze the same: Smoke perfhd "compare fogslices").</summary>
+        internal const float FotoSliceShare = 0.6f;
+
         internal static bool FogGridFromScreen = System.Environment.GetEnvironmentVariable("FISHSIM_FOG_GRID") == "screen";
 
         /// <summary>The screen height whose fog grid every larger screen keeps.</summary>
@@ -233,7 +287,7 @@ namespace FishingSim.Game
                 Fog.volumetricFogBudget = 0.85f;
                 Fog.resolutionDepthRatio = 0.5f;
             }
-            if (FogGridFromScreen || h <= FogReferenceHeight)
+            if (FogGridFromScreen || h <= FogReferenceHeight && !(Settings.FogQuality >= 3 && FotoFogLight))
                 return;
             // HDRP's Balance (HDRenderPipeline.ComputeVolumetricFogSliceCountAndScreenFraction) with the level's values
             float budget = Fog.volumetricFogBudget, ratio = Fog.resolutionDepthRatio;
@@ -244,7 +298,9 @@ namespace FishingSim.Game
             Fog.volumetricFogBudget = budget;
             Fog.resolutionDepthRatio = ratio;
             Fog.fogControlMode = FogControl.Manual;
-            Fog.screenResolutionPercentage.Override(Mathf.Max(minPercent, percent * FogReferenceHeight / h));
+            if (Settings.FogQuality >= 3 && FotoFogLight)
+                slices = Mathf.RoundToInt(slices * FotoSliceShare);
+            Fog.screenResolutionPercentage.Override(Mathf.Max(minPercent, percent * Mathf.Min(1f, (float)FogReferenceHeight / h)));
             Fog.volumeSliceCount.Override(slices);
         }
 
@@ -299,7 +355,9 @@ namespace FishingSim.Game
             Fog.enabled.Override(Settings.Fog > 0);
             Fog.enableVolumetricFog.Override(Settings.VolumetricFog);
             FitFogGrid();
-            Fog.denoisingMode.Override(Settings.FogQuality >= 2 ? FogDenoisingMode.Both : FogDenoisingMode.Gaussian);
+            // Fotorealistyczna: the Gaussian filter alone (the reprojection of "Both" cost 7-10 ms at 2560x1440 on an RTX 3080;
+            // the haze looks the same in stills and in a turning view: Smoke perfhd "compare fog")
+            Fog.denoisingMode.Override(Settings.FogQuality == 2 || Settings.FogQuality >= 3 && !FotoFogLight ? FogDenoisingMode.Both : FogDenoisingMode.Gaussian);
             Fog.depthExtent.Override(Settings.FogQuality >= 3 ? 128f : Settings.FogQuality == 2 ? 96f : 64f);
             // volumetric clouds: ray-march steps, light steps, the quality mode and the clouds' shadow on the land
             int c = Mathf.Clamp(Settings.Clouds, 0, 3);
@@ -368,6 +426,9 @@ namespace FishingSim.Game
             // below 100 %: HDRP renders smaller and the upscaler (DLSS / FSR 2 / TAAU) brings it up (the percentage comes
             // from the scaler set in Ensure); only the world's cameras on the screen, not the studios' textures
             bool world = cam.targetTexture == null && cam.cullingMask != 0;
+            // the close trees' mirror copies are drawn only by the lake's mirror (Forest.MirrorOnlyLayer)
+            if (cam.cullingMask != 0 && cam.cullingMask != 1 << StudioLayer)
+                cam.cullingMask &= ~(1 << Forest.MirrorOnlyLayer);
             hd.allowDynamicResolution = world && Settings.RenderPercent < 100f;
             hd.allowDeepLearningSuperSampling = true;
             hd.allowFidelityFX2SuperResolution = true;
