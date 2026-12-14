@@ -221,6 +221,7 @@ namespace FishingSim.Game
                         PerfCensus($"{Settings.QualityNames[preset]} / {view.Name}");
                         // the forest's instanced batches drawn in one frame (each camera's: the mirror's too)
                         Forest.Stats = new Dictionary<string, (long, long, bool)>();
+                        Forest.StatsCallsBy = new Dictionary<string, int>();
                         Forest.StatsCalls = Forest.StatsBatches = 0;
                         yield return null;
                         yield return null;
@@ -230,10 +231,15 @@ namespace FishingSim.Game
                                            string.Join("; ", Forest.Stats.OrderByDescending(kv => kv.Value.Item2).Take(14).Select(kv => $"{kv.Key} {kv.Value.Item1 / 2} szt. {kv.Value.Item2 / 2e6:0.00} M{(kv.Value.Item3 ? " cień" : "")}")));
                         _perfMd.AppendLine();
                         PerfLog($"forest {Settings.QualityNames[preset]} / {view.Name}: {fi / 2} instances, {ft / 2e6:0.0} M tris per frame, {Forest.StatsBatches / 2} batches, {Forest.StatsCalls / 2} DrawMeshInstanced calls per frame");
-                        _perfMd.AppendLine($"Wywołań DrawMeshInstanced na klatkę: {Forest.StatsCalls / 2} (porcji komórek: {Forest.StatsBatches / 2}); każde idzie do każdej kamery i każdego przebiegu.");
+                        _perfMd.AppendLine($"Wywołań DrawMeshInstanced na klatkę: {Forest.StatsCalls / 2} (porcji komórek: {Forest.StatsBatches / 2}); każde idzie do każdej kamery i każdego przebiegu. Najwięcej: " +
+                                           string.Join("; ", Forest.StatsCallsBy.OrderByDescending(kv => kv.Value).Take(12).Select(kv => $"{kv.Key} {kv.Value / 2}")));
+                        Forest.StatsCallsBy = null;
                         _perfMd.AppendLine();
                         Forest.Stats = null;
                     }
+                if (presets.Contains(preset) && Environment.GetEnvironmentVariable("FISHSIM_PERF_COMPARE") is { Length: > 0 } compare)
+                    foreach (var view in perfViews)
+                        yield return PerfCompare(preset, compare.Split(','), view.Name, view.At, view.Yaw, view.Pitch, view.Rod);
                 if (abPresets.Contains(preset))
                 {
                     string abViews = Environment.GetEnvironmentVariable("FISHSIM_PERF_AB_VIEWS") is { Length: > 0 } av ? av : "woda,ląd";
@@ -316,13 +322,16 @@ namespace FishingSim.Game
             var swimmers = FindFirstObjectByType<Swimmers>();
             var gulls = FindFirstObjectByType<Gulls>();
             var mayflies = FindFirstObjectByType<Mayflies>();
-            Renderer? terrain = null;
+            // the ground (one mesh, or its tiles: every mesh named Terrain)
+            var terrains = new List<Renderer>();
+            var terrainMats = new Dictionary<Renderer, Material>();
             foreach (var mf in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
                 if (mf.sharedMesh != null && mf.sharedMesh.name == "Terrain" && mf.TryGetComponent<Renderer>(out var tr))
-                    terrain = tr;
+                    terrains.Add(tr);
             int mask = cam.cullingMask;
             var sunHd = RenderSettings.sun != null ? HdLook.Light(RenderSettings.sun) : null;
             int sunRes = Settings.ShadowResolution;
+            var keepStagger = HdLook.StaggerOverride;
 
             // renderers under a root switched off (the scripts and animation keep running: the GPU's share of it)
             var hidden = new List<Renderer>();
@@ -373,7 +382,9 @@ namespace FishingSim.Game
                 // the optimisations of this pass, each switched back to 0.22.3's way (pictures of both: "jak 0.22.3")
                 ("lustro jeziora także bez wody w kadrze (jak 0.22.3)", () => WaterLook.MirrorAlways = true, () => WaterLook.MirrorAlways = false),
                 ("las: dalekie komórki osobno (bez łączenia w grupy, jak 0.22.3)", () => Forest.MergeFar = false, () => Forest.MergeFar = true),
-                ("cienie: dalsze kaskady co 2./4. klatkę (eksperyment, porównanie)", () => HdLook.StaggerCascades = true, () => HdLook.StaggerCascades = false),
+                ("las: pełne modele drzew w lustrze (jak 0.22.3)", () => Forest.MirrorLite = false, () => Forest.MirrorLite = true),
+                ("cienie: wszystkie kaskady co klatkę (jak 0.22.3)", () => HdLook.StaggerOverride = false, () => HdLook.StaggerOverride = keepStagger),
+                ("cienie: dalsze kaskady co 2./4. klatkę (porównanie)", () => HdLook.StaggerOverride = true, () => HdLook.StaggerOverride = keepStagger),
                 ("cienie słońca wyłączone", () => { Settings.Shadows = 0; Reapply(); }, () => { Settings.Quality = preset; Reapply(); }),
                 ($"mapa cieni słońca {sunRes} -> 2048", () => { sunHd?.SetShadowResolution(2048); }, () => { sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)); }),
                 ("cienie kontaktowe wyłączone", () => HdLook.Contact.active = false, () => Reapply()),
@@ -383,6 +394,11 @@ namespace FishingSim.Game
                 ("SSGI wyłączone", () => { HdLook.Ssgi.active = false; HdLook.Ssgi.enable.Override(false); }, () => Reapply()),
                 ("SSR wyłączone", () => HdLook.Ssr.active = false, () => Reapply()),
                 ("sonda planarna (lustro jeziora) wyłączona", () => { if (probe != null) probe.enabled = false; }, () => { if (probe != null) probe.enabled = true; }),
+                ("lustro: bez mgły wolumetrycznej", () => ProbeFrame(probe, FrameSettingsField.Volumetrics, false), () => ProbeFrame(probe, FrameSettingsField.Volumetrics, null)),
+                ("lustro: bez chmur wolumetrycznych", () => ProbeFrame(probe, FrameSettingsField.VolumetricClouds, false), () => ProbeFrame(probe, FrameSettingsField.VolumetricClouds, null)),
+                ("lustro: bez SSS i przezroczystych", () => { ProbeFrame(probe, FrameSettingsField.SubsurfaceScattering, false); ProbeFrame(probe, FrameSettingsField.TransparentObjects, false); },
+                    () => { ProbeFrame(probe, FrameSettingsField.SubsurfaceScattering, null); ProbeFrame(probe, FrameSettingsField.TransparentObjects, null); }),
+                ("lustro: rozdzielczość 1024", () => ProbeRes(probe, PlanarReflectionAtlasResolution.Resolution1024), () => ProbeRes(probe, null)),
                 ("woda ukryta", () => cam.cullingMask = mask & ~(1 << WaterLook.WaterLayer), () => cam.cullingMask = mask),
                 ("bloom wyłączony", () => HdLook.Bloom.active = false, () => Reapply()),
                 ("TAA -> bez AA", () => hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.None, () => Reapply()),
@@ -395,12 +411,16 @@ namespace FishingSim.Game
                 ("las: tylko w kamerze gracza (nie w lustrze)", () => Forest.DebugMainOnly = true, () => Forest.DebugMainOnly = false),
                 ("tylko trawa wyłączona", () => Forest.DebugNoGrass = true, () => Forest.DebugNoGrass = false),
                 ("tło i horyzont (warstwy 26, 27) wyłączone", () => cam.cullingMask = mask & ~(1 << Backdrop.Layer) & ~(1 << Forest.HorizonLayer), () => cam.cullingMask = mask),
-                ("teren ukryty", () => { if (terrain != null) { terrain.enabled = false; hidden.Add(terrain); } }, Show),
+                ("teren ukryty", () => { foreach (var t in terrains) if (t.enabled) { t.enabled = false; hidden.Add(t); } }, Show),
                 ("wieś (budynki) ukryta", () => Hide(village), Show),
                 ("ludzie we wsi ukryci", () => Hide(people), Show),
                 ("7 wędkarzy ukrytych (animacja trwa)", HideAnglers, Show),
                 ("ryby, mewy, jętki ukryte", () => { Hide(swimmers); Hide(gulls); Hide(mayflies); }, Show),
                 ("rozdzielczość 3D 67 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 3; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
+                ("rozdzielczość 3D 77 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 2; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
+                ("rozdzielczość 3D 58 % (" + HdLook.Upscaler + ")", () => { Settings.RenderScale = 4; HdLook.Camera(cam); }, () => { Settings.RenderScale = 0; HdLook.Camera(cam); }),
+                ("teren: bez rzucania cieni", () => { foreach (var t in terrains) t.shadowCastingMode = ShadowCastingMode.Off; }, () => { foreach (var t in terrains) t.shadowCastingMode = ShadowCastingMode.On; }),
+                ("teren: prosty materiał HDRP/Lit (koszt shadera)", () => { foreach (var t in terrains) { terrainMats[t] = t.sharedMaterial; t.sharedMaterial = PlainLit(); } }, () => { foreach (var t in terrains) if (terrainMats.TryGetValue(t, out var m)) t.sharedMaterial = m; }),
                 ("7 wędkarzy wyłączonych (bez animacji)", () => anglers?.gameObject.SetActive(false), () => anglers?.gameObject.SetActive(true)),
             };
             if (Settings.FogQuality >= 2 || Settings.Quality >= 4)
@@ -435,11 +455,24 @@ namespace FishingSim.Game
             md.AppendLine($"| (nic: pomiar bazowy) | {base0.Avg:0.00} | | {base0.Gpu:0.00} | | {base0.CpuMain:0.00} | | {base0.Batches:0} | {base0.Tris / 1e6:0.00} M |");
             var baseRuns = new List<PerfSample> { base0 };
             PerfSample prevBase = base0;
+            // FISHSIM_PERF_AB_ONLY: only the steps whose names hold one of these comma-separated pieces
+            string[]? only = Environment.GetEnvironmentVariable("FISHSIM_PERF_AB_ONLY") is { Length: > 0 } o ? o.Split(',') : null;
+            bool paired = Environment.GetEnvironmentVariable("FISHSIM_PERF_AB_PAIRED") == "1";
             for (int k = 0; k < steps.Count; k++)
             {
                 var (name, on, off) = steps[k];
                 if (name.StartsWith("SSGI") && Settings.GI == 0)
                     continue;
+                if (only != null && !only.Any(piece => name.Contains(piece)))
+                    continue;
+                // paired (FISHSIM_PERF_AB_PAIRED=1): a baseline right before and right after each step (the card's clock
+                // wandered by up to 8 ms over a run on Fotorealistyczna)
+                PerfSample pre = default;
+                if (paired)
+                {
+                    yield return PerfMeasure(frames / 2, 30, r => pre = r);
+                    baseRuns.Add(pre);
+                }
                 PerfSample s = default;
                 bool failed = false;
                 try
@@ -453,6 +486,8 @@ namespace FishingSim.Game
                 }
                 if (!failed)
                     yield return PerfMeasure(frames, 45, r => s = r);
+                if (!failed && name.StartsWith("rozdzielczość 3D"))
+                    PerfLog($"ab {name}: {PerfUpscale(cam)}");
                 // an optimisation's switch ("... jak 0.22.3"): the same view with the old way and, after it is restored,
                 // with the new one, for a picture-by-picture comparison
                 bool compare = !failed && (name.Contains("jak 0.22.3") || name.Contains("porównanie"));
@@ -483,7 +518,17 @@ namespace FishingSim.Game
                     Destroy(shotNew);
                 }
                 // the baseline again every few steps (the times wander as the card warms up)
-                if (k % 4 == 3 || k == steps.Count - 1)
+                if (paired)
+                {
+                    PerfSample post = default;
+                    for (int i = 0; i < 20; i++)
+                        yield return null;
+                    yield return PerfMeasure(frames / 2, 30, r => post = r);
+                    baseRuns.Add(post);
+                    prevBase = new PerfSample { Avg = (pre.Avg + post.Avg) * 0.5f, Gpu = (pre.Gpu + post.Gpu) * 0.5f, CpuMain = (pre.CpuMain + post.CpuMain) * 0.5f };
+                    base0 = prevBase;
+                }
+                else if (k % 4 == 3 || k == steps.Count - 1)
                 {
                     PerfSample b = default;
                     yield return PerfMeasure(frames, 45, r => b = r);
@@ -504,6 +549,135 @@ namespace FishingSim.Game
             Settings.Quality = preset;
             Settings.RenderScale = 0;
             Reapply();
+        }
+
+        /// <summary>
+        /// Pictures for judging a change by eye (FISHSIM_PERF_COMPARE=dlss,dlss77,fog,shadow2048,stagger,mirror): the same
+        /// view with the change and without, a still after it settles and a run of 10 frames as the view turns 0.5 degree
+        /// a frame (TAA and DLSS ghosting, fog and shadow noise show only in motion), and the frame time of each.
+        /// </summary>
+        private IEnumerator PerfCompare(int preset, string[] names, string viewName, Vector3 at, float yaw, float pitch, bool rod)
+        {
+            var cam = Player.Camera;
+            var sunHd = RenderSettings.sun != null ? HdLook.Light(RenderSettings.sun) : null;
+            int sunRes = Settings.ShadowResolution;
+            var keepStagger = HdLook.StaggerOverride;
+            void Reapply()
+            {
+                Settings.Apply(cam);
+                HdLook.Camera(cam);
+                PerfDay();
+            }
+            foreach (string name in names)
+            {
+                // the old way ("a") and the new or the change ("b")
+                (Action Old, Action New)? change = name switch
+                {
+                    "dlss" => (() => { Settings.RenderScale = 0; HdLook.Camera(cam); }, () => { Settings.RenderScale = 3; HdLook.Camera(cam); }),
+                    "dlss77" => (() => { Settings.RenderScale = 0; HdLook.Camera(cam); }, () => { Settings.RenderScale = 2; HdLook.Camera(cam); }),
+                    "dlss58" => (() => { Settings.RenderScale = 0; HdLook.Camera(cam); }, () => { Settings.RenderScale = 4; HdLook.Camera(cam); }),
+                    "fog" => (() => Reapply(), () => HdLook.Fog.denoisingMode.Override(FogDenoisingMode.Gaussian)),
+                    "shadow2048" => (() => sunHd?.SetShadowResolution(Mathf.Max(sunRes, 1)), () => sunHd?.SetShadowResolution(2048)),
+                    "stagger" => (() => HdLook.StaggerOverride = false, () => HdLook.StaggerOverride = true),
+                    "mirror" => (() => Forest.MirrorLite = false, () => Forest.MirrorLite = true),
+                    _ => null,
+                };
+                if (change == null)
+                    continue;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    if (pass == 0)
+                        change.Value.Old();
+                    else
+                        change.Value.New();
+                    PerfPlace(at, yaw, pitch, rod);
+                    for (int i = 0; i < 120; i++)
+                        yield return null;
+                    PerfSample s = default;
+                    yield return PerfMeasure(120, 10, r => s = r);
+                    string tag = $"cmp_{PerfRes}_{preset}_{Ascii(viewName)}_{name}_{(pass == 0 ? "a" : "b")}";
+                    yield return new WaitForEndOfFrame();
+                    var still = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(still, tag);
+                    Destroy(still);
+                    for (int f = 0; f < 10; f++)
+                    {
+                        Player.Look(yaw + 0.5f * (f + 1), pitch);
+                        yield return new WaitForEndOfFrame();
+                        var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                        SaveFull(shot, $"{tag}_ruch{f}");
+                        Destroy(shot);
+                    }
+                    PerfLog($"compare {Settings.QualityNames[preset]} / {viewName} {name} {(pass == 0 ? "old" : "new")}: {s}" + (name.StartsWith("dlss") ? "; " + PerfUpscale(cam) : ""));
+                }
+                HdLook.StaggerOverride = keepStagger;
+                Forest.MirrorLite = true;
+                Settings.Quality = preset;
+                Settings.RenderScale = 0;
+                Reapply();
+            }
+            HdLook.StaggerOverride = keepStagger;
+            Forest.MirrorLite = true;
+            Settings.Quality = preset;
+            Settings.RenderScale = 0;
+            Reapply();
+        }
+
+        /// <summary>A frame setting of the lake's mirror on (true), off (false) or back to the game's own (null).</summary>
+        private static void ProbeFrame(PlanarReflectionProbe? probe, FrameSettingsField field, bool? on)
+        {
+            if (probe == null)
+                return;
+            if (!_probeFrameKeep.ContainsKey(field))
+                _probeFrameKeep[field] = (probe.frameSettingsOverrideMask.mask[(uint)field], probe.frameSettings.IsEnabled(field));
+            var keep = _probeFrameKeep[field];
+            probe.frameSettingsOverrideMask.mask[(uint)field] = on.HasValue || keep.Overridden;
+            probe.frameSettings.SetEnabled(field, on ?? keep.On);
+        }
+
+        private static readonly Dictionary<FrameSettingsField, (bool Overridden, bool On)> _probeFrameKeep = new();
+        private static PlanarReflectionAtlasResolution? _probeResKeep;
+
+        /// <summary>The lake mirror's resolution (null: back to the game's own).</summary>
+        private static void ProbeRes(PlanarReflectionProbe? probe, PlanarReflectionAtlasResolution? res)
+        {
+            if (probe == null)
+                return;
+            ref var rs = ref probe.settingsRaw;
+            _probeResKeep ??= rs.resolutionScalable.@override;
+            rs.resolutionScalable.@override = res ?? _probeResKeep.Value;
+        }
+
+        private static Material? _plainLit;
+
+        /// <summary>A plain grey HDRP/Lit material (the A/B's cheap ground: what the ground's own shader costs).</summary>
+        private static Material PlainLit()
+        {
+            if (_plainLit == null)
+            {
+                _plainLit = new Material(Shader.Find("HDRP/Lit")) { name = "PerfPlainLit" };
+                _plainLit.SetColor("_BaseColor", new Color(0.35f, 0.33f, 0.28f));
+            }
+            return _plainLit;
+        }
+
+        /// <summary>What the camera really renders at: HDRP's render size, the dynamic resolution scale, and which upscaler
+        /// it ran (DLSS / FSR 2 flags on the camera's data).</summary>
+        private static string PerfUpscale(Camera cam)
+        {
+            try
+            {
+                var hdCam = HDCamera.GetOrCreate(cam);
+                var hd = cam.GetComponent<HDAdditionalCameraData>();
+                bool Flag(string field) => typeof(HDAdditionalCameraData).GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.GetValue(hd) is true;
+                return $"render {hdCam.actualWidth}x{hdCam.actualHeight} of {cam.pixelWidth}x{cam.pixelHeight}, scale {DynamicResolutionHandler.instance.GetCurrentScale():0.000}, " +
+                       $"allow {hd.allowDynamicResolution}, DLSS detected {HDDynamicResolutionPlatformCapabilities.DLSSDetected}, camera DLSS {Flag("cameraCanRenderDLSS")}, FSR2 {Flag("cameraCanRenderFSR2")}, " +
+                       $"DLSS quality {hd.deepLearningSuperSamplingQuality}, filter {DynamicResolutionHandler.instance.filter}, hw {DynamicResolutionHandler.instance.HardwareDynamicResIsEnabled()}";
+            }
+            catch (Exception e)
+            {
+                return "? " + e.Message;
+            }
         }
 
         /// <summary>The volumetric fog as the camera's volume stack really has it (the profile's values only count where
