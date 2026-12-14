@@ -339,6 +339,9 @@ def grow_skin(X, Fm, seeds, box, crease_deg):
     return np.isin(lab, keep) & inside
 
 
+CB, UP, NR = 1.63, 0.035, 0.102   # the collar's top behind, the nape over the brim's rim, the skull's radius there
+
+
 def skin_faces(X, Fm, B, crease_deg=50.0):
     """Per triangle: the hands past the cuffs (skin_mask) and the head's skin grown from the nose and the cheeks
     (grow_skin): a box by the head's axis gave the narrow bucket hat's brim (r 0.11-0.13 m, as the face's) to the
@@ -369,9 +372,14 @@ def skin_faces(X, Fm, B, crease_deg=50.0):
         # direction, 4 cm of the mid-line), elsewhere the collar stands to 1.60 m (a radius cut took the chin)
         front = (np.abs(np.arctan2(c[:, 0], c[:, 2] - hz)) < np.radians(30)) & (np.abs(c[:, 0]) < 0.04)
         # the collar rises toward the back: 1.565 m beside the opening, 1.575 at the sides, 1.615 behind
-        side = np.interp(np.degrees(np.abs(np.arctan2(c[:, 0], c[:, 2] - hz))), [30, 90, 180], [1.565, 1.575, 1.615])
+        deg = np.degrees(np.abs(np.arctan2(c[:, 0], c[:, 2] - hz)))
+        side = np.interp(deg, [30, 90, 140, 180], [1.565, 1.575, 1.60, CB])
         low = np.where(front, 1.53, side)
-        return (c[:, 1] > low) & (c[:, 1] < rim[k] - 0.006) & (rc < 0.16)
+        # the nape: the brim falls toward the back (rim 1.636 m behind), so the head meets it higher than the rim;
+        # above the rim the skin only near the skull (the brim's underside is farther out), up to UP over the rim
+        up = np.interp(deg, [115, 145, 180], [0.0, UP, UP])
+        near = (c[:, 1] < rim[k] - 0.006) | ((c[:, 1] < rim[k] + up) & (rc < NR))
+        return (c[:, 1] > low) & near & (rc < 0.16)
     head = grow_skin(X, Fm, [nose, chin] + cheeks, box, crease_deg)
     info["head_faces"] = int(head.sum())
     return hands | head, info
