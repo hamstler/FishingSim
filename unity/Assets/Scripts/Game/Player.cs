@@ -388,9 +388,15 @@ namespace FishingSim.Game
         public static readonly float NearCut = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NEAR_CUT"),
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cut) ? cut : 0.12f;
 
+        /// <summary>First person: beyond <see cref="NearCut"/> the angler's own surfaces dissolve over this many metres (0.22.9:
+        /// the Meshy body's arm swung past the eyes in the cast and the hard cut tore the sleeve across the view).</summary>
+        public static readonly float NearFade = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NEAR_FADE"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fade) ? fade : 0.28f;
+
         private void Apply()
         {
             Shader.SetGlobalFloat("_FSNearCut", ThirdPerson ? 0f : NearCut);
+            Shader.SetGlobalFloat("_FSNearFade", NearFade);
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             Camera.transform.localRotation = Quaternion.Euler(Pitch, 0f, 0f);
             Look();

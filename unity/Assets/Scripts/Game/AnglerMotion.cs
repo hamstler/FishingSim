@@ -33,7 +33,10 @@ namespace FishingSim.Game
     [DefaultExecutionOrder(1000)]
     public sealed class AnglerMotion : MonoBehaviour
     {
-        public const string MaleBodyId = "angler/angler_v03", MaleClipsId = "angler/angler_anim_v05";
+        /// <summary>The man (0.22.9): the Meshy body (angler_v05, 500k triangles, meshes Body + HeadMeshy, slots meshy + skin) on the
+        /// V0.3 skeleton with Meshy's V0.8 clips (meshy/cast-v07 4cc935c: upright spine, whole-body cast). The V0.3 pair was
+        /// angler/angler_v03 + angler/angler_anim_v05.</summary>
+        public const string MaleBodyId = "angler/angler_v05", MaleClipsId = "angler/angler_v05_anim";
         public const string FemaleBodyId = "angler/anglerka_v01", FemaleClipsId = "angler/anglerka_v01_anim";
 
         /// <summary>
@@ -719,7 +722,9 @@ namespace FishingSim.Game
                 // four bones a vertex whatever the quality level (High keeps two, and the cloth then bends at the
                 // joints unlike the body under it)
                 r.quality = SkinQuality.Bone4;
-                if (r.gameObject.name.StartsWith("Body"))
+                // the skin under the sleeves: only a body with its clothes apart (the Meshy body is one surface: its
+                // arms' vertices are the sleeves themselves)
+                if (r.gameObject.name.StartsWith("Body") && ModelLibrary.Find(body.transform, "Shirt") != null)
                     HideUnderSleeves(r);
                 bool lod = r.gameObject.name.Contains("_LOD");
                 if (firstPerson && lod)
@@ -742,7 +747,7 @@ namespace FishingSim.Game
         private static readonly HashSet<Mesh> Tangented = new();
 
         /// <summary>The meshes on the head (hidden with it in first person).</summary>
-        private static readonly string[] HeadParts = { "Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue", "Hat" };
+        private static readonly string[] HeadParts = { "Hair", "Brows", "Lashes", "Eyes", "Cornea", "Teeth", "Tongue", "Hat", "HeadMeshy" };
 
         private readonly List<Renderer> _headParts = new();
 
@@ -1125,7 +1130,7 @@ namespace FishingSim.Game
                 "eyes" => "FS/Eye",
                 "cornea" => "FS/Cornea",
                 "hair" or "brows" or "lashes" => "FS/Hair",
-                "shirt" or "trousers" or "vest" or "hat" => "FS/Cloth",
+                "shirt" or "trousers" or "vest" or "hat" or "meshy" => "FS/Cloth",
                 _ => "FS/LitTex",
             };
             var s = Shader.Find(shader);
@@ -1194,7 +1199,9 @@ namespace FishingSim.Game
                     // the weave: the shirt plain, the trousers a twill, the vest canvas, the hat a felt (no weave)
                     m.SetFloat("_Weave", slot switch { "trousers" => 1f, "vest" => 2f, _ => 0f });
                     m.SetFloat("_Threads", slot switch { "vest" => 520f, "hat" => 1400f, _ => 900f });
-                    m.SetFloat("_Detail", slot == "hat" ? 0.25f : 1f);
+                    // the Meshy body's clothes carry their weave in the picture: no procedural threads on top (FS/Cloth
+                    // only for its first-person near cut)
+                    m.SetFloat("_Detail", slot switch { "hat" => 0.25f, "meshy" => 0f, _ => 1f });
                     m.SetFloat("_Sheen", slot == "vest" ? 0.05f : 0.08f);
                     m.SetFloat("_Smooth", Mathf.Clamp01(1f - rough) * 0.9f);
                     m.SetFloat("_BumpScale", 1f);
@@ -2147,7 +2154,12 @@ namespace FishingSim.Game
                         Go(Pose.Hold, 0.2f);
                     break;
                 case RodState.Waiting or RodState.Nibble or RodState.Bite:
-                    if (_lastState == RodState.Flying && entered && !rod.Reeling)
+                    // (meshy cast v07) the rig landed during the follow-through: it finishes, then the bail closes
+                    // (EvaluateCast); cutting into it cross-faded the rod 10 cm / 22 deg in 0.2 s
+                    if (_pose == Pose.Cast && _castStage == CastStage.Follow && !rod.Reeling)
+                    {
+                    }
+                    else if (_lastState == RodState.Flying && entered && !rod.Reeling)
                         Go(Pose.BailCloseCrank, 0.2f);
                     else if (rod.Reeling)
                         Go(Pose.Reel, 0.2f);
@@ -3425,7 +3437,10 @@ namespace FishingSim.Game
                     _castU += dt * _castSpeed;
                     break;
                 case CastStage.Follow:
-                    _castU += dt;
+                    // (meshy cast v07) after the release the clip's rate eases from the swing's speed-up back to 1x over
+                    // FollowEase s instead of dropping there in one frame
+                    _followT += dt;
+                    _castU += dt * Mathf.Lerp(_castSpeed, 1f, Mathf.SmoothStep(0f, 1f, _followT / FollowEase));
                     break;
             }
             float Time(ClipInfo? c)
@@ -3442,8 +3457,11 @@ namespace FishingSim.Game
             }
             if (_castStage == CastStage.Swing && p70 != null && Time(p70) >= (p70.Release > 0f ? p70.Release : 1.24f))
             {
+                // (the stroke's overshoot past the release carries on: a reset to 0 stepped the clip back a frame)
+                float over = Time(p70) - (p70.Release > 0f ? p70.Release : 1.24f);
                 _castStage = CastStage.Follow;
-                _castU = 0f;
+                _castU = Mathf.Max(0f, over);
+                _followT = 0f;
             }
             Set(0, p35, Time(p35), w35);
             Set(1, p70, Time(p70), w70);
@@ -3451,8 +3469,14 @@ namespace FishingSim.Game
             _curN = 3;
             // the follow-through ends in the hold (the angler) or the bail's closing (Follow does it from the rod)
             if (_castStage == CastStage.Follow && p70 != null && Time(p70) >= p70.Length - 0.05f)
-                Go(Auto ? Pose.BailCloseCrank : Pose.Hold, 0.3f);
+                Go(Auto || (Rod != null && Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite && !Rod.Reeling)
+                    ? Pose.BailCloseCrank : Pose.Hold, 0.2f);
         }
+
+        /// <summary>(meshy cast v07) Seconds after the release over which the cast clip's rate eases back to its own.</summary>
+        private const float FollowEase = 0.3f;
+
+        private float _followT;
 
         /// <summary>
         /// The reel clip's time: where its knob stands where the game's knob stands (the same angle about the crank's

@@ -48,11 +48,30 @@ float3 fc_toWorld(float3 nTS, float3 normalWS, float3 tangentWS, float3 bitangen
 // micro-normal in metres (TEXCOORD_1 from angler_import.py: _PoreScale pores a metre, ~1.1 mm apart at 900), fading
 // out once a pore is under a pixel; without that set none (atlas UVs gave every part of the body another pore size:
 // big bumps on the hands). The sheen breaks into oilier and drier patches a few centimetres across.
+// First person: the angler's own surfaces nearer the camera than this are not drawn (Player.NearCut; 0 in third person)
+float _FSNearCut;
+// (0.22.9) and between _FSNearCut and _FSNearCut + _FSNearFade they dissolve (a dither in 2.5 mm world cells): an arm swinging
+// past the eyes in the cast was cut hard into a torn sleeve across the view
+float _FSNearFade;
+
+void FSNearClip(float3 posRWS, float fade)
+{
+    if (_FSNearCut <= 0.0)
+        return;
+    float t = saturate((length(posRWS) - _FSNearCut) / max(fade, 1e-4));
+    // 0.8 mm world cells, re-rolled every frame (TAA averages the dither into a see-through fade, not a speckle)
+    float3 cell = floor(GetAbsolutePositionWS(posRWS) * 1250.0) + (_FrameCount % 8) * 17.0;
+    float n = frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+    clip(t - n * 0.999 - 0.0005);
+}
+
 void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 bitangentWS, float4 uv0, float4 uv1,
     UnityTexture2D mainTex, float4 tint, UnityTexture2D bumpMap, float bumpScale, UnityTexture2D mrMap, float useMR,
     float smooth, float pores, float poreScale, float thicknessIn,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion, out float thickness, out float subsurfaceMask)
 {
+    // (0.22.9) the Meshy body is one surface: its neck and collar skin lie by the first-person camera too
+    FSNearClip(posRWS, 0.08);   // the hands: a short dissolve only (12-20 cm: the left hand by the chin at the top of the stroke; a wider one speckled them)
     float4 c = FSSample(mainTex, uv0.xy) * tint;
     baseColour = c.rgb;
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
@@ -93,7 +112,6 @@ void FSSkinFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 b
 float _FSTemporalAA;
 // first person (Player, 0.22.6): the clothes within this of the camera are not drawn (m; 0 in third person): walking and
 // running the vest's and the collar's inside came into the picture (the user's play test of 0.22.5)
-float _FSNearCut;
 
 // Cut-out strands lit by HDRP's Hair (Kajiya-Kay on cards): the strand runs along the card's U or V (_StrandAxis), a
 // darker root (the alpha's soft edge), the albedo's own normal map where it has one. Both highlights take the hair's own
@@ -239,7 +257,7 @@ void FSClothFrag_float(float3 posRWS, float3 normalWS, float3 tangentWS, float3 
     UnityTexture2D detailMap, float detailTile,
     out float3 baseColour, out float3 normal, out float smoothness, out float occlusion)
 {
-    clip(length(posRWS) - _FSNearCut);
+    FSNearClip(posRWS, _FSNearFade);
     float4 c = FSSample(mainTex, uv0.xy) * tint;
     float3 tn = FSUnpackNormal(FSSample(bumpMap, uv0.xy));
     tn.xy *= bumpScale;
