@@ -466,10 +466,16 @@ namespace FishingSim.Game
                 return;
             _allRenderers ??= GetComponentsInChildren<Renderer>(true);
             bool own = camera == _viewCamera || (AlsoOwnCamera != null && camera == AlsoOwnCamera);
+            // (0.22.13) in first person the lake's mirror leaves the world's body and its rod out: from a mirror camera
+            // under the bank the rod stood up the middle of the water as a wide pale wedge (the user's screenshot)
+            bool mirrorOff = this == PlayerWorld && camera.cameraType == CameraType.Reflection
+                && PlayerFirst != null && PlayerFirst.isActiveAndEnabled && !PlayerFirst.ViewThird;
             foreach (var r in _allRenderers)
             {
                 if (r == null)
                     continue;
+                if (this == PlayerWorld)
+                    r.forceRenderingOff = mirrorOff;
                 if (FirstPerson)
                 {
                     r.enabled = own && !_lodOff.Contains(r);
@@ -2131,7 +2137,13 @@ namespace FishingSim.Game
                     // release and the cast plays whole (the user's play test of 0.22.5: odd moves broke it off)
                     if (rod.Aiming)
                     {
-                        if (_pose != Pose.Hold)
+                        // (0.22.13, the user: the charge goes with the power bar) the rod goes back as the bar fills
+                        if (Fishing.CoreAnimations)
+                        {
+                            if (_pose != Pose.Cast)
+                                Go(Pose.Cast, 0.12f);
+                        }
+                        else if (_pose != Pose.Hold)
                             Go(Pose.Hold, 0.2f);
                     }
                     else if (rod.Swinging)
@@ -2202,6 +2214,11 @@ namespace FishingSim.Game
             _lastDrag = rod.DragSetting;
             _lastState = s;
         }
+
+        /// <summary>(0.22.13) first person: the full power bar takes the clip's way back only this far (further, Meshy's
+        /// left forearm crossed the eyes and filled a third of the view while the full charge was held).</summary>
+        public static readonly float FpChargeReach = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_FP_CHARGE"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var reach) ? reach : 0.5f;
 
         private static bool IsOneShot(Pose p) => p is Pose.BailCloseCrank or Pose.Strike or Pose.Land or Pose.DragTighten or Pose.DragLoosen or Pose.CastPrep;
 
@@ -3448,7 +3465,9 @@ namespace FishingSim.Game
             {
                 case CastStage.Charge:
                     // back to the top in half a second (the game's rod goes back as the power builds)
-                    _castU = Mathf.Min(1f, _castU + dt / 0.5f);
+                    _castU = Fishing.CoreAnimations && Rod != null && Rod.State == RodState.Charging && Rod.Aiming
+                        ? Mathf.MoveTowards(_castU, Rod.CastPower * (FirstPerson ? FpChargeReach : 1f), dt / 0.15f)     // with the power bar (eased a little)
+                        : Mathf.Min(1f, _castU + dt / 0.5f);
                     break;
                 case CastStage.Swing:
                     _castU += dt * _castSpeed;
