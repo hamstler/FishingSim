@@ -1126,7 +1126,7 @@ namespace FishingSim.Game
                 if (src.HasProperty(n)) { cutoff = src.GetFloat(n); break; }
             string shader = slot switch
             {
-                "skin" => "FS/Skin",
+                "skin" or "skin_hands" => "FS/Skin",   // skin_hands: the V0.3 hands grafted onto the Meshy body (own pictures)
                 "eyes" => "FS/Eye",
                 "cornea" => "FS/Cornea",
                 "hair" or "brows" or "lashes" => "FS/Hair",
@@ -1954,8 +1954,8 @@ namespace FishingSim.Game
         {
             SkinnedMeshRenderer? body = null;
             foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                if (r.gameObject.name == "Body")
-                    body = r;
+                if (r.gameObject.name == "Hands" || r.gameObject.name == "Body" && body == null)
+                    body = r;   // Hands: the V0.3 hands grafted onto the Meshy body carry the hands' vertices
             var hand = ModelLibrary.Find(_model, "hand_r");
             var middle1 = ModelLibrary.Find(_model, "middle_01_r");
             var middle2 = ModelLibrary.Find(_model, "middle_02_r");
@@ -2447,7 +2447,7 @@ namespace FishingSim.Game
         {
             if (_stretchBody == null)
                 foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    if (r.gameObject.name == "Body")
+                    if (r.gameObject.name == "Hands" || r.gameObject.name == "Body" && _stretchBody == null)
                         _stretchBody = r;
             var body = _stretchBody;
             if (body == null || body.sharedMesh == null || !body.sharedMesh.isReadable)
