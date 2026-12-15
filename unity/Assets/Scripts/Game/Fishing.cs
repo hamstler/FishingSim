@@ -572,6 +572,11 @@ namespace FishingSim.Game
         /// <summary>Seconds of holding the button to a full cast (Godot: 1.2).</summary>
         public const float ChargeSeconds = 1.2f;
 
+        /// <summary>(0.22.12, the user) only the core of the angler's animation: the cast goes the moment the button is
+        /// let go (no waiting for the left hand to open the bail: the bail flips open by itself), and the bail-closing
+        /// crank and the drag-knob poses are not played.</summary>
+        public const bool CoreAnimations = true;
+
         private const float CastBack = 135f;   // from the flat rest up past the upright to behind the head (under 180: the release swings it back over the top, not under)
         // from the flat rest up towards the right shoulder, but kept in front of the eyes: version 0.22 took them 46 cm back,
         // behind the camera, and at a full charge the hands and the reel left the frame with the rod (the user's play
@@ -2099,7 +2104,7 @@ namespace FishingSim.Game
                         {
                             _releasedFor += dt;
                             _prepSeen |= HandsPreparing;
-                            if (!HandsDriven || _prepSeen && !HandsPreparing || _releasedFor >= HandsWaitMax)
+                            if (CoreAnimations || !HandsDriven || _prepSeen && !HandsPreparing || _releasedFor >= HandsWaitMax)
                                 _swing = 0f;
                         }
                     }
@@ -3442,7 +3447,7 @@ namespace FishingSim.Game
             // charge while the hand still held the knob), at the latest when the stroke starts
             if (State != RodState.Charging)
                 _fingerOnBail = false;
-            bool open = State == RodState.Charging && (BailTouched || _fingerOnBail || !HandsDriven || _swing >= 0f) || State == RodState.Flying || _bailManual;
+            bool open = State == RodState.Charging && (CoreAnimations && _released || BailTouched || _fingerOnBail || !HandsDriven || _swing >= 0f) || State == RodState.Flying || _bailManual;
             // opened by the finger (about a third of a second), snapped shut by the crank's turn or after the cast
             SetBail(Mathf.MoveTowards(_bailOpen, open ? 1f : 0f, dt * (open ? (_bailManual ? 3.2f : 7f) : 9f)));
             // the drag knob: its full range is 3 turns (angler_anim_v05.json reel.drag_turns_full), tightened clockwise seen from the front

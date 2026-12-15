@@ -394,9 +394,12 @@ namespace FishingSim.Game
         public static readonly float NearFade = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NEAR_FADE"),
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fade) ? fade : 0.06f;
 
+        /// <summary>Set by the angler's motion: the cast is on (the near dissolve is used only then).</summary>
+        public static bool NearCutNow;
+
         private void Apply()
         {
-            Shader.SetGlobalFloat("_FSNearCut", ThirdPerson ? 0f : NearCut);
+            Shader.SetGlobalFloat("_FSNearCut", ThirdPerson || !NearCutNow ? 0f : NearCut);
             Shader.SetGlobalFloat("_FSNearFade", NearFade);
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             Camera.transform.localRotation = Quaternion.Euler(Pitch, 0f, 0f);

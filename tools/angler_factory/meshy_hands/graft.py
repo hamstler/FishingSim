@@ -27,7 +27,8 @@ for i,n in enumerate(n5):
     R[i]=B5[i]@np.diag([s,s,s,1])@np.linalg.inv(B3[i])
 def side_frame(Jf,s):
     h=Jf('hand_'+s); a=Jf('middle_01_'+s)-h; return h,a/np.linalg.norm(a)
-BACK=0.03   # metres of wrist under the cuff
+FIT_IN=False   # (0.22.12, the user's photo of a wrist: the forearm keeps its own shape, the sleeve is widened round it)
+BACK=0.08   # metres of wrist under the cuff (0.22.12: 8 cm, v05's own pale faceted forearm skin under the cuff is dropped as far)
 def acc(G,ai): return G.view(ai)
 new_meshes={}
 for lvl,name in enumerate(['Body','Body_LOD1','Body_LOD2']):
@@ -72,27 +73,85 @@ for lvl,name in enumerate(['Body','Body_LOD1','Body_LOD2']):
         b_=((th+np.pi)/(2*np.pi)*NB).astype(int)%NB; t_=np.clip(np.searchsorted(tb,t)-1,0,len(tb)-2)
         want=inner[b_,t_]-0.0015
         k=np.clip((0.006-t)/0.014,0,1); k=k*k*(3-2*k)
-        want=np.minimum(want,r+0.007)   # a loose fold of the cuff is not followed further than 7 mm out
+        want=np.minimum(want,r+0.002)   # never pushed out more than 2 mm (pushed 7 mm the wrist skin stretched pale; the two-sided sleeve hides the rest)
         newr=r+(want-r)*k
         ok=sel&~np.isnan(want)
         if MEASURE: print(name,s,'cuff inner r %.1f..%.1f mm, graft wrist r %.1f..%.1f -> %.1f..%.1f mm, moved %d'%(np.nanmin(inner)*1000,np.nanmax(inner)*1000,r[ok&(t<-0.004)].min()*1000,r[ok&(t<-0.004)].max()*1000,newr[ok&(t<-0.004)].min()*1000,newr[ok&(t<-0.004)].max()*1000,ok.sum()))
-        Pn[ok]=h+np.outer(t[ok],a)+dv[ok]/r[ok,None]*newr[ok,None]
+        if FIT_IN: Pn[ok]=h+np.outer(t[ok],a)+dv[ok]/r[ok,None]*newr[ok,None]
     new_meshes[name]=dict(P=Pn.astype(np.float32),N=Nn.astype(np.float32),UV=UV[used].copy(),UV1=UV1[used].copy(),
         J=np.array([[n5.index(n3[j]) for j in row] for row in J[used]],np.uint16),W=W[used].copy(),I=remap[tri].astype(np.uint32))
     if MEASURE: print(name,'graft verts',len(used),'tris',len(tri))
 # drop v05's own hands (the skin primitive's triangles from the wrist on)
+_sm=[m for m in g5.materials if m.name=='meshy'][0]; _im=g5.images[g5.textures[_sm.pbrMetallicRoughness.baseColorTexture.index].source]; _bv=g5.bufferViews[_im.bufferView]
+SHIRT=np.asarray(Image.open(io.BytesIO(bytes(G5.blob[(_bv.byteOffset or 0):(_bv.byteOffset or 0)+_bv.byteLength]))).convert('RGB'),np.float64)
+# a quiet patch of the shirt's dark check: 32 px blocks, dark red, the least varied
+_bs=32; _h,_w=SHIRT.shape[0]//_bs,SHIRT.shape[1]//_bs; _blk=SHIRT[:_h*_bs,:_w*_bs].reshape(_h,_bs,_w,_bs,3)
+_mu=_blk.mean((1,3)); _sd=_blk.std((1,3)).mean(-1)
+_ok=(_mu[...,0]>45)&(_mu[...,0]<110)&(_mu[...,1]<_mu[...,0]*0.6)&(_mu[...,2]<_mu[...,0]*0.6)
+_sd=np.where(_ok,_sd,1e9); _by,_bx=np.unravel_index(np.argmin(_sd),_sd.shape)
+DARK_UV=np.array([(_bx+0.5)*_bs/SHIRT.shape[1],(_by+0.5)*_bs/SHIRT.shape[0]],np.float32)
+print('dark check texel',np.round(_mu[_by,_bx]),'uv',DARK_UV)
 for name in ['Body','Body_LOD1','Body_LOD2']:
     m5=g5.meshes[[m.name for m in g5.meshes].index(name)]
     for p in m5.primitives:
         P5=acc(G5,p.attributes.POSITION); I=G5.view(p.indices).reshape(-1,3); bad=np.zeros(len(I),bool)
+        if g5.materials[p.material].name=='meshy':
+            # (0.22.12) Meshy fused the forearm into the shirt: the cuff's rim and the stub inside it are shirt triangles
+            # painted skin (a pale faceted band between the grafted wrist and the plaid); those within 6 cm of the hand
+            UV5=acc(G5,p.attributes.TEXCOORD_0); uv=UV5[I].mean(1)
+            c=SHIRT[np.clip((uv[:,1]%1)*SHIRT.shape[0],0,SHIRT.shape[0]-1).astype(int),np.clip((uv[:,0]%1)*SHIRT.shape[1],0,SHIRT.shape[1]-1).astype(int)]
+            r_,g_,b_=c.T; sk=(r_>150)&(r_-b_>35)&(r_-b_<110)&(g_>b_)&(r_-g_>15)
+            for s in 'rl':
+                h,a=side_frame(J5,s); t=(P5-h)@a
+                near=(t>-0.06)&(np.linalg.norm(P5-h,axis=1)<0.25)
+                bad|=near[I].all(1)&sk
+            # recoloured, not dropped (dropped, the cuff tore open): their corners read the shirt's dark check instead
+            if MEASURE: print(name,'skin-painted shirt triangles recoloured',bad.sum())
+            # only corners no plaid triangle shares (a shared corner smeared the whole atlas across the plaid's triangles)
+            only=np.setdiff1d(np.unique(I[bad]),np.unique(I[~bad]))
+            if MEASURE: print('  corners recoloured',len(only),'of',len(np.unique(I[bad])))
+            if not MEASURE: UV5[only]=DARK_UV
+            continue
         if g5.materials[p.material].name!='skin': continue
         for s in 'rl':
             h,a=side_frame(J5,s); t=(P5-h)@a; r=np.linalg.norm((P5-h)-np.outer(t,a),axis=1)
-            hv=(t>-0.03)&(r<0.09)&(np.linalg.norm(P5-h,axis=1)<0.3)
+            hv=(t>-0.12)&(r<0.09)&(np.linalg.norm(P5-h,axis=1)<0.3)
             bad|=hv[I].all(1)
         if MEASURE: print(name,'v05 hand triangles dropped',bad.sum())
         T=I.copy(); T[bad]=T[bad][:,:1]
         if not MEASURE: G5.view(p.indices)[:]=T.reshape(-1)
+# (0.22.12) the cuff widened round the natural forearm: Meshy's sleeve is 18-26 mm inside at the cuff, a real forearm
+# 25-35 mm, so the forearm squeezed into it read as a thin stalk under a big wrist; every shirt vertex within 10 cm of
+# the hand that lies inside the grafted forearm (per angle round the arm and depth) plus 3 mm goes out to it
+for name in ['Body','Body_LOD1','Body_LOD2']:
+    m5=g5.meshes[[m.name for m in g5.meshes].index(name)]; Pg=new_meshes[name]['P'].astype(np.float64)
+    for p in m5.primitives:
+        if g5.materials[p.material].name!='meshy': continue
+        P5=acc(G5,p.attributes.POSITION); moved=0; most=0.0
+        for s in 'rl':
+            h,a=side_frame(J5,s); u=np.cross(a,[0,1,0]); u/=np.linalg.norm(u); w=np.cross(a,u)
+            NB=24; tb=np.linspace(-0.10,0.012,15)
+            tg=(Pg-h)@a; dg=Pg-h-np.outer(tg,a); rg=np.linalg.norm(dg,axis=1); thg=np.arctan2(dg@w,dg@u)
+            sg=(tg>-0.10)&(tg<0.012)&(np.linalg.norm(Pg-h,axis=1)<0.3)
+            R_=np.full((NB,len(tb)-1),np.nan)
+            bi=((thg[sg]+np.pi)/(2*np.pi)*NB).astype(int)%NB; ti=np.clip(np.searchsorted(tb,tg[sg])-1,0,len(tb)-2)
+            for b_,t_,r_ in zip(bi,ti,rg[sg]):
+                if np.isnan(R_[b_,t_]) or r_>R_[b_,t_]: R_[b_,t_]=r_
+            for k in range(R_.shape[1]):
+                col=R_[:,k]
+                if np.isnan(col).all(): continue
+                good=~np.isnan(col); idx=np.arange(NB); R_[:,k]=np.interp(idx,idx[good],col[good],period=NB)
+            t=(P5-h)@a; dv=P5-h-np.outer(t,a); r=np.linalg.norm(dv,axis=1); th=np.arctan2(dv@w,dv@u)
+            sel=(t>-0.10)&(t<0.012)&(r<0.09)&(r>1e-4)&(np.linalg.norm(P5-h,axis=1)<0.3)
+            b_=((th+np.pi)/(2*np.pi)*NB).astype(int)%NB; t_=np.clip(np.searchsorted(tb,t)-1,0,len(tb)-2)
+            need=R_[b_,t_]+0.003
+            ease=np.clip((t+0.10)/0.02,0,1)          # the last 2 cm deep in the sleeve blend back
+            newr=np.where(r<need,r+(need-r)*ease,r)
+            ok=sel&~np.isnan(need)&(newr>r)
+            moved+=ok.sum(); most=max(most,float((newr-r)[ok].max()) if ok.any() else 0.0)
+            if not MEASURE: P5[ok]=(h+np.outer(t[ok],a)+dv[ok]/r[ok,None]*newr[ok,None]).astype(P5.dtype)
+        acc_=g5.accessors[p.attributes.POSITION]; acc_.min=[float(x) for x in P5.min(0)]; acc_.max=[float(x) for x in P5.max(0)]
+        print(name,'sleeve vertices widened round the forearm',moved,'at most %.1f mm'%(most*1000))
 # skin colour: v05's hand texels vs V0.3's
 def img_of(G,tex):
     im=G.g.images[G.g.textures[tex].source]; bv=G.g.bufferViews[im.bufferView]

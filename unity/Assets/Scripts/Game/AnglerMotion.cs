@@ -1202,6 +1202,10 @@ namespace FishingSim.Game
                     // the Meshy body's clothes carry their weave in the picture: no procedural threads on top (FS/Cloth
                     // only for its first-person near cut)
                     m.SetFloat("_Detail", slot switch { "hat" => 0.25f, "meshy" => 0f, _ => 1f });
+                    // (0.22.12) the Meshy clothes are a single open shell: drawn from both sides, a look into the cuff
+                    // meets the sleeve's inside instead of the ground behind it (the user saw a gap at the wrist)
+                    if (slot == "meshy")
+                        m.SetFloat("_Cull", 0f);
                     m.SetFloat("_Sheen", slot == "vest" ? 0.05f : 0.08f);
                     m.SetFloat("_Smooth", Mathf.Clamp01(1f - rough) * 0.9f);
                     m.SetFloat("_BumpScale", 1f);
@@ -2113,6 +2117,8 @@ namespace FishingSim.Game
         {
             var s = rod.State;
             bool entered = s != _lastState;
+            // (0.22.12) the near dissolve only while the arm swings past the eyes: in the hold it speckled the cuff
+            Player.NearCutNow = s is RodState.Charging or RodState.Flying;
             _power = Mathf.Clamp01(Mathf.Max(rod.CastPower, 0.35f));
             switch (s)
             {
@@ -2135,6 +2141,8 @@ namespace FishingSim.Game
                         if (_castStage == CastStage.Charge)
                             Swing();
                     }
+                    else if (Fishing.CoreAnimations && _pose != Pose.Cast)
+                        Go(Pose.Cast, 0.08f);
                     else if (entered || _pose is not (Pose.Cast or Pose.CastPrep))
                         Go(Pose.CastPrep, 0.15f);
                     else if (_pose == Pose.CastPrep && Clip("cast_prep") is { } prep && _prepClip >= prep.Length - 0.05f)
@@ -2160,7 +2168,7 @@ namespace FishingSim.Game
                     {
                     }
                     else if (_lastState == RodState.Flying && entered && !rod.Reeling)
-                        Go(Pose.BailCloseCrank, 0.2f);
+                        Go(Fishing.CoreAnimations ? Pose.Hold : Pose.BailCloseCrank, 0.2f);
                     else if (rod.Reeling)
                         Go(Pose.Reel, 0.2f);
                     else if (!IsOneShot(_pose) || OneShotDone(ClipOf(_pose), 0.15f))
@@ -2188,7 +2196,7 @@ namespace FishingSim.Game
                     break;
             }
             // the drag knob turned with the wheel while the hands are free
-            if (_lastDrag >= 0f && Mathf.Abs(rod.DragSetting - _lastDrag) > 0.001f && !rod.Reeling
+            if (!Fishing.CoreAnimations && _lastDrag >= 0f && Mathf.Abs(rod.DragSetting - _lastDrag) > 0.001f && !rod.Reeling
                 && s is RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite && !IsOneShot(_pose))
                 Go(rod.DragSetting > _lastDrag ? Pose.DragTighten : Pose.DragLoosen, 0.2f);
             _lastDrag = rod.DragSetting;
