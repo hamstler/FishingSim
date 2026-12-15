@@ -2991,6 +2991,10 @@ namespace FishingSim.Game
         /// against the body: the index meets the bail, the left hand works the butt as a lever through the stroke) from
         /// the preparation until the bail is shut again, only so far that the reel stays in the picture.
         /// </summary>
+        /// <summary>The first person's camera stays put through the cast (the user, 0.22.11): no look down at the reel, and the
+        /// rod and hands follow the clip's frame whole even when the reel or a hand leaves the picture.</summary>
+        public const bool StaticCastCamera = true;
+
         private void FirstPersonCast()
         {
             if (!FirstPerson || Rod == null || _camera == null)
@@ -2999,7 +3003,9 @@ namespace FishingSim.Game
             _player ??= _camera.GetComponentInParent<Player>();
             // (through the whole preparation, back as the stroke starts: ended at the bail's opening the picture's limit
             // pulled the rod half out of the clip's frame and the left hand lost the butt, leftcast r24)
-            bool glance = Settings.ReelGlance && _pose == Pose.CastPrep && Rod.State == RodState.Charging && !Rod.Swinging;
+            // (0.22.11, the user: "the camera must be static in the casts, the hand may leave the frame": no glance and
+            // the clip's frame of rod and hands taken whole, see StaticCastCamera)
+            bool glance = !StaticCastCamera && Settings.ReelGlance && _pose == Pose.CastPrep && Rod.State == RodState.Charging && !Rod.Swinging;
             _glance = Mathf.MoveTowards(_glance, glance ? 1f : 0f, dt / GlanceEase);
             // the glance deepened as far as the right wrist needs to stay in the picture (view3 r43: at a full charge the
             // clip's frame holds it just under the bottom edge; lowering the rod's frame instead took the left hand's way
@@ -3023,7 +3029,10 @@ namespace FishingSim.Game
             // the reel kept in the picture (r22: the clip holds it at the waist, 30 cm under the first person's view, and
             // both hands left the frame): the largest weight with the crank's knob inside, found by halving (each try sets
             // the rod at once)
-            if (cw > 0f && !ReelInView())
+            // (with the static camera the hands may leave the picture through the preparation and the stroke; once the line
+            // flies the rod is brought back so the reel shows while the bail is shut and the line taken up)
+            bool limit = !StaticCastCamera || Rod.State == RodState.Flying || _pose == Pose.BailCloseCrank || Rod.State is RodState.Waiting;
+            if (cw > 0f && limit && !ReelInView())
             {
                 float lo = 0f, hi = cw;
                 for (int i = 0; i < 6; i++)

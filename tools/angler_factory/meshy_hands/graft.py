@@ -47,17 +47,36 @@ for lvl,name in enumerate(['Body','Body_LOD1','Body_LOD2']):
     M=np.einsum('vk,vkij->vij',W[used].astype(np.float64),R[J[used]])
     Pn=np.einsum('vij,vj->vi',M[:,:3,:3],P[used])+M[:,:3,3]
     Nn=np.einsum('vij,vj->vi',M[:,:3,:3],N[used]); Nn/=np.linalg.norm(Nn,axis=1,keepdims=True)
-    # inside the v05 cuff: the wrist pulled in to 85 % of the sleeve's inner radius where it would poke out
-    m5=g5.meshes[[m.name for m in g5.meshes].index(name)]; pm=m5.primitives[0]; P5=acc(G5,pm.attributes.POSITION)
+    # under the v05 cuff the wrist hugs the sleeve all round (0.22.11, the user: a see-through gap between the wrist and
+    # the cuff; pulled in to 85 % of the sleeve's narrowest radius it left 4 mm open where the cuff is wider): each
+    # vertex's radius set to the sleeve's own inner radius at its angle and depth less 1.5 mm, eased to its own above the cuff
+    m5=g5.meshes[[m.name for m in g5.meshes].index(name)]
+    P5=np.concatenate([acc(G5,p.attributes.POSITION) for p in m5.primitives if g5.materials[p.material].name=='meshy'])
     for s in 'rl':
-        h,a=side_frame(J5,s); t=(Pn-h)@a; rv=(Pn-h)-np.outer(t,a); r=np.linalg.norm(rv,axis=1)
-        sel=(np.linalg.norm(Pn-h,axis=1)<0.3)&(t<0.0)
-        t5=(P5-h)@a; r5=np.linalg.norm((P5-h)-np.outer(t5,a),axis=1); ring=(t5>-0.04)&(t5<0.0)&(r5<0.09)&(np.linalg.norm(P5-h,axis=1)<0.3)
-        if ring.any():
-            inner=np.percentile(r5[ring],5)
-            over=sel&(r>0.85*inner)
-            if MEASURE: print(name,s,'sleeve inner r %.1f mm, graft wrist r max %.1f mm, pulled %d'%(inner*1000,r[sel].max()*1000 if sel.any() else 0,over.sum()))
-            Pn[over]=h+np.outer(t[over],a)+rv[over]/r[over,None]*0.85*inner
+        h,a=side_frame(J5,s); u=np.cross(a,[0,1,0]); u/=np.linalg.norm(u); w=np.cross(a,u)
+        t5=(P5-h)@a; d5=P5-h-np.outer(t5,a); r5=np.linalg.norm(d5,axis=1); th5=np.arctan2(d5@w,d5@u)
+        ring=(t5>-0.06)&(t5<0.004)&(r5<0.09)&(np.linalg.norm(P5-h,axis=1)<0.3)
+        NB=24; tb=np.linspace(-0.06,0.004,9); inner=np.full((NB,len(tb)-1),np.nan)
+        bi=((th5[ring]+np.pi)/(2*np.pi)*NB).astype(int)%NB; ti=np.clip(np.searchsorted(tb,t5[ring])-1,0,len(tb)-2)
+        for b_,t_,r_ in zip(bi,ti,r5[ring]):
+            if np.isnan(inner[b_,t_]) or r_<inner[b_,t_]: inner[b_,t_]=r_
+        for k in range(inner.shape[1]):   # empty bins: the neighbours' value round the ring, then the next depth's
+            col=inner[:,k]
+            if np.isnan(col).all(): continue
+            good=~np.isnan(col); idx=np.arange(NB)
+            inner[:,k]=np.interp(idx,idx[good],col[good],period=NB)
+        for k in range(inner.shape[1]-2,-1,-1):
+            if np.isnan(inner[:,k]).all(): inner[:,k]=inner[:,k+1]
+        t=(Pn-h)@a; dv=Pn-h-np.outer(t,a); r=np.linalg.norm(dv,axis=1); th=np.arctan2(dv@w,dv@u)
+        sel=(np.linalg.norm(Pn-h,axis=1)<0.3)&(t<0.006)&(r>1e-4)
+        b_=((th+np.pi)/(2*np.pi)*NB).astype(int)%NB; t_=np.clip(np.searchsorted(tb,t)-1,0,len(tb)-2)
+        want=inner[b_,t_]-0.0015
+        k=np.clip((0.006-t)/0.014,0,1); k=k*k*(3-2*k)
+        want=np.minimum(want,r+0.007)   # a loose fold of the cuff is not followed further than 7 mm out
+        newr=r+(want-r)*k
+        ok=sel&~np.isnan(want)
+        if MEASURE: print(name,s,'cuff inner r %.1f..%.1f mm, graft wrist r %.1f..%.1f -> %.1f..%.1f mm, moved %d'%(np.nanmin(inner)*1000,np.nanmax(inner)*1000,r[ok&(t<-0.004)].min()*1000,r[ok&(t<-0.004)].max()*1000,newr[ok&(t<-0.004)].min()*1000,newr[ok&(t<-0.004)].max()*1000,ok.sum()))
+        Pn[ok]=h+np.outer(t[ok],a)+dv[ok]/r[ok,None]*newr[ok,None]
     new_meshes[name]=dict(P=Pn.astype(np.float32),N=Nn.astype(np.float32),UV=UV[used].copy(),UV1=UV1[used].copy(),
         J=np.array([[n5.index(n3[j]) for j in row] for row in J[used]],np.uint16),W=W[used].copy(),I=remap[tri].astype(np.uint32))
     if MEASURE: print(name,'graft verts',len(used),'tris',len(tri))

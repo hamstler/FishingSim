@@ -389,9 +389,10 @@ namespace FishingSim.Game
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cut) ? cut : 0.12f;
 
         /// <summary>First person: beyond <see cref="NearCut"/> the angler's own surfaces dissolve over this many metres (0.22.9:
-        /// the Meshy body's arm swung past the eyes in the cast and the hard cut tore the sleeve across the view).</summary>
+        /// the Meshy body's arm swung past the eyes in the cast and the hard cut tore the sleeve across the view; 0.22.11:
+        /// 28 cm speckled the cuff in the steady hold, the user saw a gap at the wrist: 6 cm).</summary>
         public static readonly float NearFade = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NEAR_FADE"),
-            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fade) ? fade : 0.28f;
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fade) ? fade : 0.06f;
 
         private void Apply()
         {
