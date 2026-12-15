@@ -2220,6 +2220,25 @@ namespace FishingSim.Game
         public static readonly float FpChargeReach = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_FP_CHARGE"),
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var reach) ? reach : 0.5f;
 
+        private float _leftTuck;
+
+        /// <summary>(0.22.13, the user: "the left hand hides in the cast, we cast with the right alone") first person:
+        /// from the charge until the line has flown the left arm hangs down by the body, out of the picture, and comes
+        /// back to the rod in an eighth of a second once the rig is out.</summary>
+        private void TuckLeftArm()
+        {
+            bool tuck = FirstPerson && Fishing.CoreAnimations && !ViewThird && Rod != null && Rod.State is RodState.Charging or RodState.Flying;
+            _leftTuck = Mathf.MoveTowards(_leftTuck, tuck ? 1f : 0f, Time.deltaTime / 0.12f);
+            if (_leftTuck <= 0f || _left == null)
+                return;
+            float w = Mathf.SmoothStep(0f, 1f, _leftTuck);
+            var down = (Vector3.down - transform.right * 0.18f + transform.forward * 0.04f).normalized;
+            var u = _left.Lower.position - _left.Upper.position;
+            _left.Upper.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(u, down), w) * _left.Upper.rotation;
+            var l = _left.Hand.position - _left.Lower.position;
+            _left.Lower.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(l, down), w) * _left.Lower.rotation;
+        }
+
         private static bool IsOneShot(Pose p) => p is Pose.BailCloseCrank or Pose.Strike or Pose.Land or Pose.DragTighten or Pose.DragLoosen or Pose.CastPrep;
 
         private static string ClipOf(Pose p) => p switch
@@ -4063,6 +4082,7 @@ namespace FishingSim.Game
                 _rightOnGrip = Rod.GripRight.InverseTransformPoint(_right.Hand.position);
                 _rightOnGripKnown = true;
             }
+            TuckLeftArm();
             Trace();
             if (Time.unscaledTime >= _logAt && SmokeLog)
             {
