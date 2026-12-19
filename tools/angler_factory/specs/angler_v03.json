@@ -77,16 +77,16 @@
      ]
     },
     "sclera": [
-     170,
-     156,
-     144
+     198,
+     186,
+     174
     ],
     "vessels": 30,
     "ao_strength": 0.85,
     "iris_status": "(W) the final look: a darker hazel iris with a stronger limbal ring and an off-white sclera (the lighter amber read as glowing in daylight renders)",
     "tear_line": {
      "enabled": true,
-     "width_mm": 0.55,
+     "width_mm": 0.6,
      "pull_mm": 0.25,
      "sag": 0.3,
      "bins": 28
@@ -100,7 +100,8 @@
     "converge_m": 1.2,
     "converge_status": "(W) both gazes on one point 1.2 m straight ahead: parallel gazes read as a squint in close portraits (the user: 'niech nie mają zeza')",
     "aperture_pitch": 1.0,
-    "aperture_status": "(W) the gaze pitched onto the middle of the lids' opening (it lies a few mm below the fitted ball's axis: the iris sat high under the upper lid)"
+    "aperture_status": "(W) the gaze pitched onto the middle of the lids' opening (it lies a few mm below the fitted ball's axis: the iris sat high under the upper lid)",
+    "sclera_status": "(W) face stage: the sclera off-white (170/156/144 read grey and glassy in the game)"
    },
    "procedural_status": "(W) eyes.py: MakeHuman's fitted low-poly eye gives only the place and the size; the ball (iris set 0.45 mm back under a 3.4 mm anterior chamber), the clear cornea (radius 7.8 mm, IOR 1.376, KHR_materials_transmission) and the painted hazel iris and sclera are built here; anatomy from textbook averages, colours chosen, not measured"
   },
@@ -180,7 +181,12 @@
     },
     "normal": "hair/short02/short02_normal.png",
     "alpha": "mask",
-    "roughness": 0.45
+    "roughness": 0.45,
+    "render": {
+     "smooth": 0.34,
+     "aniso": 0.5,
+     "note": "stage 0 review: dark hair read blue in the game (the dielectric sheen mirrored the sky over a dark brown albedo): duller, wider highlight"
+    }
    },
    "procedural": "hair",
    "hair": {
@@ -518,7 +524,7 @@
      0.68
     ],
     "blotch": 0.5,
-    "capillaries": 0.3,
+    "capillaries": 0.5,
     "lips": 0.8,
     "lips_colour": [
      0.86,
@@ -526,12 +532,21 @@
      0.6
     ],
     "spots": 1.0,
-    "veins": 0.35,
-    "red": 0.5,
+    "veins": 0.0,
+    "red": 1.1,
     "mottle": 0.22,
     "fine_mottle": 0.25,
     "pore_dark": 0.16,
-    "cavity_dark": 0.3
+    "cavity_dark": 0.3,
+    "grade": {
+     "median_srgb": [
+      0.7,
+      0.505,
+      0.405
+     ],
+     "note": "face stage: warmer, living skin (atlas R/G ~1.38); the game read v16 pale and waxy at R/G 1.33"
+    },
+    "beard_shadow": 0.85
    },
    "pores": {
     "head_depth_mm": 0.08,
@@ -554,14 +569,17 @@
    },
    "normal_strength": 2.0,
    "roughness": {
-    "face": 0.48,
-    "hand": 0.48,
-    "t_zone": 0.4,
-    "lips": 0.3,
-    "pore": 0.14,
-    "cavity": 0.1,
+    "face": 0.55,
+    "hand": 0.55,
+    "t_zone": 0.36,
+    "lips": 0.38,
+    "pore": 0.12,
+    "cavity": 0.06,
     "noise": 0.08,
-    "micro": 0.06
+    "micro": 0.1,
+    "body": 0.6,
+    "note": "face stage: oily T-zone (0.36), matt cheeks (0.63), wide pore/micro variation",
+    "cheek": 0.63
    },
    "wrinkles": {
     "forehead_m": 0.00012,
@@ -573,6 +591,34 @@
     "knuckle_m": 8e-05,
     "lips_m": 4e-05,
     "crows_reach_m": 0.02
+   },
+   "thickness": {
+    "body": 0.2,
+    "head": 0.22,
+    "hand": 0.4,
+    "finger": 0.85,
+    "forehead": 0.08,
+    "cheek": 0.25,
+    "nose": 0.6,
+    "lips": 0.5,
+    "lids": 0.6,
+    "ear": 0.55,
+    "note": "face stage: the ear at 0.55 (1.0 glowed orange through in the game's sun)"
+   },
+   "stubble": {
+    "density": 1.0,
+    "length_mm": 1.4,
+    "note": "face stage: a visible day-old stubble on the jaw"
+   },
+   "lids": {
+    "margin_roughness": 0.22,
+    "caruncle_srgb": [
+     205,
+     128,
+     124
+    ],
+    "caruncle": 0.7,
+    "note": "face stage: the lower lid's wet margin and the pink caruncle at the inner corner"
    }
   },
   "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here",
@@ -800,5 +846,12 @@
  ],
  "final_smooth_status": "(W) 2026-12-13, QA on the game's 15 fishing clips: 0.61-0.90 % of the triangles stretched in every clip (limit 0.5 %), even in hold_idle: the boots' toes and ankles (130 of the 267: the item's smooth_weights was overwritten by the steps after it), the shirt over the upper arms, the crotch and the throat under the chin as the head looks down at the reel. The last smoothing before the weights are written (weight_fit refits the inner layers after it): 0.17-0.45 % in every clip",
  "weight_fit_cut_status": "(W) 2026-12-13: the trousers too (under the shirt, the vest and the boots: their smoothing above moved them); and what no weights keep under the shirt (its triangle at the front of the shoulder folds over itself when the arm reaches forward in the casts and land_hand: 4-9 mm whatever the skin's weights) is cut out of the skin, away from the shirt's open edges (5 cm: collar, cuffs, armholes); see_qa finds no hole",
- "weight_fit_passes_status": "(W) 2026-12-13: a second pass from the first one's weights held the collar's skin (vertex 5098, 2.8 mm in Walk_Carry_Loop) that the first could not: villager cloth_qa PASS"
+ "weight_fit_passes_status": "(W) 2026-12-13: a second pass from the first one's weights held the collar's skin (vertex 5098, 2.8 mm in Walk_Carry_Loop) that the first could not: villager cloth_qa PASS",
+ "hands": {
+  "note": "realism stage 1 (hands.py): subdivided and sculpted hands; defaults = a working man's hands",
+  "colour": {
+   "vein": 0.55,
+   "knuckle": 0.4
+  }
+ }
 }

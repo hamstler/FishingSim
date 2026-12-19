@@ -554,6 +554,7 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     wneck = W[:, cols_of(ctx, ("neck",))].sum(1)
     whead = W[:, cols_of(ctx, ("head",))].sum(1)
     whand = W[:, cols_of(ctx, HAND_BONES)].sum(1)
+    wfing = W[:, cols_of(ctx, ("thumb",) + FINGERS)].sum(1)
     UVn = np.asarray(VT_new, np.float64)[tt]
     e1, e2 = P[tv[:, 1]] - P[tv[:, 0]], P[tv[:, 2]] - P[tv[:, 0]]
     t1, t2 = UVn[:, 1] - UVn[:, 0], UVn[:, 2] - UVn[:, 0]
@@ -561,20 +562,22 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     dt = np.where(np.abs(dt) < 1e-14, 1e-14, dt)
     su = np.linalg.norm((e1 * t2[:, 1:2] - e2 * t1[:, 1:2]) / dt[:, None], axis=1)
     sv = np.linalg.norm((e2 * t1[:, 0:1] - e1 * t2[:, 0:1]) / dt[:, None], axis=1)
-    A = np.zeros((len(tv), 3, 13), np.float32)
+    A = np.zeros((len(tv), 3, 14), np.float32)
     A[..., 0:2] = np.asarray(VT_old, np.float64)[tt]
     A[..., 2:5] = P[tv]
     A[..., 5:8] = Nv[tv]
     A[..., 8], A[..., 9], A[..., 10] = whead[tv], wneck[tv], whand[tv]
     A[..., 11], A[..., 12] = su[:, None], sv[:, None]
+    A[..., 13] = wfing[tv]
     img, mask = uv_raster(size, UVn, A)
     pix = np.flatnonzero(mask)
-    X = img.reshape(-1, 13)[pix].astype(np.float64)
+    X = img.reshape(-1, 14)[pix].astype(np.float64)
     del img
     uvo, Pt, Nt = X[:, 0:2], X[:, 2:5], X[:, 5:8]
     Nt /= np.maximum(np.linalg.norm(Nt, axis=1), 1e-12)[:, None]
     wh, wn, wd = X[:, 8], X[:, 9], X[:, 10]
     SU, SV = np.maximum(X[:, 11], 1e-6), np.maximum(X[:, 12], 1e-6)
+    wf = np.clip(X[:, 13], 0, 1)
     mpp = np.sqrt(SU * SV) / size                                     # metres per texel
     del X
     n = len(pix)
@@ -697,6 +700,20 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     for e in (lm["eye_l"], lm["eye_r"]):
         lids = np.maximum(lids, smooth_mask(np.hypot((qx - e[0]) / 1.25, qy - e[1] + 0.001), 0.012, 0.017) * front)
     put(lids, 2.0, 0.08, 0.008)
+    # face stage: the lids' margins (the skin hugging the eyeball: within 2.5 mm of its sphere), the lower one wet with
+    # the tear film; the caruncle in the inner corner (towards the nose, at the eye's height)
+    m_margin_lo, m_car = np.zeros(n), np.zeros(n)
+    er_ = lm["eye_radius"]
+    for e in (lm["eye_l"], lm["eye_r"]):
+        d3 = np.linalg.norm(q - e, axis=1) - er_
+        # only the rim itself: hugging the ball within ~1 mm and facing up (the lid's outer skin faces forward and
+        # down; within 2.8 mm the first build glossed it into droplets under the lashes)
+        hug = smooth_mask(d3, 0.0006, 0.0014) * front * smooth_mask(-(Nt @ R[1]), -0.6, -0.25)
+        m_margin_lo = np.maximum(m_margin_lo, hug * smooth_mask(qy - e[1] + 0.002, -0.004, 0.0) * (qz > e[2]))
+        inner = np.abs(qx) < np.abs(e[0]) - er_ * 0.55
+        m_car = np.maximum(m_car, smooth_mask(d3, 0.0015, 0.0035) * smooth_mask(np.abs(qy - e[1] + 0.001), 0.002, 0.0045)
+                           * inner * smooth_mask(np.abs(qx) - (np.abs(e[0]) - er_ * 0.75), 0.0, 0.004) * front)
+    rep["lid_margin_texels"], rep["caruncle_texels"] = int((m_margin_lo > 0.5).sum()), int((m_car > 0.5).sum())
     Hp, Cp = np.zeros(n, np.float32), np.zeros(n, np.float32)
     on = band(ra / 1000, mpp) > 0                                     # only where a pore is bigger than ~0.6 texel
     Hp[on], Cp[on] = pores(Pt[on], Nt[on], sp[on] / 1000, ra[on] / 1000, de[on] / 1000, mpp[on])
@@ -966,6 +983,11 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         col *= tint(m_lips * cz["lips"], cz.get("lips_colour", (0.86, 0.6, 0.58)))
         col *= tint(meet * 0.6, (0.55, 0.4, 0.4))
     # freckles, sun spots and a few moles on the exposed skin: spots in random 3D cells, seen where the surface passes
+    lz_ = det.get("lids", {})
+    if lz_.get("caruncle", 0.0) > 0:
+        car_c = to_lin(np.asarray(lz_.get("caruncle_srgb", (205, 128, 124)), np.float64)[None])[0]
+        ca_ = (m_car * lz_["caruncle"])[:, None]
+        col = col * (1 - ca_) + car_c[None] * ca_
     if cz.get("spots", 0.0) > 0:
         for cell, rmin, rmax, keep, dark, seed in ((0.006, 0.00025, 0.0007, 0.55, (0.86, 0.76, 0.68), 81),
                                                    (0.02, 0.0006, 0.0013, 0.12, (0.6, 0.45, 0.38), 83)):
@@ -981,11 +1003,43 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         th = np.abs(fbm(Pt * np.array([1.0, 0.35, 1.0]), 0.03, 91) - 0.5)
         vn = np.clip(1 - th / 0.05, 0, 1) ** 1.5
         col *= tint(vn * np.clip(wd * 1.5 - 0.5, 0, 1) * cz["veins"], (0.88, 0.9, 0.98))
+    # realism stage 1: the hands' sculpted veins and nails (hands.py, the same fields as the geometry) in colour
+    hz_ = opt.get("hands")
+    hx = None
+    if hz_:
+        import hands as hd_
+        from body import bind_joints
+        hx = hd_.features(Pt, Nt, bind_joints(ctx), hz_)
+        hc = hz_.get("colour", {})
+        col *= tint(hx["vein"] * hc.get("vein", 0.55), hc.get("vein_colour", (0.80, 0.85, 0.96)))
+        col *= tint(hx["knuckle"] * hc.get("knuckle", 0.25), (0.96, 0.86, 0.84))
+        bed = to_lin(np.asarray(hc.get("nail_bed_srgb", (214, 160, 150)), np.float64)[None])[0]
+        lun_c = to_lin(np.asarray(hc.get("lunula_srgb", (232, 205, 196)), np.float64)[None])[0]
+        tip_c = to_lin(np.asarray(hc.get("free_edge_srgb", (236, 228, 214)), np.float64)[None])[0]
+        nl_ = hx["nail"][:, None] * hc.get("nail", 0.7)
+        col = col * (1 - nl_) + bed[None] * nl_
+        lu_ = (hx["lunula"] * hc.get("lunula", 0.35))[:, None]
+        col = col * (1 - lu_) + lun_c[None] * lu_
+        fe_ = (hx["free_edge"] * hc.get("free_edge", 0.5))[:, None]
+        col = col * (1 - fe_) + tip_c[None] * fe_
+        col *= tint(hx["cuticle"] * hc.get("cuticle", 0.5), (0.84, 0.68, 0.66))
+        rep["hands"] = {"vein_texels": int((hx["vein"] > 0.5).sum()), "nail_texels": int((hx["nail"] > 0.5).sum())}
     for e in (lm["eye_l"], lm["eye_r"]):
         de_ = np.hypot((qx - e[0]) / 1.4, (qy - e[1] + lm["eye_radius"] * 0.9))
         col *= tint(smooth_mask(de_, 0.004, 0.012) * front * cz.get("under_eye", 0.5), (0.9, 0.85, 0.88))
     col *= tint(m_beard * cz.get("beard_shadow", 0.7), (0.78, 0.79, 0.85))
     col *= (1 - cz.get("pore_dark", 0.04) * Cp)[:, None] * (1 - cz.get("cavity_dark", 0.15) * cavity)[:, None]
+    # calibration (stage 0 of the realism pass): the bare skin's median (face, neck, hands; lips and stubble left
+    # out) brought to a measured fair-skin albedo in sRGB, per channel in linear light (spec colour.grade)
+    gz = cz.get("grade")
+    if gz:
+        sel = (exposed > 0.5) & (m_lips < 0.2) & (m_beard < 0.3)
+        if sel.sum() > 1000:
+            med = np.median(col[sel], 0)
+            gain = to_lin(np.asarray(gz["median_srgb"], np.float64)[None] * 255)[0] / np.maximum(med, 1e-6)
+            col = col * gain[None]
+            rep["grade"] = {"median_srgb_before": np.round(to_srgb8(med[None])[0] / 255, 3).tolist(),
+                            "gain_linear": np.round(gain, 3).tolist()}
     hair = np.asarray(st.get("colour", (0.035, 0.026, 0.02)))
     col = col * (1 - cov[:, None]) + hair * cov[:, None]
     lin = lambda c_: (np.asarray(c_, np.float64) / 255) ** 2.2
@@ -1004,6 +1058,8 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
     rough += np.clip(wd, 0, 1) * (rz.get("hand", 0.5) - rough)
     tz = np.clip(m_fore * 0.8 + m_nose, 0, 1)
     rough += tz * (rz.get("t_zone", 0.4) - rough)
+    if "cheek" in rz:
+        rough += m_cheek * (1 - tz) * (rz["cheek"] - rough)
     rough += m_lips * (rz.get("lips", 0.33) - rough)
     rough += (0.5 * m_beard + 0.5 * cov) * (rz.get("stubble", 0.65) - rough)
     rough += np.clip(m_scalp + m_brow, 0, 1) * (rz.get("hair", 0.6) - rough)
@@ -1013,6 +1069,11 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         rough += rz["noise"] * 2 * (fbm(Pt, 0.004, 131) - 0.5)
     if rz.get("micro", 0.0) > 0 and mc.get("depth_mm", 0.0) > 0:
         rough -= rz["micro"] * np.clip(Hm / (mc["depth_mm"] / 1000 * 0.5), -1, 1)
+    if hx is not None:
+        rough += hx["nail"] * (rz.get("nail", 0.3) - rough)
+    lz_ = det.get("lids", {})
+    if "margin_roughness" in lz_:
+        rough += np.clip(m_margin_lo + m_car, 0, 1) * (lz_["margin_roughness"] - rough)
     rough = np.clip(rough, 0.05, 1)
 
     def picture(vals):
@@ -1022,9 +1083,24 @@ def bake(ctx, P, VT_old, VT_new, opt, assets, lm, out_tex):
         return out.reshape(size, size, -1)[iy, ix]
 
     a8 = to_srgb8(picture(col))
-    mr = np.zeros((n, 3))
+    # thickness for the game's subsurface scattering (spec detail.thickness, 0 thick .. 1 thin, light passes): ears,
+    # the nose's wings, the fingers and the lids glow through, the forehead and cheeks over bone barely; written
+    # into the alpha of the metal-roughness picture (glTF readers ignore it)
+    tk = det.get("thickness")
+    mr = np.zeros((n, 4 if tk else 3))
     mr[:, 0] = 1 - 0.6 * cavity
     mr[:, 1] = rough
+    if tk:
+        th = np.full(n, tk.get("body", 0.2))
+        for m_, v_ in ((np.clip(wh + wn, 0, 1), tk.get("head", 0.25)), (np.clip(wd, 0, 1), tk.get("hand", 0.4)),
+                       (wf, tk.get("finger", 0.85)), (m_fore, tk.get("forehead", 0.1)), (m_cheek, tk.get("cheek", 0.25)),
+                       (m_nose, tk.get("nose", 0.6)), (m_lips, tk.get("lips", 0.5)), (lids, tk.get("lids", 0.6)),
+                       (smooth_mask(ears, 0.015, 0.035) * face, tk.get("ear", 1.0))):
+            th += np.clip(m_, 0, 1) * (v_ - th)
+        if hx is not None:
+            th += hx["nail"] * (tk.get("nail", 0.3) - th)
+        mr[:, 3] = np.clip(th, 0, 1)
+        rep["thickness_mean_face_hand"] = [round(float(th[face].mean()), 3), round(float(th[wd > 0.5].mean()), 3)]
     mr8 = np.clip(picture(mr) * 255 + 0.5, 0, 255).astype(np.uint8)
     import io
     outs = []

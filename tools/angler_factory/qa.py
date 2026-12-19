@@ -102,6 +102,14 @@ SKIP_MESHES = ("Brows", "Eyes", "Lashes", "Hair", "Head_Hood", "Teeth", "Tongue"
 def merged_mesh(model):
     """The skinned surfaces that make the figure (a villager: skin, outfit and shoes), joined into one."""
     ms = [m for m in model.meshes if not m["name"].startswith(SKIP_MESHES)]
+    # a game file holds its coarser levels too (Body_LOD1, ...): QA_LOD=n checks level n (a part without it keeps its
+    # full mesh), else the full meshes alone
+    lod = int(os.environ.get("QA_LOD", "0") or 0)
+    names = {m["name"] for m in ms}
+    ms = [m for m in ms if "_LOD" not in m["name"]]
+    if lod:
+        ms = [next((n for n in model.meshes if n["name"] == f"{m['name']}_LOD{lod}"), m)
+              if f"{m['name']}_LOD{lod}" in names else m for m in ms]
     out = {k: np.concatenate([m[k] for m in ms]) for k in ("P", "N", "J", "W")}
     off = np.cumsum([0] + [len(m["P"]) for m in ms])
     out["I"] = np.concatenate([m["I"] + o for m, o in zip(ms, off)])

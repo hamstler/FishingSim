@@ -31,11 +31,59 @@ SHOTS = [
     ("fight_3m", dict(clip="fight_pump", mark="pump", aim="body", yaw=-40, dist=3.0, up=0.15, fov=42)),
 ]
 
+# --set diag: the realism review (face, hands, cloth, tears at the joints, near and mid distance)
+DIAG = [
+    ("face_front", dict(clip="hold_idle", u=0.5, mark="", aim="head", yaw=12, dist=0.55, up=-0.02, fov=30)),
+    ("face_34", dict(aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+    ("face_side", dict(aim="head", yaw=85, dist=0.6, up=0.02, fov=30)),
+    ("hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35)),
+    ("hand_r_top", dict(aim="hand_r", yaw=20, dist=0.4, up=0.25, fov=35)),
+    ("chest", dict(aim="body", yaw=20, dist=1.0, up=0.3, fov=40)),
+    ("hold_3m", dict(aim="body", yaw=30, dist=3.0, up=0.15, fov=42)),
+    ("mid_7m", dict(aim="body", yaw=40, dist=7.0, up=0.3, fov=40)),
+    ("back_3m", dict(aim="body", yaw=200, dist=3.0, up=0.15, fov=42)),
+    ("hand_l_reel", dict(clip="reel_loop", mark="", u=0.25, aim="hand_l", yaw=-60, dist=0.38, up=0.1, fov=35)),
+    ("reel_1m", dict(aim="body", yaw=35, dist=1.2, up=0.1, fov=40)),
+    ("cast_back_armpit", dict(clip="cast_overhead_p70", mark="back", aim="body", yaw=110, dist=1.3, up=0.2, fov=42)),
+    ("cast_front", dict(aim="body", yaw=-30, dist=1.6, up=0.2, fov=42)),
+    ("fight_armpit", dict(clip="fight_pump", mark="pump", aim="body", yaw=90, dist=1.2, up=0.2, fov=42)),
+    ("fight_3m", dict(aim="body", yaw=-40, dist=3.0, up=0.15, fov=42)),
+]
+
+# --set s0: the realism stages' before/after (needs a build whose NpcLive reads "hour", "weather" and "female"): the same
+# shots at noon and in the golden hour under a clear sky, the man and the woman
+# golden hour 17.2: the game's sun sets at 18:00 (18.6 is dusk, 9 deg under the horizon: the frames came out white)
+_noon, _gold = dict(hour=12.0, weather="clear"), dict(hour=17.2, weather="clear")
+S0 = []
+for _who, _fem in (("man", False), ("woman", True)):
+    for _when, _t in (("noon", _noon), ("gold", _gold)):
+        S0 += [(f"{_who}_{_when}_face_front", dict(_t, female=_fem, clip="hold_idle", u=0.5, mark="", aim="head", yaw=12,
+                                                    dist=0.55, up=-0.02, fov=30)),
+               (f"{_who}_{_when}_face_34", dict(aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+               (f"{_who}_{_when}_hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35)),
+               (f"{_who}_{_when}_hand_r_top", dict(aim="hand_r", yaw=20, dist=0.4, up=0.25, fov=35)),
+               (f"{_who}_{_when}_chest", dict(aim="body", yaw=20, dist=1.0, up=0.3, fov=40)),
+               (f"{_who}_{_when}_hold_3m", dict(aim="body", yaw=30, dist=3.0, up=0.15, fov=42))]
+
+# --set face: the face stage's before/after: noon close-ups (face, eye, ear in the light, hands) and two evening shots
+# in the golden hour (17.2 h)
+FACE = []
+for _who, _fem in (("man", False), ("woman", True)):
+    FACE += [(f"{_who}_noon_face_front", dict(_noon, female=_fem, clip="hold_idle", u=0.5, mark="", aim="head", yaw=12,
+                                                dist=0.55, up=-0.02, fov=30)),
+             (f"{_who}_noon_face_34", dict(aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+             (f"{_who}_noon_eye", dict(aim="head", yaw=20, dist=0.36, up=-0.02, fov=22)),   # the head's aim point is ~2 cm over the eyes
+             (f"{_who}_noon_ear", dict(aim="head", yaw=95, dist=0.45, up=0.0, fov=28)),
+             (f"{_who}_noon_hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35)),
+             (f"{_who}_gold_face_34", dict(_gold, aim="head", yaw=45, dist=0.55, up=0.0, fov=30)),
+             (f"{_who}_gold_hand_r", dict(aim="hand_r", yaw=70, dist=0.38, up=0.08, fov=35))]
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--player", required=True)
-    ap.add_argument("--models", required=True, help="folder with the body files to put in (angler_v03.glb/.json, ...)")
+    ap.add_argument("--models", default="", help="folder with the body files to put in (angler_v03.glb/.json, ...); empty: the build's own")
+    ap.add_argument("--set", default="", help="diag: the realism review shots; s0: the realism stages' before/after (noon and golden hour, man and woman)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--body", default="", help="anglerka: the female body for every factory angler")
     ap.add_argument("--quality", default="4")
@@ -44,7 +92,8 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     dst = os.path.join(a.player, "FishingSim_Data", "StreamingAssets", "Models", "angler")
-    for f in sorted(os.listdir(a.models)):
+    shots = {"diag": DIAG, "s0": S0, "face": FACE}.get(a.set, SHOTS)
+    for f in (sorted(os.listdir(a.models)) if a.models else []):
         if f.endswith((".glb", ".json")):
             target = os.path.join(dst, f)
             if os.path.exists(target):
@@ -75,7 +124,7 @@ def main():
                 raise SystemExit(f"the game ended or timed out before the live review (see {log})")
             time.sleep(2)
         print("live review started after", int(time.time() - start), "s")
-        for k, (name, fields) in enumerate(SHOTS):
+        for k, (name, fields) in enumerate(shots):
             pic = os.path.join(out, f"npc_{k:03d}.png")
             with open(live, "w", encoding="utf-8") as f:
                 json.dump(fields, f)
