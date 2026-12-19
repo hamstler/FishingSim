@@ -151,7 +151,7 @@ def cluster(pos, tris, isl, cell):
     return cid, keep, t
 
 
-def simplify(attrs, tris, target):
+def simplify(attrs, tris, target, labels=None):
     """Vertex clustering to about <target> triangles, the UV islands kept apart (no smear across seams). Each cluster
     keeps the attributes of its member nearest the members' mean (valid skin weights, UVs of its own island)."""
     pos = attrs["POSITION"]
@@ -193,15 +193,20 @@ def simplify(attrs, tris, target):
             v = (nsum / np.maximum(np.linalg.norm(nsum, axis=1, keepdims=True), 1e-9)).astype(arr.dtype)
         out[name] = v
     t = cid[tris]
-    t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+    ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+    t = t[ok]
     _, uniq = np.unique(np.sort(t, axis=1), axis=0, return_index=True)
     t = t[np.sort(uniq)]
+    if labels is not None:
+        labels = np.asarray(labels)[ok][np.sort(uniq)]
     # drop the unused vertices
     used = np.unique(t)
     remap = -np.ones(k, dtype=np.int64)
     remap[used] = np.arange(len(used))
     for name in out:
         out[name] = out[name][used]
+    if labels is not None:
+        return out, remap[t], labels
     return out, remap[t]
 
 
@@ -241,33 +246,71 @@ def add_lods(js, binary):
     report = {0: {}, 1: {}, 2: {}}
     for ni, node in mesh_nodes:
         mesh = js["meshes"][node["mesh"]]
-        prim = mesh["primitives"][0]
-        tris = accessor(js, binary, prim["indices"]).reshape(-1, 3).astype(np.int64)
-        report[0][node["name"]] = len(tris)
-        attrs = {k: accessor(js, binary, v) for k, v in prim["attributes"].items()}
-        cards = js["materials"][prim["material"]].get("alphaMode") == "MASK" if "material" in prim else False
+        prims = list(mesh["primitives"])
+        report[0][node["name"]] = 0
+        per_level = {1: [], 2: []}
+        if len(prims) > 1 and len({json.dumps(p["attributes"], sort_keys=True) for p in prims}) == 1:
+            # several materials over one vertex set (the Meshy body, meshy_body.py: cloth and skin): simplified
+            # together, the coarse triangles split by material again over one new vertex set (glTFast keeps one
+            # renderer with sub-meshes only for primitives on the same accessors)
+            attrs = {k: accessor(js, binary, v) for k, v in prims[0]["attributes"].items()}
+            tl = [accessor(js, binary, p["indices"]).reshape(-1, 3).astype(np.int64) for p in prims]
+            tris = np.vstack(tl)
+            lab = np.concatenate([np.full(len(t), k) for k, t in enumerate(tl)])
+            report[0][node["name"]] = len(tris)
+            for level in (1, 2):
+                if node["name"] in LOD_DROP[level]:
+                    continue
+                out, t, tlab = simplify(attrs, tris, max(int(len(tris) * LOD_SHARE[level]), 60), labels=lab)
+                new_attrs = {}
+                for name, arr in out.items():
+                    src = js["accessors"][prims[0]["attributes"][name]]
+                    new_attrs[name] = w.acc(arr, src["componentType"], src["type"], 34962, minmax=name == "POSITION")
+                for k, p in enumerate(prims):
+                    sel = t[tlab == k]
+                    if len(sel):
+                        idx = w.acc(sel.reshape(-1, 1), 5125, "SCALAR", 34963)
+                        per_level[level].append(({"attributes": dict(new_attrs), "indices": idx,
+                                                  "material": p.get("material", 0), "mode": 4}, len(sel)))
+            prims = []
+        for prim in prims:
+            tris = accessor(js, binary, prim["indices"]).reshape(-1, 3).astype(np.int64)
+            report[0][node["name"]] += len(tris)
+            attrs = {k: accessor(js, binary, v) for k, v in prim["attributes"].items()}
+            used = np.unique(tris)
+            if len(prims) > 1:
+                remap = -np.ones(len(next(iter(attrs.values()))), dtype=np.int64)
+                remap[used] = np.arange(len(used))
+                attrs = {k: v[used] for k, v in attrs.items()}
+                tris = remap[tris]
+            cards = js["materials"][prim["material"]].get("alphaMode") == "MASK" if "material" in prim else False
+            for level in (1, 2):
+                if node["name"] in LOD_DROP[level]:
+                    continue
+                if cards:
+                    out, t, n_cards = thin_cards(attrs, tris, CARD_SHARE[level])
+                    print(f"  {node['name']} LOD{level}: {len(t)} of {len(tris)} triangles ({CARD_SHARE[level]:.0%} of {n_cards} cards)")
+                else:
+                    target = max(int(len(tris) * LOD_SHARE[level]), 60)
+                    out, t = simplify(attrs, tris, target)
+                new_attrs = {}
+                for name, arr in out.items():
+                    src = js["accessors"][prim["attributes"][name]]
+                    new_attrs[name] = w.acc(arr, src["componentType"], src["type"], 34962, minmax=name == "POSITION")
+                idx = w.acc(t.reshape(-1, 1), 5125, "SCALAR", 34963)
+                per_level[level].append(({"attributes": new_attrs, "indices": idx, "material": prim.get("material", 0), "mode": 4}, len(t)))
         for level in (1, 2):
-            if node["name"] in LOD_DROP[level]:
+            if not per_level[level]:
                 continue
-            if cards:
-                out, t, n_cards = thin_cards(attrs, tris, CARD_SHARE[level])
-                print(f"  {node['name']} LOD{level}: {len(t)} of {len(tris)} triangles ({CARD_SHARE[level]:.0%} of {n_cards} cards)")
-            else:
-                target = max(int(len(tris) * LOD_SHARE[level]), 60)
-                out, t = simplify(attrs, tris, target)
-            new_attrs = {}
-            for name, arr in out.items():
-                src = js["accessors"][prim["attributes"][name]]
-                new_attrs[name] = w.acc(arr, src["componentType"], src["type"], 34962, minmax=name == "POSITION")
-            idx = w.acc(t.reshape(-1, 1), 5125, "SCALAR", 34963)
+            t_count = sum(n for _, n in per_level[level])
             js["meshes"].append({"name": f"{mesh.get('name', node['name'])}_LOD{level}",
-                                 "primitives": [{"attributes": new_attrs, "indices": idx, "material": prim.get("material", 0), "mode": 4}]})
+                                 "primitives": [p for p, _ in per_level[level]]})
             nn = {"name": f"{node['name']}_LOD{level}", "mesh": len(js["meshes"]) - 1}
             if "skin" in node:
                 nn["skin"] = node["skin"]
             js["nodes"].append(nn)
             scene_root.setdefault("children", []).append(len(js["nodes"]) - 1)
-            report[level][node["name"]] = len(t)
+            report[level][node["name"]] = t_count
     return w, report
 
 
@@ -409,6 +452,15 @@ def metric_uv(js, binary):
             else:
                 continue
             att["TEXCOORD_1"] = w.acc(uv1.astype(np.float32), 5126, "VEC2", 34962)
+    # primitives over one vertex set (the Meshy body's cloth and skin) keep one attribute set: the skin's metres to all
+    for mesh in js["meshes"]:
+        with1 = [p for p in mesh["primitives"] if "TEXCOORD_1" in p["attributes"]]
+        for p in mesh["primitives"]:
+            if "TEXCOORD_1" not in p["attributes"]:
+                for q in with1:
+                    if q["attributes"]["POSITION"] == p["attributes"]["POSITION"]:
+                        p["attributes"]["TEXCOORD_1"] = q["attributes"]["TEXCOORD_1"]
+                        break
     if rep:
         print("metric TEXCOORD_1:", json.dumps(rep))
     return bytes(w.bin), rep

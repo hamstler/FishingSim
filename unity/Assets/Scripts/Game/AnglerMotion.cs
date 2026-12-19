@@ -3749,6 +3749,9 @@ namespace FishingSim.Game
             Set(2, p100, Time(p100), w100);
             _curN = 3;
             // the follow-through ends in the hold (the angler) or the bail's closing (Follow does it from the rod)
+            // (meshy cast v07: the clips end on bail_close_crank's first frame, so the player's angler closes the bail
+            // from the follow-through too when the rig is out, instead of a cross-fade into the hold and a second one
+            // into the bail's closing)
             if (_castStage == CastStage.Follow && p70 != null && Time(p70) >= p70.Length - 0.05f)
                 Go(Auto || (Rod != null && Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite && !Rod.Reeling)
                     ? Pose.BailCloseCrank : Pose.Hold, 0.2f);
