@@ -1,5 +1,10 @@
 # Zmiany
 
+## 0.23.1 (Unity 6 HDRP) · Fishfold
+- Płynniejszy tor uchwytu podczas naciągu i domknięte szwy rękawów w kamerze gracza.
+- Pionowe pole widzenia 78°, spokojniejsze rękawy i ograniczona widoczność lewego barku.
+- Napięta żyłka przechodzi przez ostatnią przelotkę i biegnie do ryby. Ugięcie zależy od naciągu, średnicy i długości odcinka. Przy luzie linka znów reaguje na wiatr, wodę i dno.
+
 ## 0.23.0 (Unity 6 HDRP) · Fishfold
 - Oburęczny rzut znad głowy w widoku gracza. Lewa dłoń przechodzi z korbki na dolnik i wraca po rzucie.
 - Szersze pionowe pole widzenia (82°) i niższy chwyt dolnika.

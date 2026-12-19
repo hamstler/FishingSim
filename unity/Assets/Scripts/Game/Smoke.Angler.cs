@@ -33,6 +33,10 @@ namespace FishingSim.Game
         // FISHSIM_FP_FILM=1 with the angler smoke: fixed-rate capture after IK and sleeve corrections.
         private IEnumerator FilmHands(AnglerMotion body)
         {
+            bool detail = Environment.GetEnvironmentVariable("FISHSIM_SLEEVE_4K") == "1";
+            RenderTexture? target = null;
+            var camera = Player.Camera;
+            var original = camera.targetTexture;
             int rate = Time.captureFramerate;
             Time.captureFramerate = 30;
             Rod.SmokeNoBites = true;
@@ -42,6 +46,14 @@ namespace FishingSim.Game
             GameRoot.HideHud = true;
             try
             {
+                if (detail)
+                {
+                    target = new RenderTexture(3840, 2160, 24, RenderTextureFormat.ARGB32);
+                    target.Create();
+                    camera.targetTexture = target;
+                }
+                int loaded = 0;
+                float maxMiss = 0f, maxBow = 0f, maxRoll = 0f;
                 for (int i = 0; i < 330; i++)
                 {
                     Rod.SmokeCharge = i >= 18 && i < 59;
@@ -54,14 +66,36 @@ namespace FishingSim.Game
                     var r = Player.Camera.WorldToViewportPoint(body.RightHandPoint ?? Vector3.zero);
                     Debug.Log($"FPFRAME {i} {Rod.State} L {l:F3} R {r:F3} wrist {body.WristLoad:F3} butt {body.ButtContact:F2} knob {body.LeftOnKnob} lift {Rod.ArmLiftShown:F1}");
                     peakWrist = Mathf.Max(peakWrist, body.WristLoad);
+                    maxRoll = Mathf.Max(maxRoll, body.SleeveStep);
+                    if (Rod.SmokeTaut)
+                    {
+                        loaded++;
+                        float miss = Rod.InRodGuideMissMm(null, ownView: true);
+                        maxMiss = Mathf.Max(maxMiss, miss < 0f ? float.PositiveInfinity : miss);
+                        maxBow = Mathf.Max(maxBow, Rod.SmokeLineBow() - Rod.SmokeSagLimit);
+                    }
                     held |= Rod.State == RodState.Charging && body.ButtContact >= .99f;
                     fought |= Rod.State == RodState.Fight && Rod.Lifting;
                     wound |= Rod.Reeling && body.LeftOnKnob;
-                    var image = ScreenCapture.CaptureScreenshotAsTexture();
+                    Texture2D image;
+                    if (target != null)
+                    {
+                        if (i is not (10 or 22 or 36 or 44 or 58 or 62 or 69 or 128 or 158 or 182 or 203 or 214 or 227 or 242 or 274 or 304)) continue;
+                        var previous = RenderTexture.active;
+                        RenderTexture.active = target;
+                        image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+                        image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                        image.Apply(false);
+                        RenderTexture.active = previous;
+                    }
+                    else image = ScreenCapture.CaptureScreenshotAsTexture();
                     if (image == null) { _partFailed = true; yield break; }
                     SaveFull(image, $"hands_{i:000}");
                     Destroy(image);
                 }
+                Debug.Log($"SMOKE line loaded {loaded}, guide miss {maxMiss:F3} mm, excess bow {maxBow * 1000f:F3} mm, sleeve step {maxRoll:F2} deg");
+                if (!(loaded > 0 && maxMiss <= 1f && maxBow <= .002f && maxRoll <= 2f))
+                    _partFailed = true;
                 if (!held || !wound || !fought || !(peakWrist <= .75f))
                 {
                     _partFailed = true;
@@ -70,6 +104,12 @@ namespace FishingSim.Game
             }
             finally
             {
+                if (target != null)
+                {
+                    camera.targetTexture = original;
+                    target.Release();
+                    Destroy(target);
+                }
                 Rod.SmokeCharge = Rod.SmokeLift = Rod.SmokeReel = Rod.SmokeNoBites = false;
                 GameRoot.HideHud = hide;
                 Time.captureFramerate = rate;

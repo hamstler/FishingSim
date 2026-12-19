@@ -461,7 +461,9 @@ namespace FishingSim.Game
         public Transform? Frame => _frame;
 
         /// <summary>Where the line leaves the rod (the bent tip the line physics and the float start from).</summary>
-        public Vector3? TipPoint => _tip != null ? _tip.position : null;
+        // The factory blank ends on its centreline, beside the actual tip ring.
+        private Vector3 LineExit => _modelGuides.Count > 0 ? _modelGuides[^1].position : _tip.position;
+        public Vector3? TipPoint => _tip != null ? LineExit : null;
 
         /// <summary>
         /// The line for a camera that sees another body hold this rod (the player's world body: its own rod where the clip
@@ -480,7 +482,7 @@ namespace FishingSim.Game
             var map = frame.localToWorldMatrix * _frame.worldToLocalMatrix;
             if (_line != null && _line.gameObject.activeSelf)
             {
-                _line.Warp(Matrix4x4.identity, t - _tip.position, true);
+                _line.Warp(Matrix4x4.identity, t - LineExit, true);
                 _line.ShowFor(false);
             }
             if (_inRodLine != null && _inRodLine.gameObject.activeSelf)
@@ -500,7 +502,7 @@ namespace FishingSim.Game
                     _inRodLine.WarpTo(_inRodTwin, n);
                 }
                 else
-                    _inRodLine.Warp(map, t - map.MultiplyPoint3x4(_tip.position), false);
+                    _inRodLine.Warp(map, t - map.MultiplyPoint3x4(LineExit), false);
                 _inRodLine.ShowFor(false);
             }
         }
@@ -515,17 +517,17 @@ namespace FishingSim.Game
         /// <summary>The smoke: the line inside the rod as the camera being drawn sees it, its greatest distance (mm) from
         /// that rod's guides (the game rod's own, or <paramref name="otherGuides"/> while another body's rod is shown);
         /// -1 without the line or guides.</summary>
-        public float InRodGuideMissMm(IReadOnlyList<Transform>? otherGuides)
+        public float InRodGuideMissMm(IReadOnlyList<Transform>? otherGuides, bool ownView = false)
         {
             if (_inRodLine == null || !_inRodLine.gameObject.activeSelf)
                 return -1f;
-            var rings = _inRodLine.TwinShown ? otherGuides : (_modelGuides.Count > 0 ? _modelGuides : _guides);
-            return rings is { Count: > 0 } ? _inRodLine.WorstMiss(rings) * 1000f : -1f;
+            var rings = !ownView && _inRodLine.TwinShown ? otherGuides : (_modelGuides.Count > 0 ? _modelGuides : _guides);
+            return rings is { Count: > 0 } ? _inRodLine.WorstMiss(rings, ownView) * 1000f : -1f;
         }
 
         /// <summary>Where <see cref="ShowLineFor"/> starts the line out of the tip for that body (the trace's T0).</summary>
         public Vector3? LineStartFor(Vector3 tip) => _line != null && _tip != null && _line.Count >= 2
-            ? _line.WarpedPoint(0, Matrix4x4.identity, tip - _tip.position, true) : null;
+            ? _line.WarpedPoint(0, Matrix4x4.identity, tip - LineExit, true) : null;
         public Transform? CrankPivot => _crank;
 
         /// <summary>Where the line now drawn for the camera being rendered starts, and whether it is the warped twin (null:
@@ -721,10 +723,14 @@ namespace FishingSim.Game
             {
                 // Over the casting shoulder. The lower hand travels away from the
                 // chest as the rod stands up, then pulls back as the top hand drives.
-                float back = Mathf.SmoothStep(0f, 1f, (-total - 14f) / 80f);
-                root += new Vector3(0f, -.035f, -.038f) * Mathf.SmoothStep(0f, 1f, -total / 15f);
-                root = Vector3.Lerp(root, restRoot + new Vector3(.045f, .185f, -.153f), back);
-                elbow = Vector3.Lerp(elbow, _armElbow + new Vector3(.08f, -.06f, -.06f), back);
+                // One continuous path instead of blending a rotating elbow arc
+                // with a second moving target at the wrist limit.
+                float u = Mathf.Clamp01(-total / 94f);
+                float back = u * (.75f + .25f * u * (3f - 2f * u));
+                float arc = 4f * back * (1f - back);
+                root = restRoot + new Vector3(.026f, .185f, -.136f) * back
+                    + new Vector3(-.012f, -.018f, -.009f) * arc;
+                elbow = _armElbow + new Vector3(.08f, -.06f, -.06f) * back;
             }
             _rodRoot.localPosition = root;
             _rodRoot.localRotation = Quaternion.AngleAxis(total, Vector3.right) * _frameTurn;
@@ -1720,7 +1726,7 @@ namespace FishingSim.Game
             foreach (var g in guides)
                 if (n < into.Length - 1)
                     into[n++] = g.position;
-            into[n++] = _tip.position;
+            if (_modelGuides.Count == 0) into[n++] = _tip.position;
             return n;
         }
 
@@ -3116,9 +3122,7 @@ namespace FishingSim.Game
                 _fish.rotation = Quaternion.Euler(0f, fight.Heading * Mathf.Rad2Deg, Mathf.Sin(Time.time * 9f) * 8f);
                 _fishPose?.Swim(dt, fight.Motion.Length(), fight.Stamina, fight.Bursting, _tip.position);
             }
-            if (Method == FishingMethod.Float)
-                PlaceFloatInFight(dt);
-            else
+            if (Method != FishingMethod.Float)
                 _bobber.position = Vector3.Lerp(_bobber.position, new Vector3(pos.x, surface, pos.z) + (_origin - pos).normalized * 0.4f, 1f - Mathf.Exp(-dt * 10f));
             _lineSlack = fight.LineSlack ? 0.6f : 0f;
             switch (outcome)
@@ -3216,12 +3220,13 @@ namespace FishingSim.Game
         private void PlaceFloatInFight(float dt)
         {
             var hook = HookPosition;
-            var tip = _tip.position;
+            var tip = LineExit;
             var toTip = tip - hook;
             float length = Mathf.Min(FloatDepth, toTip.magnitude * 0.9f);
             float rest = Waves.HeightAt(hook.x, hook.z, Time.time) - 0.08f;       // the eye of a float riding the water
             var eye = hook + toTip.normalized * length;
-            if (eye.y > rest)
+            bool taut = Fight is { } fight && UnderLoad(fight);
+            if (!taut && eye.y > rest)
             {
                 float dy = rest - hook.y;
                 var flat = Flat(toTip);
@@ -3229,7 +3234,7 @@ namespace FishingSim.Game
                 eye = new Vector3(hook.x, rest, hook.z) + dir * Mathf.Sqrt(Mathf.Max(length * length - dy * dy, 0f));
                 eye.y = Waves.HeightAt(eye.x, eye.z, Time.time) - 0.08f;
             }
-            _fightEye = _fightEyeLive ? Vector3.Lerp(_fightEye, eye, 1f - Mathf.Exp(-dt * 14f)) : eye;
+            _fightEye = !taut && _fightEyeLive ? Vector3.Lerp(_fightEye, eye, 1f - Mathf.Exp(-dt * 14f)) : eye;
             _fightEyeLive = true;
             var pull = (hook - _fightEye).normalized + (tip - _fightEye).normalized;
             var up = (Vector3.up * 0.6f - pull).normalized;
@@ -3728,6 +3733,12 @@ namespace FishingSim.Game
         private static Vector3 U(Compat.Vector3 v) => new(v.X, v.Y, v.Z);
         private Vector3 HookPosition => _fishPose != null ? _fishPose.EyePosition : _fish.position;
 
+        // Match FightModel's instantaneous slack test. LineSlack is delayed for the HUD.
+        private static bool UnderLoad(FightModel fight) =>
+            fight.LineOut - fight.Distance <= .3f && fight.Tension >= .06f * fight.PeakPull && fight.Tension > 0f;
+
+        internal bool SmokeTaut => State == RodState.Fight && !float.IsPositiveInfinity(_rope.LoadedSag);
+        internal float SmokeSagLimit => _rope.LoadedSag;
         internal float SmokeLineBow()
         {
             var a = _ropePts[0];
@@ -3745,7 +3756,10 @@ namespace FishingSim.Game
         /// </summary>
         private void UpdateLine(float dt)
         {
-            var a = _tip.position;
+            // After this frame's bend, before sampling either end of the line.
+            if (State == RodState.Fight && Method == FishingMethod.Float)
+                PlaceFloatInFight(dt);
+            var a = LineExit;
             var b = Method == FishingMethod.Float ? _bobber.TransformPoint(Vector3.down * .07f) : _bobber.position;
             bool drawing = Reeling && !_bailManual && State is RodState.Waiting or RodState.Nibble or RodState.Bite;
             _drawTight = Mathf.MoveTowards(_drawTight, drawing ? 1f : 0f, dt * (drawing ? 8f : 0.6f));
@@ -3758,12 +3772,12 @@ namespace FishingSim.Game
                 float span = Vector3.Distance(a, b);
                 float excess = Mathf.Max(0f, fight.LineOut - fight.Distance);
                 _lineLength = span + excess;
-                if (excess <= .3f && fight.Tension > .06f * fight.PeakPull)
+                if (UnderLoad(fight))
                 {
                     // Small-deflection sag wL²/(8T), with an effective wet line mass and tension expressed in kgf.
                     float diameter = (LineItem?.Diameter ?? .25f) * .001f;
                     float massPerMetre = Mathf.PI * diameter * diameter * .25f * 1150f;
-                    _rope.LoadedSag = Mathf.Max(.005f, massPerMetre * span * span / (8f * fight.Tension));
+                    _rope.LoadedSag = Mathf.Min(.015f * span, massPerMetre * span * span / (8f * fight.Tension));
                     _lineLength = span;
                 }
             }

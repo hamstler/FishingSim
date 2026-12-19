@@ -74,6 +74,27 @@ public sealed class LineRope
         if (!_started)
             Reset(tip, end);
         dt = Math.Clamp(dt, 1e-4f, MaxSubSteps * SubStep);
+        // Under load use the small-deflection cable solution. Project
+        // gravity perpendicular to the chord: no sideways sag vertically.
+        // Reset Verlet history so releasing the tension cannot kick the rope.
+        if (!float.IsPositiveInfinity(LoadedSag))
+        {
+            var chord = end - tip;
+            float square = chord.X * chord.X + chord.Y * chord.Y + chord.Z * chord.Z;
+            var down = new Vector3(0f, -1f, 0f);
+            var normal = square > 1e-10f ? down + chord * (chord.Y / square) : down;
+            for (int i = 1; i < Points - 1; i++)
+            {
+                float t = i / (float)(Points - 1);
+                var p = tip.Lerp(end, t) + normal * (4f * t * (1f - t) * LoadedSag);
+                if (BottomY != null) p.Y = MathF.Max(p.Y, BottomY(p.X, p.Z) + .01f);
+                _p[i] = _prev[i] = p;
+            }
+            _p[0] = _prev[0] = _lastTip = tip;
+            _p[Points - 1] = _prev[Points - 1] = _lastEnd = end;
+            _lastLength = Length;
+            return;
+        }
         // Reeled in since the last step: the line goes in through the tip ring, so it is taken from the rod's end of the
         // rope (the sag in the air rises, the line lying on the water slides towards the rod) and the end tackle stays
         // where it is until the slack is gone.
@@ -202,20 +223,7 @@ public sealed class LineRope
                 _p[i] = Contain(p, _bed[i], film);
             }
         }
-        if (float.IsPositiveInfinity(LoadedSag)) return;
-        for (int i = 1; i < Points - 1; i++)
-        {
-            float t = i / (float)(Points - 1);
-            var chord = tip.Lerp(end, t);
-            var offset = _p[i] - chord;
-            float limit = 4f * t * (1f - t) * LoadedSag;
-            float distance = offset.Length();
-            if (distance <= limit) continue;
-            var constrained = chord + offset * (limit / distance);
-            constrained.Y = MathF.Max(constrained.Y, _bed[i]);
-            _prev[i] += constrained - _p[i];
-            _p[i] = constrained;
-        }
+
     }
 
     /// <summary>How far a point in the air moves to its neighbours' middle per sub-step (the line's bending stiffness).</summary>

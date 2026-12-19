@@ -195,9 +195,9 @@ namespace FishingSim.Game
 
         /// <summary>The greatest distance (m) from any of <paramref name="rings"/> to the line the camera being drawn sees
         /// (the twin while it is shown): the line runs through every guide.</summary>
-        public float WorstMiss(IReadOnlyList<Transform> rings)
+        public float WorstMiss(IReadOnlyList<Transform> rings, bool ownView = false)
         {
-            var pts = _twinRenderer.enabled ? _warped : _pts;
+            var pts = !ownView && _twinRenderer.enabled ? _warped : _pts;
             int count = Mathf.Clamp(_count, 2, _capacity);
             float worst = 0f;
             foreach (var r in rings)

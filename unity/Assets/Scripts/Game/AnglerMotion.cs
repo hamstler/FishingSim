@@ -188,6 +188,63 @@ namespace FishingSim.Game
         private Transform _model = null!, _host = null!, _clipRod = null!, _clipCrank = null!, _neck = null!, _head = null!;
         private Transform? _clipKnobNode, _npcRod, _clipReel, _crankPart;
         private Arm? _right, _left;
+
+        // Carry the sleeve along the forearm without inheriting the clip's
+        // axial spin. The solved hand remains fixed on the handle or crank.
+        private struct SleeveFrame
+        {
+            private Quaternion _rest;
+            private Vector3 _axis;
+            private float _roll;
+
+            public float Place(Arm arm, Quaternion frame, float dt)
+            {
+                var inv = Quaternion.Inverse(frame);
+                var axis = inv * (arm.Hand.position - arm.Lower.position).normalized;
+                if (axis.sqrMagnitude < .99f) return 0f;
+                var raw = inv * arm.Lower.rotation;
+                if (_axis == Vector3.zero)
+                {
+                    _axis = axis;
+                    _rest = raw;
+                }
+                var neutral = Quaternion.FromToRotation(_axis, axis) * _rest;
+                var delta = raw * Quaternion.Inverse(neutral);
+                float turn = Vector3.Dot(new Vector3(delta.x, delta.y, delta.z), axis);
+                // Smooth periodic response, continuous across the +/-180 seam.
+                float want = 12f * (2f * turn * delta.w);
+                float before = _roll;
+                _roll = Mathf.MoveTowards(_roll, want, 55f * dt);
+                var hand = arm.Hand.rotation;
+                arm.Lower.rotation = frame * Quaternion.AngleAxis(_roll, axis) * neutral;
+                arm.Hand.rotation = hand;
+                return Mathf.Abs(_roll - before);
+            }
+        }
+        // Swivel about the shoulder-to-wrist axis only. Lower the elbow
+        // towards the bottom frustum plane without moving the crank grip.
+        private static void ClearViewElbow(Arm arm, Camera camera)
+        {
+            var view = camera.transform;
+            var normal = (view.up + view.forward * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f)).normalized;
+            var elbow = arm.Lower.position;
+            float depth = Vector3.Dot(elbow - view.position, normal);
+            if (depth <= -.105f) return;
+            var shoulder = arm.Upper.position;
+            var wrist = arm.Hand.position;
+            var axis = (wrist - shoulder).normalized;
+            var centre = shoulder + axis * Vector3.Dot(elbow - shoulder, axis);
+            var radial = elbow - centre;
+            var down = Vector3.ProjectOnPlane(-normal, axis);
+            if (down.sqrMagnitude < .0001f || radial.sqrMagnitude < .0001f) return;
+            float angle = Vector3.SignedAngle(radial, down, axis);
+            float weight = Mathf.SmoothStep(0f, 1f, (depth + .105f) / .085f);
+            var pole = centre + Quaternion.AngleAxis(Mathf.Clamp(angle, -24f, 24f) * weight, axis) * radial;
+            Reach(arm, wrist, arm.Hand.rotation, pole);
+        }
+
+        private SleeveFrame _leftSleeve, _rightSleeve;
+        internal float SleeveStep { get; private set; }
         private Camera? _camera;
         private readonly Dictionary<string, ClipInfo> _clips = new();
         private readonly List<ClipInfo> _all = new();
@@ -799,6 +856,71 @@ namespace FishingSim.Game
         // Classify once in bind space. Bending the elbow cannot change the mask.
         private static readonly Dictionary<Mesh, Mesh> ViewSleeves = new();
 
+        // UV islands split sleeve seams into slightly quantised vertices
+        // with different bone weights. Share positions and skinning only.
+        private static void StitchSleeves(Mesh mesh, Vector3[] vertices, Transform[] bones)
+        {
+            const float tolerance = .00016f;
+            var arm = new bool[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+                if (bones[i] != null)
+                    arm[i] = bones[i].name.StartsWith("upperarm_") || bones[i].name.StartsWith("lowerarm_");
+            var weights = mesh.boneWeights;
+            if (weights.Length != vertices.Length) return;
+            // On the separate skin under the shirt, mixed hand/forearm
+            // weights leave a rim poking through the cuff when the wrist bends.
+            // Taper it inside the cloth, leaving the exposed hand untouched.
+            if (mesh.name.Contains("_sleeved"))
+            {
+                var bind = mesh.bindposes;
+                foreach (string side in new[] { "l", "r" })
+                {
+                    int hand = System.Array.FindIndex(bones, b => b != null && b.name == "hand_" + side);
+                    int elbow = System.Array.FindIndex(bones, b => b != null && b.name == "lowerarm_" + side);
+                    if (hand < 0 || elbow < 0) continue;
+                    var wrist = bind[hand].inverse.MultiplyPoint3x4(Vector3.zero);
+                    var axis = (bind[elbow].inverse.MultiplyPoint3x4(Vector3.zero) - wrist).normalized;
+                    for (int i = 0; i < vertices.Length; i++)
+                    {
+                        var v = vertices[i] - wrist;
+                        float along = Vector3.Dot(v, axis);
+                        if (along <= .008f || along > .19f) continue;
+                        var radial = v - axis * along;
+                        if (radial.sqrMagnitude > .095f * .095f) continue;
+                        float taper = Mathf.SmoothStep(0f, .55f, (along - .008f) / .046f);
+                        vertices[i] -= radial * taper;
+                    }
+                }
+            }
+            var cells = new Dictionary<Vector3Int, int>(48000);
+            int joined = 0;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (!arm[weights[i].boneIndex0]) continue;
+                var p = vertices[i];
+                var cell = Vector3Int.FloorToInt(p / tolerance);
+                float best = tolerance * tolerance;
+                int match = -1;
+                for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    if (!cells.TryGetValue(cell + new Vector3Int(x, y, z), out int other)) continue;
+                    float distance = (vertices[other] - p).sqrMagnitude;
+                    if (distance >= best) continue;
+                    best = distance;
+                    match = other;
+                }
+                if (match < 0) { cells[cell] = i; continue; }
+                vertices[i] = vertices[match];
+                weights[i] = weights[match];
+                joined++;
+            }
+            mesh.vertices = vertices;
+            mesh.boneWeights = weights;
+            if (SmokeLog) Debug.Log($"ANGLER sleeve seams: {joined} vertices aligned");
+        }
+
         private static void HideViewShoulder(SkinnedMeshRenderer r)
         {
             var mesh = r.sharedMesh;
@@ -817,12 +939,13 @@ namespace FishingSim.Game
             int count = 0;
             for (int i = 0; i < vertices.Length; i++)
             {
-                if (bind.MultiplyPoint3x4(vertices[i]).sqrMagnitude > .105f * .105f) continue;
+                if (bind.MultiplyPoint3x4(vertices[i]).sqrMagnitude > .218f * .218f) continue;
                 hidden[i] = true;
                 count++;
             }
             if (count == 0) return;
             var copy = Instantiate(mesh);
+            StitchSleeves(copy, vertices, bones);
             for (int sub = 0; sub < copy.subMeshCount; sub++)
             {
                 var indices = mesh.GetTriangles(sub);
@@ -4183,6 +4306,15 @@ namespace FishingSim.Game
                 MetBailFinal();
             leftDone:;
             }
+            if (_left != null)
+            {
+                ClearViewElbow(_left, _camera);
+                ClampWrist(_left, .64f);
+            }
+            var viewFrame = _camera.transform.rotation;
+            SleeveStep = _right != null ? _rightSleeve.Place(_right, viewFrame, HandDt) : 0f;
+            if (_left != null)
+                SleeveStep = Mathf.Max(SleeveStep, _leftSleeve.Place(_left, viewFrame, HandDt));
             // where the right wrist sits on the rod's grip, for the next frame's picture limit (ReelInView)
             if (FirstPerson && _right != null && Rod != null && Rod.GripRight != null)
             {
