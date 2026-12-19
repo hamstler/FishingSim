@@ -223,12 +223,11 @@ namespace FishingSim.Game
         }
         // Swivel about the shoulder-to-wrist axis only. Lower the elbow
         // towards the bottom frustum plane without moving the crank grip.
-        private static void ClearViewElbow(Arm arm, Camera camera)
+        private static void ClearViewElbow(Arm arm, Camera camera, Vector3 eye, Quaternion basis)
         {
-            var view = camera.transform;
-            var normal = (view.up + view.forward * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f)).normalized;
+            var normal = basis * (Vector3.up + Vector3.forward * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f)).normalized;
             var elbow = arm.Lower.position;
-            float depth = Vector3.Dot(elbow - view.position, normal);
+            float depth = Vector3.Dot(elbow - eye, normal);
             if (depth <= -.105f) return;
             var shoulder = arm.Upper.position;
             var wrist = arm.Hand.position;
@@ -852,7 +851,7 @@ namespace FishingSim.Game
         /// <summary>The bodies without the skin under the sleeves, by the imported mesh.</summary>
         private static readonly Dictionary<Mesh, Mesh> Sleeved = new();
 
-        // Cut the camera-side shoulder cap only on the first-person mesh copy.
+        // In first person, render the forearms and lower body separately at the joints.
         // Classify once in bind space. Bending the elbow cannot change the mask.
         private static readonly Dictionary<Mesh, Mesh> ViewSleeves = new();
 
@@ -934,12 +933,22 @@ namespace FishingSim.Game
             int shoulder = System.Array.FindIndex(bones, b => b != null && b.name == "upperarm_l");
             if (shoulder < 0 || shoulder >= mesh.bindposeCount) return;
             var bind = mesh.bindposes[shoulder];
+            var weights = mesh.boneWeights;
+            var hiddenBones = new bool[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null) continue;
+                string name = bones[i].name;
+                hiddenBones[i] = name.StartsWith("spine_") || name.StartsWith("clavicle_")
+                    || name.StartsWith("neck_") || name.StartsWith("upperarm_");
+            }
             var vertices = mesh.vertices;
             var hidden = new bool[vertices.Length];
             int count = 0;
             for (int i = 0; i < vertices.Length; i++)
             {
-                if (bind.MultiplyPoint3x4(vertices[i]).sqrMagnitude > .218f * .218f) continue;
+                if ((weights.Length != vertices.Length || !hiddenBones[weights[i].boneIndex0])
+                    && bind.MultiplyPoint3x4(vertices[i]).sqrMagnitude > .218f * .218f) continue;
                 hidden[i] = true;
                 count++;
             }
@@ -1826,6 +1835,14 @@ namespace FishingSim.Game
             _legL = new Arm { Upper = thighL, Lower = calfL, Hand = footL };
             _legR = new Arm { Upper = thighR, Lower = calfR, Hand = footR };
             hold.State.clip.SampleAnimation(_host.gameObject, 0f);
+            if (FirstPerson)
+            {
+                // Use the rest stance, never the moving feet of the walk clip.
+                var across = Vector3.ProjectOnPlane(footR.position - footL.position, Vector3.up);
+                _stanceCentre = _model.InverseTransformPoint((footL.position + footR.position) * .5f);
+                _stanceTurn = Quaternion.AngleAxis(Vector3.SignedAngle(across, transform.right, Vector3.up) * .82f, Vector3.up);
+                _stanceKnown = across.sqrMagnitude > .01f;
+            }
             var pts = new List<(Vector3 W, Transform Bone, bool Left)>();
             var verts = new List<Vector3>();
             var weights = new List<BoneWeight>();
@@ -3749,9 +3766,6 @@ namespace FishingSim.Game
             Set(2, p100, Time(p100), w100);
             _curN = 3;
             // the follow-through ends in the hold (the angler) or the bail's closing (Follow does it from the rod)
-            // (meshy cast v07: the clips end on bail_close_crank's first frame, so the player's angler closes the bail
-            // from the follow-through too when the rig is out, instead of a cross-fade into the hold and a second one
-            // into the bail's closing)
             if (_castStage == CastStage.Follow && p70 != null && Time(p70) >= p70.Length - 0.05f)
                 Go(Auto || (Rod != null && Rod.State is RodState.Waiting or RodState.Nibble or RodState.Bite && !Rod.Reeling)
                     ? Pose.BailCloseCrank : Pose.Hold, 0.2f);
@@ -3824,8 +3838,68 @@ namespace FishingSim.Game
             }
         }
 
+        // Restore the clip's shoulder offsets before animation sampling. Only
+        // the first-person arm bones move into view space at the end of IK.
+        private struct ViewArm
+        {
+            private Transform? _bone;
+            private Vector3 _position;
+            private Quaternion _rotation;
+            public void Restore()
+            {
+                if (_bone == null) return;
+                _bone.SetLocalPositionAndRotation(_position, _rotation);
+                _bone = null;
+            }
+            public void Place(Arm? arm, Vector3 origin, Vector3 eye, Quaternion turn)
+            {
+                if (arm == null) return;
+                _bone = arm.Upper;
+                _position = _bone.localPosition;
+                _rotation = _bone.localRotation;
+                _bone.SetPositionAndRotation(eye + turn * (_bone.position - origin), turn * _bone.rotation);
+            }
+        }
+        private ViewArm _viewLeft, _viewRight;
+        private Vector3 _stanceCentre, _viewModelAt;
+        private Quaternion _viewModelTurn, _stanceTurn = Quaternion.identity;
+        private bool _stanceShown, _stanceKnown;
+        private Quaternion _bootL, _bootR, _thighL, _thighR;
+
+        private void AlignBoot(Arm? leg, Transform? ball, float weight, float outward)
+        {
+            if (leg == null || ball == null) return;
+            var foot = leg.Hand;
+            // Swivel the knee about the hip-to-ankle axis without sliding the boot.
+            var axis = (foot.position - leg.Upper.position).normalized;
+            var knee = Vector3.ProjectOnPlane(leg.Lower.position - leg.Upper.position, axis);
+            var heading = Quaternion.AngleAxis(outward, Vector3.up) * transform.forward;
+            if (knee.sqrMagnitude > .0001f)
+            {
+                var boot = foot.rotation;
+                float swivel = Vector3.SignedAngle(knee, Vector3.ProjectOnPlane(heading, axis), axis);
+                leg.Upper.rotation = Quaternion.AngleAxis(swivel * weight, axis) * leg.Upper.rotation;
+                foot.rotation = boot;
+            }
+            var along = Vector3.ProjectOnPlane(ball.position - foot.position, Vector3.up);
+            float correction = Vector3.SignedAngle(along, heading, Vector3.up);
+            foot.rotation = Quaternion.AngleAxis(Mathf.Clamp(correction, -44f, 44f) * weight, Vector3.up) * foot.rotation;
+        }
+        private Vector3 _knobInHand;
+        private bool _pinchAnchor;
+        internal float ViewContactError { get; private set; }
+
         private void Update()
         {
+            _viewLeft.Restore();
+            _viewRight.Restore();
+            if (_stanceShown)
+            {
+                _model.SetLocalPositionAndRotation(_viewModelAt, _viewModelTurn);
+                if (_legL != null) { _legL.Upper.localRotation = _thighL; _legL.Hand.localRotation = _bootL; }
+                if (_legR != null) { _legR.Upper.localRotation = _thighR; _legR.Hand.localRotation = _bootR; }
+                _stanceShown = false;
+            }
             bool npc = Auto && Rod == null && !FirstPerson && this != PlayerWorld;
             if (npc)
             {
@@ -4111,11 +4185,79 @@ namespace FishingSim.Game
             var shift = want - eyes;
             shift.y = 0f;
             _model.position += shift;
-            if (_player != null)
-                BendForLook(_player.TorsoLean, _player.NeckBend);
             FeetOnGround(Mathf.Min(Time.deltaTime, 0.1f));
-            if (Rod.Frame is not { } g)
+            if (Rod.Frame is not { } g || Rod.RodRoot is not { } root)
                 return;
+            // Solve at a constant view pitch. The legs stay with the planted
+            // pelvis even when the camera is looking vertically up or down.
+            var planted = _model.position;
+            var cam = _camera.transform;
+            var eye = cam.position - look;
+            var carry = cam.rotation * Rod.ViewCarry;
+            var viewOrigin = cam.position + carry;
+            var viewFrame = transform.rotation * Quaternion.Euler(22f, 0f, 0f);
+            var toView = cam.rotation * Quaternion.Inverse(viewFrame);
+            var toSolve = Quaternion.Inverse(toView);
+            Vector3 InSolve(Vector3 p) => eye + toSolve * (p - viewOrigin);
+            var localAt = root.localPosition;
+            var localTurn = root.localRotation;
+            try
+            {
+                root.SetPositionAndRotation(InSolve(root.position), toSolve * root.rotation);
+                SolveViewHands(g, eye, viewFrame, toView, cam.position);
+            }
+            finally
+            {
+                root.SetLocalPositionAndRotation(localAt, localTurn);
+            }
+            // Keep the stance under the camera, with the waist below the
+            // near edge. The arm solve must not translate the boots.
+            var solveAt = _model.position;
+            _model.position = planted;
+            _viewModelAt = _model.localPosition;
+            _viewModelTurn = _model.localRotation;
+            if (_legL != null) { _thighL = _legL.Upper.localRotation; _bootL = _legL.Hand.localRotation; }
+            if (_legR != null) { _thighR = _legR.Upper.localRotation; _bootR = _legR.Hand.localRotation; }
+            _stanceShown = true;
+            float pitch = Mathf.DeltaAngle(0f, cam.localEulerAngles.x);
+            float down = Mathf.SmoothStep(0f, 1f, (pitch - 38f) / 42f);
+            var legsTurn = Quaternion.Slerp(Quaternion.identity, _stanceTurn, down);
+            if (_stanceKnown && down > 0f)
+            {
+                _model.rotation = legsTurn * _model.rotation;
+                AlignBoot(_legL, _ballL, down, -16f);
+                AlignBoot(_legR, _ballR, down, 13f);
+                var feet = _model.TransformPoint(_stanceCentre);
+                var desired = cam.position - transform.forward * .52f - transform.right * .39f;
+                _model.position += Vector3.ProjectOnPlane(desired - feet, Vector3.up) * down;
+            }
+            var origin = _model.position + legsTurn * (eye - solveAt);
+            var armTurn = toView * Quaternion.Inverse(legsTurn);
+            _gripMiss = Vector3.zero;
+            _viewLeft.Place(_left, origin, viewOrigin, armTurn);
+            _viewRight.Place(_right, origin, viewOrigin, armTurn);
+            ViewContactError = -1f;
+            if (_left != null && _pinchAnchor && LeftOnKnob && _buttBlend <= 0f && Rod.State is not (RodState.Charging or RodState.Flying))
+            {
+                // Swing the shoulder outside the frame to compensate for the
+                // wrist limiter, preserving the contact measured by PinchKnob.
+                var offset = Rod.GripLeft.position - _left.Hand.TransformPoint(_knobInHand);
+                _left.Upper.position += offset;
+                ViewContactError = Vector3.Distance(_left.Hand.TransformPoint(_knobInHand), Rod.GripLeft.position) * 1000f;
+            }
+            Trace();
+            if (Time.unscaledTime >= _logAt && SmokeLog)
+            {
+                _logAt = Time.unscaledTime + 1f;
+                Debug.Log(Report());
+            }
+        }
+
+        private void SolveViewHands(Transform g, Vector3 eye, Quaternion viewFrame, Quaternion toView, Vector3 cameraPosition)
+        {
+            if (Rod == null || _camera == null) return;
+            Vector3 InView(Vector3 p) => cameraPosition + toView * (p - eye);
+            Vector3 InSolve(Vector3 p) => eye + Quaternion.Inverse(toView) * (p - cameraPosition);
             // the clip's rod frame carried onto the game's: p -> G C^-1 p
             var c = _clipRod;
             var turn = g.rotation * Quaternion.Inverse(c.rotation);
@@ -4157,7 +4299,8 @@ namespace FishingSim.Game
                     float radius = HandleRadiusOf(Rod.RodModelRoot, g, Vector3.Dot(_knuckles[1] - g.position, g.up));
                     float top = HandleTopOf(Rod.RodModelRoot, g, Vector3.Dot(foot - g.position, g.up), -(foot - g.position), radius);
                     (wrist, rot, var pole) = GripRight(_right, g.position, g.up, foot, radius, wrist, Map(_right.Lower.position), FirstPersonElbow, 0f,
-                        FirstPersonElbowOut.x, FirstPersonElbowOut.y, FirstPersonSlantMax, FirstPersonRoll.x, FirstPersonRoll.y);
+                        FirstPersonElbowOut.x, FirstPersonElbowOut.y, FirstPersonSlantMax, FirstPersonRoll.x, FirstPersonRoll.y,
+                        IsFemale && Rod.RodModelRoot != null ? ButtYOf(Rod.RodModelRoot, g) : float.NaN);
                     _restFor = AtRest ? _restFor + Time.deltaTime : 0f;
                     if (_gripTaken && _gripModel != Rod.RodModelRoot)
                         _gripTaken = false;
@@ -4170,9 +4313,9 @@ namespace FishingSim.Game
                         var gripAt = g.position + g.rotation * _gripWrist;
                         // the rod lifted (the cast, the strike, the pump) by the whole arm: the elbow where the game's rod
                         // turned the resting arm's (Fishing.ArmLift), so the wrist keeps its bend
-                        Reach(_right, gripAt, g.rotation * _gripTurn, Rod.ArmElbowTarget ?? _right.Upper.position + transform.rotation * _gripPole);
+                        Reach(_right, gripAt, g.rotation * _gripTurn, Rod.ArmElbowTarget is { } aim ? InSolve(aim) : _right.Upper.position + transform.rotation * _gripPole);
                         if (AtRest && _restFor > 0.4f)
-                            Rod.SetArmRest(_right.Upper.position, _right.Lower.position, _right.Hand.position);
+                            Rod.SetArmRest(InView(_right.Upper.position), InView(_right.Lower.position), InView(_right.Hand.position));
                         RestoreFingers(_right);
                         // out of the arm's reach (the step eases in over frames): the body follows the few millimetres the
                         // hand falls short, so the hand never leaves its grip
@@ -4207,7 +4350,8 @@ namespace FishingSim.Game
                 if (Rod.RodModelRoot != null)
                     ClearButt(_right, Rod.RodModelRoot, g);
                 EaseRightWrist(_right);
-                PinCastWrist(g);
+                // The live rod and line were placed together in Fishing.
+                // A late rotation around the wrist tears the line off the rings.
                 ClampWrist(_right, .64f);
                 _rightToGrip = Vector3.Distance(_right.Hand.position, Rod.GripRight.position) * 1000f;
                 RightWrist = WristAngles(_right);
@@ -4270,6 +4414,11 @@ namespace FishingSim.Game
                 if (Rod.CrankPivot is { } crankNow)
                     PinchKnob(_left, wrist, rot, pole, gameKnob, crankNow.position, crankNow.right, onKnob, KnobHalf,
                         SpinOf(crankNow), g.up, g.position - Rod.ReelFootPoint);
+                if (onKnob > .99f && _leftReleased >= ReleaseEase)
+                {
+                    _knobInHand = _left.Hand.InverseTransformPoint(gameKnob);
+                    _pinchAnchor = true;
+                }
                 // off the knob the clip's hand is carried onto the game's rod, which in first person stands where the
                 // frame lets it (a full charge 71 deg up where the clip's rod is 129 deg back): the hand kept the clip's
                 // turn and the wrist bent 123 deg (smoke i); it is held within WristShare of its range
@@ -4311,10 +4460,9 @@ namespace FishingSim.Game
             }
             if (_left != null)
             {
-                ClearViewElbow(_left, _camera);
+                ClearViewElbow(_left, _camera, eye, viewFrame);
                 ClampWrist(_left, .64f);
             }
-            var viewFrame = _camera.transform.rotation;
             SleeveStep = _right != null ? _rightSleeve.Place(_right, viewFrame, HandDt) : 0f;
             if (_left != null)
                 SleeveStep = Mathf.Max(SleeveStep, _leftSleeve.Place(_left, viewFrame, HandDt));
@@ -4325,12 +4473,7 @@ namespace FishingSim.Game
                 _rightOnGripKnown = true;
             }
             if (_left != null) LeftWrist = WristAngles(_left);
-            Trace();
-            if (Time.unscaledTime >= _logAt && SmokeLog)
-            {
-                _logAt = Time.unscaledTime + 1f;
-                Debug.Log(Report());
-            }
+
         }
 
         private bool _leftHeldKnob;
@@ -5290,61 +5433,8 @@ EaseLeftWrist(_left, onKnob > 0.5f && d < _leftPinch + LeaveSlack);
         private float _rightSwivel;
         public float RightSwivel => _rightSwivel;
 
-        // the first-person wrist as it holds at rest (the hand's turn against the forearm) and its share of the range
-        private Quaternion _restWrist = Quaternion.identity;
-        private float _restWristShare;
-        private bool _restWristKnown;
-
-        private const float PinMax = 6.5f;
-
-        /// <summary>The most the pinned wrist turns the rod back a frame with the left hand off the knob (deg).</summary>
-        private const float PinFree = 30f;
-
-        /// <summary>How far the pinned wrist turned the rod back this frame (deg, 0 when not pinned).</summary>
-        public float WristPinDeg { get; private set; }
-
-        /// <summary>
-        /// The first person's cast with the wrist pinned (Dostęp for the user on 0.22.3, Codex's point 16: the wrist at most
-        /// 60 % of its range, the grip and the frame A unchanged): while the rod is charged, swung and comes back, a wrist
-        /// bent further than it is at rest is turned back to its resting bend against the forearm, and the rod with it about
-        /// the wrist, so the hand keeps its grip and the rod comes back a few degrees less that frame instead (the arm's
-        /// model, Fishing.ArmLift, and the body's arm differ by those degrees while the rod swings back). The game sets the
-        /// rod again next frame, so nothing adds up.
-        /// </summary>
-        private void PinCastWrist(Transform grip)
-        {
-            WristPinDeg = 0f;
-            if (Rod == null || Rod.RodRoot is not { } root || !_gripTaken || _right == null || _right.Fingers.Length != 4)
-                return;
-            // (the bail's closing after the landing counts as rest for the rod, Waiting, but is part of the cast for the
-            // wrist: its 67 % was taken as the rest bend and never pinned, view3 r7)
-            if (AtRest && _restFor > 0.4f && _pose is not (Pose.Cast or Pose.BailCloseCrank))
-            {
-                _restWrist = Quaternion.Inverse(_right.Lower.rotation) * _right.Hand.rotation;
-                _restWristShare = RomShare(WristAngles(_right));
-                _restWristKnown = true;
-                return;
-            }
-            if (!_restWristKnown)
-                return;
-            // at most PinMax a frame (the left hand on the knob follows the rod: 9 deg bent its wrist to 38 deg, smoke am;
-            // eased in steps of 2 deg it pinned too little, 61 %, smoke an)
-            if (Rod.State is not (RodState.Charging or RodState.Flying) && _pose is not (Pose.Cast or Pose.BailCloseCrank))
-                return;
-            if (RomShare(WristAngles(_right)) <= Mathf.Max(_restWristShare, 0.5f) + 0.002f)
-                return;
-            var rest = _right.Lower.rotation * _restWrist;
-            // PinMax only while the left hand is on the knob (the knob moves with the rod it turns); once the cast has
-            // taken the left hand off it (the knob latch, the hand on the butt in the rod's frame) the right wrist is put
-            // back whole, so its pin no longer hangs on the left hand's pace (Dostęp on 0.22.3: 56-67 % run to run)
-            float amount = Mathf.Lerp(PinFree, PinMax, Mathf.SmoothStep(0f, 1f, _knobLatch));
-            var want = Quaternion.RotateTowards(_right.Hand.rotation, rest, amount);
-            var delta = want * Quaternion.Inverse(_right.Hand.rotation);
-            var pivot = _right.Hand.position;
-            _right.Hand.rotation = want;
-            root.SetPositionAndRotation(pivot + delta * (root.position - pivot), delta * root.rotation);
-            WristPinDeg = Quaternion.Angle(Quaternion.identity, delta);
-        }
+        // Kept for the diagnostic overlay. The hand no longer rotates the rod.
+        public float WristPinDeg => 0f;
 
         /// <summary>
         /// The right wrist within 60 % of its range by the whole arm (Codex's point 16, the user on 0.22.2: "przy

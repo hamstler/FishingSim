@@ -651,6 +651,8 @@ namespace FishingSim.Game
 
         /// <summary>Where the right elbow goes for the rod's lift now (world; null at rest or without the arm's joints).</summary>
         public Vector3? ArmElbowTarget { get; private set; }
+        // Shared camera-space carry offset for the tackle, arms and line.
+        internal Vector3 ViewCarry { get; private set; }
 
         /// <summary>The rod's lift asked for now, degrees (negative = up), as eased; what the arm and the wrist gave it.</summary>
         public float LiftNow => _liftShown;
@@ -3543,6 +3545,15 @@ namespace FishingSim.Game
                 ArmElbowTarget = null;
             }
 
+            ViewCarry = Vector3.zero;
+            if (_framed && _armKnown && CoreAnimations && AnglerMotion.PlayerFirst != null && !Player.ThirdPerson)
+            {
+                float down = Mathf.DeltaAngle(0f, Player.Camera.transform.localEulerAngles.x);
+                float carry = Mathf.SmoothStep(0f, 1f, (down - 42f) / 38f);
+                float overhead = Mathf.SmoothStep(0f, 1f, (-_liftShown - 30f) / 64f);
+                ViewCarry = new Vector3(.172f, .078f, 0f) * (carry * (1f - .92f * overhead));
+                _rodRoot.localPosition += ViewCarry;
+            }
             _ownRootPos = _rodRoot.localPosition;
             _ownRootRot = _rodRoot.localRotation;
             ApplyCastFrame();

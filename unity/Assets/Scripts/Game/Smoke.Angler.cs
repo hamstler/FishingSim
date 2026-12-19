@@ -37,6 +37,9 @@ namespace FishingSim.Game
             RenderTexture? target = null;
             var camera = Player.Camera;
             var original = camera.targetTexture;
+            bool sweep = Environment.GetEnvironmentVariable("FISHSIM_SWEEP") == "1";
+            float yaw = Player.transform.eulerAngles.y;
+            float pitch = Mathf.DeltaAngle(0f, camera.transform.localEulerAngles.x);
             int rate = Time.captureFramerate;
             Time.captureFramerate = 30;
             Rod.SmokeNoBites = true;
@@ -52,10 +55,27 @@ namespace FishingSim.Game
                     target.Create();
                     camera.targetTexture = target;
                 }
-                int loaded = 0;
+                int loaded = 0, contacts = 0;
+                float maxContact = 0f, maxStep = 0f, maxGuide = 0f;
+                Vector3 priorAxis = default;
                 float maxMiss = 0f, maxBow = 0f, maxRoll = 0f;
                 for (int i = 0; i < 330; i++)
                 {
+                    if (sweep)
+                    {
+                        float look = i switch
+                        {
+                            < 85 => pitch,
+                            < 116 => Mathf.Lerp(pitch, -80f, (i - 85) / 30f),
+                            < 143 => -80f,
+                            < 184 => Mathf.Lerp(-80f, 80f, (i - 143) / 40f),
+                            < 218 => 80f,
+                            < 259 => Mathf.Lerp(80f, -80f, (i - 218) / 40f),
+                            < 285 => -80f,
+                            _ => Mathf.Lerp(-80f, 80f, (i - 285) / 35f)
+                        };
+                        Player.Look(yaw, look);
+                    }
                     Rod.SmokeCharge = i >= 18 && i < 59;
                     Rod.SmokeReel = i >= 123 && i < 185 || i >= 224 && i < 253 || i >= 287;
                     Rod.SmokeLift = i >= 201 && i < 223 || i >= 255 && i < 285;
@@ -65,6 +85,28 @@ namespace FishingSim.Game
                     var l = Player.Camera.WorldToViewportPoint(body.LeftHandPoint ?? Vector3.zero);
                     var r = Player.Camera.WorldToViewportPoint(body.RightHandPoint ?? Vector3.zero);
                     Debug.Log($"FPFRAME {i} {Rod.State} L {l:F3} R {r:F3} wrist {body.WristLoad:F3} butt {body.ButtContact:F2} knob {body.LeftOnKnob} lift {Rod.ArmLiftShown:F1}");
+                    if (Rod.Frame is { } frame && Rod.TipPoint is { } tip)
+                    {
+                        var cam = camera.transform;
+                        var root = cam.InverseTransformPoint(frame.position);
+                        var dir = cam.InverseTransformDirection(frame.up);
+                        var end = cam.InverseTransformPoint(tip);
+                        var wrist = frame.InverseTransformPoint(body.LeftHandPoint ?? frame.position);
+                        var crank = frame.InverseTransformPoint(Rod.GripLeft.position);
+                        if (Rod.State == RodState.Charging && !Rod.Swinging)
+                        {
+                            if (priorAxis != Vector3.zero)
+                                maxStep = Mathf.Max(maxStep, Vector3.Angle(priorAxis, dir));
+                            priorAxis = dir;
+                            maxGuide = Mathf.Max(maxGuide, Rod.InRodGuideMissMm(null, true));
+                        }
+                        if (body.ViewContactError >= 0f && Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.x)) >= 75f)
+                        {
+                            maxContact = Mathf.Max(maxContact, body.ViewContactError);
+                            contacts++;
+                        }
+                        Debug.Log(FormattableString.Invariant($"FPTRACE {i} {Mathf.DeltaAngle(0f, cam.localEulerAngles.x):F2} {root.x:F6} {root.y:F6} {root.z:F6} {dir.x:F6} {dir.y:F6} {dir.z:F6} {end.x:F6} {end.y:F6} {end.z:F6} {body.KnobGapMm:F2} {Vector3.Distance(wrist, crank):F6} {Rod.InRodGuideMissMm(null, true):F4} {body.ViewContactError:F4}"));
+                    }
                     peakWrist = Mathf.Max(peakWrist, body.WristLoad);
                     maxRoll = Mathf.Max(maxRoll, body.SleeveStep);
                     if (Rod.SmokeTaut)
@@ -93,6 +135,9 @@ namespace FishingSim.Game
                     SaveFull(image, $"hands_{i:000}");
                     Destroy(image);
                 }
+                Debug.Log($"SMOKE cast step {maxStep:F3} deg, guide miss {maxGuide:F3} mm, extreme contacts {contacts}, anchor error {maxContact:F3} mm");
+                if (!(maxStep > 0f && maxStep < 5f && maxGuide < 1f) || sweep && (contacts < 60 || !(maxContact <= 1f)))
+                    _partFailed = true;
                 Debug.Log($"SMOKE line loaded {loaded}, guide miss {maxMiss:F3} mm, excess bow {maxBow * 1000f:F3} mm, sleeve step {maxRoll:F2} deg");
                 if (!(loaded > 0 && maxMiss <= 1f && maxBow <= .002f && maxRoll <= 2f))
                     _partFailed = true;
@@ -112,6 +157,7 @@ namespace FishingSim.Game
                 }
                 Rod.SmokeCharge = Rod.SmokeLift = Rod.SmokeReel = Rod.SmokeNoBites = false;
                 GameRoot.HideHud = hide;
+                if (sweep) Player.Look(yaw, pitch);
                 Time.captureFramerate = rate;
                 Rod.Reset();
             }

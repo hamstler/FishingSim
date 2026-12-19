@@ -83,11 +83,16 @@ public sealed class LineRope
             float square = chord.X * chord.X + chord.Y * chord.Y + chord.Z * chord.Z;
             var down = new Vector3(0f, -1f, 0f);
             var normal = square > 1e-10f ? down + chord * (chord.Y / square) : down;
+            // A steep first-person view can carry the rod tip below the
+            // pier deck. Do not bend the entire submerged line over the deck
+            // when its fixed endpoint already lies underneath it.
+            var floor = BottomY;
+            if (floor != null && (tip.Y < floor(tip.X, tip.Z) || end.Y < floor(end.X, end.Z))) floor = null;
             for (int i = 1; i < Points - 1; i++)
             {
                 float t = i / (float)(Points - 1);
                 var p = tip.Lerp(end, t) + normal * (4f * t * (1f - t) * LoadedSag);
-                if (BottomY != null) p.Y = MathF.Max(p.Y, BottomY(p.X, p.Z) + .01f);
+                if (floor != null) p.Y = MathF.Max(p.Y, floor(p.X, p.Z) + .01f);
                 _p[i] = _prev[i] = p;
             }
             _p[0] = _prev[0] = _lastTip = tip;
