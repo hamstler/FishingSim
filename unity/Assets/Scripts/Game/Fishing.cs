@@ -641,7 +641,7 @@ namespace FishingSim.Game
         /// at most this much where the frame stops the arm (Codex's point 16 on 0.22.2, the user: "przy zarzucaniu rusz całą
         /// ręką, to wtedy ten nadgarstek nie będzie się łamał"; the wrist within 60 % of its range: at rest it is ~17 deg
         /// ulnar, radial limit 20, so 8 deg keeps it near the middle). The rod goes back less than CastBack then.</summary>
-        private const float CastWristMax = 8f;
+        private const float CastWristMax = 18f;
         private bool _castLift;
         private Vector3 _armShoulder;
         private bool _armKnown, _armLogged;
@@ -700,8 +700,10 @@ namespace FishingSim.Game
                 var v = cam.WorldToViewportPoint(parent.TransformPoint(HandAt(arm)));
                 return v.z > ArmFrameDepth && v.x > ArmFrameMargin && v.x < 1f - ArmFrameMargin && v.y > ArmFrameMargin && v.y < 1f - ArmFrameMargin;
             }
-            float armWant = _castLift ? want : want - Mathf.Min(want * LiftWristShare, LiftWristMax), arm = armWant;
-            if (!Visible(arm))
+            // Bring the butt towards the waist while loading. Keep the same total
+            // rod angle, sharing the backswing with the wrist.
+            float armWant = _castLift ? want - Mathf.Min(want * .43f, CastWristMax) : want - Mathf.Min(want * LiftWristShare, LiftWristMax), arm = armWant;
+            if (!(_castLift && CoreAnimations) && !Visible(arm))
             {
                 float lo = 0f, hi = arm;
                 for (int i = 0; i < 10; i++)
@@ -714,10 +716,20 @@ namespace FishingSim.Game
             float wristDeg = WristOf(arm) * sign, elbowDeg = arm * LiftElbowShare * sign, shoulderDeg = arm * sign - elbowDeg;
             float total = wristDeg + elbowDeg + shoulderDeg;
             var root = TurnAbout(TurnAbout(TurnAbout(restRoot, _armWrist, wristDeg), _armElbow, elbowDeg), shoulderNow, shoulderDeg);
+            Vector3 elbow = TurnAbout(_armElbow, shoulderNow, shoulderDeg);
+            if (_castLift && CoreAnimations)
+            {
+                // Over the casting shoulder. The lower hand travels away from the
+                // chest as the rod stands up, then pulls back as the top hand drives.
+                float back = Mathf.SmoothStep(0f, 1f, (-total - 14f) / 80f);
+                root += new Vector3(0f, -.035f, -.038f) * Mathf.SmoothStep(0f, 1f, -total / 15f);
+                root = Vector3.Lerp(root, restRoot + new Vector3(.045f, .185f, -.153f), back);
+                elbow = Vector3.Lerp(elbow, _armElbow + new Vector3(.08f, -.06f, -.06f), back);
+            }
             _rodRoot.localPosition = root;
             _rodRoot.localRotation = Quaternion.AngleAxis(total, Vector3.right) * _frameTurn;
             ArmLiftShown = total;
-            ArmElbowTarget = Mathf.Abs(total) > 0.05f ? parent.TransformPoint(TurnAbout(_armElbow, shoulderNow, shoulderDeg)) : null;
+            ArmElbowTarget = Mathf.Abs(total) > 0.05f ? parent.TransformPoint(elbow) : null;
         }
 
         private Quaternion RestTurn(float lift) => _framed ? Quaternion.Euler(lift, 0f, 0f) * _frameTurn : RigRest(lift);
@@ -1608,7 +1620,7 @@ namespace FishingSim.Game
                 }
             }
             if (_crankAngle < _crankRest)
-                SetCrank(Mathf.Min(_crankRest, _crankAngle + dt * 1.6f * 2f * Mathf.PI));
+                SetCrank(Mathf.MoveTowards(_crankAngle, _crankRest, dt * Mathf.Min(10f, Mathf.Sqrt(68f * (_crankRest - _crankAngle)))));
         }
 
         private void SetCrank(float angle)
@@ -2260,6 +2272,7 @@ namespace FishingSim.Game
 
         /// <summary>The cast's forward swing: seconds from the release to the end tackle leaving the tip (-1 = not swinging).</summary>
         private float _swing = -1f;
+        private float _strokeStart, _forearmSpeed, _pull, _reelEffort;
         private bool _released;
         private float _releasedFor;
 
@@ -3486,8 +3499,33 @@ namespace FishingSim.Game
                 // in the fight the rod is carried a little higher by the whole arm (smoke f: reeling in the fight the left
                 // hand's knuckles sat under the frame's edge half of each turn of the crank)
                 : State == RodState.Fight ? -FightCarry : 0f;
+            if (_armKnown && CoreAnimations && State == RodState.Charging)
+            {
+                float loadPower = Mathf.SmoothStep(0f, 1f, CastPower);
+                lift = -9f - 85f * loadPower;
+            }
             float rate = State == RodState.Charging && _swing >= 0f ? 28f : 10f;
-            _liftShown = Mathf.Lerp(_liftShown, lift, 1f - Mathf.Exp(-dt * rate));
+            // Use the live line load and crank phase. The hands follow the same frame
+            // as the reel, without changing winding speed, drag or the cast trajectory.
+            float tension = Fight != null && State == RodState.Fight
+                ? Mathf.Clamp01(Fight.Tension / Mathf.Max(.05f, EffectiveLimit)) : 0f;
+            _pull += (tension - _pull) * (1f - Mathf.Exp(-dt * 9f));
+            _reelEffort += ((Reeling ? 1f : 0f) - _reelEffort) * (1f - Mathf.Exp(-dt * 8f));
+            if (_armKnown && State is RodState.Fight or RodState.Waiting)
+                lift += 3.8f * _pull - (Lifting && State == RodState.Fight ? 6f : 0f) - _reelEffort * (.65f + .38f * Mathf.Sin(_crankAngle - .4f));
+            if (CoreAnimations && _armKnown && Swinging)
+            {
+                // Sample the launch clock directly. A second damper here made
+                // the hands lag behind the departing tackle.
+                float t = Mathf.Clamp01(_swing / SwingSeconds);
+                float stroke = t * t * (2f - t);
+                _liftShown = Mathf.Lerp(_strokeStart, Mathf.Max(_strokeStart * .36f, -34f), stroke);
+                _forearmSpeed = Mathf.Min(205f, Mathf.Max(0f, -_strokeStart * 2.4f));
+            }
+            else if (dt > 0f)
+                _liftShown = Mathf.SmoothDamp(_liftShown, lift, ref _forearmSpeed,
+                    Swinging ? .065f : State == RodState.Flying ? .21f : .155f, 600f, dt);
+            if (!Swinging) _strokeStart = _liftShown;
             // the charge and the swing after it: the arm's lift (the fight's lift keeps its wrist share)
             _castLift = State is RodState.Charging or RodState.Flying;
             if (_framed && _armKnown)

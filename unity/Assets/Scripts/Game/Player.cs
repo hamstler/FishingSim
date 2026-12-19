@@ -75,7 +75,7 @@ namespace FishingSim.Game
             Camera = cam.AddComponent<Camera>();
             Camera.nearClipPlane = 0.05f;
             Camera.farClipPlane = 1400f;
-            Camera.fieldOfView = 70f;
+            Camera.fieldOfView = 82f;
             Camera.depthTextureMode = DepthTextureMode.Depth;
             Camera.clearFlags = CameraClearFlags.Skybox;
             cam.AddComponent<AudioListener>();

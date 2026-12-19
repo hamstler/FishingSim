@@ -30,6 +30,53 @@ namespace FishingSim.Game
                 yield return EndOfFrame;
         }
 
+        // FISHSIM_FP_FILM=1 with the angler smoke: fixed-rate capture after IK and sleeve corrections.
+        private IEnumerator FilmHands(AnglerMotion body)
+        {
+            int rate = Time.captureFramerate;
+            Time.captureFramerate = 30;
+            Rod.SmokeNoBites = true;
+            bool fought = false, wound = false, held = false;
+            float peakWrist = 0f;
+            bool hide = GameRoot.HideHud;
+            GameRoot.HideHud = true;
+            try
+            {
+                for (int i = 0; i < 330; i++)
+                {
+                    Rod.SmokeCharge = i >= 18 && i < 59;
+                    Rod.SmokeReel = i >= 123 && i < 185 || i >= 224 && i < 253 || i >= 287;
+                    Rod.SmokeLift = i >= 201 && i < 223 || i >= 255 && i < 285;
+                    if (i == 190) Rod.SmokeHook("Szczupak", 2.5f);
+                    yield return null;
+                    yield return EndOfFrame;
+                    var l = Player.Camera.WorldToViewportPoint(body.LeftHandPoint ?? Vector3.zero);
+                    var r = Player.Camera.WorldToViewportPoint(body.RightHandPoint ?? Vector3.zero);
+                    Debug.Log($"FPFRAME {i} {Rod.State} L {l:F3} R {r:F3} wrist {body.WristLoad:F3} butt {body.ButtContact:F2} knob {body.LeftOnKnob} lift {Rod.ArmLiftShown:F1}");
+                    peakWrist = Mathf.Max(peakWrist, body.WristLoad);
+                    held |= Rod.State == RodState.Charging && body.ButtContact >= .99f;
+                    fought |= Rod.State == RodState.Fight && Rod.Lifting;
+                    wound |= Rod.Reeling && body.LeftOnKnob;
+                    var image = ScreenCapture.CaptureScreenshotAsTexture();
+                    if (image == null) { _partFailed = true; yield break; }
+                    SaveFull(image, $"hands_{i:000}");
+                    Destroy(image);
+                }
+                if (!held || !wound || !fought || !(peakWrist <= .75f))
+                {
+                    _partFailed = true;
+                    Debug.Log($"SMOKE FAIL hands: butt {held}, crank {wound}, fight {fought}, peak wrist {peakWrist:F2}");
+                }
+            }
+            finally
+            {
+                Rod.SmokeCharge = Rod.SmokeLift = Rod.SmokeReel = Rod.SmokeNoBites = false;
+                GameRoot.HideHud = hide;
+                Time.captureFramerate = rate;
+                Rod.Reset();
+            }
+        }
+
         private IEnumerator AnglerShots()
         {
             float since = Time.realtimeSinceStartup;
@@ -58,6 +105,11 @@ namespace FishingSim.Game
             Player.Look(180f, 22f);
             for (int i = 0; i < 30; i++)
                 yield return null;
+            if (Environment.GetEnvironmentVariable("FISHSIM_FP_FILM") == "1")
+            {
+                yield return FilmHands(body);
+                yield break;
+            }
             yield return AnglerShot("angler_fp_hold");
             Debug.Log($"SMOKE angler hold: {body.Report()}");
             Debug.Log("SMOKE " + body.Diagnose());

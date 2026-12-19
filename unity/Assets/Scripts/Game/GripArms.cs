@@ -431,7 +431,8 @@ namespace FishingSim.Game
         private static void FrameRod(Camera camera, Fishing rod)
         {
             var frame = rod.Frame!;
-            float k = 2f * ShiftRight * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * camera.aspect;
+            // Widen the view without moving the grip beyond the left arm's reach.
+            float k = Mathf.Min(.32f, 2f * ShiftRight * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * camera.aspect);
             var seat = new Vector3(k * SeatOnScreen.z, SeatOnScreen.y, SeatOnScreen.z);
             float reach = Fishing.DefaultRodLength + Fishing.ButtY - 0.1f;
             float zt = seat.z + Mathf.Sqrt(Mathf.Max(reach * reach - seat.x * seat.x - seat.y * seat.y, 0.01f));

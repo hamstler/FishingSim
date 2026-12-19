@@ -1,5 +1,11 @@
 # Zmiany
 
+## 0.23.0 (Unity 6 HDRP) · Fishfold
+- Oburęczny rzut znad głowy w widoku gracza. Lewa dłoń przechodzi z korbki na dolnik i wraca po rzucie.
+- Szersze pionowe pole widzenia (82°) i niższy chwyt dolnika.
+- Płynniejsze wyhamowanie korbki. W trakcie holu ruch wędki reaguje na obciążenie żyłki.
+- Zapasowe modele wędkarzy na brzegu przenoszą ciężar podczas rzutu i utrzymują stopy w miejscu.
+
 ## 0.16.0 (Unity 6) · Fishfold
 - Wędkarz w grze: ręce gracza to model wędkarza spinningowego z pozą ustawioną w Blenderze. Prawa dłoń trzyma uchwyt kołowrotka, lewa gałkę korby i obraca się razem z nią przez cały obrót. Przedramię się nie łamie, a przy zarzucie wędka idzie z łokcia.
 - Trzej miejscowi wędkarze na brzegu (spinning, feeder, casting) sami zwijają żyłkę i co jakiś czas zarzucają, lewą dłonią na dolniku.

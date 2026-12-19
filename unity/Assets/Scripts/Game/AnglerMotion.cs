@@ -310,7 +310,7 @@ namespace FishingSim.Game
         /// <summary>How much lower than the screen point above the seat sits (m; FISHSIM_FP_SEAT_DROP, live seat_drop):
         /// the first-person seat 0.18 m under the eyes put the reel at the chest and lifted both elbows towards the
         /// shoulders, seen from the side (the user on game round 54); the factory's clips hold it at the hip.</summary>
-        private static float SeatDrop = Tune("FISHSIM_FP_SEAT_DROP", 0f);
+        private static float SeatDrop = Tune("FISHSIM_FP_SEAT_DROP", -.025f);
 
         /// <summary>The seat's depth ahead of the camera (m; tuned live 2026-12-10 against the user's drawing: 0.37-0.42 all
         /// bring the forearm in from the right, 0.42 with the elbow weight 0.8 runs it down to the lower right corner).</summary>
@@ -733,6 +733,8 @@ namespace FishingSim.Game
                 if (r.gameObject.name.StartsWith("Body") && ModelLibrary.Find(body.transform, "Shirt") != null)
                     HideUnderSleeves(r);
                 bool lod = r.gameObject.name.Contains("_LOD");
+                if (firstPerson && !lod && System.Array.IndexOf(HeadParts, r.gameObject.name) < 0)
+                    HideViewShoulder(r);
                 if (firstPerson && lod)
                 {
                     r.enabled = false;
@@ -788,6 +790,51 @@ namespace FishingSim.Game
 
         /// <summary>The bodies without the skin under the sleeves, by the imported mesh.</summary>
         private static readonly Dictionary<Mesh, Mesh> Sleeved = new();
+
+        // Cut the camera-side shoulder cap only on the first-person mesh copy.
+        // Classify once in bind space. Bending the elbow cannot change the mask.
+        private static readonly Dictionary<Mesh, Mesh> ViewSleeves = new();
+
+        private static void HideViewShoulder(SkinnedMeshRenderer r)
+        {
+            var mesh = r.sharedMesh;
+            if (mesh == null || !mesh.isReadable) return;
+            if (ViewSleeves.TryGetValue(mesh, out var cached))
+            {
+                r.sharedMesh = cached;
+                return;
+            }
+            var bones = r.bones;
+            int shoulder = System.Array.FindIndex(bones, b => b != null && b.name == "upperarm_l");
+            if (shoulder < 0 || shoulder >= mesh.bindposeCount) return;
+            var bind = mesh.bindposes[shoulder];
+            var vertices = mesh.vertices;
+            var hidden = new bool[vertices.Length];
+            int count = 0;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (bind.MultiplyPoint3x4(vertices[i]).sqrMagnitude > .105f * .105f) continue;
+                hidden[i] = true;
+                count++;
+            }
+            if (count == 0) return;
+            var copy = Instantiate(mesh);
+            for (int sub = 0; sub < copy.subMeshCount; sub++)
+            {
+                var indices = mesh.GetTriangles(sub);
+                int kept = 0;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    if (hidden[indices[i]] || hidden[indices[i + 1]] || hidden[indices[i + 2]]) continue;
+                    indices[kept++] = indices[i];
+                    indices[kept++] = indices[i+1];
+                    indices[kept++] = indices[i+2];
+                }
+                copy.SetTriangles(indices, 0, kept, sub, false);
+            }
+            r.sharedMesh = ViewSleeves[mesh] = copy;
+            Debug.Log($"ANGLER first-person shoulder: {mesh.name}, {count} vertices hidden");
+        }
 
         /// <summary>
         /// The body without the skin under the sleeves: the arms' triangles weighted wholly to the upper arm and
@@ -2220,25 +2267,6 @@ namespace FishingSim.Game
         public static readonly float FpChargeReach = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_FP_CHARGE"),
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var reach) ? reach : 0.5f;
 
-        private float _leftTuck;
-
-        /// <summary>(0.22.13, the user: "the left hand hides in the cast, we cast with the right alone") first person:
-        /// from the charge until the line has flown the left arm hangs down by the body, out of the picture, and comes
-        /// back to the rod in an eighth of a second once the rig is out.</summary>
-        private void TuckLeftArm()
-        {
-            bool tuck = FirstPerson && Fishing.CoreAnimations && !ViewThird && Rod != null && Rod.State is RodState.Charging or RodState.Flying;
-            _leftTuck = Mathf.MoveTowards(_leftTuck, tuck ? 1f : 0f, Time.deltaTime / 0.12f);
-            if (_leftTuck <= 0f || _left == null)
-                return;
-            float w = Mathf.SmoothStep(0f, 1f, _leftTuck);
-            var down = (Vector3.down - transform.right * 0.18f + transform.forward * 0.04f).normalized;
-            var u = _left.Lower.position - _left.Upper.position;
-            _left.Upper.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(u, down), w) * _left.Upper.rotation;
-            var l = _left.Hand.position - _left.Lower.position;
-            _left.Lower.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(l, down), w) * _left.Lower.rotation;
-        }
-
         private static bool IsOneShot(Pose p) => p is Pose.BailCloseCrank or Pose.Strike or Pose.Land or Pose.DragTighten or Pose.DragLoosen or Pose.CastPrep;
 
         private static string ClipOf(Pose p) => p switch
@@ -2668,7 +2696,10 @@ namespace FishingSim.Game
         // first person: the left hand on the butt through the flight (rod frame), eased back to the knob once the line is out
         private bool _buttKept;
         private float _buttBlend;
-        private Vector3 _buttWrist, _buttElbow;
+        internal float ButtContact => _buttBlend;
+        internal float WristLoad => Mathf.Max(RomShare(RightWrist), RomShare(LeftWrist));
+        private Vector3 _buttWrist, _buttElbow, _transferWrist;
+        private Quaternion _transferTurn;
         private Quaternion _buttTurn;
         private readonly List<Quaternion> _buttFingers = new(), _solvedFingers = new();
         private const float ButtReturn = 0.45f;
@@ -2719,8 +2750,51 @@ namespace FishingSim.Game
         private readonly List<(MeshFilter F, Vector3[] V)> _bailMeshes = new();
         private Transform? _bailOf;
 
+        // Rebuild the lower grip on the actual blank. The animation skeleton has a
+        // different palm basis from the grafted first-person hands.
+        private void FitButt(Arm arm, Transform g)
+        {
+            var h = arm.Hand;
+            var middle = arm.Fingers[1].Bones[0].position - h.position;
+            var normal = Palm(arm);
+            var axis = g.up;
+            var across = Vector3.ProjectOnPlane(transform.right, axis).normalized;
+            var up = Vector3.Cross(axis, across).normalized;
+            var rod = Rod!.RodModelRoot;
+            float end = ButtYOf(rod, g);
+            float grip = Mathf.Min(-.065f, end + .065f);
+            float radius = Mathf.Clamp(HandleRadiusOf(rod, g, grip), .009f, .022f);
+            var centre = g.position + axis * grip;
+            if (SmokeLog) Debug.Log($"BUTT cap {end:F3} grip {grip:F3} radius {radius:F3}");
+            // Palm underneath the handle, thumb towards the tip. Use the actual
+            // knuckle length so the smaller skeleton has the same contact patch.
+            var inward = (up - across * .36f).normalized;
+            var curl = Vector3.Cross(inward, axis) * -arm.PalmSign;
+            var fingers = (axis * .85f + curl * .53f).normalized;
+            var turn = Quaternion.LookRotation(fingers, inward) *
+                Quaternion.Inverse(Quaternion.LookRotation(middle, normal));
+            var rotation = turn * h.rotation;
+            var wrist = centre - fingers * (.64f * middle.magnitude) - inward * (radius + .012f);
+            _buttWrist = g.InverseTransformPoint(wrist);
+            _buttTurn = Quaternion.Inverse(g.rotation) * rotation;
+            var oldPosition = h.position;
+            var oldRotation = h.rotation;
+            KeepFingers(arm, _solvedFingers);
+            h.SetPositionAndRotation(wrist, rotation);
+            _solidCount = 1;
+            _solids[0] = new Solid(centre - axis * .13f, centre + axis * .13f, radius);
+            foreach (var f in arm.Fingers) Close(f, inward, 1f);
+            if (arm.ThumbFinger is { } thumb)
+                LayThumb(thumb, centre, axis, -across, radius + .009f, radius + .005f);
+            KeepFingers(arm, _buttFingers);
+            h.SetPositionAndRotation(oldPosition, oldRotation);
+            RestoreFingers(arm, _solvedFingers);
+        }
+
+
         /// <summary>
-        /// The left hand on the butt (Dostęp on the review of 0.22.3: the hand grips the butt and levers it through the
+        /// In first person, transfer to the measured handle during charge and return after release.
+        /// The world body's left hand on the butt (Dostęp on the review of 0.22.3: the hand grips the butt and levers it through the
         /// swing and the release, stays on it after, and goes back to the knob once the lure is down): caught in the rod's
         /// frame as the stroke starts (the first frame of the cast's pose), held through the stroke and the flight
         /// (<paramref name="flying"/>), then eased back to the solved hand (on the knob) in ButtReturn. Every body.
@@ -2731,6 +2805,7 @@ namespace FishingSim.Game
                 return;
             bool start = _pose == Pose.Cast && _buttPosePrev != Pose.Cast;
             _buttPosePrev = _pose;
+            bool twoHanded = FirstPerson && Fishing.CoreAnimations && _prepEndKnown && _left.Fingers.Length == 4 && Rod?.RodModelRoot != null;
             if (start)
             {
                 _buttWrist = g.InverseTransformPoint(_left.Hand.position);
@@ -2738,12 +2813,21 @@ namespace FishingSim.Game
                 _buttElbow = g.InverseTransformPoint(_left.Lower.position);
                 _buttRel = Quaternion.Inverse(_left.Lower.rotation) * _left.Hand.rotation;
                 KeepFingers(_left, _buttFingers);
+                if (twoHanded)
+                {
+                    // The charge skips cast_prep. Read its final grip instead of freezing
+                    // the first frame of the crossfade, when the fingers still hold the knob.
+                    _transferWrist = _buttWrist;
+                    _transferTurn = _buttTurn;
+                    FitButt(_left, g);
+                    _buttBlend = 0f;
+                }
                 _buttKept = true;
-                _buttBlend = 1f;
+                if (!twoHanded) _buttBlend = 1f;
                 _elbowDownW = 0f;
                 // the grip closed onto the butt: the hand moved in until its nearest finger is 2 mm off it (the stroke
                 // started with it 13 mm off in first person, the leftcast smoke r4)
-                if (_left.Fingers.Length == 4 && RodCapsules(_caps))
+                if (!twoHanded && _left.Fingers.Length == 4 && RodCapsules(_caps))
                     foreach (var c in _caps)
                     {
                         if (c.Name != "butt")
@@ -2767,8 +2851,10 @@ namespace FishingSim.Game
             }
             if (!_buttKept)
                 return;
-            bool hold = _pose == Pose.Cast || flying;
-            _buttBlend = hold ? 1f : Mathf.MoveTowards(_buttBlend, 0f, HandDt / ButtReturn);
+            bool hold = twoHanded ? Rod?.State == RodState.Charging : _pose == Pose.Cast || flying;
+            // A tap still needs both hands before release. Leave the launch clock untouched.
+            float transfer = Rod?.Swinging == true ? Fishing.SwingSeconds * .75f : .30f;
+            _buttBlend = Mathf.MoveTowards(_buttBlend, hold ? 1f : 0f, HandDt / (hold ? transfer : ButtReturn));
             if (_buttBlend <= 0f)
             {
                 _buttKept = false;
@@ -2779,10 +2865,20 @@ namespace FishingSim.Game
             // the hand's turn blended against the forearm (the wrist's own bend), not in the world: blending the world turns
             // of two holds bent the wrist 80 deg half way back (view3 on the round of 0.22.3)
             var solvedRel = Quaternion.Inverse(_left.Lower.rotation) * _left.Hand.rotation;
-            Reach(_left, Vector3.Lerp(_left.Hand.position, g.TransformPoint(_buttWrist), k),
-                Quaternion.Slerp(_left.Hand.rotation, g.rotation * _buttTurn, k),
-                Vector3.Lerp(_left.Lower.position, g.TransformPoint(_buttElbow), k));
-            if (k < 1f)
+            var target = Vector3.Lerp(_left.Hand.position, g.TransformPoint(_buttWrist), k);
+            var pole = Vector3.Lerp(_left.Lower.position, g.TransformPoint(_buttElbow), k);
+            if (twoHanded)
+            {
+                if (hold) target = g.TransformPoint(Vector3.Lerp(_transferWrist, _buttWrist, k));
+                float arc = 4f * k * (1f - k);
+                target -= transform.right * (.065f * arc);
+                // Keep the elbow below the shoulder as the rod rotates overhead.
+                var low = _left.Upper.position - transform.right * .16f - Vector3.up * .36f;
+                pole = Vector3.Lerp(pole, low, Mathf.Clamp01(k + arc * .8f));
+            }
+            var fromTurn = twoHanded && hold ? g.rotation * _transferTurn : _left.Hand.rotation;
+            Reach(_left, target, Quaternion.Slerp(fromTurn, g.rotation * _buttTurn, k), pole);
+            if (!twoHanded && k < 1f)
                 _left.Hand.rotation = _left.Lower.rotation * Quaternion.Slerp(solvedRel, _buttRel, k);
             // the bodies the world sees: the elbow as low as its circle about the shoulder-to-hand line lets it (the
             // anatomy rules: at least 15 cm under the shoulder, the upper arm within 45 deg of the vertical; holding the
@@ -3067,6 +3163,8 @@ namespace FishingSim.Game
                 _player.GlanceDown = Mathf.Min(GlanceMost * Mathf.SmoothStep(0f, 1f, _glance) + _glanceExtra, GlanceLimit);
             bool castFrame = _pose is Pose.CastPrep or Pose.Cast or Pose.BailCloseCrank
                 || Rod.State == RodState.Charging && !Rod.Aiming || Rod.State == RodState.Flying || Rod.BailOpen;
+            // The world clip passes the eyes. Drive the player's rod from the arm rig instead.
+            if (Fishing.CoreAnimations && _prepEndKnown) castFrame = false;
             _castFrameW = Mathf.MoveTowards(_castFrameW, castFrame ? 1f : 0f, dt / CastFrameEase);
             float cw = Mathf.SmoothStep(0f, 1f, _castFrameW);
             Rod.CastFrame(_castFrameW > 0f ? _clipRod : null, cw);
@@ -3156,7 +3254,8 @@ namespace FishingSim.Game
         /// <summary>The knob latch, eased: down in 0.2 s when the cast takes the hand off, up in 0.3 s after.</summary>
         private void StepKnobLatch(float dt)
         {
-            bool off = _pose == Pose.CastPrep && _prepClip >= PrepLeaveAt || _pose == Pose.Cast || Rod != null && Rod.State == RodState.Flying;
+            bool off = FirstPerson && Fishing.CoreAnimations && Rod != null ? Rod.State == RodState.Charging
+                : _pose == Pose.CastPrep && _prepClip >= PrepLeaveAt || _pose == Pose.Cast || Rod != null && Rod.State == RodState.Flying;
             _knobLatch = Mathf.MoveTowards(_knobLatch, off ? 0f : 1f, dt / (off ? 0.2f : 0.3f));
         }
 
@@ -3979,6 +4078,7 @@ namespace FishingSim.Game
                     ClearButt(_right, Rod.RodModelRoot, g);
                 EaseRightWrist(_right);
                 PinCastWrist(g);
+                ClampWrist(_right, .64f);
                 _rightToGrip = Vector3.Distance(_right.Hand.position, Rod.GripRight.position) * 1000f;
                 RightWrist = WristAngles(_right);
             }
@@ -3994,7 +4094,8 @@ namespace FishingSim.Game
                 float onKnob = Latched(1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_leftPinch + 0.02f, _leftPinch + 0.09f, d)));
                 // the hand holding the knob keeps it while the player reels (r29: at the end of the rest-to-reel crossfade
                 // the clip's hand stood 9 cm off the clip's knob for a frame and the hand let go and jumped 35 mm)
-                if (_leftHeldKnob && _pose == Pose.Reel && Rod.CrankTurning)
+                if (Fishing.CoreAnimations && Rod.State == RodState.Flying && _prepEndKnown) onKnob = 1f;
+                if (_leftHeldKnob && Rod.CrankTurning && Rod.State is RodState.Fight or RodState.Waiting)
                     onKnob = 1f;
                 _leftHeldKnob = onKnob > 0.99f;
                 var wrist = Vector3.Lerp(Map(clipWrist), gameKnob + turn * (clipWrist - clipKnob), onKnob);
@@ -4073,6 +4174,7 @@ namespace FishingSim.Game
                 if (!LeftOnKnob)
                     EaseLeftWrist(_left, false);
                 LeftOffButt();
+                ClampWrist(_left, .64f);
                 MetBailFinal();
             leftDone:;
             }
@@ -4082,7 +4184,7 @@ namespace FishingSim.Game
                 _rightOnGrip = Rod.GripRight.InverseTransformPoint(_right.Hand.position);
                 _rightOnGripKnown = true;
             }
-            TuckLeftArm();
+            if (_left != null) LeftWrist = WristAngles(_left);
             Trace();
             if (Time.unscaledTime >= _logAt && SmokeLog)
             {
