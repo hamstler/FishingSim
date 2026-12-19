@@ -462,7 +462,9 @@ class Builder:
         fpz = getattr(self, "_force_pelvis", None)
         if fpz is not None and getattr(self, "_frame", None) is not None:
             fd = np.asarray(fpz[self._frame], float)
-        key = (round(float(base_t), 5), tuple(np.round(shift, 6)), round(yaw, 4), round(lean, 4), round(side, 4),
+        pk_ = getattr(self, "_posture", None)
+        key = (None if pk_ is None else json.dumps(pk_, sort_keys=True), getattr(self, "_posture_soft", 0.0),
+               round(float(base_t), 5), tuple(np.round(shift, 6)), round(yaw, 4), round(lean, 4), round(side, 4),
                None if kmax is None else round(kmax, 3), None if fd is None else tuple(np.round(fd, 6)))
         hit = self._body_cache.get(key)
         if hit is not None:
@@ -486,6 +488,7 @@ class Builder:
                 ac.rot([0.0, 0.0, 1.0], -s * side * DEG) @ W[i][:3, :3]
             rig.set_world_rot(local, W, b, Rw)
             W = rig.world(local)
+        W = self.upright(local, W)
         # the knees' bend at most kmax (deg, the knee's hinge from its rest bend, as the anatomy rules' QA measures it;
         # stance.knee_max_deg, a clip's own knee_max_deg) and no leg past stance.leg_reach_max of its length: the
         # pelvis moves the least way that meets both (alternate projections: straight up for a knee too bent,
@@ -1314,6 +1317,43 @@ class Builder:
                 R = ac.slerp_m(R, g["local"][b], w / acc)
             local[rig.index[b]][:3, :3] = R
 
+    def upright(self, local, W):
+        """spec.posture (the user: "why is he so hunched?"): the back's segments in the side view (atan2(dz, dy) of
+        the joints, + = forward, the angler faces +Z) brought within posture.targets after the torso's keys: the
+        lower back (pelvis -> spine_03) within back_deg by turning spine_01, the upper back (spine_03 -> neck_01) at
+        most upper_max_deg forward by turning spine_03. The torso's keys turned the idle's already forward chest
+        (+7 deg at rest) to +26 deg in the hold with the lower back leaning back (-8): hips forward, chest sunk,
+        shoulders and head down. The arms are solved after this, so the reach goes to the shoulders and elbows."""
+        tg = getattr(self, "_posture", None)
+        if tg is None:
+            po = self.spec.get("posture")
+            if not po:
+                return W
+            tg = po.get("targets", {})
+        rig = self.rig
+        ix = rig.index
+        soft = getattr(self, "_posture_soft", 0.0)
+
+        def lean(a, b):
+            d = W[ix[b]][:3, 3] - W[ix[a]][:3, 3]
+            return float(np.degrees(np.arctan2(d[2], d[1])))
+        lo, hi = tg.get("back_deg", [-90.0, 90.0])
+        for bone, seg, lo_, hi_ in (("spine_01", ("pelvis", "spine_03"), lo, hi),
+                                    ("spine_03", ("spine_03", "neck_01"), -90.0, tg.get("upper_max_deg", 90.0))):
+            for it_ in range(6):
+                g = lean(*seg)
+                if it_ == 0:
+                    # posture.soft_deg: a soft limit (smooth min/max of the angle and the limit) instead of a clamp,
+                    # so an angle near its limit eases into it (round 2: the clamp's corners showed as jerks)
+                    want = soft_clamp(g, lo_, hi_, soft)
+                c = want - g
+                if abs(c) < 0.02:
+                    break
+                i = ix[bone]
+                rig.set_world_rot(local, W, bone, ac.rot([1.0, 0.0, 0.0], c * DEG) @ W[i][:3, :3])
+                W = rig.world(local)
+        return W
+
     def look_at(self, local, W, target):
         rig = self.rig
         h = rig.index["Head"]
@@ -1330,6 +1370,27 @@ class Builder:
         for b, s in ((n, 0.45), (h, 0.55)):
             Rw = ac.rot([0.0, 1.0, 0.0], s * dy) @ ac.rot(side, -s * dp) @ W[b][:3, :3]
             rig.set_world_rot(local, W, rig.nodes[b]["name"], Rw)
+            W = rig.world(local)
+        # spec.posture.targets.neck_max_deg: the neck (neck_01 -> Head in the side view) at most that far forward;
+        # the head keeps its world rotation (the gaze), so the look down becomes a nod of the head on the neck
+        tg_ = getattr(self, "_posture", None)
+        if tg_ is None:
+            tg_ = (self.spec.get("posture") or {}).get("targets", {})
+        nm = tg_.get("neck_max_deg")
+        if nm is not None:
+            Rh = W[h][:3, :3].copy()
+            soft = getattr(self, "_posture_soft", 0.0)
+            for it_ in range(6):
+                d = W[h][:3, 3] - W[n][:3, 3]
+                g_ = float(np.degrees(np.arctan2(d[2], d[1])))
+                if it_ == 0:
+                    want = soft_clamp(g_, -90.0, nm, soft)
+                c = want - g_
+                if abs(c) < 0.02:
+                    break
+                rig.set_world_rot(local, W, "neck_01", ac.rot([1.0, 0.0, 0.0], c * DEG) @ W[n][:3, :3])
+                W = rig.world(local)
+            rig.set_world_rot(local, W, "Head", Rh)
             W = rig.world(local)
 
     # ---------------- the pose solver
@@ -1827,6 +1888,10 @@ class Builder:
 
     def clip(self, name):
         c = self.spec["clips"][name]
+        # spec.posture: the targets, a clip's own (posture.clips[name]) over the common ones
+        po_ = self.spec.get("posture") or {}
+        self._posture = {**po_.get("targets", {}), **(po_.get("clips", {}).get(name) or {})} if po_ else None
+        self._posture_soft = float(po_.get("soft_deg", 0.0))
         # a clip may override swivel settings (e.g. no elbow pushed out in the casts, where the elbow goes up)
         self._swivel_over = c.get("swivel") or {}
         self._rule_lim = self.rule_limits(name) if (self.spec.get("pose_solver") or {}).get("rules") else None
@@ -2261,7 +2326,7 @@ class Builder:
         return tr, dict(length=T["end"], events=dict(grab=T["grab"]))
 
 
-SOLVER_VERSION = 14          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
+SOLVER_VERSION = 16          # bump when the code the pose solver measures with changes (grips, swivel, clearance)
 LEFT = {"knob": [1, 0, 0, 0, 0, 0], "butt": [0, 1, 0, 0, 0, 0], "bail": [0, 0, 1, 0, 0, 0], "drag": [0, 0, 0, 1, 0, 0],
         "free": [0, 0, 0, 0, 1, 0], "fore": [0, 0, 0, 0, 0, 1]}   # fore: round the blank ahead of the reel (grips.left_fore)
 RIGHT = {"seat": [1, 0, 0, 0], "hook": [0, 1, 0, 0], "hold": [0, 0, 1, 0], "release": [0, 0, 0, 1]}
@@ -2344,6 +2409,14 @@ def plan_swivel(b, G, loop, bs, log=print):
     steps = np.abs(np.diff(path))
     log(f"[plan] swivel planned: cost {float(V.min()):.0f}, largest turn {steps.max() if len(steps) else 0:.1f} deg a frame")
     return out
+
+
+def soft_clamp(g, lo, hi, s):
+    """g within [lo, hi]; with s > 0 a smooth min/max (log-sum-exp, s degrees of softness) instead of a clamp."""
+    if s <= 0.0:
+        return min(max(g, lo), hi)
+    g = -s * np.logaddexp(-g / s, -hi / s) if hi < 90.0 else g
+    return float(s * np.logaddexp(g / s, lo / s)) if lo > -90.0 else float(g)
 
 
 def bake(b, name, log=print):
