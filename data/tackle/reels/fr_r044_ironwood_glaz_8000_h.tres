@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Głaz 8000-H · spinningowy z przednim hamulcem"
+DragMax = 15.0
+ReelSpeed = 4.583
+LineCapacity = 525.0
+Price = 1075
+RequiredLevel = 7
+Description = "Ironwood Głaz 8000-H (Project Precision), spinningowy z przednim hamulcem: przełożenie 5,7:1, 110 cm żyłki na obrót korbki, hamulec do 15 kg, 525 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r044_ironwood_glaz_8000_h"
+ModelScale = 1.0

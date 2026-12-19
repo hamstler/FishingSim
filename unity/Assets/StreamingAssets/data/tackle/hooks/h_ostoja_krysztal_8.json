@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Ostoja Kryształ #8 · haczyk",
+ "Size": 6.0,
+ "RealSize": 8,
+ "Strength": 2.53,
+ "WeightG": 0.0307,
+ "Price": 8,
+ "RequiredLevel": 1,
+ "Stars": 2,
+ "Series": "ostoja_krysztal",
+ "Pattern": "crystal",
+ "Eye": "spade",
+ "Finish": "tin",
+ "WireMm": 0.426,
+ "Description": "Rozmiar #8, kryształ, cynowany, cienki drut 0.43 mm, jakość 2/5. Wytrzymałość 2.5 kg, rozgina się od 1.9 kg, trwałość przeciętna, 0.031 g. Kanciaste kolano, lekki na drobne przynęty."
+}

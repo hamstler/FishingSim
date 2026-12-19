@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Heavy River 3,9 m · feeder rzeczny ciężki (krótka)"
+Kind = 2
+CastMult = 1.26
+MaxLoad = 8.98
+ShockAbsorb = 0.196
+Action = 0.424
+Price = 460
+RequiredLevel = 4
+Description = "Ciężki feeder na silny nurt i brzany: kosze do 200 g. Ciężar wyrzutu 90–185 g."
+BlankColor = Color(0.07, 0.08, 0.06, 1)
+BlankFinish = 1
+WhipColor = Color(0.05, 0.05, 0.05, 1)
+FoamGrip = true
+Length = 3.9
+Model = "factory/rod_heavy_river_390"

@@ -1,0 +1,84 @@
+{
+ "series": "spoon_classic",
+ "base_spec": "lure_spoon_classic_18_perch",
+ "id": "lure_spoon_classic_{size}",
+ "length_key": "plate/length",
+ "game": "l_spoon_classic_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "10",
+   "length": 50,
+   "weight_g": 10,
+   "label": "10 g",
+   "game_size": "5",
+   "set": {
+    "hook/treble": "#6",
+    "rings/Line": "#2",
+    "rings/Hook1": "#2"
+   }
+  },
+  {
+   "key": "18",
+   "length": 65,
+   "weight_g": 18,
+   "label": "18 g",
+   "game_size": "6_5"
+  },
+  {
+   "key": "25",
+   "length": 80,
+   "weight_g": 25,
+   "label": "25 g",
+   "game_size": "8",
+   "set": {
+    "hook/treble": "#2",
+    "rings/Line": "#4",
+    "rings/Hook1": "#4"
+   }
+  },
+  {
+   "key": "35",
+   "length": 92,
+   "weight_g": 35,
+   "label": "35 g",
+   "set": {
+    "hook/treble": "#1",
+    "rings/Line": "#4",
+    "rings/Hook1": "#4"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "okoniowa",
+   "base": true
+  },
+  {
+   "key": "srebrna"
+  },
+  {
+   "key": "zlota"
+  },
+  {
+   "key": "miedziana"
+  },
+  {
+   "key": "srebrno_czerwona"
+  },
+  {
+   "key": "zloto_czerwona"
+  },
+  {
+   "key": "niebieska_sledziowa"
+  },
+  {
+   "key": "czarna_w_zolte_kropki"
+  },
+  {
+   "key": "tygrysia_fluo"
+  },
+  {
+   "key": "holo"
+  }
+ ]
+}

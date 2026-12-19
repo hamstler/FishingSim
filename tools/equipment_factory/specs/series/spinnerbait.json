@@ -1,0 +1,114 @@
+{
+ "series": "spinnerbait",
+ "base_spec": "lure_spinnerbait_14_white_red",
+ "id": "lure_spinnerbait_{size}",
+ "game": "l_spinner_spinnerbait_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "7",
+   "weight_g": 7,
+   "label": "7 g",
+   "set": {
+    "wire/d": 0.8,
+    "wire/lower": 24.0,
+    "wire/upper": 42.0,
+    "hook/size": "1/0",
+    "hardware_mass_g": 2.3,
+    "skirt/length": 36.0,
+    "skirt/strands": 44,
+    "blade/length": 24.0,
+    "blade/width": 8.5,
+    "blade/cup_radius": 26.0,
+    "blade2/length": 12.0,
+    "blade2/width": 9.0,
+    "blade2/cup_radius": 11.0,
+    "bead_d": 2.6,
+    "ring": "#1"
+   }
+  },
+  {
+   "key": "10",
+   "weight_g": 10,
+   "label": "10 g",
+   "set": {
+    "wire/d": 0.85,
+    "wire/lower": 27.0,
+    "wire/upper": 47.0,
+    "hook/size": "2/0",
+    "hardware_mass_g": 2.9,
+    "skirt/length": 40.0,
+    "skirt/strands": 50,
+    "blade/length": 28.0,
+    "blade/width": 9.5,
+    "blade/cup_radius": 30.0,
+    "blade2/length": 14.0,
+    "blade2/width": 10.5,
+    "blade2/cup_radius": 12.5,
+    "bead_d": 2.9
+   }
+  },
+  {
+   "key": "14",
+   "weight_g": 14,
+   "label": "14 g",
+   "game_size": "14"
+  },
+  {
+   "key": "21",
+   "weight_g": 21,
+   "label": "21 g",
+   "set": {
+    "wire/d": 1.0,
+    "wire/lower": 34.0,
+    "wire/upper": 58.0,
+    "hook/size": "4/0",
+    "hardware_mass_g": 4.5,
+    "skirt/length": 52.0,
+    "skirt/strands": 64,
+    "blade/length": 38.0,
+    "blade/width": 13.0,
+    "blade/cup_radius": 40.0,
+    "blade/thickness": 0.4,
+    "blade2/length": 19.0,
+    "blade2/width": 14.0,
+    "blade2/cup_radius": 16.5,
+    "blade2/thickness": 0.4,
+    "bead_d": 3.6,
+    "ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "bialy_z_czerwona_glowa",
+   "base": true
+  },
+  {
+   "key": "seledynowa_fluo"
+  },
+  {
+   "key": "bialo_seledynowy"
+  },
+  {
+   "key": "czarno_niebieski"
+  },
+  {
+   "key": "okoniowa"
+  },
+  {
+   "key": "sledziowa"
+  },
+  {
+   "key": "firetiger"
+  },
+  {
+   "key": "green_pumpkin"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "rak"
+  }
+ ]
+}

@@ -1,0 +1,140 @@
+{
+ "id": "reel_spin_3000_bench",
+ "generator": "reel_front_cad",
+ "generator_version": "0.4.0",
+ "type": "reel",
+ "category": "spinning_front_drag",
+ "display": {
+  "brand": "KAMINARI",
+  "model": "RAIDEN",
+  "size_label": "3000"
+ },
+ "seed": 3000,
+ "units": "mm; spool axis +Y forward, +Z towards the foot (rod), crank on -X (angler's left); origin = rotor pivot",
+ "dimension_status": "(S) estimated for the 3000 class from the reference study's proportions (spool lip D = 48 mm as the scale), (P)/(W) the generator's own design. No manufacturer figures.",
+ "gear": {
+  "ratio": 5.2,
+  "oscillation_stroke": 15.0,
+  "oscillation": "crank_synchronous"
+ },
+ "body": {
+  "width": 30.0,
+  "collar_radius": 16.0,
+  "crank_axis": [
+   -17.5,
+   -2.5
+  ],
+  "cover_gap": 0.25,
+  "pocket_depth": 0.9,
+  "cover_proud": 0.7,
+  "housing": {
+   "top_z": -25.0,
+   "top_half": 9.0,
+   "chamfer_z": -19.5,
+   "bottom_half": 9.5,
+   "tail_half": 11.5,
+   "pad": [
+    -27.0,
+    0.0,
+    24.0
+   ],
+   "kind": "loft",
+   "front_y": 1.2,
+   "tail_y": -44.0,
+   "top_depth": 17.0,
+   "n_top": 3.2,
+   "n_bot": 3.4,
+   "n_pad": 6.0,
+   "tail_drop": 1.5,
+   "front_lift": 5.0,
+   "stations": 22,
+   "pad_margin": 0.5,
+   "back_p": 1.3
+  },
+  "fillets": {
+   "top": 2.6,
+   "character": 1.2,
+   "tail_tip": 2.0,
+   "border": 0.7,
+   "stem_root": 2.2,
+   "stem_foot": 2.6,
+   "front": 1.2
+  }
+ },
+ "stem": {
+  "foot_z": 77.0,
+  "foot_y": 5.0,
+  "foot_length": 52.0,
+  "foot_width": 12.0,
+  "foot_thickness": 3.2,
+  "seat_radius": 13.0,
+  "half_width": 3.9,
+  "half_length": 8.0,
+  "bow": -3.0
+ },
+ "rotor": {
+  "cup_radius": 24.6,
+  "cup_length": 13.0,
+  "wall": 1.4,
+  "arm_radius": 29.0,
+  "pivot_y": 29.5,
+  "recess_depth": 1.0,
+  "boss_inner": 26.8,
+  "back_y": 1.6
+ },
+ "spool": {
+  "lip_radius": 24.0,
+  "rear_lip_radius": 24.8,
+  "core_radius": 18.0,
+  "winding_width": 17.0,
+  "winding_taper": 0.35,
+  "front_lip_clearance": 1.0,
+  "rear_lip_clearance": 1.0,
+  "skirt_radius": 25.9,
+  "skirt_wall": 0.9,
+  "skirt_length": 8.5,
+  "skirt_y": 17.0
+ },
+ "drag_knob": {
+  "radius": 14.2,
+  "height": 11.0,
+  "ribs": 20
+ },
+ "bail": {
+  "wire_diameter": 2.2,
+  "apex_radius": 29.0,
+  "open_angle_deg": 130.0,
+  "arm_thickness": 2.6,
+  "lean": 14.0
+ },
+ "roller": {
+  "radius": 3.3,
+  "length": 6.6,
+  "groove_depth": 0.55,
+  "ahead": 9.6,
+  "offset": 5.0,
+  "seat_over": 0.3
+ },
+ "crank": {
+  "arm_length": 52.0,
+  "knob_length": 30.0,
+  "folding": true
+ },
+ "line": {
+  "kind": "braid8",
+  "diameter": 0.16,
+  "packing": 0.78
+ },
+ "pose": {
+  "bail_open": 0.0,
+  "crank_deg": 35.0
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 180000,
+  "lod1": 70000,
+  "lod2": 20000,
+  "lod3": 4000
+ },
+ "references": "docs/FishingEquipmentFactory/REFERENCE_STUDY.md (freely licensed photos, proportions only; original design)"
+}

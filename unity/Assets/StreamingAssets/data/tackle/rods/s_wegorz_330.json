@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Węgorz Ledger 3,3 m · gruntowy specimen (średnia)",
+ "Kind": 2,
+ "CastMult": 1.117,
+ "MaxLoad": 7.48,
+ "ShockAbsorb": 0.332,
+ "Action": 0.663,
+ "Price": 320,
+ "RequiredLevel": 2,
+ "Description": "Gruntówka na węgorze, liny i nocne zasiadki z dzwonkiem. Wędka ma akcję średnią: blank ugina się do połowy.",
+ "BlankColor": {
+  "R": 0.06,
+  "G": 0.08,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.3,
+ "Model": "factory/rod_wegorz_330"
+}

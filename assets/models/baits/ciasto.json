@@ -1,0 +1,120 @@
+{
+ "id": "bait_ciasto",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "paste",
+ "game_bait_id": "ciasto",
+ "hook": "hook_chinu_10_blacknickel",
+ "hook_label": "#10",
+ "hook_size": 10,
+ "hook_length_mm": 13.7,
+ "lod": "game LOD0",
+ "triangles_bait": 2500,
+ "triangles_bait_master": 8064,
+ "budget": 2500,
+ "triangles_hook": 694,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    -0.558,
+    0.0,
+    12.898
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    5.755,
+    0.0,
+    6.844
+   ],
+   "gltf_m": [
+    0.006314,
+    -0.006054,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    5.758,
+    0.0,
+    5.161
+   ],
+   "gltf_m": [
+    0.006317,
+    -0.007737,
+    -0.0
+   ]
+  },
+  "EyeCentre": {
+   "hook_frame_mm": [
+    -0.558,
+    0.0,
+    12.898
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    3.067,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.003625,
+    -0.012898,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    3.667,
+    0.0,
+    1.203
+   ],
+   "gltf_m": [
+    0.004225,
+    -0.011695,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_ciasto_Hook",
+   "tris": 694
+  },
+  {
+   "name": "bait_ciasto_Paste",
+   "tris": 800
+  }
+ ],
+ "notes": [
+  "paste ball 10 x 8 x 10 mm on the bend; point tip at 1.16 of the ball's radius (> 1 = out), eye at 2.40"
+ ],
+ "size_mb": 0.463,
+ "baked": {
+  "bait_ciasto_Paste": {
+   "col": "textures/bait_ciasto_Paste_col.png",
+   "nrm": "textures/bait_ciasto_Paste_nrm.png",
+   "orm": "textures/bait_ciasto_Paste_orm.png"
+  }
+ },
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": {
+  "file": "bait_ciasto_lod1.glb",
+  "triangles_bait": 800,
+  "size_mb": 0.41
+ },
+ "installed_as": "ciasto"
+}

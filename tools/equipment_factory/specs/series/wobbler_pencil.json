@@ -1,0 +1,82 @@
+{
+ "series": "wobbler_pencil",
+ "base_spec": "lure_pencil_90_roach",
+ "id": "lure_pencil_{size}",
+ "length_key": "body/length",
+ "game": "l_wobbler_pencil_{game_size}_{game_colour}",
+ "sizes": [
+  {
+   "key": "70",
+   "length": 70,
+   "weight_g": 7,
+   "label": "70 F",
+   "set": {
+    "hooks/*/treble": "#8",
+    "hooks/*/ring": "#2",
+    "line_tie/ring": "#2"
+   }
+  },
+  {
+   "key": "90",
+   "length": 90,
+   "weight_g": 11,
+   "label": "90 F",
+   "game_size": "9"
+  },
+  {
+   "key": "110",
+   "length": 110,
+   "weight_g": 18,
+   "label": "110 F",
+   "set": {
+    "hooks/*/treble": "#4",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  },
+  {
+   "key": "130",
+   "length": 130,
+   "weight_g": 28,
+   "label": "130 F",
+   "set": {
+    "hooks/*/treble": "#2",
+    "hooks/*/ring": "#4",
+    "line_tie/ring": "#3"
+   }
+  }
+ ],
+ "colourways": [
+  {
+   "key": "ploc",
+   "base": true
+  },
+  {
+   "key": "bialy_z_czerwona_glowa"
+  },
+  {
+   "key": "czarno_zloty"
+  },
+  {
+   "key": "ukleja"
+  },
+  {
+   "key": "kosc"
+  },
+  {
+   "key": "czarny"
+  },
+  {
+   "key": "okon"
+  },
+  {
+   "key": "tygrys_fluo"
+  },
+  {
+   "key": "niebieski_chrom"
+  },
+  {
+   "key": "clown"
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Fjordline Tide Bolo 8 m · długa bolonka (długa)",
+ "Kind": 0,
+ "CastMult": 1.6,
+ "MaxLoad": 4.99,
+ "ShockAbsorb": 0.192,
+ "Action": 0.413,
+ "Price": 480,
+ "RequiredLevel": 5,
+ "Description": "Bardzo długa bolonka na szerokie rzeki: kontrola zestawu daleko od brzegu. Ciężar wyrzutu 10–30 g.",
+ "BlankColor": {
+  "R": 0.03,
+  "G": 0.06,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.74,
+  "G": 0.76,
+  "B": 0.8,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 8.0,
+ "Model": "factory/rod_tide_bolo_800"
+}

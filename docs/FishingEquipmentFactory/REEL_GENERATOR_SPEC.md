@@ -74,3 +74,62 @@ Wynik benchmarku (master): bryła 89 × 110 × 124 mm (X × Y × Z), 909 tys. tr
 - **Multiplikator okrągły:** okrągłe pokrywy, klips przycisku.
 
 Każda z nich będzie osobnym modułem `efactory/reel_<arch>.py` z tym samym drzewem pivotów, tam gdzie część istnieje.
+
+## V0.2 (`cad/reel_front.py`, spec `reel_spin_3000_v02.json`)
+
+Układ: mm, oś szpuli +Y (do przodu), +Z w stronę stopki, korbka po stronie −X, początek układu na pivocie rotora. Stacje szpuli przy połowie skoku oscylacji: fartuch y 12–22, tylna warga 22–23,6, przestrzeń nawoju 23,6–40,6, przednia warga do 43,4, pokrętło 43,5–54,5.
+
+| Parametr nawoju (parts.json `_winding`) | Wartość | Status |
+|---|---|---|
+| CoreRadius | 18,0 mm (z przodu 17,65: WindingTaper 0,35) | (S) |
+| MaxWindingRadius | 23,0 mm (warga 24,0 − FrontLipClearance 1,0) | (S) |
+| WindingWidth | 14,4 mm (między zboczami warg, y 24,9–39,3) | (S) |
+| FrontLipClearance / RearLipClearance | 1,0 / 1,0 mm | (P) |
+| LineCapacity | 404 m × 0,16 mm (k 0,85) | wyliczone |
+
+Części i pivoty: Body, CoverL i CoverR (ReelRoot); Spool (SpoolPivot); DragKnob (DragPivot); Rotor (RotorPivot); Bail i Roller (BailPivot); Crank (HandlePivot); Knob (KnobPivot). Punkty: `_points` w parts.json.
+
+## V0.4.1 (spec `reel_spin_3000_v041.json`)
+
+Nowe klucze `body.housing` (bez nich skrzynia jest jak w V0.4):
+- `rear_top` {`from_y`, `drop`, `p`}: od `from_y` grzbiet schodzi o `drop` do ogona ćwiartką superelipsy o wykładniku `p` (zastępuje `tail_drop`);
+- `tail_height`: wysokość czoła ogona; tył (`back_p`) dochodzi do jego dolnej krawędzi (`top_z` + `drop` + `tail_height`);
+- `side_bulge`: wybrzuszenie boków w rzucie (parabola, mm na środku długości).
+
+## V0.4 (`cad/reel_front.py`, spec `reel_spin_3000_v04.json`)
+
+Ten sam układ, te same części i pivoty co V0.3. Zmienia się skrzynia, szyjka i stopka.
+
+**Skrzynia** (`body.housing.kind = "loft"`; bez tego klucza generator buduje skrzynię V0.3 z trzech pryzmatów):
+- jeden loft przez przekroje prostopadłe do osi szpuli, od `front_y` 1,2 do `tail_y` −44;
+- przekrój to dwie połówki superelipsy na wspólnej osi: górna o wykładniku `n_top` 3,2 (wypukły grzbiet), dolna `n_bot` 3,4; pod podkładką szyjki dolny wykładnik rośnie do `n_pad` 6 (płaskie dno, na którym stoi nasada szyjki);
+- połówki łączą się w wierzchołkach bocznych, gdzie obie mają zerową krzywiznę, a każde złącze splajnów ma wspólną styczną (`shapes.closed_splines_g1`), więc przekrój jest G1 wszędzie i G2 w złączach;
+- szerokość: `width`/2 = 15 z przodu, zwęża się do `tail_half` 11,5 (smootherstep, C2);
+- grzbiet: `top_z` −25, opada o `tail_drop` 1,5 ku ogonowi; `top_depth` 17 to wysokość górnej połówki;
+- dół: `pad` [−27, 0, 24]; przód podnosi się łukiem o `front_lift` 5; tył idzie od podkładki do ogona ćwiartką superelipsy o wykładniku `back_p` 1,3 (2 = ćwiartka elipsy, pudełkowy tył) z gładkim minimum wysokości `tail_height` 9 mm;
+- zaokrąglenia przodu (`fillets.front` 1,2) i ogona (`fillets.tail_tip` 2,0) są wbudowane w loft: ostatnie przekroje kurczą się po ćwiartce okręgu;
+- `stations` 22 przekroje plus po 7 na każde zaokrąglenie.
+
+**Płyta boczna**: kieszeń ma dno równoległe do skóry (skóra pomniejszona o `pocket_depth` 0,9), płyta to skorupa od dna kieszeni do skóry powiększonej o `cover_proud` 0,7; gniazda wkrętów i pokrywka łożyska są ustawione wzdłuż normalnej skóry (`side_point`). Dolny wkręt przeniesiony na (−12,0; 8,6), bo na zakrzywionej płycie jego gniazdo ocierało o pierścień pokrywki.
+
+**Szyjka i stopka**: `bow` −3 (punkt kontrolny grzbietu szyjki za podkładką: noga najpierw ugina się do tyłu, potem do przodu), `half_width` 3,9, `half_length` 8,0; stopka `foot_length` 52, `foot_width` 12, `foot_y` 5.
+
+## V0.3 (`cad/reel_front.py`, spec `reel_spin_3000_v03.json`)
+
+Ten sam układ co V0.2. Zmiany w specu:
+- rotor: `cup_length` 13, `back_y` 1,6, `boss_inner` 26,8, `recess_depth` 1,0;
+- spool: `skirt_length` 8,5;
+- bail: `lean` 14, `open_angle_deg` 130, kierunek otwierania −1 (`_points.BailOpenSign`);
+- roller: `ahead` 9,6, `offset` 5,0, `seat_over` 0,3;
+- drag_knob: `radius` 14,2.
+
+Nawój bez zmian: CoreRadius 18, MaxWindingRadius 23, WindingWidth 14,4, LineCapacity 404 m × 0,16 mm. Przekrój: `cad/section_drawing.py` → renders/reel_spin_3000_v0.3_spool_section.png.
+
+Części i pivoty:
+- ReelRoot: Body, SidePlate, RearProtector, Screws;
+- SpoolPivot: Spool, LineClip, Line_025..100;
+- DragPivot: DragKnob;
+- RotorPivot: Rotor;
+- BailPivot: BailArm, Roller, BailWire, BailHolder, BailScrews;
+- HandlePivot: Crank;
+- KnobPivot: Knob.

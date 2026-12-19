@@ -18,4 +18,4 @@ BlankFinish = 1
 WhipColor = Color(0.05, 0.05, 0.05, 1)
 FoamGrip = true
 Length = 2.7
-Model = "rods/feeder_ironwood"
+Model = "factory/rod_silurus_pro_270"

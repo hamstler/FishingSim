@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Kurogane Jig 2,55 m · jigowy (średnia)",
+ "Kind": 1,
+ "CastMult": 1.047,
+ "MaxLoad": 7.48,
+ "ShockAbsorb": 0.06,
+ "Action": 0.0,
+ "Price": 390,
+ "RequiredLevel": 3,
+ "Description": "Szybki jigowy kij na sandacze: czyta dno i zacina na dystansie. Ciężar wyrzutu 10–35 g.",
+ "BlankColor": {
+  "R": 0.03,
+  "G": 0.03,
+  "B": 0.035,
+  "A": 1.0
+ },
+ "BlankFinish": 6,
+ "WhipColor": {
+  "R": 0.55,
+  "G": 0.07,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": false,
+ "Length": 2.55,
+ "Model": "factory/rod_kurogane_jig_255"
+}

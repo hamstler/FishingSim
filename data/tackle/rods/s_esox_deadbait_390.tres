@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Esox Deadbait 3,9 m · szczupakowa gruntowa"
+Kind = 3
+CastMult = 1.259
+MaxLoad = 12.47
+ShockAbsorb = 0.196
+Action = 0.426
+Price = 870
+RequiredLevel = 6
+Description = "Kij na szczupaki z martwą rybką z gruntu i na spławik."
+BlankColor = Color(0.3, 0.3, 0.28, 1)
+BlankFinish = 1
+WhipColor = Color(0.95, 0.85, 0.2, 1)
+FoamGrip = true
+Length = 3.9
+Model = "factory/rod_esox_deadbait_390"

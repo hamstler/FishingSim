@@ -1,0 +1,1137 @@
+{
+ "id": "rod_wierzba_240",
+ "generator": "cad/rod_spin.py",
+ "generator_version": "0.4.0",
+ "type": "rod",
+ "category": "spin",
+ "display": {
+  "brand": "OSTOJA",
+  "model": "WIERZBA",
+  "label": "WIERZBA 240 M",
+  "markings": [
+   "2.40 m",
+   "10-40 g",
+   "SLOW",
+   "2 pcs",
+   "LINE 6-14 lb"
+  ]
+ },
+ "seed": 0,
+ "lod": "master",
+ "units": "mm",
+ "dimension_status": "(S) typical of the category (ROD_MARKET_STUDY.md), no maker's drawing; (W) blank diameters from the bend solver (rod_bend); (P) the generator's own choice",
+ "frame": {
+  "note": "The game's RodRig frame (Fishing.cs: ButtY, BlankStart, SegmentLength): blank along +Y, guides and the reel at -Z, mm. Exported GLB = this frame in metres (glTF +Y up, same handedness as Godot's rig; glTFast mirrors x, the rod is symmetric).",
+  "butt_y": -330.0,
+  "seat_centre_y": 100.0,
+  "blank_start_y": 250.0,
+  "joints": 10
+ },
+ "rod": {
+  "length": 2400.0,
+  "pieces": 2,
+  "casting_weight_g": [
+   10.0,
+   40.0
+  ],
+  "test_curve_lb": null,
+  "line_lb": [
+   6,
+   14
+  ],
+  "action": "Slow",
+  "power": "M"
+ },
+ "blank": {
+  "butt_diameter": 10.51,
+  "tip_diameter": 2.6,
+  "butt_end_s": 4.0,
+  "profile_samples": 40,
+  "profile": [
+   [
+    0.0,
+    10.507
+   ],
+   [
+    0.0167,
+    10.389
+   ],
+   [
+    0.0333,
+    10.271
+   ],
+   [
+    0.05,
+    10.153
+   ],
+   [
+    0.0667,
+    10.035
+   ],
+   [
+    0.0833,
+    9.917
+   ],
+   [
+    0.1,
+    9.798
+   ],
+   [
+    0.1167,
+    9.679
+   ],
+   [
+    0.1333,
+    9.56
+   ],
+   [
+    0.15,
+    9.441
+   ],
+   [
+    0.1667,
+    9.321
+   ],
+   [
+    0.1833,
+    9.201
+   ],
+   [
+    0.2,
+    9.081
+   ],
+   [
+    0.2167,
+    8.961
+   ],
+   [
+    0.2333,
+    8.84
+   ],
+   [
+    0.25,
+    8.719
+   ],
+   [
+    0.2667,
+    8.598
+   ],
+   [
+    0.2833,
+    8.476
+   ],
+   [
+    0.3,
+    8.354
+   ],
+   [
+    0.3167,
+    8.232
+   ],
+   [
+    0.3333,
+    8.109
+   ],
+   [
+    0.35,
+    7.986
+   ],
+   [
+    0.3667,
+    7.863
+   ],
+   [
+    0.3833,
+    7.74
+   ],
+   [
+    0.4,
+    7.616
+   ],
+   [
+    0.4167,
+    7.491
+   ],
+   [
+    0.4333,
+    7.367
+   ],
+   [
+    0.45,
+    7.241
+   ],
+   [
+    0.4667,
+    7.116
+   ],
+   [
+    0.4833,
+    6.99
+   ],
+   [
+    0.5,
+    6.864
+   ],
+   [
+    0.5167,
+    6.737
+   ],
+   [
+    0.5333,
+    6.609
+   ],
+   [
+    0.55,
+    6.482
+   ],
+   [
+    0.5667,
+    6.353
+   ],
+   [
+    0.5833,
+    6.224
+   ],
+   [
+    0.6,
+    6.095
+   ],
+   [
+    0.6167,
+    5.965
+   ],
+   [
+    0.6333,
+    5.834
+   ],
+   [
+    0.65,
+    5.703
+   ],
+   [
+    0.6667,
+    5.571
+   ],
+   [
+    0.6833,
+    5.438
+   ],
+   [
+    0.7,
+    5.305
+   ],
+   [
+    0.7167,
+    5.17
+   ],
+   [
+    0.7333,
+    5.035
+   ],
+   [
+    0.75,
+    4.899
+   ],
+   [
+    0.7667,
+    4.762
+   ],
+   [
+    0.7833,
+    4.624
+   ],
+   [
+    0.8,
+    4.485
+   ],
+   [
+    0.8167,
+    4.344
+   ],
+   [
+    0.8333,
+    4.202
+   ],
+   [
+    0.85,
+    4.058
+   ],
+   [
+    0.8667,
+    3.913
+   ],
+   [
+    0.8833,
+    3.766
+   ],
+   [
+    0.9,
+    3.616
+   ],
+   [
+    0.9167,
+    3.464
+   ],
+   [
+    0.9333,
+    3.308
+   ],
+   [
+    0.95,
+    3.148
+   ],
+   [
+    0.9667,
+    2.982
+   ],
+   [
+    0.9833,
+    2.806
+   ],
+   [
+    1.0,
+    2.6
+   ]
+  ],
+  "ferrules": [
+   {
+    "type": "put_over",
+    "female_s": 1155.4,
+    "overlap": 89.2,
+    "wall": 0.51,
+    "flare_run": 61.8,
+    "mouth_round": 0.35,
+    "clearance": 0.03,
+    "whip_width": 15.1,
+    "whip_thickness": 0.22
+   }
+  ]
+ },
+ "handle": {
+  "butt_cap": {
+   "y0": -330.0,
+   "y1": -312.0,
+   "diameter": 26.2,
+   "end_round": 4.2,
+   "logo_pocket_d": 14.0,
+   "logo_pocket_depth": 0.8,
+   "logo_disc_t": 0.6
+  },
+  "rear_grip": {
+   "material": "eva",
+   "y0": -312.0,
+   "y1": 22.0,
+   "profile": [
+    [
+     0,
+     24.6
+    ],
+    [
+     0.1,
+     25.8
+    ],
+    [
+     0.45,
+     25.0
+    ],
+    [
+     1,
+     22.0
+    ]
+   ],
+   "end_round": 1.2
+  },
+  "lower_grip": null,
+  "fore_grip": {
+   "material": "eva",
+   "y0": 148.0,
+   "y1": 242.0,
+   "profile": [
+    [
+     0,
+     22.0
+    ],
+    [
+     0.15,
+     22.6
+    ],
+    [
+     0.4,
+     21.4
+    ],
+    [
+     0.8,
+     18.0
+    ],
+    [
+     1,
+     16.4
+    ]
+   ],
+   "end_round": 1.2
+  },
+  "trims": [],
+  "winding_check": {
+   "y0": 242.0,
+   "y1": 250.0,
+   "d0": 16.2,
+   "d1": 10.18,
+   "round": 0.5
+  },
+  "hook_keeper": {
+   "y": 262.0,
+   "foot_length": 7.0,
+   "loop_diameter": 5.0,
+   "wire": 0.8
+  }
+ },
+ "seat": {
+  "type": "pipe_downlocking",
+  "body_y0": 22.0,
+  "body_y1": 144.0,
+  "body_diameter": 20.5,
+  "thread": {
+   "y0": 24.0,
+   "y1": 60.0,
+   "core_diameter": 17.4,
+   "major_diameter": 19.0,
+   "pitch": 1.5,
+   "flank_deg": 60.0,
+   "hidden_run": 1.5
+  },
+  "nut": {
+   "y0": 36.0,
+   "y1": 60.0,
+   "diameter": 25.0,
+   "flutes": 24,
+   "flute_width": 1.3,
+   "flute_depth": 0.55,
+   "round": 1.2
+  },
+  "sliding_hood": {
+   "y0": 60.0,
+   "y1": 80.0,
+   "back_diameter": 22.4,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "fixed_hood": {
+   "y0": 120.0,
+   "y1": 144.0,
+   "back_diameter": 21.6,
+   "mouth_half_width": 13.0,
+   "mouth_up": 11.6,
+   "mouth_down": 16.6,
+   "depth": 10.4,
+   "wall": 1.1
+  },
+  "foot": {
+   "length": 60.0,
+   "width": 18.0,
+   "thickness": 3.2,
+   "seat_radius": 13.0,
+   "clearance": 0.25
+  },
+  "grip_grooves": {
+   "y0": 86.0,
+   "y1": 116.0,
+   "count": 7,
+   "width": 1.4,
+   "depth": 0.45,
+   "sector_deg": 150.0
+  },
+  "channel": {
+   "depth": 0.6,
+   "note": "trough for the foot (R seat_radius) between the hoods, (W)"
+  },
+  "window": {
+   "y0": 91.0,
+   "y1": 111.0,
+   "width": 6.5,
+   "edge_round": 0.35,
+   "note": "blank shows through the barrel top, (W)"
+  }
+ },
+ "guides": {
+  "layout": "geometric_from_tip",
+  "stripper_from_seat": 699.0,
+  "first_gap": 103.7,
+  "sizes": [
+   25,
+   20,
+   12,
+   10,
+   7,
+   7,
+   7,
+   7
+  ],
+  "heights": [
+   36.2,
+   26.5,
+   13.5,
+   10.8,
+   7.0,
+   7.0,
+   7.0,
+   7.0
+  ],
+  "frames": [
+   "two_leg",
+   "two_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg",
+   "one_leg"
+  ],
+  "insert_id_ratio": 0.62,
+  "band_ratio": 0.085,
+  "ring_width_ratio": 0.1,
+  "foot_length_ratio": 0.5,
+  "foot_width_ratio": 0.16,
+  "foot_thickness": 0.55,
+  "leg_section": [
+   1.45,
+   0.85
+  ],
+  "tip_top": {
+   "size": 7,
+   "tube_length": 9.0,
+   "tube_wall": 0.3
+  },
+  "leg_width": [
+   0.12,
+   0.4
+  ],
+  "two_leg_width": [
+   0.06,
+   0.7
+  ],
+  "two_leg_psi": 52,
+  "rib": 0.35,
+  "note_v02": "frames: one stamped strip (foot -> leg); two_leg = KL-like web with a pressed rib splitting into two legs (W)"
+ },
+ "whipping": {
+  "thread_coat": 0.16,
+  "before_toe": 2.0,
+  "leg_gap": 0.8,
+  "shoulder_deg": 28.0,
+  "trim_band": 1.2,
+  "end_taper": 0.6,
+  "resin_run": 0.35
+ },
+ "line_path_check": {
+  "reel_line_exit_rig_mm": [
+   0.0,
+   140.0,
+   -61.8
+  ],
+  "note": "approx. top of the factory reel V0.2's spool lip on this seat (ReelFoot at ReelMount z -10.25, spool axis 77 mm below the foot, lip radius 24.8, lip ~40 mm ahead of the seat centre); checked again when the reel is fitted"
+ },
+ "wear": "new",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 80000,
+  "lod1": 20000,
+  "lod2": 6000,
+  "lod3": 1500
+ },
+ "tessellation": {
+  "master": [
+   0.01,
+   0.1
+  ],
+  "game": [
+   0.05,
+   0.3
+  ],
+  "game_small": [
+   0.1,
+   0.75
+  ],
+  "small_materials": [
+   "metal_frame",
+   "ceramic",
+   "thread",
+   "thread_trim",
+   "epoxy"
+  ],
+  "note": "[linear mm, angular rad]; the B-rep is re-meshed from scratch for each (OCC keeps the first triangulation otherwise)",
+  "overrides": {
+   "SeatBody": [
+    0.06,
+    0.45
+   ],
+   "HookKeeper_Frame": [
+    0.12,
+    0.9
+   ],
+   "HookKeeper_Whip": [
+    0.12,
+    0.9
+   ]
+  }
+ },
+ "textures": {
+  "bake": 4096,
+  "game": 2048,
+  "decal": [
+   1024,
+   128
+  ]
+ },
+ "animation": {
+  "bend": "RodBendModel joints Seg0..Seg9 (game), guides children of their section",
+  "nut_turn_per_mm": "1/pitch"
+ },
+ "references": "No product data copied. Category ranges (S): ROD_MARKET_STUDY.md. Own brand OSTOJA (P).",
+ "lods": [
+  {
+   "suffix": "_lod1",
+   "game": [
+    0.4,
+    0.8
+   ],
+   "game_small": [
+    0.6,
+    1.3
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*"
+   ]
+  },
+  {
+   "suffix": "_lod2",
+   "game": [
+    1.6,
+    1.2
+   ],
+   "game_small": [
+    2.6,
+    1.9
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip",
+    "Guide4_Frame",
+    "Guide5_Frame",
+    "Guide6_Frame",
+    "Guide7_Frame"
+   ],
+   "lathe": {
+    "segments": 12,
+    "tol": 0.2
+   }
+  },
+  {
+   "suffix": "_lod3",
+   "game": [
+    3.0,
+    1.5
+   ],
+   "game_small": [
+    3.0,
+    1.5
+   ],
+   "proxies": true,
+   "drop": [
+    "SeatThread",
+    "LogoDisc",
+    "*_WhipTrim",
+    "Ferrule_WhipTrim",
+    "*_Resin",
+    "HookKeeper_*",
+    "*_Insert",
+    "Trim*",
+    "WindingCheck",
+    "*_Whip",
+    "Ferrule_Whip",
+    "Guide*_Frame",
+    "TipTop_*",
+    "Nut",
+    "SlidingHood",
+    "FixedHood"
+   ],
+   "lathe": {
+    "segments": 10,
+    "tol": 0.4
+   }
+  }
+ ],
+ "materials": {
+  "blank": {
+   "baseColorFactor": [
+    0.2738,
+    0.214,
+    0.1065,
+    1
+   ],
+   "roughnessFactor": 0.32,
+   "metallicFactor": 0.0
+  },
+  "thread": {
+   "baseColorFactor": [
+    0.0732,
+    0.0331,
+    0.0134,
+    1
+   ]
+  }
+ },
+ "look": {
+  "blank": [
+   0.56,
+   0.5,
+   0.36
+  ],
+  "finish": 5,
+  "whip": [
+   0.3,
+   0.2,
+   0.12
+  ],
+  "tip": null,
+  "grip": "eva"
+ },
+ "game": {
+  "Kind": 1,
+  "KindName": "Spinning",
+  "Length": 2.4,
+  "MaxLoad": 6.99,
+  "Action": 0.892,
+  "ShockAbsorb": 0.405,
+  "CastMult": 0.912,
+  "BlankColor": [
+   0.56,
+   0.5,
+   0.36
+  ],
+  "BlankFinish": 5,
+  "WhipColor": [
+   0.3,
+   0.2,
+   0.12
+  ],
+  "TipColor": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "FoamGrip": true,
+  "JointStiffness": [
+   31.185,
+   24.112,
+   18.242,
+   13.447,
+   9.6,
+   6.583,
+   4.283,
+   2.59,
+   1.403,
+   0.616
+  ]
+ },
+ "bend": {
+  "test_curve_N": 3.201,
+  "test_curve_lb": 0.72,
+  "test_curve_kg": 0.326,
+  "test_angle_deg": 80.0,
+  "top_third_share": 0.461,
+  "half_rotation_point": 0.637,
+  "action_measured": "Slow",
+  "butt_diameter": 10.51,
+  "tip_diameter": 2.6,
+  "taper_exponent": 0.891,
+  "wall_butt": 1.261,
+  "wall_tip": 0.642,
+  "solid_tip_mm": 0.0,
+  "fibre": "glass",
+  "tip_fibre": "glass",
+  "quiver": null,
+  "quiver_rating_oz": null,
+  "top_third_share_with_quiver": null,
+  "test_curve_reached": 1.0,
+  "blank_mass_g": 87.0,
+  "joint_stiffness_Nm_per_rad": [
+   31.185,
+   24.112,
+   18.242,
+   13.447,
+   9.6,
+   6.583,
+   4.283,
+   2.59,
+   1.403,
+   0.616
+  ],
+  "ei_Nm2": [
+   6.39712,
+   5.78293,
+   5.21134,
+   4.68053,
+   4.18874,
+   3.73421,
+   3.31522,
+   2.93008,
+   2.57713,
+   2.25473,
+   1.96128,
+   1.69522,
+   1.45499,
+   1.2391,
+   1.04606,
+   0.87443,
+   0.72278,
+   0.58974,
+   0.47395,
+   0.37408,
+   0.28883,
+   0.21691,
+   0.157,
+   0.10763
+  ],
+  "curves_m": {
+   "25": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0758,
+     -0.0006
+    ],
+    [
+     0.1516,
+     -0.0025
+    ],
+    [
+     0.2274,
+     -0.0057
+    ],
+    [
+     0.3031,
+     -0.0104
+    ],
+    [
+     0.3787,
+     -0.0165
+    ],
+    [
+     0.4541,
+     -0.0243
+    ],
+    [
+     0.5294,
+     -0.0337
+    ],
+    [
+     0.6043,
+     -0.0449
+    ],
+    [
+     0.679,
+     -0.058
+    ],
+    [
+     0.7533,
+     -0.0732
+    ],
+    [
+     0.8272,
+     -0.0904
+    ],
+    [
+     0.9005,
+     -0.1098
+    ],
+    [
+     0.9731,
+     -0.1317
+    ],
+    [
+     1.0449,
+     -0.156
+    ],
+    [
+     1.1158,
+     -0.1829
+    ],
+    [
+     1.1856,
+     -0.2126
+    ],
+    [
+     1.2541,
+     -0.2451
+    ],
+    [
+     1.3211,
+     -0.2806
+    ],
+    [
+     1.3864,
+     -0.3192
+    ],
+    [
+     1.4498,
+     -0.3608
+    ],
+    [
+     1.5111,
+     -0.4053
+    ],
+    [
+     1.5703,
+     -0.4528
+    ],
+    [
+     1.6274,
+     -0.5026
+    ],
+    [
+     1.683,
+     -0.5542
+    ]
+   ],
+   "50": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0758,
+     -0.0011
+    ],
+    [
+     0.1516,
+     -0.0044
+    ],
+    [
+     0.2272,
+     -0.0101
+    ],
+    [
+     0.3026,
+     -0.0183
+    ],
+    [
+     0.3776,
+     -0.0291
+    ],
+    [
+     0.4523,
+     -0.0425
+    ],
+    [
+     0.5263,
+     -0.0589
+    ],
+    [
+     0.5997,
+     -0.0781
+    ],
+    [
+     0.6721,
+     -0.1004
+    ],
+    [
+     0.7435,
+     -0.1259
+    ],
+    [
+     0.8137,
+     -0.1547
+    ],
+    [
+     0.8824,
+     -0.1868
+    ],
+    [
+     0.9493,
+     -0.2224
+    ],
+    [
+     1.0143,
+     -0.2615
+    ],
+    [
+     1.077,
+     -0.3042
+    ],
+    [
+     1.1371,
+     -0.3504
+    ],
+    [
+     1.1943,
+     -0.4001
+    ],
+    [
+     1.2484,
+     -0.4533
+    ],
+    [
+     1.299,
+     -0.5098
+    ],
+    [
+     1.3459,
+     -0.5693
+    ],
+    [
+     1.389,
+     -0.6317
+    ],
+    [
+     1.4283,
+     -0.6966
+    ],
+    [
+     1.4641,
+     -0.7634
+    ],
+    [
+     1.4976,
+     -0.8314
+    ]
+   ],
+   "100": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0758,
+     -0.0018
+    ],
+    [
+     0.1514,
+     -0.0074
+    ],
+    [
+     0.2267,
+     -0.0167
+    ],
+    [
+     0.3013,
+     -0.0301
+    ],
+    [
+     0.3751,
+     -0.0475
+    ],
+    [
+     0.4478,
+     -0.0691
+    ],
+    [
+     0.5191,
+     -0.0949
+    ],
+    [
+     0.5887,
+     -0.125
+    ],
+    [
+     0.6563,
+     -0.1593
+    ],
+    [
+     0.7216,
+     -0.1979
+    ],
+    [
+     0.7842,
+     -0.2406
+    ],
+    [
+     0.8438,
+     -0.2874
+    ],
+    [
+     0.9002,
+     -0.3382
+    ],
+    [
+     0.9529,
+     -0.3927
+    ],
+    [
+     1.0018,
+     -0.4506
+    ],
+    [
+     1.0465,
+     -0.5119
+    ],
+    [
+     1.0869,
+     -0.576
+    ],
+    [
+     1.1229,
+     -0.6427
+    ],
+    [
+     1.1545,
+     -0.7117
+    ],
+    [
+     1.1816,
+     -0.7825
+    ],
+    [
+     1.2045,
+     -0.8547
+    ],
+    [
+     1.2236,
+     -0.9281
+    ],
+    [
+     1.2393,
+     -1.0023
+    ],
+    [
+     1.253,
+     -1.0769
+    ]
+   ]
+  },
+  "test_curve_nominal_lb": 1.2
+ },
+ "catalog": {
+  "series": "wierzba",
+  "existing_in_game": false,
+  "family": "spin",
+  "category": "szklany spinning",
+  "description": "Niezniszczalny kij z włókna szklanego: dobry na początek i do łodzi.",
+  "length_m": 2.4,
+  "fibre": "glass",
+  "tip": "tubular",
+  "handle": "full_eva",
+  "guides": "spin"
+ }
+}

@@ -1,0 +1,76 @@
+{
+ "id": "lure_spoon_narrow_14_silver",
+ "generator": "lure_factory",
+ "generator_version": "0.8.0",
+ "type": "lure",
+ "family": "spoon",
+ "hardware_mass_g": 0.55,
+ "units": "mm; +Y up, +Z front (line ring), plate lying with its painted convex face up; root origin = the line ring's far end",
+ "pose": {
+  "hook_trail_deg": 80
+ },
+ "finish": {
+  "kind": "plate_paint",
+  "pattern": "metal",
+  "face_metal": [
+   0.855,
+   0.855,
+   0.879
+  ],
+  "back_metal": [
+   0.855,
+   0.855,
+   0.879
+  ]
+ },
+ "wear": "new",
+ "lod": "master",
+ "budgets": {
+  "master": "unlimited",
+  "hero": 30000,
+  "lod1": 6000,
+  "lod2": 1800,
+  "lod3": 1000
+ },
+ "textures": {
+  "bake": 1024,
+  "game": 1024
+ },
+ "shape": "narrow",
+ "category": "spoon_casting_narrow",
+ "display": {
+  "brand": "Nordvik",
+  "model": "Sild",
+  "size_label": "14 g",
+  "colour": "srebrna"
+ },
+ "game_item": "l_spoon_narrow_6_srebrna",
+ "weight_g": 14,
+ "seed": 1901,
+ "dimension_status": "(S) 60 x 14 mm narrow casting spoon class (a long-casting herring-shaped spoon); (P) thickness from the game's weight and brass density, dish, twist and holes are the generator's choice",
+ "plate": {
+  "length": 60.0,
+  "width": 14.0,
+  "outline": "narrow",
+  "metal": "brass",
+  "hole_d": 1.8,
+  "hole_front": 2.6,
+  "hole_rear": 2.7,
+  "cross_radius": 17.0,
+  "long_radius": 150.0,
+  "deepest": 0.58,
+  "twist_deg": 5.0,
+  "edge_round": 0.3,
+  "paint": "convex"
+ },
+ "rings": {
+  "Line": "#3",
+  "Hook1": "#3"
+ },
+ "hook": {
+  "treble": "#4",
+  "mat": "hook_black_nickel",
+  "phase": 0
+ },
+ "references": "type study only (narrow casting spoon); no product copied"
+}

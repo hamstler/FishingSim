@@ -1,0 +1,17 @@
+{
+ "$type": "HookData",
+ "DisplayName": "Targowy Długi 1/0 · haczyk",
+ "Size": 9.4,
+ "RealSize": -1,
+ "Strength": 5.24,
+ "WeightG": 0.1702,
+ "Price": 7,
+ "RequiredLevel": 3,
+ "Stars": 0,
+ "Series": "targ_dlugi",
+ "Pattern": "aberdeen",
+ "Eye": "ring",
+ "Finish": "bronze",
+ "WireMm": 0.681,
+ "Description": "Rozmiar 1/0, aberdeen, brązowy, cienki drut 0.68 mm, jakość 0/5. Wytrzymałość 5.2 kg, rozgina się od 3.1 kg, trwałość bardzo niska, 0.17 g. Tani długi trzonek na robaka i żywca, kruchy."
+}

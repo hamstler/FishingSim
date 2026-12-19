@@ -1,0 +1,804 @@
+{
+ "id": "angler_v03",
+ "generator": "angler_factory/outfit.py",
+ "generator_version": "0.3.0",
+ "body_spec": "angler_v01.json",
+ "body_override": {
+  "hands": {
+   "scale": 0.9,
+   "finger_across": 0.93,
+   "finger_depth": 0.86
+  },
+  "detail_targets": {
+   "head/head-age-incr": 1.0,
+   "eyes/l-eye-bag-incr": 1.0,
+   "eyes/l-eye-bag-height-incr": 0.5,
+   "eyes/l-eye-eyefold-down": 0.25,
+   "cheek/l-cheek-volume-decr": 0.4,
+   "cheek/l-cheek-bones-incr": 0.4,
+   "eyes/r-eye-bag-incr": 1.0,
+   "eyes/r-eye-bag-height-incr": 0.5,
+   "eyes/r-eye-eyefold-down": 0.25,
+   "cheek/r-cheek-volume-decr": 0.4,
+   "cheek/r-cheek-bones-incr": 0.4,
+   "mouth/mouth-laugh-lines-out": 1.0,
+   "forehead/forehead-temple-decr": 0.5,
+   "head/head-square": 0.35,
+   "nose/nose-hump-incr": 0.3,
+   "status": "(W) the user's choice 2026-12-11 ('Rzeźba twarzy'): an older, weathered, tired face from MakeHuman's own CC0 detail targets on the same base mesh (no new vertices, the skeleton and weights as before): the head's age forms, bags under the eyes (fuller and lower), heavier upper lids, deeper nasolabial folds (laugh lines out), the mouth's corners a little down, leaner cheeks over stronger cheekbones, hollow temples, a squarer jaw, a slight hump on the nose",
+   "expression/units/caucasian/mouth-corner-puller": 0.3,
+   "expression_status": "(W) 2026-12-11, the user: a light, natural smile, a moment of rest. MakeHuman's CC0 expression units (MPFB2 data, LICENSE.ASSETS.md CC0): the zygomatic pull (mouth-corner-puller, whose full weight is a wide grin, ~13 mm at the corners) at about a third, and the lids a touch narrowed (eye-*-slit 0.1) as in a felt smile; the angler's frowning mouth-angles-down dropped",
+   "expression/units/caucasian/eye-left-opened-up": 0.35,
+   "expression/units/caucasian/eye-right-opened-up": 0.35,
+   "eyes_open_status": "(W) 2026-12-11, the user: the iris and pupil whole in view, not looking at the ceiling. The lids' slit narrowing dropped, the upper lids raised a little (eye-*-opened-up 0.35, ~1.3 mm), the angler's hooding halved"
+  }
+ },
+ "body_override_status": "(W) the user's decision 2026-12-10 ('1A'): smaller hands. In the game (build 25, v03l, 1691 mm) the hand measured 196 mm wrist joint to the middle fingertip, the palm 100 mm at the knuckles, the middle finger 21x27 mm; target ~180, ~85, ~18x17, nails and joints unchanged. hand_measure.py on v03l: 200 mm, 94.8 mm, 21.5x22 mm. body.resize_hands: the whole hand x0.9 about the wrist joint (weight-blended, the wrist stays), then each finger thinner about its bones (across x0.93, depth x0.86; the thumb evenly x0.895); the hand's joints move with it, the skeleton keeps its bones, names and hierarchy",
+ "status_codes": "(S) from a cited source, (W) the factory's own design choice",
+ "source": "MakeHuman system assets (makehuman_system_assets_cc0.zip, CC0): clothes, skin, eyes, eyebrows, eyelashes, hair; fitted by tools/angler_factory/clothes.py; colours and patterns painted by tools/angler_factory/textures.py",
+ "delete_body_under": [
+  "clothes/male_casualsuit03",
+  "clothes/shoes03"
+ ],
+ "items": [
+  {
+   "id": "Eyes",
+   "source": "eyes/low-poly",
+   "material": {
+    "albedo": {
+     "kind": "file",
+     "path": "eyes/materials/brown_eye.png"
+    },
+    "roughness": 0.25
+   },
+   "procedural": "eye",
+   "eye": {
+    "size": 2048,
+    "iris": {
+     "inner": [
+      96,
+      62,
+      30
+     ],
+     "collarette": [
+      128,
+      92,
+      48
+     ],
+     "outer": [
+      70,
+      66,
+      46
+     ],
+     "limbal": [
+      24,
+      22,
+      20
+     ]
+    },
+    "sclera": [
+     170,
+     156,
+     144
+    ],
+    "vessels": 30,
+    "ao_strength": 0.85,
+    "iris_status": "(W) the final look: a darker hazel iris with a stronger limbal ring and an off-white sclera (the lighter amber read as glowing in daylight renders)",
+    "tear_line": {
+     "enabled": true,
+     "width_mm": 0.55,
+     "pull_mm": 0.25,
+     "sag": 0.3,
+     "bins": 28
+    },
+    "tear_line_status": "(W) the final look: the lower tear meniscus, a thin wet fillet between the ball and the lower lid's margin (eyes.tear_line: the margin found from the body's vertices hugging the ball), part of the Cornea mesh so it takes the clear cornea material in the game too",
+    "tuck_mm": 0.4,
+    "tuck_status": "(W) the final look: ball and cornea vertices that stand out through the lids (a ray from the eye's centre meets the skin first) are pulled 0.4 mm under it; the fitted ball is larger than the one MakeHuman's lids hug, and its top showed through the upper lid as a white sliver in close-ups",
+    "radius_scale": 0.8,
+    "keep_front": true,
+    "depth_status": "(W) the user's review 2026-12-11 ('the eyes have no good depth'): the ball fitted to MakeHuman's eye was 15.65 mm in radius (a real eye ~12): its visible sclera hardly curved away under the lids. x0.8 (12.5 mm) with the front kept in place (the centre moved forward along the gaze), so the sclera turns back into the socket at the corners",
+    "converge_m": 1.2,
+    "converge_status": "(W) both gazes on one point 1.2 m straight ahead: parallel gazes read as a squint in close portraits (the user: 'niech nie mają zeza')",
+    "aperture_pitch": 1.0,
+    "aperture_status": "(W) the gaze pitched onto the middle of the lids' opening (it lies a few mm below the fitted ball's axis: the iris sat high under the upper lid)"
+   },
+   "procedural_status": "(W) eyes.py: MakeHuman's fitted low-poly eye gives only the place and the size; the ball (iris set 0.45 mm back under a 3.4 mm anterior chamber), the clear cornea (radius 7.8 mm, IOR 1.376, KHR_materials_transmission) and the painted hazel iris and sclera are built here; anatomy from textbook averages, colours chosen, not measured"
+  },
+  {
+   "id": "Brows",
+   "source": "eyebrows/eyebrow002",
+   "material": {
+    "albedo": {
+     "kind": "file",
+     "path": "eyebrows/eyebrow002/eyebrow002.png"
+    },
+    "alpha": "mask",
+    "roughness": 0.7
+   },
+   "procedural": "brows",
+   "brows": {
+    "length_mm": [
+     5,
+     8
+    ],
+    "width_mm": 1.2,
+    "lift_mm": 0.4,
+    "keep_share": 0.02
+   },
+   "procedural_status": "(W) brow hairs painted into the skin from MakeHuman's brow strip (strokes 6 mm, 0.075 mm) plus cards with two or three thick hairs each for depth"
+  },
+  {
+   "id": "Lashes",
+   "source": "eyelashes/eyelashes01",
+   "material": {
+    "albedo": {
+     "kind": "file",
+     "path": "eyelashes/eyelashes01/eyelashes01.png",
+     "recolour": [
+      40,
+      30,
+      24
+     ],
+     "alpha_scale": 0.85
+    },
+    "alpha": "mask",
+    "roughness": 0.7,
+    "albedo_status": "(W) MakeHuman's lashes recoloured from jet black to a dark brown and 15 % thinner (a middle-aged man's lashes, not mascara)"
+   }
+  },
+  {
+   "id": "Teeth",
+   "source": "teeth/teeth_base",
+   "material": {
+    "albedo": {
+     "kind": "file",
+     "path": "teeth/teeth_base/teeth.png"
+    },
+    "roughness": 0.3
+   },
+   "status": "(S) MakeHuman's teeth_base, CC0 (fitted to the mouth by its .mhclo); V0.3 starts here"
+  },
+  {
+   "id": "Tongue",
+   "source": "tongue/tongue01",
+   "material": {
+    "albedo": {
+     "kind": "file",
+     "path": "tongue/tongue01/tongue01_diffuse.png"
+    },
+    "roughness": 0.35
+   },
+   "status": "(S) MakeHuman's tongue01, CC0"
+  },
+  {
+   "id": "Hair",
+   "source": "hair/short02",
+   "material": {
+    "albedo": {
+     "kind": "file",
+     "path": "hair/short02/short02_diffuse.png"
+    },
+    "normal": "hair/short02/short02_normal.png",
+    "alpha": "mask",
+    "roughness": 0.45
+   },
+   "procedural": "hair",
+   "hair": {
+    "hat": "Hat",
+    "colour": [
+     98,
+     76,
+     58
+    ],
+    "grey": [
+     168,
+     160,
+     150
+    ],
+    "grey_share": 0.08
+   },
+   "procedural_status": "(W) a short men's cut grown over the head's skin (skin.hair_region: hairline, sideburns, round the ears, tapered nape) in three card layers; under the hat only a 2 cm band above its rim, pressed flat; the scalp under the cut darkened with short hairs in the skin"
+  },
+  {
+   "id": "Shirt",
+   "source": "clothes/male_casualsuit03",
+   "components": [
+    0
+   ],
+   "tighten_cuffs": {
+    "length": 0.06,
+    "close": false
+   },
+   "tighten_cuffs_status": "(W) the cuff one sees is the sleeve's end along the arm (its open edge is the turned-back hem, 7 cm up inside): the skin is kept 5 cm in from there (cuff_band). Closing the cuffs round the wrist (4-8 mm off it) was tried and dropped: the back of the hand came through the cuff whenever the wrist bent (up to 15 mm) and the thumb's root tore",
+   "reweight": {
+    "hand": "lowerarm",
+    "thumb": "lowerarm",
+    "index": "lowerarm",
+    "middle": "lowerarm",
+    "ring": "lowerarm",
+    "pinky": "lowerarm",
+    "head": "neck_01",
+    "neck_01": [
+     "spine_03",
+     0.5
+    ]
+   },
+   "reweight_status": "(W) cuffs do not bend with the hand nor the collar turn with the head (their weights go to the forearm and the neck; half the neck's to the upper chest)",
+   "smooth_weights": 20,
+   "smooth_weights_status": "(W) the shirt's weights smoothed over its own (welded) surface, 20 passes of 0.5, before the collar is stiffened: at the front of the shoulder a triangle's corners followed the upper arm 0.13 and 0.55, it turned over as the arm came forward and the skin under it came 3.6 mm through (kneeling, harvesting); 20 passes: 2.5 mm, and the shirt no longer comes through the vest (1.7 mm before). 30, 40 and 80 passes were tried: the shirt came 3-14 mm through the vest",
+   "stiff_collar": {
+    "band": 0.045,
+    "fade": 0.02,
+    "sigma_deg": 15,
+    "sigma_h_mm": 10
+   },
+   "stiff_collar_status": "(W) the collar is a stiff band: every vertex within 4.5 cm under its fold (and 14 cm of the neck's axis) takes the mean weights of the band at its angle round the neck (sigma 15 degrees) and its height under the fold (sigma 10 mm), so the turned-down part moves with the stand under it; eased out over 2 cm below. The fold's top row had twice the neck weight of the row 5 mm under it (0.35 vs 0.2): with the head down it turned over and the skin under the collar came 9.3 mm through. One weight for the whole band (by angle only) was tried and dropped: the visible skin above the stand came 10-16 mm through a band that followed the neck less",
+   "material": {
+    "albedo": {
+     "kind": "flannel",
+     "period_m": 0.084,
+     "sett": [
+      [
+       "navy",
+       18
+      ],
+      [
+       "rust",
+       4
+      ],
+      [
+       "navy",
+       3
+      ],
+      [
+       "brown",
+       12
+      ],
+      [
+       "cream",
+       1
+      ],
+      [
+       "brown",
+       12
+      ],
+      [
+       "navy",
+       3
+      ],
+      [
+       "rust",
+       4
+      ]
+     ],
+     "colours": {
+      "navy": [
+       0.1,
+       0.13,
+       0.22
+      ],
+      "rust": [
+       0.52,
+       0.2,
+       0.1
+      ],
+      "brown": [
+       0.3,
+       0.2,
+       0.13
+      ],
+      "cream": [
+       0.78,
+       0.72,
+       0.58
+      ]
+     },
+     "grain": "pieces",
+     "grain_status": "(W) the final look: the check laid straight on each flat pattern piece (outfit.piece_check: the UV island turned upright and scaled to metres), anchored at its middle on the body-wrapped check; wrapped round the body its threads followed the height and bent into chevrons over the shoulders",
+     "edge_fuzz_mm": 0.8,
+     "fuzz": 0.24,
+     "saturation": 0.82,
+     "fade": 0.25
+    },
+    "normal": "clothes/male_casualsuit03/male_casualsuit03_normal.png",
+    "ao": "clothes/male_casualsuit03/male_casualsuit03_ao.png",
+    "roughness": 0.85,
+    "photo": {
+     "set": "rough_linen",
+     "upright": true,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 1.0,
+     "detail_normal": 0.7,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/rough_linen) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; the shirt's pieces turned upright first (sleeves lay at 38-128 degrees: the weave would run on the bias)",
+    "ao_weight": 0.3,
+    "realism_status": "(W) after the user's review (2026-12-11): brushed flannel instead of a printed check: stripe edges blurred by the raised fibres (0.8 mm), stronger fibre noise, dyes 18 % greyer, uneven washed-out patches; MakeHuman's AO at 0.3 (its own creases fought the simulated folds)"
+   },
+   "status": "(W) a brushed-cotton flannel check in the navy/rust/brown of the game's existing flannel sleeve; pattern period 8.4 cm"
+  },
+  {
+   "id": "Trousers",
+   "source": "clothes/male_casualsuit03",
+   "components": [
+    1
+   ],
+   "smooth_weights": 20,
+   "smooth_status": "(W) weights smoothed over the trousers' own (welded) surface, 10 passes of 0.5",
+   "material": {
+    "albedo": {
+     "kind": "canvas",
+     "colour": [
+      0.31,
+      0.3,
+      0.22
+     ],
+     "twill_mm": 0,
+     "wear": 0.12
+    },
+    "normal": "clothes/male_casualsuit03/male_casualsuit03_normal.png",
+    "ao": "clothes/male_casualsuit03/male_casualsuit03_ao.png",
+    "roughness": 0.9,
+    "photo": {
+     "set": "denim_fabric_05",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 1.0,
+     "detail_normal": 1.0,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/denim_fabric_05) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain)",
+    "ao_weight": 0.15,
+    "realism_status": "(W) after the user's review (2026-12-11): MakeHuman's jeans AO at 0.15: its painted creases ran down the legs as dark smudges that matched no fold of the simulated cloth"
+   },
+   "status": "(W) olive cotton work trousers (twill), the jeans' cut and seams",
+   "smooth_weights_status": "(W) 10 passes against the crotch seam tearing; 20 since 2026-12-13: the fly and the crotch stretched in the game's stance with bent knees (qa --anims: 55 -> 38 triangles at 20 passes)"
+  },
+  {
+   "id": "Vest",
+   "source": "clothes/male_casualsuit05",
+   "components": [
+    1
+   ],
+   "cut": {
+    "bones": [
+     "upperarm",
+     "lowerarm",
+     "hand"
+    ],
+    "above": 0.2
+   },
+   "cut_edge_gap_mm": 8,
+   "cut_status": "(W) sleeves cut off where the upper arm and below carry over 0.2 of the skin weights; the new armhole's stair-steps smoothed along the edge and its rim standing 8 mm off the shirt (fading over 4 cm), since the sleeve moves under it",
+   "reweight": {
+    "upperarm": [
+     "clavicle",
+     0.5
+    ],
+    "thigh": "pelvis",
+    "hand": "lowerarm",
+    "thumb": "lowerarm",
+    "index": "lowerarm",
+    "middle": "lowerarm",
+    "ring": "lowerarm",
+    "pinky": "lowerarm",
+    "head": "neck_01"
+   },
+   "reweight_status": "(W) a vest's armholes hang from the shoulders (half the upper-arm weights go to the clavicle) and its hem from the hips (thigh weights go to the pelvis), the rest as the shirt",
+   "material": {
+    "albedo": {
+     "kind": "canvas",
+     "colour": [
+      0.47,
+      0.42,
+      0.3
+     ],
+     "twill_mm": 0,
+     "wear": 0.08
+    },
+    "normal": "clothes/male_casualsuit05/male_casualsuit05_normal.png",
+    "ao": "clothes/male_casualsuit05/male_casualsuit05_ao.png",
+    "roughness": 0.88,
+    "photo": {
+     "set": "book_pattern",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 0.45,
+     "detail_normal": 1.0,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/book_pattern) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain); detail_albedo 0.45: at 1.0 the book cloth's light threads (detail R 0.16-0.89) pulled to white over the dark olive like hessian (v03k close-ups)"
+   },
+   "status": "(W) the field jacket's body with its chest pockets (its collar and the T-shirt under it left out), sleeves cut off at the shoulder: a tan cotton angler's vest",
+   "hug_edges": {
+    "gap_mm": 4.0,
+    "band": 0.06
+   },
+   "hug_edges_status": "(W) the vest's open edges (not the cut armholes) are drawn in to 4 mm off the shirt, fading out over 6 cm: its front panels stood 11-20 mm off and one saw in under them past where the shirt was removed",
+   "fit_closer": {
+    "knee_mm": 6.0,
+    "ratio": 0.15,
+    "reach": 0.1,
+    "smooth": 30
+   },
+   "fit_closer_status": "(W) the vest is brought closer to the shirt keeping its own relief: the smooth part of its gap over 6 mm is scaled to 0.15 (pockets, flaps and folds kept), fading out 4 cm from the cut armholes. MakeHuman's vest stood 24 mm off the shirt in the middle (90 % under 40 mm, up to 54 mm): one looked far in under it, and kneeling folded its front panels through the shirt kept under their edges (17 of 276 frames, up to 16 mm); after it 8 mm in the middle"
+  },
+  {
+   "id": "Boots",
+   "source": "clothes/shoes03",
+   "material": {
+    "albedo": {
+     "kind": "tint",
+     "path": "clothes/shoes03/shoes03_diffuse.png",
+     "colour": [
+      0.3,
+      0.2,
+      0.12
+     ]
+    },
+    "roughness": 0.6,
+    "photo": {
+     "set": "brown_leather",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.8,
+     "normal": 1.0,
+     "rough": 0.8,
+     "detail_albedo": 1.0,
+     "detail_normal": 1.0,
+     "detail_smooth": 1.0
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/brown_leather) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain)"
+   },
+   "status": "(W) the boots' own detail (CC0 picture's brightness) in oiled brown leather",
+   "closed_below": true,
+   "closed_below_status": "(W) the boot is closed but for its top: skin below the opening that a ray straight down crosses an even number of times is outside it (toes 5-8 mm out through its sides: removed, and not counted as holes; the nearest-surface test read them as inside, the insole being nearest)",
+   "smooth_weights": 10,
+   "smooth_weights_status": "(W) 2026-12-13: the boots took the weights of the nearest skin point; over the instep the nearest point jumped between the foot and the calf, and in the game's fishing stance (feet apart, the back foot turned) triangles 1.3 mm long tore to 32 mm (qa --anims: 117 triangles). 10 passes over the boot's surface: 10"
+  },
+  {
+   "id": "Hat",
+   "source": "clothes/fedora01",
+   "material": {
+    "albedo": {
+     "kind": "tint",
+     "path": "clothes/fedora01/fedora_diffuse.png",
+     "colour": [
+      0.42,
+      0.4,
+      0.3
+     ]
+    },
+    "roughness": 0.9,
+    "photo": {
+     "set": "book_pattern",
+     "upright": false,
+     "lowpass_mm": 3.0,
+     "colour": 0.6,
+     "normal": 1.0,
+     "rough": 0.5,
+     "detail_albedo": 0.45,
+     "detail_normal": 0.8,
+     "detail_smooth": 0.6
+    },
+    "photo_status": "(W) fabric.py: the photographed cloth (Poly Haven CC0, X:/Gra/angler-factory-src/polyhaven/book_pattern) coarser than lowpass_mm in this picture (brightness, relief, a roughness map), finer as an HDRP detail map on TEXCOORD_1; pieces left as MakeHuman laid them (upright already, or no grain); detail_albedo 0.45: at 1.0 the book cloth's light threads (detail R 0.16-0.89) pulled to white over the dark olive like hessian (v03k close-ups)"
+   },
+   "status": "(W) a soft canvas hat (the fedora's shape) in faded olive"
+  }
+ ],
+ "skin": {
+  "albedo": "skins/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png",
+  "roughness": 0.55,
+  "status": "(S) MakeHuman's middle-aged light-skinned male skin picture, CC0",
+  "layout": {
+   "size": 4096,
+   "margin_px": 16,
+   "head": 1.45,
+   "hand": 1.9,
+   "body": 0.35,
+   "foot": 0.3,
+   "neck": 1.45
+  },
+  "layout_status": "(W) skin.py repack: the body's UV islands on a 4096 picture, MakeHuman's layout scaled by region (head with the neck x1.45, hands x1.9, the clothed rest x0.35, the feet in the boots x0.3): the face from 2.5 to ~7 px/mm, the hands from 1.2 to ~4.5; one material as before The skin the clothes leave bare round the neck (exposed_faces: no cloth along the face's normal within 4.5 cm, grown 2 rings under the collar) is cut off the torso's island and packed at the head's density (the neck below the head island was ~1.2 px/mm and showed as a smooth light patch).",
+  "detail": {
+   "colour": {
+    "tan": 0.55,
+    "tan_colour": [
+     0.92,
+     0.8,
+     0.68
+    ],
+    "blotch": 0.5,
+    "capillaries": 0.3,
+    "lips": 0.8,
+    "lips_colour": [
+     0.86,
+     0.62,
+     0.6
+    ],
+    "spots": 1.0,
+    "veins": 0.35,
+    "red": 0.5,
+    "mottle": 0.22,
+    "fine_mottle": 0.25,
+    "pore_dark": 0.16,
+    "cavity_dark": 0.3
+   },
+   "pores": {
+    "head_depth_mm": 0.08,
+    "forehead_depth_mm": 0.1,
+    "cheek_depth_mm": 0.12,
+    "nose_depth_mm": 0.15,
+    "hand_depth_mm": 0.045,
+    "body_depth_mm": 0.03
+   },
+   "furrows": {
+    "depth_mm": 0.04,
+    "face_gain": 0.9
+   },
+   "micro": {
+    "depth_mm": 0.05,
+    "fine_mm": 0.35,
+    "coarse_mm": 1.6,
+    "coarse_share": 0.7,
+    "exposed_gain": 1.6
+   },
+   "normal_strength": 2.0,
+   "roughness": {
+    "face": 0.48,
+    "hand": 0.48,
+    "t_zone": 0.4,
+    "lips": 0.3,
+    "pore": 0.14,
+    "cavity": 0.1,
+    "noise": 0.08,
+    "micro": 0.06
+   },
+   "wrinkles": {
+    "forehead_m": 0.00012,
+    "frown_m": 0.0001,
+    "crows_m": 0.0001,
+    "under_eye_m": 6e-05,
+    "crease_m": 0.00014,
+    "neck_m": 0.00012,
+    "knuckle_m": 8e-05,
+    "lips_m": 4e-05,
+    "crows_reach_m": 0.02
+   }
+  },
+  "detail_status": "(W) skin.py bake: pores, the skin's furrows, wrinkles from the face's landmarks and the finger joints, stubble, colour zones and roughness, per texel from its point on the body in 3D; the defaults are in skin.py, overrides here",
+  "detail_colour_status": "(W) the final look (2026-12-11): an outdoorsman's weathering on the bare skin (warmer, darker, most where the skin faces the sun), blotchy redness over the face, broken capillaries on the nose's wings and cheeks, deeper rose-brown lips darker where they meet, freckles, sun spots and a few moles, soft veins on the hands; values are looks, not measurements",
+  "detail_relief_status": "(W) after the user's review of the final look (2026-12-11: 'too smooth, no realism'): pores about 2.5x deeper, the surface net deeper on the face, a micro relief between the pores (0.35 and 1.6 mm noise), wrinkles 1.6-2x deeper, normal strength 2 (the first try at 1.25 left the normal map's spread at a third of a scanned skin's); stronger uneven pigment, darker pores and creases; the face glossier and its gloss broken up (T-zone 0.34, cheeks 0.44, oily/dry patches, rougher pores) so the highlight shows the skin's texture instead of a waxy sheen",
+  "detail_colour_game_status": "(W) 2026-12-13, Codex on game 58: the face read orange and shiny (nose, cheeks) next to the hands and the neck. The blotches 0.8 -> 0.5, the redness 0.75 -> 0.5, the capillaries 0.45 -> 0.3; the T-zone's roughness 0.34 -> 0.4 and the face's 0.44 -> 0.48"
+ },
+ "hide": [
+  [
+   "Shirt",
+   "Vest"
+  ],
+  [
+   "Trousers",
+   "Vest"
+  ],
+  [
+   "Trousers",
+   "Shirt"
+  ],
+  [
+   "Boots",
+   "Trousers"
+  ],
+  [
+   "Trousers",
+   "Boots"
+  ],
+  [
+   "Hair",
+   "Hat"
+  ],
+  [
+   "Body",
+   "Vest"
+  ],
+  [
+   "Body",
+   "Shirt"
+  ],
+  [
+   "Body",
+   "Trousers"
+  ],
+  [
+   "Body",
+   "Boots"
+  ],
+  [
+   "Body",
+   "Hat"
+  ]
+ ],
+ "hide_reach": {
+  "Hat": 0.03
+ },
+ "hide_margin": {
+  "Body>Shirt": 0.015,
+  "Trousers>Boots": 1.0,
+  "Body>Hat": 1.0,
+  "Hair>Hat": 1.0
+ },
+ "sink": {
+  "Trousers>Boots": 0.004
+ },
+ "sink_status": "(W) a trouser leg under a boot's shaft is set at least 4 mm under it",
+ "weight_fit": {
+  "pairs": [
+   "Shirt>Vest",
+   "Trousers>Shirt",
+   "Trousers>Vest",
+   "Trousers>Boots",
+   "Body>Shirt"
+  ],
+  "frames": 24,
+  "select_mm": -0.5,
+  "clear_mm": 1.0,
+  "anims": {
+   "M": [
+    "X:/Gra/angler-factory-builds/game_clips/angler_anim_v05_1213.glb"
+   ]
+  },
+  "cut_through_mm": 0.5,
+  "cut_keep_from_edge_m": 0.05,
+  "passes": 2
+ },
+ "weight_fit_status": "(W) weight_fit.py after the glb is written: at the front of the shoulder one shirt triangle spans upper-arm weights 0.13-0.5 and when the arm reaches forward and up the blend collapses (determinant 0.49), so the skin under it came 2.5 mm through (Fixing_Kneeling, Yes, Idle_Rail_Call; v03h). Sinking the skin 5 mm did not help (v03i: 2.9 mm, and 6 hole pixels) and cutting it opened a hole seen down the collar (see_qa 5-15 pixels); the skin vertices that come within 0.5 mm of the shirt in any of 24 frames of every animation get the nearest weights that keep them 1 mm under in all of them",
+ "tuck": [
+  "Hair>Hat"
+ ],
+ "tuck_status": "(W) hair strands standing out through the hat are drawn back towards the scalp until 5 mm under it",
+ "hide_whole_faces_only": [
+  "Hair"
+ ],
+ "keep_band": {
+  "Body": 0.025
+ },
+ "delete_only_under": [
+  "clothes/male_casualsuit03"
+ ],
+ "delete_only_under_status": "(W) MakeHuman's delete list of casualsuit03 was made for the whole suit, whose collar reaches higher: it removed the nape between this shirt's collar and the hair (a hole one saw the mouth's inside through). It now acts only on skin that a ray along the skin's normal finds a garment over, within 8 cm",
+ "body_hide_by_ray": true,
+ "ray_bones": [
+  "neck",
+  "head",
+  "lowerarm",
+  "hand"
+ ],
+ "body_hide_by_ray_status": "(W) at the neck and the forearms skin is hidden only where a ray along its normal meets a garment: a turned-down collar and a cuff's fold made skin beyond them look covered (the nape and the back of the wrist went)",
+ "never_hide_bones": [
+  "hand",
+  "thumb",
+  "index",
+  "middle",
+  "ring",
+  "pinky",
+  "head"
+ ],
+ "never_hide_bones_status": "(W) hands, fingers and head are always bare skin and keep their own weights (a cuff reaching over the thumb gave its root the sleeve's weights and tore it)",
+ "cuff_band": 0.05,
+ "collar_band": 0.035,
+ "collar_status": "(W) a turned-down collar's open edge is its lower edge, outside and ~5 cm below the opening one looks into: the skin stays within 3.5 cm of the collar's fold (the shirt's highest point in each of 48 directions round the neck). Measured from the open edge, the skin under the collar stand went and one looked into the body past the collar at the side of the neck",
+ "body_rims_only": true,
+ "body_rims_status": "(W) the skin is kept within 2.5 cm of the openings one looks into (collar and neckline) and 5 cm inside the cuffs' folds; edges inside the clothes (a waistband under the shirt, a sleeve's inner hem) protect nothing",
+ "surface_weights": [
+  "Body>Shirt",
+  "Shirt>Vest",
+  "Trousers>Vest",
+  "Trousers>Shirt"
+ ],
+ "surface_weights_status": "(W) an inner layer's vertices under an outer one take the exact weights of the outer surface's point over them (barycentric on its triangle): the 3-nearest-vertex blend let the elbow crease come 10 mm through the sleeve and the shirt 9 mm through the vest when kneeling",
+ "keep_band_rims_of": [
+  "Shirt"
+ ],
+ "keep_band_status": "(W) skin within 2.5 cm of a collar's, a cuff's or the hat's open edge is never removed (one ring of faces more opened holes one could see into: the nape, the temples, inside the cuffs); MakeHuman's own delete list (made for the whole suit, whose collar sits higher) is overruled within that band of the shirt's collar and cuffs",
+ "hide_status": "(W) outer layers first: the inner surface more than 3 cm (the skin under the shirt 1.5 cm; a trouser leg inside a boot, the forehead under the hat and the hair under it are never removed: removing them opened a dark band under the brim and specks at the temples) inside an outer layer's open edge is removed (never seen), the rest under it (within 5 cm; 3 cm under the hat, whose brim covers nothing) is skinned like the layer over it",
+ "layers": {
+  "order": [
+   "Trousers",
+   "Shirt",
+   "Vest",
+   "Hat"
+  ],
+  "gap_mm": 3.0,
+  "status": "(W) the body, then each listed layer in turn: pushed out in the modelled pose until it clears everything under it by 3 mm, then skinned like the surface right under it"
+ },
+ "keep_band_not_bones": [
+  "pelvis",
+  "spine_01",
+  "thigh"
+ ],
+ "keep_band_not_bones_status": "(W) a hem hanging over another garment (the shirt's over the trousers) protects no skin: the skin under it lies inside the trousers (kept, it came through restored trouser faces when sitting)",
+ "restore_visible": {
+  "px_mm": 2.5,
+  "passes": 2,
+  "layers": [
+   "Shirt",
+   "Trousers",
+   "Boots",
+   "Body"
+  ],
+  "body_within": 0.1,
+  "status": "(W) a removed face that one sees from any of 48 directions (every 30 degrees round, 30 and 10 degrees above and below; from below only where a camera above the ground and 30 cm off could be) in front of a cavity more than 15 mm deep comes back with the faces round it (see_qa.py, the same test): the garments first (incl. faces that came out through the layer over them, beside the vest's armhole; settle then takes them in), then the skin where one still sees in, only within 10 cm of the collar and the neckline and 20 cm into the cuffs (restored skin elsewhere came through the clothes in the animations)",
+  "cuff_within": 0.2
+ },
+ "settle": {
+  "pairs": [
+   "Shirt>Vest",
+   "Trousers>Vest",
+   "Trousers>Shirt",
+   "Body>Vest",
+   "Body>Shirt",
+   "Body>Trousers"
+  ],
+  "depth_mm": 1.5,
+  "status": "(W) inner vertices on the outer side of the layer over them, or less than 1.5 mm under it, go in to 1.5 mm under it (the coarse outer layers cut chords between their vertices; restored faces lay over them); not where the closest point is on the outer layer's open edge (a sleeve past an armhole)"
+ },
+ "follow_reach_m": {
+  "Body>Shirt": [
+   0.015,
+   0.03
+  ]
+ },
+ "follow_reach_status": "(W) 2026-12-13: the skin up the back of the head (up to 5 cm over the collar's fold) lay behind the collar's plane within reach and took the collar's weights (spine_03 0.65): with the head bent over the reel in the game's clips it stayed behind and stretched 3 cm under the hair. Now only skin within 1.5 cm of the shirt's surface takes its weights wholly, fading to its own at 3 cm",
+ "weight_fit_anims_status": "(W) 2026-12-13: the game plays the factory's fishing clips on this body, not only the shared villager animations; on them (cloth_qa --anims) the shirt came 5.5 mm through the vest in 97 of 180 frames and the skin through the shirt in land_hand. weight_fit now refits over both sets (a snapshot of the game's clips in angler-factory-builds/game_clips), the shirt under the vest first, then the skin under the shirt",
+ "final_smooth": [
+  {
+   "mesh": "Boots",
+   "iterations": 10
+  },
+  {
+   "mesh": "Trousers",
+   "iterations": 20
+  },
+  {
+   "mesh": "Shirt",
+   "iterations": 15,
+   "centre": [
+    -0.18,
+    1.36,
+    0.03
+   ],
+   "radius_m": 0.1
+  },
+  {
+   "mesh": "Shirt",
+   "iterations": 15,
+   "centre": [
+    0.18,
+    1.36,
+    0.03
+   ],
+   "radius_m": 0.1
+  },
+  {
+   "mesh": "Body",
+   "iterations": 30,
+   "centre": [
+    0.0,
+    1.54,
+    0.05
+   ],
+   "radius_m": 0.08
+  }
+ ],
+ "final_smooth_status": "(W) 2026-12-13, QA on the game's 15 fishing clips: 0.61-0.90 % of the triangles stretched in every clip (limit 0.5 %), even in hold_idle: the boots' toes and ankles (130 of the 267: the item's smooth_weights was overwritten by the steps after it), the shirt over the upper arms, the crotch and the throat under the chin as the head looks down at the reel. The last smoothing before the weights are written (weight_fit refits the inner layers after it): 0.17-0.45 % in every clip",
+ "weight_fit_cut_status": "(W) 2026-12-13: the trousers too (under the shirt, the vest and the boots: their smoothing above moved them); and what no weights keep under the shirt (its triangle at the front of the shoulder folds over itself when the arm reaches forward in the casts and land_hand: 4-9 mm whatever the skin's weights) is cut out of the skin, away from the shirt's open edges (5 cm: collar, cuffs, armholes); see_qa finds no hole",
+ "weight_fit_passes_status": "(W) 2026-12-13: a second pass from the first one's weights held the collar's skin (vertex 5098, 2.8 mm in Walk_Carry_Loop) that the first could not: villager cloth_qa PASS"
+}

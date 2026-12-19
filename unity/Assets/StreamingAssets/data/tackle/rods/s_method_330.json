@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 3.3,
- "Model": "rods/feeder_borealis",
+ "Model": "factory/rod_method_330",
  "ModelTint": {
   "R": 0.95,
   "G": 0.75,

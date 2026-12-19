@@ -1,0 +1,110 @@
+{
+ "id": "bait_martwa_rybka",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "livebait",
+ "game_bait_id": "martwa_rybka",
+ "hook": "hook_chinu_1_0_bronze",
+ "hook_label": "1/0",
+ "hook_size": -1,
+ "hook_length_mm": 33.08,
+ "lod": "game LOD0",
+ "triangles_bait": 30000,
+ "triangles_bait_master": 30000,
+ "budget": 30000,
+ "triangles_hook": 742,
+ "frame": "glTF metres, +Y up; origin = LineAttach (the line's knot / eye centre); the hook's plane is XY, the point towards +X",
+ "mounts": {
+  "LineAttach": {
+   "hook_frame_mm": [
+    -1.002,
+    0.0,
+    31.636
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "PointTip": {
+   "hook_frame_mm": [
+    13.498,
+    0.0,
+    16.101
+   ],
+   "gltf_m": [
+    0.0145,
+    -0.015535,
+    -0.0
+   ]
+  },
+  "BarbTip": {
+   "hook_frame_mm": [
+    13.531,
+    0.0,
+    13.132
+   ],
+   "gltf_m": [
+    0.014533,
+    -0.018504,
+    -0.0
+   ]
+  },
+  "EyeCentre": {
+   "hook_frame_mm": [
+    -1.002,
+    0.0,
+    31.636
+   ],
+   "gltf_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "BendBottom": {
+   "hook_frame_mm": [
+    7.201,
+    0.0,
+    0.0
+   ],
+   "gltf_m": [
+    0.008202,
+    -0.031636,
+    -0.0
+   ]
+  },
+  "BaitHeld": {
+   "hook_frame_mm": [
+    14.216,
+    0.0,
+    11.449
+   ],
+   "gltf_m": [
+    0.015218,
+    -0.020187,
+    -0.0
+   ]
+  }
+ },
+ "motion_uv": "TEXCOORD_1 (Blender 'Motion'): x = arc length from the hold (mm / 100), y = freedom 0..1",
+ "parts": [
+  {
+   "name": "bait_martwa_rybka_Hook",
+   "tris": 742
+  },
+  {
+   "name": "bait_martwa_rybka_Fish",
+   "tris": 30000
+  }
+ ],
+ "notes": [
+  "płoć (Rutilus rutilus), dead bait 80 mm hooked through the upper lip"
+ ],
+ "size_mb": 2.872,
+ "baked": {},
+ "baked_note": "pictures packed in the GLB (copies in textures/): base colour (sRGB), tangent normal, ORM (G roughness, B metallic); TEXCOORD_0 = the bake layout, TEXCOORD_1 = Motion",
+ "lod1": null,
+ "installed_as": "martwa_rybka"
+}

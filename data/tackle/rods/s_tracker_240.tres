@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ironwood Tracker 2,4 m · spinning średnio-ciężki (krótka)"
+Kind = 1
+CastMult = 0.988
+MaxLoad = 9.98
+ShockAbsorb = 0.13
+Action = 0.218
+Price = 360
+RequiredLevel = 3
+Description = "Mocny, uniwersalny spinning na szczupaki i bolenie z brzegu. Wędka ma akcję szybką: pracuje górna część blanku. Ciężar wyrzutu 13–40 g."
+BlankColor = Color(0.16, 0.18, 0.12, 1)
+BlankFinish = 1
+WhipColor = Color(0.05, 0.05, 0.05, 1)
+FoamGrip = true
+Length = 2.4
+Model = "factory/rod_tracker_240"

@@ -11,6 +11,10 @@ for path in sorted((root / "assets/icons").glob("*.png")):
     if match:
         icons[match[1]] = path
 
+# a picture per hook series (tools/equipment_factory/cad/hook_thumbnails.py), already cropped
+for path in sorted((root / "assets/icons/hooks").glob("*.png")):
+    icons["hooks/" + path.stem] = path
+
 renders = root / "build/local/inventory_thumbnails"
 required = {f"{folder}/{p.stem}" for folder in ("rods", "reels")
             for p in (root / "assets/models" / folder).glob("*.glb")}

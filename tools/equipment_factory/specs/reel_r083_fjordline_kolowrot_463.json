@@ -1,0 +1,146 @@
+{
+ "id": "reel_r083_fjordline_kolowrot_463",
+ "catalogue": {
+  "id": "R083",
+  "row": "463",
+  "source": "https://www.okumafishing.com/Templates/att/Rawii-Float-Mooching-Reel.pdf?lng=en",
+  "source_dimensions": "https://www.okumafishing.com/Templates/att/Rawii-Float-Mooching-Reel.pdf?lng=en",
+  "read": "2026-12-09"
+ },
+ "generator": "reel_centerpin",
+ "generator_version": "1.0.0",
+ "type": "reel",
+ "category": "centerpin",
+ "display": {
+  "brand": "FJORDLINE",
+  "model": "KOŁOWROT",
+  "size_label": "463",
+  "markings": "none on the model (no size print)"
+ },
+ "seed": 3602,
+ "real": {
+  "spool_diameter_mm": 116,
+  "spool_width_mm": 25.4,
+  "gear_ratio": 1.0,
+  "retrieve_cm": 33,
+  "mass_g": 482,
+  "line": "30 lb-366 m",
+  "note": "463 is the mooching model with a lever drag: the drag mechanism is not modelled (brak data)"
+ },
+ "geometry": {
+  "flange_thickness": 3.2,
+  "backplate_gap": 0.6,
+  "backplate_margin": 1.5,
+  "backplate_thickness": 4.5,
+  "back_ports": 6,
+  "back_port_radius": 0.17,
+  "foot_gap": 9.0,
+  "bar_width": 12.0,
+  "foot_length": 50.0,
+  "foot_width": 9.0,
+  "foot_thickness": 2.6,
+  "guard_out": 4.0,
+  "channel_depth": 0.4,
+  "hub_radius": 10.0,
+  "ports": 6,
+  "port_radius": 0.14,
+  "handle_radius": 0.78,
+  "handle_length": 22.0,
+  "handle_knob_radius": 5.0,
+  "nut_radius": 7.5
+ },
+ "line_check_mm": [
+  0.55
+ ],
+ "finish": {
+  "Backplate": {
+   "kind": "anodized",
+   "colour": [
+    0.03,
+    0.032,
+    0.035
+   ],
+   "rough": 0.32,
+   "axis": "X",
+   "turned": true
+  },
+  "Spool": {
+   "kind": "anodized",
+   "colour": [
+    0.66,
+    0.68,
+    0.71
+   ],
+   "rough": 0.22,
+   "axis": "X",
+   "turned": true
+  },
+  "Handle1": {
+   "kind": "eva",
+   "colour": [
+    0.04,
+    0.04,
+    0.043
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": true
+  },
+  "Handle2": {
+   "kind": "eva",
+   "colour": [
+    0.04,
+    0.04,
+    0.043
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": true
+  },
+  "SpindleNut": {
+   "kind": "anodized",
+   "colour": [
+    0.66,
+    0.68,
+    0.71
+   ],
+   "rough": 0.25,
+   "axis": "X",
+   "turned": true
+  },
+  "LineGuard": {
+   "kind": "polished",
+   "colour": [
+    0.82,
+    0.82,
+    0.84
+   ],
+   "rough": 0.08,
+   "axis": "X",
+   "turned": true
+  },
+  "CheckButton": {
+   "kind": "anodized",
+   "colour": [
+    0.62,
+    0.2,
+    0.05
+   ],
+   "rough": 0.3,
+   "axis": "X",
+   "turned": false
+  }
+ },
+ "budgets": {
+  "master": "unlimited",
+  "hero": 180000,
+  "lod1": 70000,
+  "lod2": 20000
+ },
+ "animation": {
+  "spool": "free running about X, 1:1 with the handles",
+  "check": "slider on/off"
+ },
+ "dimension_status": "P: drum diameter 116 and width 25.4 (Okuma leaflet), mass, line capacity 30 lb-366 m; D: winding channel depth 0.40 R from that capacity (packing 0.85, mono 0.55 mm assumed for the lb class); S: backplate margin, foot height, port and handle placement from free-licence centrepin photos (build/reel_refs/R083, R084, R100); W: profiles, ports, nut, check button",
+ "references": "docs/katalog_modeli/kolowrotki_100.md; proportions only, original design"
+}

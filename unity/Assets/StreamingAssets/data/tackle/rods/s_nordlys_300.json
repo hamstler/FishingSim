@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 3,
- "Model": "rods/feeder_borealis",
+ "Model": "factory/rod_nordlys_300",
  "TipColor": {
   "R": 0.95,
   "G": 0.5,

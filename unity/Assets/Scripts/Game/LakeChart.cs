@@ -66,6 +66,7 @@ namespace FishingSim.Game
             }));
             while (!paint.IsCompleted) yield return null;
             paint.GetAwaiter().GetResult();
+            ChartForMinimap(pixels, width, heightPixels, lake);     // the HUD's minimap paints from the same chart
             if (_lakeChart != null) Destroy(_lakeChart);
             _lakeChart = new Texture2D(width, heightPixels, TextureFormat.RGBA32, false)
                 { name = "Mapa łowiska", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
@@ -116,13 +117,24 @@ namespace FishingSim.Game
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
             var lake = _world.Lake;
-            float pad = S(20), scale = Mathf.Min((w - 4 * pad) / lake.Width, (h - S(260)) / lake.Length);
+            // the lines under the chart are as tall as their text wraps to (Codex on 0.22.1 at 2560 x 1440: on a tall lake's
+            // narrow chart the legend wrapped past its fixed height and lay over the fishery's note); the text runs at least
+            // TextWidth wide, wider than a tall lake's chart
+            float pad = S(20);
+            float textMin = Mathf.Min(w - 4 * pad, S(900));
+            float Footer(float tw) => S(8) + _text.CalcHeight(new GUIContent("Głębokość 0,0 m"), tw) + S(8)
+                + _small.CalcHeight(new GUIContent(ChartLegend), tw) + S(6) + _small.CalcHeight(new GUIContent(FisheryNote(lake)), tw) + S(16);
+            float footer = Footer(textMin);
+            float scale = Mathf.Min((w - 4 * pad) / lake.Width, (h - S(64) - footer - S(40)) / lake.Length);
             float width = lake.Width * scale, height = lake.Length * scale;
-            var chart = new Rect((w - width) / 2, (h - height - S(214)) / 2 + S(64), width, height);
-            var panel = new Rect(chart.x - pad, chart.y - S(64), chart.width + 2 * pad, chart.height + S(214));
+            float textW = Mathf.Max(width, textMin);
+            footer = Footer(textW);
+            var chart = new Rect((w - width) / 2, (h - height - footer - S(64)) / 2 + S(64), width, height);
+            var panel = new Rect((w - textW) / 2 - pad, chart.y - S(64), textW + 2 * pad, chart.height + S(64) + footer);
+            var text = new Rect((w - textW) / 2, chart.yMax, textW, 0f);
             GUI.Box(panel, GUIContent.none, _inventorySurface);
-            GUI.Label(new Rect(chart.x, panel.y + S(12), chart.width - S(106), S(46)), _world.Lake.Location.DisplayName, _title);
-            if (GUI.Button(new Rect(chart.xMax - S(105), panel.y + S(14), S(105), S(36)), "Zamknij", _button))
+            GUI.Label(new Rect(text.x, panel.y + S(12), textW - S(106), S(46)), _world.Lake.Location.DisplayName, _title);
+            if (GUI.Button(new Rect(text.xMax - S(105), panel.y + S(14), S(105), S(36)), "Zamknij", _button))
                 ClosePanel();
             if (_lakeChart == null) return;
             GUI.DrawTexture(chart, _lakeChart);
@@ -186,10 +198,17 @@ namespace FishingSim.Game
                 Mark(new Rect(c.x - S(9), c.y - S(1), S(18), S(2)), Color.white);
                 Mark(new Rect(c.x - S(1), c.y - S(9), S(2), S(18)), Color.white);
             }
-            GUI.Label(new Rect(chart.x, chart.yMax + S(8), chart.width, S(26)), readout, _text);
-            GUI.Label(new Rect(chart.x, chart.yMax + S(34), chart.width, S(48)),
-                "Złoty · gracz   ·   Beż · zabudowa i pomosty   ·   Linie co 1 m głębi i 2 m wysokości   ·   Rdzawe kreski · spadki dna\nZielone plamy · roślinność wodna   ·   Brązowy krzyżyk · zatopione drzewo   ·   Przyciemnione · poza zasięgiem   ·   Kursor na wodzie · brania na obecny zestaw", _small);
-            GUI.Label(new Rect(chart.x, chart.yMax + S(84), chart.width, S(26)), FisheryNote(lake), _small);
+            float y = chart.yMax + S(8), hr = _text.CalcHeight(new GUIContent(readout), textW);
+            GUI.Label(new Rect(text.x, y, textW, hr), readout, _text);
+            y += Mathf.Max(hr, _text.CalcHeight(new GUIContent("Głębokość 0,0 m"), textW)) + S(8);
+            float hl = _small.CalcHeight(new GUIContent(ChartLegend), textW);
+            GUI.Label(new Rect(text.x, y, textW, hl), ChartLegend, _small);
+            y += hl + S(6);
+            string note = FisheryNote(lake);
+            GUI.Label(new Rect(text.x, y, textW, _small.CalcHeight(new GUIContent(note), textW)), note, _small);
         }
+
+        private const string ChartLegend =
+            "Złoty · gracz   ·   Beż · zabudowa i pomosty   ·   Linie co 1 m głębi i 2 m wysokości   ·   Rdzawe kreski · spadki dna\nZielone plamy · roślinność wodna   ·   Brązowy krzyżyk · zatopione drzewo   ·   Przyciemnione · poza zasięgiem   ·   Kursor na wodzie · brania na obecny zestaw";
     }
 }

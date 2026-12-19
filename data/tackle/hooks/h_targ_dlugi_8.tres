@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Targowy Długi #8 · haczyk"
+Size = 6.0
+RealSize = 8
+Strength = 1.79
+WeightG = 0.0325
+Price = 4
+RequiredLevel = 1
+Stars = 0
+Series = "targ_dlugi"
+Pattern = "aberdeen"
+Eye = "ring"
+Finish = "bronze"
+WireMm = 0.426
+Description = "Rozmiar #8, aberdeen, brązowy, cienki drut 0.43 mm, jakość 0/5. Wytrzymałość 1.8 kg, rozgina się od 1.1 kg, trwałość bardzo niska, 0.033 g. Tani długi trzonek na robaka i żywca, kruchy."

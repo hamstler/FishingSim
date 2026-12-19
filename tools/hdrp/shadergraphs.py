@@ -9,7 +9,8 @@ property names (_Color, _Grain, ...), so the C# that makes and sets the material
 A spec (SPECS below):
     name      shader name under FS/ (= file name)
     hlsl      the HLSL file (in the same folder) with <frag>_float and <vert>_float
-    target    "lit" | "unlit"
+    target    "lit" | "unlit" | "hair" (HDRP Hair, Kajiya-Kay on cards: HairStrandDirection (tangent space), SpecularTint,
+              SecondarySpecularTint, ... blocks instead of Metallic/anisotropy)
     props     [(reference, kind, default)], kind: float, color, vector, tex (default white|grey|black|bump), texarray
     vert      (function, [inputs], [outputs]) or None; outputs from Position, Normal, Tangent (object space)
     frag      (function, [inputs], [outputs]); outputs are block names (BaseColor, NormalTS, NormalWS, Metallic,
@@ -19,7 +20,8 @@ A spec (SPECS below):
     options   surface opaque|transparent, blend alpha|additive|premultiply, clip, sided (0 off, 1 on, 2 flip,
               3 mirror), material standard|translucent|subsurface|anisotropy (HDRP Lit material types: anisotropy takes the
               TangentWS + Anisotropy blocks, translucent Thickness + TransmissionMask with HDRP's foliage diffusion profile:
-              thin-object transmission), coat (clear coat: CoatMask), pass (render queue type), zwrite, normal_space
+              thin-object transmission; subsurface takes profile "skin" for HDRP's Skin diffusion profile, else Foliage),
+              coat (clear coat: CoatMask), pass (render queue type), zwrite, normal_space
               tangent|world, fog (transparent), depth_prepass
 """
 import hashlib
@@ -31,6 +33,8 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "unity", "Assets", "Resources", "Shaders", "HD")
 FOLIAGE_PROFILE = "2384dbf2c1c420f45a792fbc315fbfb1"  # HDRP's FoliageDiffusionProfile.asset
+SKIN_PROFILE = "404820c4cf36ad944862fa59c56064f0"  # HDRP's SkinDiffusionProfile.asset (in the default profile list, like Foliage)
+PROFILES = {"foliage": FOLIAGE_PROFILE, "skin": SKIN_PROFILE}
 
 _counter = [0]
 
@@ -117,8 +121,17 @@ BLOCKS = {
     "TransmissionMask": ("SurfaceDescription.TransmissionMask", "float", "Transmission Mask", {"stage": 2, "value": 1.0}),
     "TangentWS": ("SurfaceDescription.TangentWS", "tangent", "Tangent (World Space)", {"stage": 2, "space": 2}),
     "Anisotropy": ("SurfaceDescription.Anisotropy", "float", "Anisotropy", {"stage": 2}),
+    # HDRP Hair (Kajiya-Kay, "Approximate")
+    "HairStrandDirection": ("SurfaceDescription.HairStrandDirection", "vec3", "Hair Strand Direction", {"stage": 2, "value": {"x": 0.0, "y": -1.0, "z": 0.0}}),
+    "Transmittance": ("SurfaceDescription.Transmittance", "vec3", "Transmittance", {"stage": 2, "value": {"x": 0.3, "y": 0.195, "z": 0.09}}),
+    "RimTransmissionIntensity": ("SurfaceDescription.RimTransmissionIntensity", "float", "Rim Transmission Intensity", {"stage": 2, "value": 0.2}),
+    "SpecularTint": ("SurfaceDescription.SpecularTint", "color", "Specular Tint", {"stage": 2, "value": {"x": 1.0, "y": 1.0, "z": 1.0}}),
+    "SpecularShift": ("SurfaceDescription.SpecularShift", "float", "Specular Shift", {"stage": 2, "value": 0.1}),
+    "SecondarySpecularTint": ("SurfaceDescription.SecondarySpecularTint", "color", "Secondary Specular Tint", {"stage": 2, "value": {"x": 0.5, "y": 0.5, "z": 0.5}}),
+    "SecondarySmoothness": ("SurfaceDescription.SecondarySmoothness", "float", "Secondary Smoothness", {"stage": 2, "value": 0.5}),
+    "SecondarySpecularShift": ("SurfaceDescription.SecondarySpecularShift", "float", "Secondary Specular Shift", {"stage": 2, "value": -0.1}),
 }
-BLOCK_KIND = {"position": "vec3", "normal": "vec3", "tangent": "vec3", "color": "vec3", "float": "float"}
+BLOCK_KIND = {"position": "vec3", "normal": "vec3", "tangent": "vec3", "color": "vec3", "vec3": "vec3", "float": "float"}
 
 # built-in inputs: (node type, extra fields, output slot kind, slot id)
 BUILTINS = {
@@ -281,9 +294,12 @@ def build(spec):
         block(b)
     fn, ins, outs = spec["frag"]
     function(fn, ins, outs, 2)
-    lit = spec.get("target", "lit") == "lit"
+    hair = spec.get("target") == "hair"
+    lit = spec.get("target", "lit") in ("lit", "hair")
     frag_blocks = ["BaseColor", "Emission", "Alpha"] if not lit else ["BaseColor", "NormalWS" if spec.get("normal_space") == "world" else "NormalTS",
                                                                      "BentNormal", "Metallic", "Smoothness", "Occlusion", "Emission", "Alpha"]
+    if hair:
+        frag_blocks.remove("Metallic")   # the hair's specular is its own (Kajiya-Kay's two tinted lobes)
     if spec.get("clip"):
         frag_blocks.append("AlphaClipThreshold")
     if lit and spec.get("coat"):
@@ -302,7 +318,7 @@ def build(spec):
                  "m_ObjectId": oid("slot", "diffusion"), "m_Id": 0, "m_DisplayName": "Diffusion Profile", "m_SlotType": 0,
                  "m_Hidden": False, "m_ShaderOutputName": "DiffusionProfileHash", "m_StageCapability": 2, "m_Value": 0.0,
                  "m_DefaultValue": 0.0, "m_Labels": [], "m_DiffusionProfile": {"selectedEntry": 0, "popupEntries": []},
-                 "m_SerializedDiffusionProfile": json.dumps({"diffusionProfileAsset": {"fileID": 11400000, "guid": FOLIAGE_PROFILE, "type": 2}}),
+                 "m_SerializedDiffusionProfile": json.dumps({"diffusionProfileAsset": {"fileID": 11400000, "guid": PROFILES[spec.get("profile", "foliage")], "type": 2}}),
                  "m_Version": 1})
         n = node("BlockNode", "SurfaceDescription.DiffusionProfileHash", [s], m_SerializedDescriptor="SurfaceDescription.DiffusionProfileHash")
         add(n)
@@ -346,8 +362,16 @@ def build(spec):
                         # Custom (3) when the graph writes its own Specular Occlusion block, else from the AO (1)
                         "m_SpecularOcclusionMode": 3 if "SpecularOcclusion" in spec["frag"][2] else 1,
                         "m_OverrideBakedGI": False})
-        datas += [litdata, lighting]
-        sub = add({"m_SGVersion": 0, "m_Type": hd + "HDLitSubTarget", "m_ObjectId": oid("subtarget")})
+        if hair:
+            # Approximate (Kajiya-Kay) on cards: the two lobes' tints are the graph's own blocks
+            hairdata = add({"m_SGVersion": 0, "m_Type": hd + "HairData", "m_ObjectId": oid("hairdata"), "m_MaterialType": 0,
+                            "m_DirectionalFractionMode": 0, "m_ColorParameterization": 0, "m_GeometryType": 0,
+                            "m_EnvironmentSamples": 1, "m_AreaLightSamples": 1})
+            datas += [hairdata, lighting]
+            sub = add({"m_SGVersion": 0, "m_Type": hd + "HairSubTarget", "m_ObjectId": oid("subtarget")})
+        else:
+            datas += [litdata, lighting]
+            sub = add({"m_SGVersion": 0, "m_Type": hd + "HDLitSubTarget", "m_ObjectId": oid("subtarget")})
     else:
         unlit = add({"m_SGVersion": 0, "m_Type": hd + "HDUnlitData", "m_ObjectId": oid("unlitdata"),
                      "m_EnableShadowMatte": False, "m_DistortionOnly": False})
@@ -508,6 +532,44 @@ spec(name="TackleTex", hlsl="FSModels.hlsl", coat=True, normal_space="world", ma
      frag=("FSTackleTexFrag", ["posOS", "posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale",
                               "_MRMap", "_MetalF", "_RoughF", "_Detail", "_Unit"],
            ["BaseColor", "NormalWS", "Metallic", "Smoothness", "CoatMask", "TangentWS", "Anisotropy"]))
+
+# ---- the factory angler (Project Precision V0.4: Game/AnglerMotion) -------------------------------------------------
+# skin: subsurface scattering with HDRP's Skin profile; hair, brows, lashes: anisotropic strands, cut out, both faces;
+# eyes: the iris refracted under a wet cornea (clear coat); the model's own cornea (v03h on): clear, transparent, only
+# the highlights; cloth: woven micro-relief over the garment's normal map
+# (realism stage 0: pores and weave in metres from TEXCOORD_1, which tools/unity/angler_import.py writes on the skin and
+# the clothes; the skin's thickness from its metal-roughness picture's alpha)
+spec(name="Skin", hlsl="FSCharacter.hlsl", normal_space="world", material="subsurface", profile="skin", thickness=0.35,
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_MRMap", "tex", "white"), ("_UseMR", "float", 0.0), ("_Smooth", "float", 0.42), ("_Pores", "float", 1.0),
+            ("_PoreScale", "float", 900.0), ("_Thickness", "float", 0.35), ("_Cull", "float", 2.0)],
+     frag=("FSSkinFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "uv0", "uv1", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_MRMap", "_UseMR",
+                         "_Smooth", "_Pores", "_PoreScale", "_Thickness"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Thickness", "SubsurfaceMask"]))
+spec(name="Hair", hlsl="FSCharacter.hlsl", target="hair", normal_space="world", clip=True, sided=1,
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_Smooth", "float", 0.55), ("_Cutoff", "float", 0.45), ("_StrandAxis", "float", 1.0), ("_Aniso", "float", 0.8), ("_Cull", "float", 0.0)],
+     frag=("FSHairFrag", ["normalWS", "tangentWS", "bitangentWS", "uv0", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Cutoff",
+                         "_StrandAxis", "_Aniso"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion", "Alpha", "AlphaClipThreshold", "HairStrandDirection", "Transmittance",
+            "RimTransmissionIntensity", "SpecularTint", "SpecularShift", "SecondarySpecularTint", "SecondarySmoothness", "SecondarySpecularShift"]))
+spec(name="Eye", hlsl="FSCharacter.hlsl", normal_space="world", coat=True,
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_Iris", "vector", (0.293, 0.291, 0.707, 0.703)),
+            ("_IrisRadius", "float", 0.11), ("_IrisDepth", "float", 0.0025), ("_Limbal", "float", 0.45), ("_Smooth", "float", 0.9),
+            ("_Cull", "float", 2.0)],
+     frag=("FSEyeFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "_MainTex", "_Color", "_Iris", "_IrisRadius", "_IrisDepth",
+                        "_Limbal", "_Smooth"],
+           ["BaseColor", "NormalWS", "Smoothness", "CoatMask"]))
+spec(name="Cornea", hlsl="FSCharacter.hlsl", normal_space="world", surface="transparent", blend="alpha",
+     props=[("_Color", "color", (1, 1, 1, 1)), ("_Smooth", "float", 0.97), ("_Alpha", "float", 0.06), ("_Cull", "float", 2.0)],
+     frag=("FSCorneaFrag", ["normalWS", "_Color", "_Smooth", "_Alpha"], ["BaseColor", "NormalWS", "Smoothness", "Alpha"]))
+spec(name="Cloth", hlsl="FSCharacter.hlsl", normal_space="world",
+     props=[("_MainTex", "tex", "white"), ("_Color", "color", (1, 1, 1, 1)), ("_BumpMap", "tex", "bump"), ("_BumpScale", "float", 1.0),
+            ("_Smooth", "float", 0.15), ("_Weave", "float", 0.0), ("_Threads", "float", 900.0), ("_Detail", "float", 1.0), ("_Sheen", "float", 0.08),
+            ("_DetailMap", "tex", "grey"), ("_DetailTile", "float", 0.0), ("_Cull", "float", 2.0)],
+     frag=("FSClothFrag", ["posRWS", "normalWS", "tangentWS", "bitangentWS", "viewWS", "uv0", "uv1", "_MainTex", "_Color", "_BumpMap", "_BumpScale", "_Smooth", "_Weave",
+                          "_Threads", "_Detail", "_Sheen", "_DetailMap", "_DetailTile"],
+           ["BaseColor", "NormalWS", "Smoothness", "Occlusion"]))
 
 # ---- the lake ---------------------------------------------------------------------------------------------------------
 # two-sided: from under the water (WaterLook's underwater view) the surface shows the Snell window and the reflected water

@@ -69,13 +69,40 @@ public sealed class Profile
         Stats.Spent += money;
     }
 
-    /// <summary>An old profile moves to the new level curve keeping its level and its share of the way to the next.</summary>
+    /// <summary>
+    /// An old profile moves to the new level curve keeping its level and its share of the way to the next, and its
+    /// retired reels (the Meshy models' items, RetiredGear) become the factory reels that replace them.
+    /// </summary>
     public void Upgrade()
     {
+        MigrateRetired();
         if (XpCurve == 2)
             return;
         Xp = Career.MigrateXp(Xp);
         XpCurve = 2;
+    }
+
+    /// <summary>
+    /// Each retired reel owned or in use becomes its factory successor (RetiredGear.Reels, nearest in drag and capacity):
+    /// the save keeps a reel of the same class, the retired id leaves the inventory. Runs at every load (idempotent).
+    /// The series rods kept their ids (only their model changed), so they need nothing.
+    /// </summary>
+    public int MigrateRetired()
+    {
+        int moved = 0;
+        foreach (var id in Owned.Where(o => RetiredGear.Reels.ContainsKey(o)).ToList())
+        {
+            Owned.Remove(id);
+            Owned.Add(RetiredGear.Reels[id]);
+            moved++;
+        }
+        if (RetiredGear.Reels.TryGetValue(Reel, out var next))
+        {
+            Reel = next;
+            Owned.Add(next);
+            moved++;
+        }
+        return moved;
     }
 
     /// <summary>
@@ -126,11 +153,11 @@ public sealed class Profile
     public int Location { get; set; }
     public float Hour { get; set; } = 7f;
     public string Rod { get; set; } = "s_jesion_240";
-    public string Reel { get; set; } = "mlynek1000";
+    public string Reel { get; set; } = RetiredGear.StarterReel;
     public string Line { get; set; } = "g_zylka_016_przezroczysta";
     public string Hook { get; set; } = "hak5";
     public string Bait { get; set; } = "worm";
-    public HashSet<string> Owned { get; set; } = new() { "s_jesion_240", "mlynek1000", "g_zylka_016_przezroczysta", "hak5" };
+    public HashSet<string> Owned { get; set; } = new() { "s_jesion_240", RetiredGear.StarterReel, "g_zylka_016_przezroczysta", "hak5" };
     public Dictionary<string, int> Baits { get; set; } = new() { ["worm"] = StarterWorms };
     public List<KeptFish> Keepnet { get; set; } = new();
     public Dictionary<string, float> Records { get; set; } = new();
@@ -142,6 +169,9 @@ public sealed class Profile
     /// <summary>Hook dullness per hook id (0 .. 0.6; Core/Methods/HookWear).</summary>
     public Dictionary<string, float> HookDull { get; set; } = new();
 
+    /// <summary>How far fights have bent each hook (0 new .. 1 worn out; Core/Methods/HookQuality).</summary>
+    public Dictionary<string, float> HookBent { get; set; } = new();
+
     /// <summary>Twist per line id (turns put in by spinning lures; Core/Methods/LineTwist).</summary>
     public Dictionary<string, float> LineTwist { get; set; } = new();
 
@@ -151,6 +181,14 @@ public sealed class Profile
 
     public float WearOf(string line) => LineWear.TryGetValue(line, out var w) ? w : 0f;
     public float DullOf(string hook) => HookDull.TryGetValue(hook, out var d) ? d : 0f;
+    public float BentOf(string hook) => HookBent.TryGetValue(hook, out var b) ? b : 0f;
+
+    /// <summary>A new hook of the same kind replaces a blunt or bent one.</summary>
+    public void RenewHook(string id)
+    {
+        HookDull.Remove(id);
+        HookBent.Remove(id);
+    }
     public float TwistOf(string line) => LineTwist.TryGetValue(line, out var t) ? t : 0f;
 
     /// <summary>How many of a species were kept today (the day from the profile's clock).</summary>
@@ -322,7 +360,7 @@ public sealed class Profile
             return 0;
         if (item.ItemId == Rod || item.ItemId == Reel || item.ItemId == Line || item.ItemId == Hook)
             return 0;
-        float wear = item is LineData ? WearOf(item.ItemId) : item is HookData ? DullOf(item.ItemId) / 0.6f : 0f;
+        float wear = item is LineData ? WearOf(item.ItemId) : item is HookData ? Math.Max(DullOf(item.ItemId) / 0.6f, BentOf(item.ItemId)) : 0f;
         return Career.ResaleValue(item.Price, wear);
     }
 
@@ -334,6 +372,7 @@ public sealed class Profile
         Owned.Remove(item.ItemId);
         LineWear.Remove(item.ItemId);
         HookDull.Remove(item.ItemId);
+        HookBent.Remove(item.ItemId);
         LineTwist.Remove(item.ItemId);
         Earn(value);
         return value;
@@ -345,6 +384,7 @@ public sealed class Profile
         Owned.Remove(id);
         LineWear.Remove(id);
         HookDull.Remove(id);
+        HookBent.Remove(id);
         LineTwist.Remove(id);
         if (Rod == id) Rod = Owned.FirstOrDefault(o => Tackle.Rod(o) != null) ?? "";
         if (Line == id) Line = Owned.FirstOrDefault(o => Tackle.Line(o) != null) ?? "";
@@ -424,7 +464,9 @@ public static class Tackle
     private static List<AccessoryData>? _accessories;
     private static List<FishSpecies>? _species;
 
-    private static readonly string[] ShopReels = { "mlynek1000", "beben_sumowy", "fjordline_freespool6000" };
+    // the reels sold: Project Precision's (fr_, tools/unity/factory_gear.py) and the factory's first reel; the Meshy
+    // reels' items are retired (RetiredGear) and stay readable for old saves (Tackle.Reel by id)
+    private static readonly string[] ShopReels = { "r_kaminari_raiden_3000" };
 
     private static List<T> All<T>(string folder, Func<string, bool> keep) where T : class
     {
@@ -443,7 +485,7 @@ public static class Tackle
 
     public static IReadOnlyList<RodData> Rods => _rods ??= All<RodData>("rods", id => id.StartsWith("s_"))
         .OrderBy(r => r.RequiredLevel).ThenBy(r => r.Price).ToList();
-    public static IReadOnlyList<ReelData> Reels => _reels ??= All<ReelData>("reels", id => id.StartsWith("r_") || ShopReels.Contains(id))
+    public static IReadOnlyList<ReelData> Reels => _reels ??= All<ReelData>("reels", id => id.StartsWith("fr_") || ShopReels.Contains(id))
         .OrderBy(r => r.RequiredLevel).ThenBy(r => r.Price).ToList();
     public static IReadOnlyList<LineData> Lines => _lines ??= All<LineData>("lines", id => id.StartsWith("g_"))
         .OrderBy(r => r.RequiredLevel).ThenBy(r => r.Price).ToList();

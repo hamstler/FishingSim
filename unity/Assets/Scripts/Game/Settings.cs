@@ -27,14 +27,14 @@ namespace FishingSim.Game
         public static readonly string[] ColourNames = { "realistyczne", "nordyckie" };
         public static readonly string[] LevelNames = { "niska", "średnia", "wysoka", "maksymalna" };
         public static readonly string[] ContactNames = { "wyłączone", "normalne", "wysokie" };
-        public static readonly string[] GiNames = { "wyłączone", "normalne", "wysokie" };
+        public static readonly string[] GiNames = { "wyłączone", "normalne", "wysokie", "najwyższe" };
         public static readonly string[] DetailNames = { "bardzo niska", "niska", "średnia", "wysoka", "ultra", "maksymalna" };
         /// <summary>The 3D resolution (percent of the screen) the upscaler (HdLook: DLSS, FSR 2 or TAA Upscale) brings up to the screen.</summary>
         public static readonly int[] RenderScales = { 100, 85, 77, 67, 58, 50 };
 
         /// <summary>Each option's value per preset (Bardzo niska .. Fotorealistyczna).</summary>
         private static readonly int[] PTextures = { 0, 0, 1, 2, 3, 3 }, PShadows = { 0, 1, 2, 3, 4, 5 }, PContact = { 0, 0, 0, 1, 2, 2 },
-            PAA = { 0, 1, 2, 3, 3, 3 }, PPlants = { 0, 1, 2, 3, 3, 3 }, PAO = { 0, 0, 1, 1, 2, 3 }, PGi = { 0, 0, 0, 0, 1, 2 },
+            PAA = { 0, 1, 2, 3, 3, 3 }, PPlants = { 0, 1, 2, 3, 3, 3 }, PAO = { 0, 0, 1, 1, 2, 3 }, PGi = { 0, 0, 0, 0, 1, Environment.GetEnvironmentVariable("FISHSIM_FOTO_SSGI") == "half" ? 2 : 3 },
             PBloom = { 0, 0, 1, 1, 1, 1 }, PShafts = { 0, 0, 1, 1, 1, 1 }, PFog = { 1, 2, 2, 2, 2, 2 }, PVolFog = { 0, 0, 1, 1, 1, 1 },
             PFogQuality = { 0, 0, 0, 1, 2, 3 }, PClouds = { 0, 0, 1, 2, 2, 3 }, PReflections = { 0, 0, 1, 2, 3, 4 },
             PSharpen = { 0, 0, 1, 1, 1, 1 }, PDetail = { 0, 1, 2, 3, 4, 5 };
@@ -72,6 +72,18 @@ namespace FishingSim.Game
                 Reflections = PReflections[_quality];
                 Sharpen = PSharpen[_quality] == 1;
                 Detail = PDetail[_quality];
+                // the 3D resolution follows only Fotorealistyczna's own choice: set on entering it, back to native on
+                // leaving it unless changed by hand in between (the other presets keep what the player picked)
+                if (PresetRenderScale(_quality) is var scale && scale > 0)
+                {
+                    _renderScale = scale;
+                    _scaleByPreset = true;
+                }
+                else if (_scaleByPreset)
+                {
+                    _renderScale = 0;
+                    _scaleByPreset = false;
+                }
             }
         }
 
@@ -80,6 +92,12 @@ namespace FishingSim.Game
         public static bool VSync { get; set; } = true;
         public static bool Fullscreen { get; set; } = true;
         public static float Mouse { get; set; } = 2.2f;
+
+        /// <summary>The first-person view glances down at the reel while the hands prepare a cast (on by default).</summary>
+        public static bool ReelGlance { get; set; } = true;
+
+        /// <summary>The float seen close up in a small window while it is in the water (FloatPreview; on by default).</summary>
+        public static bool FloatPreview { get; set; } = true;
 
         /// <summary>0 = 1K, 1 = 2K, 2 = 4K, 3 = 8K painted and photographed textures (applies at the next map load).</summary>
         public static int Textures { get; set; } = 2;
@@ -107,12 +125,36 @@ namespace FishingSim.Game
         public static int FogQuality { get; set; } = 1;
         /// <summary>The volumetric clouds' ray-marching steps and cloud shadows: low .. maximum.</summary>
         public static int Clouds { get; set; } = 2;
-        /// <summary>Screen-space reflections (0 = the sky only): the water's own march and HDRP's SSR.</summary>
+        /// <summary>Reflections (0 = the sky only): the lake's planar mirror (WaterLook) and HDRP's SSR on opaque surfaces.</summary>
         public static int Reflections { get; set; } = 2;
         /// <summary>Model detail: the LOD bias (how far the full models stay before their lighter copies).</summary>
         public static int Detail { get; set; } = 3;
         /// <summary>Index into <see cref="RenderScales"/> (0 = native).</summary>
-        public static int RenderScale { get; set; }
+        public static int RenderScale
+        {
+            get => _renderScale;
+            set
+            {
+                _renderScale = value;
+                _scaleByPreset = false;
+            }
+        }
+
+        private static int _renderScale;
+        private static bool _scaleByPreset;
+
+        /// <summary>Fotorealistyczna's own 3D resolution on an NVIDIA RTX card: 67 % brought up by DLSS Quality (at 2560x1440
+        /// on an RTX 3080 ~8 ms of the ~31 ms frame, the picture as at the native resolution with TAA: Smoke perfhd
+        /// "compare dlss"); FISHSIM_FOTO_NATIVE=1 keeps the native resolution.</summary>
+        public const int FotoRenderScale = 3;
+
+        /// <summary>An NVIDIA RTX card (DLSS needs its tensor cores): the name says RTX (GeForce RTX, RTX A-series, Quadro RTX).</summary>
+        public static bool RtxCard =>
+            SystemInfo.graphicsDeviceVendorID == 0x10DE && SystemInfo.graphicsDeviceName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0
+            && Environment.GetEnvironmentVariable("FISHSIM_FOTO_NATIVE") != "1";
+
+        /// <summary>The 3D resolution a preset brings: Fotorealistyczna DLSS Quality on an RTX card, the others keep the option.</summary>
+        public static int PresetRenderScale(int quality) => quality >= MaxQuality && RtxCard ? FotoRenderScale : 0;
         /// <summary>0 = realistic (neutral grade), 1 = the Nordic grade (teal shadows, warm light).</summary>
         public static int Colours { get; set; } = 0;
         public static bool Vignette { get; set; } = true;
@@ -184,6 +226,13 @@ namespace FishingSim.Game
             Plants = Mathf.Clamp(PlayerPrefs.GetInt("g_plants", Plants), 0, 3);
             AO = Mathf.Clamp(PlayerPrefs.GetInt("g_ao", AO), 0, AONames.Length - 1);
             GI = Mathf.Clamp(PlayerPrefs.GetInt("g_gi", GI), 0, GiNames.Length - 1);
+            // "wysokie" saved before 0.22.4 was full resolution, now "najwyższe" (once; the key marks it done)
+            if (!PlayerPrefs.HasKey("g_gi_full"))
+            {
+                if (PlayerPrefs.GetInt("g_gi", 0) == 2)
+                    GI = 3;
+                PlayerPrefs.SetInt("g_gi_full", 1);
+            }
             Bloom = PlayerPrefs.GetInt("g_bloom", Bloom ? 1 : 0) == 1;
             SunShafts = PlayerPrefs.GetInt("g_shafts", SunShafts ? 1 : 0) == 1;
             Fog = Mathf.Clamp(PlayerPrefs.GetInt("g_fog", Fog), 0, 3);
@@ -193,6 +242,17 @@ namespace FishingSim.Game
             Reflections = Mathf.Clamp(PlayerPrefs.GetInt("g_reflections", Reflections), 0, ReflectionNames.Length - 1);
             Detail = Mathf.Clamp(PlayerPrefs.GetInt("g_detail", Detail), 0, DetailNames.Length - 1);
             RenderScale = Mathf.Clamp(PlayerPrefs.GetInt("g_scale", 0), 0, RenderScales.Length - 1);
+            // Fotorealistyczna saved before its DLSS default (0.22.4): once, the native 3D resolution becomes DLSS Quality
+            // on an RTX card (the player can set 100 % again; the key marks it done)
+            if (!PlayerPrefs.HasKey("g_foto_dlss"))
+            {
+                if (Quality >= MaxQuality && RenderScale == 0 && PresetRenderScale(Quality) > 0)
+                {
+                    _renderScale = PresetRenderScale(Quality);
+                    _scaleByPreset = true;
+                }
+                PlayerPrefs.SetInt("g_foto_dlss", 1);
+            }
             Colours = Mathf.Clamp(PlayerPrefs.GetInt("g_colours", Colours), 0, 1);
             Vignette = PlayerPrefs.GetInt("g_vignette", Vignette ? 1 : 0) == 1;
             Sharpen = PlayerPrefs.GetInt("g_sharpen", Sharpen ? 1 : 0) == 1;
@@ -201,6 +261,8 @@ namespace FishingSim.Game
             VSync = PlayerPrefs.GetInt("vsync", 1) == 1;
             Fullscreen = PlayerPrefs.GetInt("fullscreen", 1) == 1;
             Mouse = PlayerPrefs.GetFloat("mouse", 2.2f);
+            ReelGlance = PlayerPrefs.GetInt("reel_glance", 1) == 1;
+            FloatPreview = PlayerPrefs.GetInt("float_preview", 1) == 1;
         }
 
         public static void Save()
@@ -231,13 +293,17 @@ namespace FishingSim.Game
             PlayerPrefs.SetInt("vsync", VSync ? 1 : 0);
             PlayerPrefs.SetInt("fullscreen", Fullscreen ? 1 : 0);
             PlayerPrefs.SetFloat("mouse", Mouse);
+            PlayerPrefs.SetInt("reel_glance", ReelGlance ? 1 : 0);
+            PlayerPrefs.SetInt("float_preview", FloatPreview ? 1 : 0);
             PlayerPrefs.Save();
         }
 
         public static void Apply(Camera? camera)
         {
-            QualitySettings.vSyncCount = VSync ? 1 : 0;
-            Application.targetFrameRate = FpsLimits[Fps] == 0 ? -1 : FpsLimits[Fps];
+            // the smoke never waits for the screen (BackgroundRun: a monitor asleep at night held the loading at 4 fps)
+            bool free = BackgroundRun.Free;
+            QualitySettings.vSyncCount = VSync && !free ? 1 : 0;
+            Application.targetFrameRate = FpsLimits[Fps] == 0 || free ? -1 : FpsLimits[Fps];
             // (HDRP's shadows are the Volume's and the sun's HDRP data: HdLook.ApplySettings; the Built-in values stay for
             // the code that reads them: Forest's tree shadow reach)
             QualitySettings.shadows = Shadows == 0 ? ShadowQuality.Disable : ShadowQuality.All;

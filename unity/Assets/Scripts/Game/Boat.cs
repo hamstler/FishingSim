@@ -53,9 +53,29 @@ namespace FishingSim.Game
             _oarL = Oar(-1f, oarWood);
             _oarR = Oar(1f, oarWood);
             UseModel();
+            if (!_modelled)
+                ExcludeWater(null);
             // the meadow's grass and the small plants keep off the hull wherever it is rowed or set down (the user: grass
             // came up through the boat)
             GroundClear.Follow(transform, 0.8f, 2.25f);
+        }
+
+        private void OnDestroy() => WaterExcluder.Remove(_hull);
+
+        /// <summary>
+        /// The water kept out of the hull (the user: the waves showed inside the boat): the shown hull's outer half-width
+        /// measured from its mesh (WaterExcluder); the built hull's lines when the model's mesh cannot be read.
+        /// </summary>
+        private void ExcludeWater(Transform? model)
+        {
+            if (model != null && WaterExcluder.Set(_hull, model))
+                return;
+            if (_hull.GetComponent<MeshRenderer>() is not { } built)
+                return;
+            bool shown = built.enabled;
+            built.enabled = true;
+            WaterExcluder.Set(_hull, _hull, children: false);
+            built.enabled = shown;
         }
 
         private bool _modelled;
@@ -76,6 +96,7 @@ namespace FishingSim.Game
             _modelled = true;
             if (_hull.GetComponent<MeshRenderer>() is { } built)
                 built.enabled = false;
+            ExcludeWater(hull);
         }
 
         private Transform Oar(float side, Material mat)
@@ -291,9 +312,9 @@ namespace FishingSim.Game
             if (SmokeBeached)
                 return;
             var lake = World.Lake;
-            float w = canRow && Aboard && Input.GetKey(KeyCode.W) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.S) ? -1f : 0f;
-            float turn = canRow && Aboard && Input.GetKey(KeyCode.D) ? 1f : canRow && Aboard && Input.GetKey(KeyCode.A) ? -1f : 0f;
-            float hard = Input.GetKey(KeyCode.LeftShift) ? 1.5f : 1f;
+            float w = canRow && Aboard && Controls.Held(Act.Forward) ? 1f : canRow && Aboard && Controls.Held(Act.Back) ? -1f : 0f;
+            float turn = canRow && Aboard && Controls.Held(Act.Right) ? 1f : canRow && Aboard && Controls.Held(Act.Left) ? -1f : 0f;
+            float hard = Controls.Held(Act.Run) ? 1.5f : 1f;
             if (Aboard && (SmokeRow != 0f || SmokeTurn != 0f))
             {
                 w = SmokeRow;

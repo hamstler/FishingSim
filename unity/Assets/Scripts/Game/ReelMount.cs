@@ -43,15 +43,28 @@ internal sealed class ReelMount
         return result;
     }
 
-    public void Fit(Transform handle, string rodId, (float Rear, float Front) foot, float scale)
+    /// <param name="mount">A factory rod's ReelMount from its json (the seat's centre along the rod): the handles
+    /// differ by style, so it is read, not listed.</param>
+    public void Fit(Transform handle, string rodId, (float Rear, float Front) foot, float scale, Vector3? mount = null)
     {
         var fitted = (Rear: foot.Rear * scale, Front: foot.Front * scale);
         if (_handle == handle && _fitted == fitted)
             return;
         _handle = handle;
         _fitted = fitted;
+        // a factory rod's ReelMount is the seat itself (Project Precision's drawing, docs/montaz_3_wedki_3_kolowrotki.jpg):
+        // the foot goes exactly there and square to the rod; the surface search below set it 5.7 mm off on the Raiden
+        // (game round 56, rule M0: <= 1 mm), measuring the hoods' underside instead of the seat's
+        if (mount is { } exact)
+        {
+            // the json's point is in the rod model's frame (the handle's parent), which may stand off the rod's frame
+            var model = handle.parent != null ? handle.parent : Socket.parent;
+            Socket.localPosition = Socket.parent.InverseTransformPoint(model.TransformPoint(exact));
+            Socket.localRotation = Quaternion.Inverse(Socket.parent.rotation) * model.rotation;
+            return;
+        }
         // Centres of the existing hardware, measured along the imported handles in rod metres.
-        float seatY = rodId switch
+        float seatY = mount is { } m ? m.y : rodId switch
         {
             "rods/carp_borealis" => 0.127f,
             "rods/feeder_borealis" => 0.067f,

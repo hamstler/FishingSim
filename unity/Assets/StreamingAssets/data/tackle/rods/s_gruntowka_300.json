@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Ostoja Gruntówka Klasyczna 3 m · gruntowy (średnia)",
+ "Kind": 2,
+ "CastMult": 1.061,
+ "MaxLoad": 6.99,
+ "ShockAbsorb": 0.33,
+ "Action": 0.655,
+ "Price": 280,
+ "RequiredLevel": 2,
+ "Description": "Prosta gruntówka z włókna szklanego: ciężarek, robak i dzwonek. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 20–60 g.",
+ "BlankColor": {
+  "R": 0.3,
+  "G": 0.34,
+  "B": 0.22,
+  "A": 1.0
+ },
+ "BlankFinish": 5,
+ "WhipColor": {
+  "R": 0.72,
+  "G": 0.58,
+  "B": 0.28,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.0,
+ "Model": "factory/rod_gruntowka_300"
+}

@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Borealis Kyst Surf 3,9 m · surf (krótka)",
+ "Kind": 2,
+ "CastMult": 1.259,
+ "MaxLoad": 12.47,
+ "ShockAbsorb": 0.196,
+ "Action": 0.426,
+ "Price": 470,
+ "RequiredLevel": 5,
+ "Description": "Surf na spokojniejsze plaże i zatoki: płastugi i węgorze. Ciężar wyrzutu 80–175 g.",
+ "BlankColor": {
+  "R": 0.8,
+  "G": 0.82,
+  "B": 0.84,
+  "A": 1.0
+ },
+ "BlankFinish": 0,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.1,
+  "B": 0.2,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.9,
+ "Model": "factory/rod_kyst_surf_390"
+}

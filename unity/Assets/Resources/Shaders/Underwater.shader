@@ -16,6 +16,7 @@ Shader "Hidden/FS/Underwater"
     float4 _UWBody;         // the water's scattered colour (linear, normalised hue)
     float4 _UWExtinction;   // absorption per metre (rgb)
     float4 _UWParams;       // camera height (absolute), water level, light (0..1 daylight), wave time
+    float4 _UWLight;        // radiance (cd/m2) per unit of the scattered light by day (x) and at night (y)
     TEXTURE2D_X(_UWSource);  // the camera colour copied by WaterLook.UnderwaterPass
 
     float4 FullScreenPass(Varyings varyings) : SV_Target
@@ -41,7 +42,10 @@ Shader "Hidden/FS/Underwater"
         // the scattered light: from the sky above, dimmer with the eye's depth and looking down
         float3 sunk = exp(-below * ext * 0.6);
         float up = saturate(dir.y * 0.5 + 0.5);
-        float3 inscatter = _UWBody.rgb * (0.012 + 0.2 * light) * lerp(0.35, 1.6, up * up) * sunk;
+        // in physical units, pre-exposed like the rest of the frame: a constant here did not brighten as the exposure
+        // rose, so the eye's adaptation ran to its limit and every sunlit bait in front of the camera burnt out white
+        float amount = 0.012 * _UWLight.y + 0.2 * light * _UWLight.x;
+        float3 inscatter = _UWBody.rgb * amount * lerp(0.35, 1.6, up * up) * sunk * GetCurrentExposureMultiplier();
         // faint shafts of light hanging down from the surface: broad, slowly swaying bands round the eye, only looking
         // level or up and only in daylight (a sampled caustic web drew hair-thin stripes)
         float a = atan2(dir.x, dir.z);

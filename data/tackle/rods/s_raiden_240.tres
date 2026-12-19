@@ -18,4 +18,4 @@ BlankFinish = 0
 WhipColor = Color(0.72, 0.74, 0.78, 1)
 FoamGrip = true
 Length = 2.4
-Model = "rods/spin_kaminari"
+Model = "factory/rod_raiden_240"

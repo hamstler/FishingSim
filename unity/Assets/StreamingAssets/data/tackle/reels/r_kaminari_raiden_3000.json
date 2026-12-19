@@ -1,0 +1,30 @@
+{
+ "$type": "ReelData",
+ "DisplayName": "Kaminari Raiden 3000 · precyzyjny z przednim hamulcem",
+ "DragMax": 6.2,
+ "ReelSpeed": 3.36,
+ "LineCapacity": 165.0,
+ "Price": 260,
+ "RequiredLevel": 4,
+ "Description": "Kaminari Raiden w rozmiarze 3000 (Project Precision): 165 m żyłki 0,25 mm, hamulec do 6.2 kg, przełożenie 5,2:1.",
+ "BodyColor": {
+  "R": 0.16,
+  "G": 0.165,
+  "B": 0.18,
+  "A": 1.0
+ },
+ "TrimColor": {
+  "R": 0.56,
+  "G": 0.24,
+  "B": 0.12,
+  "A": 1.0
+ },
+ "Model": "factory/reel_spin_3000",
+ "ModelTint": {
+  "R": 1.0,
+  "G": 1.0,
+  "B": 1.0,
+  "A": 1.0
+ },
+ "ModelScale": 1.0
+}

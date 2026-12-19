@@ -1,0 +1,117 @@
+{
+ "id": "bait_rosowka_threaded",
+ "generator": "bait_build",
+ "generator_version": "0.1.0",
+ "kind": "worm",
+ "game_bait_id": "rosowka",
+ "hook": "hook_baitholder_4_bronze",
+ "rig": "threaded",
+ "seed": 3,
+ "head_below_eye_mm": 1.4,
+ "exit_on_point": 0.02,
+ "worm": {
+  "species": "Lumbricus terrestris (rosówka), relaxed adult",
+  "length_mm": 125,
+  "diameter_mm": 5.4,
+  "segments": 140,
+  "clitellum_segments": [
+   31,
+   37
+  ],
+  "status": "S: typical adult 90-200 mm x 5-8 mm, 110-180 segments, clitellum on segments 31/32-37 (textbook anatomy); colours P from photographs",
+  "colour_dorsal": [
+   0.34,
+   0.11,
+   0.12
+  ],
+  "colour_posterior": [
+   0.47,
+   0.2,
+   0.2
+  ],
+  "colour_ventral": [
+   0.72,
+   0.5,
+   0.47
+  ],
+  "colour_clitellum": [
+   0.66,
+   0.33,
+   0.25
+  ],
+  "colour_furrow": [
+   0.24,
+   0.07,
+   0.08
+  ],
+  "head_len": 0.06,
+  "tail_len": 0.15,
+  "tail_flatten": 0.45,
+  "clitellum_swell": 0.1,
+  "furrow_width": 0.13,
+  "furrow_depth": 0.035,
+  "segment_warp": 0.25,
+  "ring_step": 0.16,
+  "around": 28
+ },
+ "hang": {
+  "sag": 0.1,
+  "curl": 0.06,
+  "curl_len": 30.0,
+  "tail_coil": 0.12,
+  "plane": [
+   0.3,
+   1,
+   0
+  ]
+ },
+ "budget_tris": 4000,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "q34_back",
+  "top"
+ ],
+ "macros": [
+  {
+   "name": "point_exit",
+   "at": "PointTip",
+   "offset": [
+    0,
+    0,
+    -2.0
+   ],
+   "radius_mm": 6.0,
+   "view": "q34"
+  },
+  {
+   "name": "head_eye",
+   "at": "EyeCentre",
+   "offset": [
+    0,
+    0,
+    -3.5
+   ],
+   "radius_mm": 6.5,
+   "view": "q34"
+  },
+  {
+   "name": "clitellum",
+   "at": "BaitHeld",
+   "offset": [
+    12,
+    0,
+    -22
+   ],
+   "radius_mm": 12.0,
+   "view": "side"
+  }
+ ],
+ "exit_dir": [
+  1.0,
+  0.0,
+  -0.9
+ ],
+ "exit_follow": 0.15
+}

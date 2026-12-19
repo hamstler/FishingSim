@@ -18,5 +18,5 @@ BlankFinish = 5
 WhipColor = Color(0.42, 0.34, 0.24, 1)
 FoamGrip = false
 Length = 4
-Model = "rods/float_ostoja"
+Model = "factory/rod_telescope_400"
 ModelTint = Color(0.65, 0.6, 0.55, 1)

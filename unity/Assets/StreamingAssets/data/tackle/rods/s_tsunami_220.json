@@ -24,7 +24,7 @@
  },
  "FoamGrip": true,
  "Length": 2.2,
- "Model": "rods/spin_kaminari",
+ "Model": "factory/rod_tsunami_220",
  "ModelTint": {
   "R": 0.35,
   "G": 0.45,

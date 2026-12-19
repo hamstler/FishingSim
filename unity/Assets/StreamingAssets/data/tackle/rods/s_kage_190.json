@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 1.9,
- "Model": "rods/spin_kaminari",
+ "Model": "factory/rod_kage_190",
  "ModelTint": {
   "R": 0.55,
   "G": 0.58,

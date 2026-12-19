@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Live Pro #6 · haczyk"
+Size = 7.0
+RealSize = 6
+Strength = 6.93
+WeightG = 0.0659
+Price = 28
+RequiredLevel = 5
+Stars = 5
+Series = "fjordline_live"
+Pattern = "livebait"
+Eye = "ring"
+Finish = "nickel"
+WireMm = 0.558
+Description = "Rozmiar #6, na żywca, niklowany, średni drut 0.56 mm, jakość 5/5. Wytrzymałość 6.9 kg, rozgina się od 6.2 kg, trwałość bardzo wysoka, 0.066 g. Na żywca przez wargę lub grzbiet, prosty długi grot."

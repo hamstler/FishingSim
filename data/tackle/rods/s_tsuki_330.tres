@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Hokuto Tsuki Light Feeder 3,3 m · lekki feeder (średnia)"
+Kind = 2
+CastMult = 1.118
+MaxLoad = 4.99
+ShockAbsorb = 0.27
+Action = 0.655
+Price = 210
+RequiredLevel = 2
+Description = "Lekki feeder z zieloną szczytówką: płocie i krąpie na średnim dystansie. Wędka ma akcję średnią: blank ugina się do połowy. Ciężar wyrzutu 20–50 g."
+BlankColor = Color(0.2, 0.24, 0.18, 1)
+BlankFinish = 0
+WhipColor = Color(0.86, 0.82, 0.74, 1)
+FoamGrip = false
+Length = 3.3
+Model = "factory/rod_tsuki_330"

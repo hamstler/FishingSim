@@ -27,3 +27,30 @@ check_glb.py    wczytuje GLB do pustej sceny, wypisuje drzewo i renderuje (kontr
 ## Format spec JSON
 
 Pola wspólne: `id`, `generator`, `generator_version`, `type`, `category`, `display` (marka, model, rozmiar: własne, wymyślone), `seed`, `lod`, `units`, `dimension_status`, `wear`, `pose`, `budgets` (master/hero/lod1/lod2/lod3), `textures` (bake/game), `references`. Do tego sekcje części danej architektury. Dla kołowrotka: `gear`, `spool`, `drag_knob`, `line`, `rotor`, `bail`, `roller`, `body`, `stem`, `crank`. Opis pól: [REEL_GENERATOR_SPEC.md](REEL_GENERATOR_SPEC.md).
+
+## V0.2: ścieżka B-rep (`tools/equipment_factory/cad/`)
+
+```
+spec JSON ─> cad/build_cad.py (venv: build123d/OCCT, numpy, OpenCV)
+              ├─ cad/reel_front.py   FrontDragReel: korpus, pokrywy, szpula, pokrętło, rotor, kabłąk+rolka, korbka+gałka
+              ├─ cad/shapes.py       krzywe 2D, odsunięcia, lofty, obroty, zaokrąglenia, rury
+              └─ cad/glb.py          GLB z teselacji globalnej (mm -> m, (x, z, -y))
+          ─> OUT/<Part>.glb + parts.json (pivot, objętość, bbox, trójkąty, _points, _winding)
+cad/winding.py   ─> OUT/Line_<pct>.glb (nawój dla wypełnień)
+cad/clay.py      ─> rendery clay w Blenderze (heavy-queue): widoki, makra, rozstrzał, siatka   [clay_run.sh, render_set.sh]
+```
+Generator v0.1 (`efactory/`, `build.py`) zostaje bez zmian jako punkt odniesienia (tag `factory-reel-v0.1`).
+
+## Wędki (`tools/equipment_factory/cad/rod_*`)
+
+```
+specs/rod_<id>.json ─> cad/rod_build.py (venv: build123d/OCCT, numpy)
+              ├─ cad/rod_spin.py   SpinningRod: blank + nasuwka, rękojeść, uchwyt (gwint, nakrętka, kaptury),
+              │                    przelotki (rama, wkład, omotka), szczytowa, zaczep, cięcie blanku na sekcje
+              ├─ cad/shapes.py     wspólne krzywe, lofty, obroty (bez zmian)
+              └─ cad/rod_glb.py    GLB z hierarchią (Handle, Seg0..9, puste węzły punktów), wygładzone normalne
+          ─> OUT/parts/<Part>.glb + parts.json (master, rama RodRig)
+          ─> OUT/<id>.glb (gra) + OUT/<id>.json (punkty, stawy, przelotki, żyłka, stopka, trójkąty)
+cad/rod_clay.py ─> rendery clay w Blenderze (heavy-queue): części albo GLB gry, `--bend` zgina stawy  [rod_render.sh, rod_render_set.sh]
+```
+Wspólne moduły kołowrotka (`build_cad.py`, `clay.py`, `glb.py`, `efactory/*`) nie są zmieniane. Wędka ma własne pliki z prefiksem `rod_`.

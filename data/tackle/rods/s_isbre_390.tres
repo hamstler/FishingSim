@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Borealis Isbre 3,9 m · karpiówka"
+Kind = 3
+CastMult = 1.26
+MaxLoad = 8.98
+ShockAbsorb = 0.196
+Action = 0.424
+Price = 380
+RequiredLevel = 4
+Description = "Jasny, lodowo-błękitny blank i pełny shrink: uniwersalna 12-13 stóp."
+BlankColor = Color(0.74, 0.8, 0.84, 1)
+BlankFinish = 0
+WhipColor = Color(0.05, 0.06, 0.1, 1)
+FoamGrip = true
+Length = 3.9
+Model = "factory/rod_isbre_390"

@@ -1,0 +1,62 @@
+{
+ "id": "bait_groch",
+ "generator": "bait_build",
+ "generator_version": "0.2.0",
+ "kind": "seeds",
+ "game_bait_id": "groch",
+ "hook": "hook_chinu_10_blacknickel",
+ "seed": 4,
+ "budget_tris": 1500,
+ "views": [
+  "q34",
+  "side",
+  "front",
+  "top"
+ ],
+ "seed_bait": {
+  "what": "soaked and cooked dried pea",
+  "shape": "pea",
+  "material": "grain",
+  "diameter_mm": 7.6,
+  "status": "S: dried peas 6-8 mm, soaked 7-9 mm; colour P",
+  "colour": [
+   0.84,
+   0.74,
+   0.36
+  ],
+  "colour_hilum": [
+   0.5,
+   0.4,
+   0.2
+  ],
+  "colour_hilum_rim": [
+   0.95,
+   0.88,
+   0.58
+  ],
+  "around": 48,
+  "rings": 36
+ },
+ "places": [
+  {
+   "at": 0.45,
+   "from": "bend_start",
+   "to": "bend_end",
+   "swing_deg": 0,
+   "pierce_from_centre_mm": 0.6
+  }
+ ],
+ "macros": [
+  {
+   "name": "pea",
+   "at": "BaitHeld",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius_mm": 6.0,
+   "view": "q34"
+  }
+ ]
+}

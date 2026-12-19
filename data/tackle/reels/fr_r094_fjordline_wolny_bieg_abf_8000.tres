@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ReelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/ReelData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Wolny Bieg ABF-8000 · z wolnym biegiem szpuli"
+DragMax = 11.8
+ReelSpeed = 3.652
+LineCapacity = 625.0
+Price = 730
+RequiredLevel = 6
+Description = "Fjordline Wolny Bieg ABF-8000 (Project Precision), z wolnym biegiem szpuli: przełożenie 4,5:1, 88 cm żyłki na obrót korbki, hamulec do 11,8 kg, 625 m żyłki 0,25 mm."
+BodyColor = Color(0.16, 0.165, 0.18, 1)
+TrimColor = Color(0.56, 0.56, 0.6, 1)
+Model = "factory/reel_r094_fjordline_wolny_bieg_abf_8000"
+ModelScale = 1.0

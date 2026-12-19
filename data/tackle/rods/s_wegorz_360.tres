@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Ostoja Węgorz Ledger 3,6 m · gruntowy specimen (długa)"
+Kind = 2
+CastMult = 1.173
+MaxLoad = 7.48
+ShockAbsorb = 0.331
+Action = 0.658
+Price = 330
+RequiredLevel = 2
+Description = "Gruntówka na węgorze, liny i nocne zasiadki z dzwonkiem. Wędka ma akcję średnią: blank ugina się do połowy."
+BlankColor = Color(0.06, 0.08, 0.05, 1)
+BlankFinish = 1
+WhipColor = Color(0.72, 0.58, 0.28, 1)
+FoamGrip = true
+Length = 3.6
+Model = "factory/rod_wegorz_360"

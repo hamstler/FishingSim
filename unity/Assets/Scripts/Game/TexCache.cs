@@ -20,7 +20,17 @@ namespace FishingSim.Game
 
         private const uint Magic = 0x58545346;   // "FSTX"
 
-        public static string Dir => Path.Combine(Application.persistentDataPath, "texcache");
+        /// <summary>
+        /// The cache's folder. Unity 6.6 answers Application.persistentDataPath only on the main thread (elsewhere it
+        /// throws), and the cache is read and written from worker threads: the path is taken once on the main thread
+        /// before the first scene (0.22.3: every read from a worker failed, so the ground's photographed layers never
+        /// loaded: "Ground textures 4096 unavailable", the terrain drawn in plain colours).
+        /// </summary>
+        public static string Dir => _dir ??= Path.Combine(Application.persistentDataPath, "texcache");
+        private static string? _dir;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void TakePath() => _dir = Path.Combine(Application.persistentDataPath, "texcache");
 
         /// <summary>A texture's data as the GPU takes it (all mip levels, Unity's layout: rows bottom-up).</summary>
         public sealed class Entry

@@ -18,4 +18,4 @@ BlankFinish = 0
 WhipColor = Color(0.74, 0.76, 0.8, 1)
 FoamGrip = false
 Length = 3.9
-Model = "rods/carp_borealis"
+Model = "factory/rod_polar_carp_390"

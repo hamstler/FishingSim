@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/RodData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Fjordline Pilk Boat 2,1 m · łodziowy (średnia)"
+Kind = 1
+CastMult = 0.897
+MaxLoad = 24.95
+ShockAbsorb = 0.254
+Action = 0.418
+Price = 890
+RequiredLevel = 7
+Description = "Krępy kij łodziowy do pilkerów na głębokiej wodzie. Ciężar wyrzutu 80–250 g."
+BlankColor = Color(0.5, 0.08, 0.06, 1)
+BlankFinish = 0
+WhipColor = Color(0.05, 0.05, 0.05, 1)
+FoamGrip = true
+Length = 2.1
+Model = "factory/rod_pilk_210"

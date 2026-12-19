@@ -1,0 +1,28 @@
+{
+ "$type": "RodData",
+ "DisplayName": "Kaminari Karpik Stalker 3 m · podchodówka (długa)",
+ "Kind": 3,
+ "CastMult": 1.092,
+ "MaxLoad": 7.48,
+ "ShockAbsorb": 0.193,
+ "Action": 0.416,
+ "Price": 410,
+ "RequiredLevel": 3,
+ "Description": "Krótka karpiówka do podchodzenia w krzakach i z łodzi.",
+ "BlankColor": {
+  "R": 0.08,
+  "G": 0.1,
+  "B": 0.06,
+  "A": 1.0
+ },
+ "BlankFinish": 1,
+ "WhipColor": {
+  "R": 0.05,
+  "G": 0.05,
+  "B": 0.05,
+  "A": 1.0
+ },
+ "FoamGrip": true,
+ "Length": 3.0,
+ "Model": "factory/rod_karpik_300"
+}

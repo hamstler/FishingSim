@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HookData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/Data/HookData.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Wierzba Robakowy 1/0 · haczyk"
+Size = 9.4
+RealSize = -1
+Strength = 9.44
+WeightG = 0.2221
+Price = 10
+RequiredLevel = 3
+Stars = 1
+Series = "wierzba_robak"
+Pattern = "baitholder"
+Eye = "ring"
+Finish = "bronze"
+WireMm = 0.801
+Description = "Rozmiar 1/0, robakowy, brązowy, średni drut 0.80 mm, jakość 1/5. Wytrzymałość 9.4 kg, rozgina się od 6.4 kg, trwałość niska, 0.22 g. Zadziory na trzonku trzymają robaka."

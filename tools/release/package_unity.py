@@ -3,7 +3,7 @@
     build/venv/Scripts/python.exe -I tools/release/package_unity.py windows|linux [--version 0.12.3]
 
 windows: build/local/Windows -> build/release/<ver>/FishingSim-<ver>-Windows-czesc1.zip (the player and everything but
-         the building and fish models and the photographed textures), -czesc2.zip (the building and fish models) and
+         the building and fish models and the photographed textures), -czesc2.zip (the building, fish and factory gear models) and
          -czesc3.zip (StreamingAssets/Textures: the 8K ground); all hold the folder FishingSim-<ver>/, which
          tools/release/installer/Setup.cs strips while unpacking. Then build_installer.ps1 makes the setup.exe.
 linux:   build/local/Linux -> one tar.gz of the folder FishingSim-<ver>-Linux/ (+ icon.png) split into
@@ -45,7 +45,10 @@ def files(src):
 def windows():
     src = SOURCE
     assert os.path.exists(os.path.join(src, "FishingSim.exe")), "no Windows build (tools/unity/build_local.ps1)"
-    big = ("FishingSim_Data/StreamingAssets/Models/buildings/", "FishingSim_Data/StreamingAssets/Models/fish/")
+    # Project Precision's rods and reels (Models/factory + their shared pictures Models/textures, ~0.9 GB, ~0.43 GB
+    # zipped since the shop sells them all, 2026-12-13) go with the big models: czesc1 held 1.3 GB already
+    big = ("FishingSim_Data/StreamingAssets/Models/buildings/", "FishingSim_Data/StreamingAssets/Models/fish/",
+           "FishingSim_Data/StreamingAssets/Models/factory/", "FishingSim_Data/StreamingAssets/Models/textures/")
     top = f"FishingSim-{version}"
     textures = "FishingSim_Data/StreamingAssets/Textures/"
     names = [os.path.join(OUT, f"FishingSim-{version}-Windows-czesc{i}.zip") for i in (1, 2, 3)]

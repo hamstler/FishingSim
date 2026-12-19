@@ -1,0 +1,79 @@
+{
+ "id": "h_borealis_octopus_2_0",
+ "generator": "hook_series",
+ "generator_version": "0.4.0",
+ "series": "borealis_octopus",
+ "stars": 3,
+ "pattern": "octopus",
+ "eye": "ring",
+ "finish": "black_nickel",
+ "size": -2,
+ "label": "2/0",
+ "wire_mm": 0.866,
+ "length_mm": 37.65,
+ "hook_length_mm": 38.0,
+ "gape_mm": 22.04,
+ "throat_mm": 21.28,
+ "valid": true,
+ "mass_g": 0.3266,
+ "triangles": 1306,
+ "status": {
+  "length_mm": "P (game table: FloatRig.Dress)",
+  "wire_mm": "P (game table: generate_hooks.py)",
+  "gape_mm": "S (pattern ratio, typical of the pattern in makers' catalogues)",
+  "throat_mm": "S",
+  "point": "P",
+  "barb": "S",
+  "eye": "S"
+ },
+ "open": {
+  "morph": "open",
+  "keep": 0.75,
+  "point_turn_deg": 46.1,
+  "point_tip": [
+   0.033642,
+   -0.025142,
+   -0.0
+  ],
+  "point_from_shank_mm": 32.51,
+  "status": "S (shape), P (wear: HookQuality)"
+ },
+ "points": {
+  "EyeCentre": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "LineAttach": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "ShankTop": [
+   0.001133,
+   -0.000139,
+   -0.0
+  ],
+  "BendBottom": [
+   0.012586,
+   -0.036081,
+   -0.0
+  ],
+  "PointTip": [
+   0.022596,
+   -0.013935,
+   -0.0
+  ],
+  "GapeCentre": [
+   0.012586,
+   -0.02282,
+   -0.0
+  ],
+  "BarbTip": [
+   0.022925,
+   -0.017014,
+   -0.0
+  ]
+ },
+ "frame": "glTF metres, +Y up the shank, the hook's plane XY, the point towards +X, origin = LineAttach"
+}

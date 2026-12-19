@@ -24,7 +24,7 @@
  },
  "FoamGrip": false,
  "Length": 1.7,
- "Model": "rods/spin_hokuto",
+ "Model": "factory/rod_yuki_170",
  "ModelTint": {
   "R": 1.0,
   "G": 0.95,

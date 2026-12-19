@@ -1,0 +1,1243 @@
+{
+ "about": "Colourways of the lure series (cad/lure_series.py). Colours are sRGB '#rrggbb' (converted to linear for Blender); null drops a key of the base finish. hard: dot_mm = the dot's radius as a share of the dot pitch (the shader's voronoi cell), pitch_rel = the pitch as a share of the body's length; plate, blade: dot_rel / pitch_rel = shares of the plate's width. 'game' = the colour's slug in the game's item ids (data/tackle/baits/l_*). Natural patterns follow the fish's colouring (perch bars, roach and bleak silver, trout spots and pink band, pike's light spots); attractors are the classic shop colours (fire tiger, clown, black-gold, hot craw).",
+ "groups": {
+  "hard_paint": "hard",
+  "plate_paint": "plate",
+  "metal": "blade",
+  "soft": "soft",
+  "lead": "lead",
+  "spinnerbait": "spinnerbait",
+  "tail": "tail"
+ },
+ "hard": {
+  "okon": {
+   "name": "okoń",
+   "game": "okon",
+   "finish": {
+    "pattern": "bars",
+    "bars": 6,
+    "back": "#4f6a26",
+    "flank": "#a3b54a",
+    "belly": "#f2bd62",
+    "bar_colour": "#1c2a0a",
+    "accent": "#f2c23a",
+    "throat": "#d8341a",
+    "foil": "holo_scale",
+    "foil_show": 0.45,
+    "gill": true
+   }
+  },
+  "ploc": {
+   "name": "płoć",
+   "game": "ploc",
+   "finish": {
+    "pattern": "plain",
+    "back": "#3d4d63",
+    "flank": "#c7ccd3",
+    "belly": "#f3f1ec",
+    "foil": "holo_scale",
+    "foil_show": 0.75,
+    "foil_saturation": 0.18,
+    "throat": "#c8502a",
+    "iris": "#c43a1c",
+    "gill": true
+   }
+  },
+  "ukleja": {
+   "name": "ukleja",
+   "finish": {
+    "pattern": "plain",
+    "back": "#3c5f6a",
+    "flank": "#dde2e8",
+    "belly": "#f7f7f5",
+    "foil": "holo_scale",
+    "foil_show": 0.95,
+    "foil_saturation": 0.12,
+    "throat": null,
+    "gill": true
+   }
+  },
+  "srebrna": {
+   "name": "srebrna",
+   "game": "srebrna",
+   "finish": {
+    "pattern": "plain",
+    "back": "#2f4058",
+    "flank": "#e1e4e8",
+    "belly": "#f5f5f5",
+    "foil": "holo_scale",
+    "foil_show": 0.85,
+    "foil_saturation": 0.1,
+    "throat": null
+   }
+  },
+  "pstrag": {
+   "name": "pstrąg",
+   "game": "pstrag",
+   "finish": {
+    "pattern": "dots",
+    "back": "#4b4b25",
+    "flank": "#aaa47a",
+    "belly": "#efe7da",
+    "band": "#e07d86",
+    "dot_colour": "#15150a",
+    "dot_mm": 0.6,
+    "pitch_rel": 0.042,
+    "foil": "holo_scale",
+    "foil_show": 0.4,
+    "throat": null,
+    "gill": true
+   }
+  },
+  "szczupaczek": {
+   "name": "szczupaczek",
+   "game": "szczupaczek",
+   "finish": {
+    "pattern": "dots",
+    "back": "#33441a",
+    "flank": "#74852f",
+    "belly": "#ebe5c4",
+    "dot_colour": "#dcd79a",
+    "dot_mm": 0.42,
+    "pitch_rel": 0.06,
+    "band": null,
+    "foil": "holo_scale",
+    "foil_show": 0.25,
+    "throat": null,
+    "gill": true
+   }
+  },
+  "tygrys_fluo": {
+   "name": "tygrys fluo",
+   "game": "tygrys_fluo",
+   "finish": {
+    "pattern": "bars",
+    "bars": 5,
+    "back": "#2a6a10",
+    "flank": "#b5ec2a",
+    "belly": "#ff8c12",
+    "bar_colour": "#10160a",
+    "foil": "none",
+    "throat": null,
+    "gill": true
+   }
+  },
+  "clown": {
+   "name": "clown (żółty z czerwoną głową)",
+   "finish": {
+    "pattern": "redhead",
+    "back": "#f2c21a",
+    "flank": "#ffe04a",
+    "belly": "#fff1b5",
+    "accent": "#cf1c10",
+    "head_end": 0.22,
+    "foil": "none",
+    "throat": null,
+    "gill": false
+   }
+  },
+  "bialy_z_czerwona_glowa": {
+   "name": "biały z czerwoną głową",
+   "game": "bialy_z_czerwona_glowa",
+   "finish": {
+    "pattern": "redhead",
+    "back": "#ecece8",
+    "flank": "#f2f2ee",
+    "belly": "#f7f7f4",
+    "accent": "#c8140c",
+    "head_end": 0.24,
+    "foil": "none",
+    "throat": null,
+    "gill": false
+   }
+  },
+  "czarno_zloty": {
+   "name": "czarno-złoty",
+   "game": "czarno_zloty",
+   "finish": {
+    "pattern": "plain",
+    "back": "#141414",
+    "flank": "#d9ad4a",
+    "belly": "#f1dc9a",
+    "foil": "holo_scale",
+    "foil_show": 0.9,
+    "foil_saturation": 0.1,
+    "throat": null
+   }
+  },
+  "rak": {
+   "name": "rak (hot craw)",
+   "finish": {
+    "pattern": "dots",
+    "back": "#5b3219",
+    "flank": "#cc6128",
+    "belly": "#f0a050",
+    "dot_colour": "#2b160a",
+    "dot_mm": 0.5,
+    "pitch_rel": 0.03,
+    "band": null,
+    "foil": "none",
+    "throat": null,
+    "gill": true
+   }
+  },
+  "niebieski_chrom": {
+   "name": "niebieski chrom",
+   "finish": {
+    "pattern": "plain",
+    "back": "#1f3f8f",
+    "flank": "#e3e7ee",
+    "belly": "#f5f5f5",
+    "foil": "holo_scale",
+    "foil_show": 1.0,
+    "foil_saturation": 0.08,
+    "throat": null
+   }
+  },
+  "czerwony": {
+   "name": "czerwony",
+   "game": "czerwony",
+   "finish": {
+    "pattern": "plain",
+    "back": "#7c0c08",
+    "flank": "#cf2216",
+    "belly": "#ee6a4c",
+    "foil": "holo_scale",
+    "foil_show": 0.3,
+    "throat": null
+   }
+  },
+  "zaba": {
+   "name": "żaba",
+   "game": "zaba",
+   "finish": {
+    "pattern": "dots",
+    "back": "#3b6a22",
+    "flank": "#74ac3e",
+    "belly": "#f2eecc",
+    "dot_colour": "#1d2b0c",
+    "dot_mm": 0.5,
+    "pitch_rel": 0.09,
+    "band": null,
+    "foil": "none",
+    "throat": null
+   }
+  },
+  "czarny": {
+   "name": "czarny",
+   "game": "czarny",
+   "finish": {
+    "pattern": "plain",
+    "back": "#141414",
+    "flank": "#1c1c1c",
+    "belly": "#2a2a2a",
+    "foil": "none",
+    "throat": null,
+    "accent": null
+   }
+  },
+  "kosc": {
+   "name": "kość (bone)",
+   "finish": {
+    "pattern": "plain",
+    "back": "#e3dac4",
+    "flank": "#ece5d2",
+    "belly": "#f5f1e6",
+    "foil": "none",
+    "throat": null
+   }
+  },
+  "karas": {
+   "name": "złoty karaś",
+   "finish": {
+    "pattern": "plain",
+    "back": "#5c4a1c",
+    "flank": "#d3a743",
+    "belly": "#f1e0ad",
+    "foil": "holo_scale",
+    "foil_show": 0.7,
+    "foil_saturation": 0.12,
+    "throat": null
+   }
+  },
+  "zlota": {
+   "name": "złota",
+   "game": "zlota",
+   "finish": {
+    "pattern": "plain",
+    "back": "#5a3d12",
+    "flank": "#d9ad4a",
+    "belly": "#f1dc9a",
+    "foil": "holo_scale",
+    "foil_show": 0.9,
+    "foil_saturation": 0.12,
+    "throat": null
+   }
+  },
+  "niebieska_sledziowa": {
+   "name": "niebieska śledziowa",
+   "game": "niebieska_sledziowa",
+   "finish": {
+    "pattern": "plain",
+    "back": "#1d4fa0",
+    "flank": "#dfe6ef",
+    "belly": "#f5f5f5",
+    "foil": "holo_scale",
+    "foil_show": 1.0,
+    "foil_saturation": 0.08,
+    "throat": null
+   }
+  }
+ },
+ "plate": {
+  "okoniowa": {
+   "name": "okoniowa",
+   "game": "okoniowa",
+   "finish": {
+    "pattern": "bars",
+    "main": "#a9bf3a",
+    "accent": "#fda22a",
+    "bars": 5,
+    "bar_colour": "#2a3a12",
+    "back_metal": "#f0f0f3",
+    "sticker": null
+   }
+  },
+  "srebrna": {
+   "name": "srebrna",
+   "game": "srebrna",
+   "finish": {
+    "pattern": "metal",
+    "face_metal": "#eeeef1",
+    "back_metal": "#eeeef1",
+    "sticker": null
+   }
+  },
+  "zlota": {
+   "name": "złota",
+   "game": "zlota",
+   "finish": {
+    "pattern": "metal",
+    "face_metal": "#f0c860",
+    "back_metal": "#f0c860",
+    "sticker": null
+   }
+  },
+  "miedziana": {
+   "name": "miedziana",
+   "game": "miedziana",
+   "finish": {
+    "pattern": "metal",
+    "face_metal": "#e0915a",
+    "back_metal": "#e0915a",
+    "sticker": null
+   }
+  },
+  "srebrno_czerwona": {
+   "name": "srebrno-czerwona",
+   "game": "srebrno_czerwona",
+   "finish": {
+    "pattern": "halves",
+    "face_metal": "#eeeef1",
+    "accent": "#c8150e",
+    "split": 0.52,
+    "back_metal": "#eeeef1",
+    "sticker": null
+   }
+  },
+  "zloto_czerwona": {
+   "name": "złoto-czerwona",
+   "game": "zloto_czerwona",
+   "finish": {
+    "pattern": "stripes",
+    "face_metal": "#f0c860",
+    "accent": "#c8150e",
+    "stripes": 3,
+    "stripe_width": 0.2,
+    "back_metal": "#f0c860",
+    "sticker": null
+   }
+  },
+  "niebieska_sledziowa": {
+   "name": "niebieska śledziowa",
+   "game": "niebieska_sledziowa",
+   "finish": {
+    "pattern": "edge",
+    "main": "#2a5ab0",
+    "face_metal": "#eeeef1",
+    "edge_from": 0.22,
+    "back_metal": "#eeeef1",
+    "sticker": null
+   }
+  },
+  "czarna_w_zolte_kropki": {
+   "name": "czarna w żółte kropki",
+   "game": "czarna_w_zolte_kropki",
+   "finish": {
+    "pattern": "dots",
+    "main": "#161616",
+    "accent": "#ffd21a",
+    "dot_rel": 0.17,
+    "pitch_rel": 0.32,
+    "face_metal": null,
+    "back_metal": "#eeeef1",
+    "sticker": null
+   }
+  },
+  "srebrna_w_czerwone_kropki": {
+   "name": "srebrna w czerwone kropki",
+   "game": "srebrna_w_czerwone_kropki",
+   "finish": {
+    "pattern": "dots",
+    "face_metal": "#eeeef1",
+    "accent": "#c8150e",
+    "dot_rel": 0.15,
+    "pitch_rel": 0.3,
+    "back_metal": "#eeeef1",
+    "sticker": null
+   }
+  },
+  "tygrysia_fluo": {
+   "name": "tygrysia fluo",
+   "game": "tygrysia_fluo",
+   "finish": {
+    "pattern": "bars",
+    "main": "#8ee02a",
+    "accent": "#ff7a10",
+    "bars": 5,
+    "bar_colour": "#101408",
+    "back_metal": "#eeeef1",
+    "sticker": null
+   }
+  },
+  "holo": {
+   "name": "srebrna z naklejką holo",
+   "finish": {
+    "pattern": "bars",
+    "main": [
+     0.86,
+     0.87,
+     0.9
+    ],
+    "accent": [
+     0.86,
+     0.87,
+     0.9
+    ],
+    "bars": 5,
+    "bar_colour": [
+     0.05,
+     0.08,
+     0.06
+    ],
+    "bar_opacity": 0.6,
+    "back_metal": [
+     0.92,
+     0.92,
+     0.94
+    ],
+    "back_hammered": false,
+    "sticker": {
+     "kind": "holo_prism",
+     "outline": "classic",
+     "inset": 0.06,
+     "v0": 0.07,
+     "v1": 0.93,
+     "cell_mm": 0.45,
+     "saturation": 0.8,
+     "grazing": 0.6,
+     "hue_turn": 1.8,
+     "silver": 0.4
+    }
+   }
+  }
+ },
+ "blade": {
+  "srebrna": {
+   "name": "srebrna",
+   "game": "srebrna",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null
+   }
+  },
+  "zlota": {
+   "name": "złota",
+   "game": "zlota",
+   "finish": {
+    "blade_metal": "#f0c860",
+    "blade_paint": null
+   }
+  },
+  "miedziana": {
+   "name": "miedziana",
+   "game": "miedziana",
+   "finish": {
+    "blade_metal": "#e0915a",
+    "blade_paint": null
+   }
+  },
+  "czarny_nikiel": {
+   "name": "czarny nikiel",
+   "finish": {
+    "blade_metal": "#3c3c40",
+    "blade_hammered": false,
+    "blade_paint": null
+   }
+  },
+  "czarna_w_zolte_kropki": {
+   "name": "czarna w żółte kropki",
+   "game": "czarna_w_zolte_kropki",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "dots",
+     "main": "#161616",
+     "accent": "#ffd21a",
+     "dot_rel": 0.2,
+     "pitch_rel": 0.36
+    }
+   }
+  },
+  "srebrna_w_czerwone_kropki": {
+   "name": "srebrna w czerwone kropki",
+   "game": "srebrna_w_czerwone_kropki",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "dots",
+     "accent": "#c8150e",
+     "dot_rel": 0.18,
+     "pitch_rel": 0.34
+    }
+   }
+  },
+  "tygrysia_fluo": {
+   "name": "tygrysia fluo",
+   "game": "tygrysia_fluo",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "bars",
+     "main": "#8ee02a",
+     "accent": "#ff7a10",
+     "bars": 3,
+     "bar_colour": "#101408"
+    }
+   }
+  },
+  "zloto_czerwona": {
+   "name": "złota w czerwone paski",
+   "finish": {
+    "blade_metal": "#f0c860",
+    "blade_paint": {
+     "pattern": "stripes",
+     "accent": "#c8150e",
+     "stripes": 2,
+     "stripe_width": 0.22
+    }
+   }
+  },
+  "seledynowa": {
+   "name": "seledynowa fluo",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "plain",
+     "main": "#b8f02a",
+     "accent": "#b8f02a"
+    }
+   }
+  },
+  "biala_czerwona": {
+   "name": "biała w czerwone kropki",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "dots",
+     "main": "#f2f2ee",
+     "accent": "#c8150e",
+     "dot_rel": 0.2,
+     "pitch_rel": 0.36
+    }
+   }
+  }
+ },
+ "soft": {
+  "perlowa": {
+   "name": "perłowa",
+   "game": "perlowa",
+   "finish": {
+    "soft_colour": "#ece9de",
+    "pearl": 0.45,
+    "pearl_colour": "#c4d0f4",
+    "glitter": 0.07,
+    "glitter_colour": "#e0e4f2",
+    "sss": 0.6,
+    "soft_back": null
+   }
+  },
+  "seledynowa_fluo": {
+   "name": "seledynowa fluo",
+   "game": "seledynowa_fluo",
+   "finish": {
+    "soft_colour": "#c6f02a",
+    "pearl": 0.1,
+    "pearl_colour": "#f0ffb0",
+    "glitter": 0.06,
+    "glitter_colour": "#e8f0a0",
+    "sss": 0.55,
+    "soft_back": null
+   }
+  },
+  "motor_oil": {
+   "name": "motor oil",
+   "game": "motor_oil",
+   "finish": {
+    "soft_colour": "#54471c",
+    "pearl": 0.05,
+    "pearl_colour": "#97975f",
+    "glitter": 0.09,
+    "glitter_colour": "#f0b030",
+    "sss": 0.45,
+    "soft_back": null
+   }
+  },
+  "rozowa_fluo": {
+   "name": "różowa fluo",
+   "game": "rozowa_fluo",
+   "finish": {
+    "soft_colour": "#ff6fa8",
+    "pearl": 0.1,
+    "pearl_colour": "#ffd0e4",
+    "glitter": 0.04,
+    "glitter_colour": "#ffffff",
+    "sss": 0.55,
+    "soft_back": null
+   }
+  },
+  "srebrny_brokat": {
+   "name": "srebrny brokat",
+   "game": "srebrny_brokat",
+   "finish": {
+    "soft_colour": "#b9bcc4",
+    "pearl": 0.2,
+    "pearl_colour": "#dfe4f0",
+    "glitter": 0.18,
+    "glitter_colour": "#eceef4",
+    "flake_mm": 0.35,
+    "sss": 0.7,
+    "soft_back": null
+   }
+  },
+  "zolty": {
+   "name": "żółty",
+   "game": "zolty",
+   "finish": {
+    "soft_colour": "#ffd114",
+    "pearl": 0.06,
+    "pearl_colour": "#fff3b6",
+    "glitter": 0.05,
+    "glitter_colour": "#f28a1e",
+    "sss": 0.5,
+    "soft_back": null
+   }
+  },
+  "bialy": {
+   "name": "biały",
+   "game": "bialy",
+   "finish": {
+    "soft_colour": "#f2f0ea",
+    "pearl": 0.2,
+    "pearl_colour": "#dfe6f4",
+    "glitter": 0.03,
+    "glitter_colour": "#ffffff",
+    "sss": 0.55,
+    "soft_back": null
+   }
+  },
+  "zielony_fluo": {
+   "name": "zielony fluo",
+   "game": "zielony_fluo",
+   "finish": {
+    "soft_colour": "#5af23a",
+    "pearl": 0.05,
+    "pearl_colour": "#c8ffb0",
+    "glitter": 0.04,
+    "glitter_colour": "#1a5a10",
+    "sss": 0.5,
+    "soft_back": null
+   }
+  },
+  "czarny": {
+   "name": "czarny",
+   "game": "czarny",
+   "finish": {
+    "soft_colour": "#141414",
+    "pearl": 0.03,
+    "pearl_colour": "#3a3a4a",
+    "glitter": 0.07,
+    "glitter_colour": "#5a2a9a",
+    "sss": 0.25,
+    "soft_back": null
+   }
+  },
+  "czerwony": {
+   "name": "czerwony",
+   "game": "czerwony",
+   "finish": {
+    "soft_colour": "#b8120e",
+    "pearl": 0.04,
+    "pearl_colour": "#f3baba",
+    "glitter": 0.03,
+    "glitter_colour": "#5a0808",
+    "sss": 0.5,
+    "soft_back": null
+   }
+  },
+  "brazowy": {
+   "name": "brązowy",
+   "game": "brazowy",
+   "finish": {
+    "soft_colour": "#6a4420",
+    "pearl": 0.03,
+    "pearl_colour": "#b08a60",
+    "glitter": 0.04,
+    "glitter_colour": "#1a1008",
+    "sss": 0.4,
+    "soft_back": null
+   }
+  },
+  "zielony": {
+   "name": "zielony (green pumpkin)",
+   "game": "zielony",
+   "finish": {
+    "soft_colour": "#566a2e",
+    "pearl": 0.03,
+    "pearl_colour": "#9aa070",
+    "glitter": 0.07,
+    "glitter_colour": "#141408",
+    "sss": 0.45,
+    "soft_back": null
+   }
+  },
+  "watermelon": {
+   "name": "watermelon z czerwonym brokatem",
+   "finish": {
+    "soft_colour": "#5e7a3a",
+    "pearl": 0.04,
+    "pearl_colour": "#a0b080",
+    "glitter": 0.1,
+    "glitter_colour": "#b0201a",
+    "sss": 0.55,
+    "soft_back": null
+   }
+  },
+  "pumpkin": {
+   "name": "pumpkin",
+   "finish": {
+    "soft_colour": "#c07a2a",
+    "pearl": 0.05,
+    "pearl_colour": "#f0c890",
+    "glitter": 0.07,
+    "glitter_colour": "#2a2a10",
+    "sss": 0.5,
+    "soft_back": null
+   }
+  },
+  "naturalny": {
+   "name": "naturalna ukleja (dwukolorowa)",
+   "finish": {
+    "soft_colour": "#e8e6e0",
+    "soft_back": "#5a6068",
+    "pearl": 0.35,
+    "pearl_colour": "#d0daf2",
+    "glitter": 0.08,
+    "glitter_colour": "#e6e8f0",
+    "sss": 0.55
+   }
+  },
+  "ognisty": {
+   "name": "ognisty tygrys (dwukolorowy)",
+   "finish": {
+    "soft_colour": "#ff8a1a",
+    "soft_back": "#7ad82a",
+    "pearl": 0.05,
+    "pearl_colour": "#ffe0a0",
+    "glitter": 0.05,
+    "glitter_colour": "#202010",
+    "sss": 0.5
+   }
+  },
+  "junebug": {
+   "name": "fioletowy (junebug)",
+   "finish": {
+    "soft_colour": "#3a1a4a",
+    "pearl": 0.03,
+    "pearl_colour": "#7a5a9a",
+    "glitter": 0.1,
+    "glitter_colour": "#2a7a2a",
+    "sss": 0.35,
+    "soft_back": null
+   }
+  },
+  "dzdzownica": {
+   "name": "dżdżownica",
+   "finish": {
+    "soft_colour": "#b86a5a",
+    "pearl": 0.1,
+    "pearl_colour": "#e8b8b0",
+    "glitter": 0.02,
+    "glitter_colour": "#5a2a20",
+    "sss": 0.6,
+    "soft_back": null
+   }
+  },
+  "zaba": {
+   "name": "żaba",
+   "game": "zaba",
+   "finish": {
+    "soft_colour": "#4a7a1e",
+    "soft_back": "#1e3a0c",
+    "pearl": 0.03,
+    "pearl_colour": "#c8e0a0",
+    "glitter": 0.02,
+    "glitter_colour": "#88a030",
+    "sss": 0.3
+   }
+  }
+ },
+ "lead": {
+  "naturalny": {
+   "name": "ołów naturalny",
+   "finish": {
+    "head_colour": "#8a8c90",
+    "head_eye": "#8a8c90",
+    "head_rough": 0.55,
+    "head_coat": 0.0,
+    "factor_colours": {
+     "eye_pupil": "#8a8c90"
+    }
+   }
+  },
+  "czarny": {
+   "name": "czarny",
+   "finish": {
+    "head_colour": "#141414",
+    "head_eye": "#e8c020",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "czerwony": {
+   "name": "czerwony",
+   "finish": {
+    "head_colour": "#b8140e",
+    "head_eye": "#f0d020",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "seledynowy": {
+   "name": "seledynowy fluo",
+   "finish": {
+    "head_colour": "#c6f02a",
+    "head_eye": "#c8140c",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "bialy": {
+   "name": "biały",
+   "finish": {
+    "head_colour": "#f0f0ec",
+    "head_eye": "#c8140c",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "pomaranczowy": {
+   "name": "pomarańczowy fluo",
+   "finish": {
+    "head_colour": "#ff7a14",
+    "head_eye": "#141414",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "zielony": {
+   "name": "green pumpkin",
+   "finish": {
+    "head_colour": "#4f5a22",
+    "head_eye": "#f0d020",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "brazowy": {
+   "name": "brązowy",
+   "finish": {
+    "head_colour": "#5a3a1c",
+    "head_eye": "#f0d020",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  },
+  "zloty": {
+   "name": "złoty",
+   "finish": {
+    "head_colour": "#d9b04a",
+    "head_eye": "#c8140c",
+    "head_rough": 0.18,
+    "head_coat": 0.8,
+    "factor_colours": null
+   }
+  },
+  "rozowy": {
+   "name": "różowy fluo",
+   "finish": {
+    "head_colour": "#ff6fa8",
+    "head_eye": "#141414",
+    "head_rough": 0.22,
+    "head_coat": 0.6,
+    "factor_colours": null
+   }
+  }
+ },
+ "spinnerbait": {
+  "bialy_z_czerwona_glowa": {
+   "name": "biały z czerwoną główką",
+   "finish": {
+    "head_colour": "#b8140e",
+    "head_eye": "#f0d020",
+    "skirt_colours": [
+     [
+      "#e8e8e4",
+      0.8
+     ],
+     [
+      "#b8140e",
+      0.2
+     ]
+    ],
+    "skirt_flake": "#d8d8e0",
+    "blade_metal": "#ededf2"
+   },
+   "game": "bialy_z_czerwona_glowa"
+  },
+  "seledynowa_fluo": {
+   "name": "seledynowa fluo",
+   "finish": {
+    "head_colour": "#c6f02a",
+    "head_eye": "#c8140c",
+    "skirt_colours": [
+     [
+      "#c6f02a",
+      0.75
+     ],
+     [
+      "#e8e8e4",
+      0.25
+     ]
+    ],
+    "skirt_flake": "#e8f080",
+    "blade_metal": "#f0c45a"
+   },
+   "game": "seledynowa_fluo"
+  },
+  "bialo_seledynowy": {
+   "name": "biało-seledynowy",
+   "finish": {
+    "head_colour": "#e8e8e4",
+    "head_eye": "#c8140c",
+    "skirt_colours": [
+     [
+      "#e8e8e4",
+      0.5
+     ],
+     [
+      "#c6f02a",
+      0.5
+     ]
+    ],
+    "skirt_flake": "#d8d8e0",
+    "blade_metal": "#ededf2"
+   }
+  },
+  "czarno_niebieski": {
+   "name": "czarno-niebieski",
+   "finish": {
+    "head_colour": "#141414",
+    "head_eye": "#e8c020",
+    "skirt_colours": [
+     [
+      "#141414",
+      0.7
+     ],
+     [
+      "#1d4fa0",
+      0.3
+     ]
+    ],
+    "skirt_flake": "#4060c0",
+    "blade_metal": "#d98a5a"
+   }
+  },
+  "okoniowa": {
+   "name": "okoniowa",
+   "finish": {
+    "head_colour": "#4f5a22",
+    "head_eye": "#f0d020",
+    "skirt_colours": [
+     [
+      "#c6f02a",
+      0.4
+     ],
+     [
+      "#4f5a22",
+      0.4
+     ],
+     [
+      "#ff7a14",
+      0.2
+     ]
+    ],
+    "skirt_flake": "#e0c060",
+    "blade_metal": "#f0c45a"
+   }
+  },
+  "sledziowa": {
+   "name": "śledziowa",
+   "finish": {
+    "head_colour": "#e8e8e4",
+    "head_eye": "#c8140c",
+    "skirt_colours": [
+     [
+      "#e8e8e4",
+      0.55
+     ],
+     [
+      "#1d4fa0",
+      0.3
+     ],
+     [
+      "#ededf2",
+      0.15
+     ]
+    ],
+    "skirt_flake": "#c0d0f0",
+    "blade_metal": "#ededf2"
+   }
+  },
+  "firetiger": {
+   "name": "firetiger",
+   "finish": {
+    "head_colour": "#c6f02a",
+    "head_eye": "#c8140c",
+    "skirt_colours": [
+     [
+      "#c6f02a",
+      0.45
+     ],
+     [
+      "#ff7a14",
+      0.35
+     ],
+     [
+      "#141414",
+      0.2
+     ]
+    ],
+    "skirt_flake": "#f0e060",
+    "blade_metal": "#f0c45a"
+   }
+  },
+  "green_pumpkin": {
+   "name": "green pumpkin",
+   "finish": {
+    "head_colour": "#4f5a22",
+    "head_eye": "#f0d020",
+    "skirt_colours": [
+     [
+      "#4f5a22",
+      0.8
+     ],
+     [
+      "#ff7a14",
+      0.2
+     ]
+    ],
+    "skirt_flake": "#d08030",
+    "blade_metal": "#f0c45a"
+   }
+  },
+  "czarny": {
+   "name": "czarny",
+   "finish": {
+    "head_colour": "#141414",
+    "head_eye": "#e8c020",
+    "skirt_colours": [
+     [
+      "#141414",
+      1.0
+     ]
+    ],
+    "skirt_flake": "#8040c0",
+    "blade_metal": "#f0c45a"
+   }
+  },
+  "rak": {
+   "name": "rak",
+   "finish": {
+    "head_colour": "#5a3a1c",
+    "head_eye": "#f0d020",
+    "skirt_colours": [
+     [
+      "#5a3a1c",
+      0.5
+     ],
+     [
+      "#ff7a14",
+      0.5
+     ]
+    ],
+    "skirt_flake": "#e07030",
+    "blade_metal": "#d98a5a"
+   }
+  }
+ },
+ "tail": {
+  "srebrna_z_czerwonym_chwostem": {
+   "name": "srebrna z czerwonym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#c41a10",
+      1.0
+     ]
+    ]
+   },
+   "game": "srebrna_z_czerwonym_chwostem"
+  },
+  "czarna_z_zoltym_chwostem": {
+   "name": "czarna z żółtym chwostem",
+   "finish": {
+    "blade_metal": "#3c3c40",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#f2c414",
+      1.0
+     ]
+    ],
+    "blade_hammered": false
+   },
+   "game": "czarna_z_zoltym_chwostem"
+  },
+  "zlota_z_czerwonym_chwostem": {
+   "name": "złota z czerwonym chwostem",
+   "finish": {
+    "blade_metal": "#f0c860",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#c41a10",
+      1.0
+     ]
+    ]
+   }
+  },
+  "srebrna_z_bialym_chwostem": {
+   "name": "srebrna z białym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#ecebe4",
+      1.0
+     ]
+    ]
+   }
+  },
+  "miedziana_z_naturalnym_chwostem": {
+   "name": "miedziana z naturalnym chwostem (brąz i biel)",
+   "finish": {
+    "blade_metal": "#e0915a",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#6b4a2c",
+      0.55
+     ],
+     [
+      "#e8e2d4",
+      0.45
+     ]
+    ]
+   }
+  },
+  "zlota_z_czarnym_chwostem": {
+   "name": "złota z czarnym chwostem",
+   "finish": {
+    "blade_metal": "#f0c860",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#141414",
+      1.0
+     ]
+    ]
+   }
+  },
+  "srebrna_z_czerwono_bialym_chwostem": {
+   "name": "srebrna z czerwono-białym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": null,
+    "tail_colours": [
+     [
+      "#c41a10",
+      0.4
+     ],
+     [
+      "#ecebe4",
+      0.6
+     ]
+    ]
+   }
+  },
+  "tygrysia_fluo_z_zoltym_chwostem": {
+   "name": "tygrysia fluo z żółtym chwostem",
+   "finish": {
+    "blade_metal": "#eeeef1",
+    "blade_paint": {
+     "pattern": "bars",
+     "main": "#8ee02a",
+     "accent": "#ff7a10",
+     "bars": 3,
+     "bar_colour": "#101408"
+    },
+    "tail_colours": [
+     [
+      "#f2c414",
+      0.7
+     ],
+     [
+      "#ff7a10",
+      0.3
+     ]
+    ]
+   }
+  }
+ }
+}
