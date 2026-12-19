@@ -55,7 +55,8 @@ namespace FishingSim.Game
                     target.Create();
                     camera.targetTexture = target;
                 }
-                int loaded = 0, contacts = 0;
+                int loaded = 0, contacts = 0, airborne = 0;
+                float finger = 0f;
                 float maxContact = 0f, maxStep = 0f, maxGuide = 0f;
                 Vector3 priorAxis = default;
                 float maxMiss = 0f, maxBow = 0f, maxRoll = 0f;
@@ -100,7 +101,13 @@ namespace FishingSim.Game
                             priorAxis = dir;
                             maxGuide = Mathf.Max(maxGuide, Rod.InRodGuideMissMm(null, true));
                         }
-                        if (body.ViewContactError >= 0f && Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.x)) >= 75f)
+                        if (body.LeftOnKnob && body.ButtContact <= 0f && Rod.State == RodState.Flying)
+                        {
+                            airborne++;
+                            finger = Mathf.Max(finger, body.KnobGapMm);
+                            if (body.ViewContactError < 0f || body.KnobGapMm < 0f) _partFailed = true;
+                        }
+                        if (body.ViewContactError >= 0f && Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.x)) >= Player.BootsPitch - 1f)
                         {
                             maxContact = Mathf.Max(maxContact, body.ViewContactError);
                             contacts++;
@@ -122,7 +129,7 @@ namespace FishingSim.Game
                     Texture2D image;
                     if (target != null)
                     {
-                        if (i is not (10 or 22 or 36 or 44 or 58 or 62 or 69 or 128 or 158 or 182 or 203 or 214 or 227 or 242 or 274 or 304)) continue;
+                        if (i is not (10 or 22 or 36 or 44 or 58 or 62 or 69 or 105 or 128 or 158 or 182 or 203 or 214 or 227 or 242 or 274 or 304)) continue;
                         var previous = RenderTexture.active;
                         RenderTexture.active = target;
                         image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
@@ -136,9 +143,11 @@ namespace FishingSim.Game
                     Destroy(image);
                 }
                 Debug.Log($"SMOKE cast step {maxStep:F3} deg, guide miss {maxGuide:F3} mm, extreme contacts {contacts}, anchor error {maxContact:F3} mm");
+                Debug.Log($"SMOKE airborne {airborne}, nearest distal joint {finger:F2} mm");
+                if (sweep && (airborne < 5 || finger > 28f)) _partFailed = true;
                 if (!(maxStep > 0f && maxStep < 5f && maxGuide < 1f) || sweep && (contacts < 60 || !(maxContact <= 1f)))
                     _partFailed = true;
-                Debug.Log($"SMOKE line loaded {loaded}, guide miss {maxMiss:F3} mm, excess bow {maxBow * 1000f:F3} mm, sleeve step {maxRoll:F2} deg");
+                Debug.Log($"SMOKE line loaded {loaded}, guide miss {maxMiss:F3} mm, excess bow {maxBow * 1000f:F3} mm, sleeve roll per frame {maxRoll:F2} deg");
                 if (!(loaded > 0 && maxMiss <= 1f && maxBow <= .002f && maxRoll <= 2f))
                     _partFailed = true;
                 if (!held || !wound || !fought || !(peakWrist <= .75f))

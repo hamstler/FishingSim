@@ -56,8 +56,10 @@ namespace FishingSim.Game
         /// the cast's preparation): the mouse still turns the view, the aim (Forward, level) is not touched.</summary>
         public float GlanceDown { get; set; }
 
-        /// <summary>The camera's pitch shown: the player's own plus the glance (deg, down positive).</summary>
-        private float Pitch => Mathf.Clamp(_pitch + (ThirdPerson ? 0f : GlanceDown), -80f, 80f);
+        /// <summary>Limit the FPP look and the reel glance together at the toes. Orbit limits stay independent.</summary>
+        internal const float BootsPitch = 65f;
+        private float DownLimit => ThirdPerson ? 80f : BootsPitch;
+        private float Pitch => Mathf.Clamp(_pitch + (ThirdPerson ? 0f : GlanceDown), -80f, DownLimit);
 
         private const float StepSpacing = 1.6f / 2.2f;
         private float _yaw, _pitch, _bobPhase, _bobAmount, _ground, _stepDistance;
@@ -97,7 +99,7 @@ namespace FishingSim.Game
         public void Look(float yawDegrees, float pitchDegrees)
         {
             _yaw = _orbitYaw = yawDegrees;
-            _pitch = pitchDegrees;
+            _pitch = Mathf.Clamp(pitchDegrees, -80f, DownLimit);
             Apply();
         }
 
@@ -282,14 +284,14 @@ namespace FishingSim.Game
                 else
                 {
                     _yaw += mx;
-                    _pitch = Mathf.Clamp(_pitch - my, -80f, 80f);
+                    _pitch = Mathf.Clamp(_pitch - my, -80f, DownLimit);
                 }
             }
             if (SmokeLook != Vector2.zero && !castLock)
             {
                 _yaw += SmokeLook.x;
                 _orbitYaw += SmokeLook.x;
-                _pitch = Mathf.Clamp(_pitch - SmokeLook.y, -80f, 80f);
+                _pitch = Mathf.Clamp(_pitch - SmokeLook.y, -80f, DownLimit);
             }
             if (Riding != null)
             {
@@ -384,9 +386,9 @@ namespace FishingSim.Game
             return Free(next.x, next.z) ? next : at;
         }
 
-        /// <summary>First person: the clothes nearer the camera than this are not drawn (m; FS/Cloth's _FSNearCut).</summary>
+        /// <summary>Optional diagnostic near dissolve. The FPP mesh already excludes the shoulders; dithering perforates visible cloth.</summary>
         public static readonly float NearCut = float.TryParse(System.Environment.GetEnvironmentVariable("FISHSIM_NEAR_CUT"),
-            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cut) ? cut : 0.12f;
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cut) ? cut : 0f;
 
         /// <summary>First person: beyond <see cref="NearCut"/> the angler's own surfaces dissolve over this many metres (0.22.9:
         /// the Meshy body's arm swung past the eyes in the cast and the hard cut tore the sleeve across the view; 0.22.11:

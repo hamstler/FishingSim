@@ -3549,9 +3549,9 @@ namespace FishingSim.Game
             if (_framed && _armKnown && CoreAnimations && AnglerMotion.PlayerFirst != null && !Player.ThirdPerson)
             {
                 float down = Mathf.DeltaAngle(0f, Player.Camera.transform.localEulerAngles.x);
-                float carry = Mathf.SmoothStep(0f, 1f, (down - 42f) / 38f);
+                float carry = Mathf.SmoothStep(0f, 1f, (down - 42f) / (Player.BootsPitch - 42f));
                 float overhead = Mathf.SmoothStep(0f, 1f, (-_liftShown - 30f) / 64f);
-                ViewCarry = new Vector3(.172f, .078f, 0f) * (carry * (1f - .92f * overhead));
+                ViewCarry = new Vector3(-.042f, .115f, 0f) * (carry * (1f - .92f * overhead));
                 _rodRoot.localPosition += ViewCarry;
             }
             _ownRootPos = _rodRoot.localPosition;
