@@ -621,6 +621,10 @@ namespace FishingSim.Game
             motion._rodId = rodId;
             motion._reelId = reelId;
             motion._model = body.transform;
+            // Match the first-person shoulder height and reach to the fixed
+            // camera and reel. The separate world body keeps its real stature.
+            if (firstPerson && female)
+                motion._model.localScale *= 1.075f;
             motion._host = host;
             var rod = Instantiate(clipRod.gameObject, host, false);
             rod.name = "Rod";
@@ -4122,6 +4126,7 @@ namespace FishingSim.Game
                     _clavicleAfter = _leftKeptClavicle;
                     Reach(_left, g.TransformPoint(_leftKeptWrist), g.rotation * _leftKeptTurn, g.TransformPoint(_leftKeptElbow));
                     RestoreFingers(_left, _leftKeptFingers);
+                    ClampWrist(_left, .64f);
                     _leftKeptHand = _left.Hand.localRotation;
                     _indexKnob = _left.Index != null ? Vector3.Distance(_left.Index.position, gameKnob) * 1000f : -1f;
                     LeftWrist = WristAngles(_left);
