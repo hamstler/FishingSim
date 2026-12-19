@@ -26,6 +26,15 @@ public sealed class Profile
     public const int StartMoney = 60;
     public const int StarterWorms = 10;
 
+    [JsonIgnore] public bool EquipmentTrial { get; private set; }
+
+    public void StartEquipmentTrial()
+    {
+        EquipmentTrial = true;
+        Money = 100000000;
+        Xp = Career.XpForLevel(Career.MaxLevel);
+    }
+
     public int Money { get; set; } = StartMoney;
     public int Xp { get; set; }
     public Tournaments.TournamentRecord? LastTournament { get; set; }
@@ -65,6 +74,7 @@ public sealed class Profile
 
     public void Spend(int money)
     {
+        if (EquipmentTrial) return;
         Money -= money;
         Stats.Spent += money;
     }
@@ -312,6 +322,7 @@ public sealed class Profile
 
     public void UseBait()
     {
+        if (EquipmentTrial) return;
         var bait = Tackle.Bait(Bait);
         if (bait == null || bait.Reusable)
             return;
@@ -438,7 +449,7 @@ public sealed class Profile
 
     public void Save()
     {
-        if (SavePath == null || _saveUnreadable)
+        if (EquipmentTrial || SavePath == null || _saveUnreadable)
             return;
         try
         {

@@ -1607,6 +1607,34 @@ namespace FishingSim.Game
                 solids.Add((new Vector3(x, h, z), (scale.x + scale.z) * 0.5f * 0.85f));
                 rocks++;
             }
+            // Low outcrops and scattered cobbles follow actual shoreline
+            // samples. Their own seed leaves the existing forest unchanged.
+            var shingle = new System.Random(28173);
+            int banks = 0;
+            for (int attempt = 0; attempt < 1600 && banks < 210; attempt++)
+            {
+                var (sx, sz) = ShorePlant(shingle, .6f, .97f, 1.06f, .96f, 1.02f);
+                if (lake.NoiseAt(sx * 8f, sz * 8f) < -.25f || !Clear(lake, sx, sz)) continue;
+                float angle = R(shingle, 0f, 6.283185f);
+                int stones = shingle.Next(3, 9);
+                bool hasStones = false;
+                for (int n = 0; n < stones; n++)
+                {
+                    float d = n == 0 ? 0f : R(shingle, -1.65f, 1.65f);
+                    float px = sx + MathF.Cos(angle) * d + R(shingle, -.36f, .36f);
+                    float pz = sz + MathF.Sin(angle) * d + R(shingle, -.36f, .36f);
+                    float y = lake.HeightAt(px, pz);
+                    if (y < -.12f || y > .93f || !Clear(lake, px, pz, 1f, 1.35f)) continue;
+                    float a = n == 0 ? R(shingle, .28f, .52f) : R(shingle, .08f, .26f);
+                    var sc = new Vector3(a, a * R(shingle, .34f, .55f), a * R(shingle, .62f, .94f));
+                    if (!SeatBoulder(px, pz, y, sc, sc.y * .24f, out float cy)) continue;
+                    var turn = Quaternion.Euler(R(shingle, -9f, 9f), R(shingle, 0f, 360f), R(shingle, -8f, 8f));
+                    items.Add(new Item(12 + n % 3, Matrix4x4.TRS(new Vector3(px, cy, pz), turn, sc),
+                        RockTint(R(shingle, .31f, .48f) + .05f * y, .93f)));
+                    hasStones = true;
+                }
+                if (hasStones) banks++;
+            }
             // the photographed rocks: groups on the slopes (a bigger stone and smaller ones slid down from it), some in
             // the woods' flat ground, tilted with the slope and set into it
             int clusters = 0, wantClusters = (int)(110 + 80 * loc.RockDensity);
@@ -1902,7 +1930,7 @@ namespace FishingSim.Game
                 for (int ix = x0; ix <= x1; ix++)
                 {
                     float cx = (ix + 0.5f) * spacing - centre.x, cz = (iz + 0.5f) * spacing - centre.y;
-                    int samples = cx * cx + cz * cz < dense * dense ? 2 : 1;
+                    int samples = cx * cx + cz * cz < dense * dense ? 3 : 1;
                     for (int k = 0; k < samples; k++)
                     {
                         // the second clump on its own hashes (another place in the cell, size, turn and atlas cell)
@@ -1915,16 +1943,25 @@ namespace FishingSim.Game
                         if (Hash(hx, hz, 3) < edge * 0.75f)
                             continue;
                         float h = lake.HeightAt(x, z);
-                        if (h < 0.6f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 1.1f || lake.PadDistance(x, z) < 0.5f || lake.CobbleAt(x, z, h) > 0.3f)
+                        if (h < .075f || Lake.OnPier(x, z) || lake.PathDistance(x, z) < 1.1f || lake.PadDistance(x, z) < 0.5f || lake.CobbleAt(x, z, h) > 0.3f)
                             continue;
                         float slope = MathF.Abs(lake.HeightAt(x + 0.6f, z) - h) + MathF.Abs(lake.HeightAt(x, z + 0.6f) - h);
                         if (slope > 0.55f)
                             continue;
                         var col = lake.ColorAt(x, z, h);
-                        if (col.G < col.R * 1.02f || col.G < col.B)
-                            continue;
                         var g = lake.GroundAt(x, z, h);
-                        if (1f - g.Sand - g.Path - g.Forest - g.Bed < 0.5f && (g.Forest < 0.4f || Hash(hx, hz, 8) > 0.2f))
+                        // Damp banks mix open gravel with islands of sedge,
+                        // even where the terrain splat is predominantly sand.
+                        float patch = Mathf.Clamp01(.52f + lake.NoiseAt(x * 29f + 84f, z * 29f - 18f)
+                            + .44f * lake.NoiseAt(x * 65f, z * 65f));
+                        bool bank = h < 1.45f && g.Path < .3f && g.Bed < .6f;
+                        if (bank)
+                        {
+                            float cover = Mathf.SmoothStep(.06f, .97f, patch) * Mathf.InverseLerp(.075f, .29f, h);
+                            if (Hash(hx, hz, 8) > cover) continue;
+                        }
+                        else if (col.G < col.R * 1.02f || col.G < col.B ||
+                            (1f - g.Sand - g.Path - g.Forest - g.Bed < .5f && (g.Forest < .4f || Hash(hx, hz, 8) > .2f)))
                             continue;
                         float s = (0.7f + 0.6f * Hash(hx, hz, 4)) * (1f - edge * 0.5f) * (k == 1 ? 0.85f : 1f);
                         float bladeHeight = s * (0.8f + 0.5f * Hash(hx, hz, 6));
@@ -1934,9 +1971,16 @@ namespace FishingSim.Game
                             float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
                             bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
                         }
+                        if (bank)
+                        {
+                            bladeHeight *= .85f + 1.05f * patch;
+                            s *= 1.12f;
+                        }
                         m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(hx, hz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
                         float tone = (Hash(hx, hz, 7) - 0.5f) * 0.12f;
                         var lin = Col.Lin(new Color(col.R * 1.05f + tone, col.G * 1.08f + tone, col.B + tone * 0.5f));
+                        if (bank)
+                            lin = Color.Lerp(lin, Col.Lin(new Color(.37f + tone, .45f + tone, .19f + tone)), .72f);
                         c.Add(new Vector4(lin.r, lin.g, lin.b, 1f));
                     }
                 }

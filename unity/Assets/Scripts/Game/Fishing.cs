@@ -1925,6 +1925,7 @@ namespace FishingSim.Game
                 _rodRoot.gameObject.SetActive(show);
             if (_inRodLine != null)
                 _inRodLine.gameObject.SetActive(show);
+            if (!show && _hanging) ClearHanging();
         }
 
         // ------------------------------------------------------------------ tackle
@@ -2369,6 +2370,8 @@ namespace FishingSim.Game
                 Said?.Invoke("Splątanie żyłki (\"broda\")! Zestaw padł blisko.");
             }
             _origin = Player.transform.position;
+            _hanging = false;
+            _bobber.rotation = Quaternion.identity;
             _bobber.position = _tip.position;
             // a real flight: launched from the tip at LaunchDegrees, gravity, air drag by the end tackle's weight and
             // size (a light float rig slows fast, a feeder flies on), carried by the wind as Casting.WindCatch says.
@@ -2543,6 +2546,8 @@ namespace FishingSim.Game
         /// <summary>Puts the end tackle at a point of the lake as if cast there.</summary>
         public void SmokeCast(Vector3 target)
         {
+            if (_hanging) ClearHanging();
+            _bobber.rotation = Quaternion.identity;
             ApplyTackle();
             _origin = Player.transform.position;
             DepthHere = -World.Lake.HeightAt(target.x, target.z);
@@ -3442,6 +3447,7 @@ namespace FishingSim.Game
         {
             if (_bobber == null)
                 return;   // not built yet (Start runs after the game's first map load begins)
+            if (_hanging) ClearHanging();
             _bobber.gameObject.SetActive(false);
             _line.gameObject.SetActive(false);
             _dip = 0f;
@@ -3551,8 +3557,19 @@ namespace FishingSim.Game
                 float down = Mathf.DeltaAngle(0f, Player.Camera.transform.localEulerAngles.x);
                 float carry = Mathf.SmoothStep(0f, 1f, (down - 42f) / (Player.BootsPitch - 42f));
                 float overhead = Mathf.SmoothStep(0f, 1f, (-_liftShown - 30f) / 64f);
-                ViewCarry = new Vector3(-.042f, .115f, 0f) * (carry * (1f - .92f * overhead));
+                ViewCarry = new Vector3(-.042f * carry, -.026f + .105f * carry, .024f) * (1f - .92f * overhead);
                 _rodRoot.localPosition += ViewCarry;
+                // Rest to one side so the hanging hook clears the hand. Align
+                // with the casting direction as the backswing develops.
+                _inspect = Mathf.MoveTowards(_inspect, State == RodState.Idle ? 1f : 0f, dt * 2.2f);
+                float show = Mathf.SmoothStep(0f, 1f, _inspect);
+                if (show > 0f)
+                {
+                    var pivot = _rodRoot.parent.InverseTransformPoint(GripRight.position);
+                    var tilt = Quaternion.Euler(-16f * show, -28f * show, 0f);
+                    _rodRoot.localPosition = pivot + tilt * (_rodRoot.localPosition - pivot);
+                    _rodRoot.localRotation = tilt * _rodRoot.localRotation;
+                }
             }
             _ownRootPos = _rodRoot.localPosition;
             _ownRootRot = _rodRoot.localRotation;
@@ -3604,6 +3621,15 @@ namespace FishingSim.Game
                 bool flapping = Mathf.Sin(_stateTime * 1.4f + 0.6f) > 0.45f;
                 _fishPose?.Swim(dt, flapping ? 3f : 0.1f, flapping ? 1f : 0.2f, flapping, _tip.position);
             }
+            if (State is RodState.Idle or RodState.Charging)
+            {
+                if (RodVisible && LineItem != null && Rod != null && Reel != null && Bait != null
+                    && (Bait.Reusable || Profile.BaitCount(Profile.Bait) > 0) && (Hook != null || Method == FishingMethod.Spinning))
+                    HangTackle(dt);
+                else if (_hanging) ClearHanging();
+                return;
+            }
+            _hanging = false;
             if (!_line.gameObject.activeSelf)
             {
                 _ropeLive = false;
@@ -3616,6 +3642,70 @@ namespace FishingSim.Game
             UpdateLine(dt);
             _bobberRenderer.enabled = Method == FishingMethod.Float || State == RodState.Fight && Method == FishingMethod.Float;
             TackleModels();
+        }
+
+        private float _inspect;
+        private bool _hanging;
+        private Vector3 _hangEnd, _hangVelocity, _lastExit;
+
+        private void ClearHanging()
+        {
+            _hanging = false;
+            _line.gameObject.SetActive(false);
+            _bobber.gameObject.SetActive(false);
+            _floatRig.Hide();
+            if (_lure != null) _lure.SetActive(false);
+        }
+
+        // A weighted, inextensible drop from the last moving ring. Keep this
+        // short pendulum independent of the line paid out in flight.
+        private void HangTackle(float dt)
+        {
+            var tip = LineExit;
+            bool waggler = Method == FishingMethod.Float;
+            float drop = waggler ? .43f : Method == FishingMethod.Bottom ? .42f : .65f;
+            if (!_hanging || (tip - _lastExit).sqrMagnitude > 2.25f)
+            {
+                _hangEnd = tip + Vector3.down * drop;
+                _hangVelocity = Vector3.zero;
+                _lastExit = tip;
+                _floatRig.Hide();
+            }
+            _hanging = true;
+            _ropeLive = false;
+            _fightEyeLive = false;
+            float step = Mathf.Clamp(dt, .0001f, .05f) / 4f;
+            for (int i = 1; i <= 4; i++)
+            {
+                var anchor = Vector3.Lerp(_lastExit, tip, i * .25f);
+                _hangVelocity += (Vector3.down * 9.81f + WindVelocity * .12f) * step;
+                _hangVelocity /= 1f + step * 3.8f;
+                var delta = _hangEnd + _hangVelocity * step - anchor;
+                // A sinker keeps the drop taut. Limit the backswing during
+                // camera snaps so the float cannot swing through the tip.
+                var swing = Vector3.RotateTowards(Vector3.down, delta.normalized, 1.15f, 0f);
+                var next = anchor + swing * drop;
+                _hangVelocity = Vector3.ClampMagnitude((next - _hangEnd) / step, 7f);
+                _hangEnd = next;
+            }
+            _lastExit = tip;
+            var down = (_hangEnd - tip).normalized;
+            if (down.sqrMagnitude < .5f) down = Vector3.down;
+            if (!_line.gameObject.activeSelf) _line.gameObject.SetActive(true);
+            if (!_bobber.gameObject.activeSelf) _bobber.gameObject.SetActive(true);
+            _bobber.SetPositionAndRotation(_hangEnd - down * (waggler ? .07f : 0f), Quaternion.FromToRotation(Vector3.down, down));
+            _bobberRenderer.enabled = waggler;
+            _ropePts[0] = tip;
+            _ropePts[1] = _hangEnd;
+            _line.SetPositions(_ropePts, 2);
+            ShowLure(_hangEnd, 2, dt);
+            TackleModels();
+            if (waggler || Method == FishingMethod.Bottom)
+            {
+                _floatRig.Liveliness = 1f;
+                _floatRig.Step(dt, _hangEnd, waggler ? FloatDepth : .32f, null, true, waggler);
+            }
+            else _floatRig.Hide();
         }
 
         // the factory lure at the end of the line (BaitData.Model, FactoryLure): hero/LOD1-3 in one LODGroup, the line tie

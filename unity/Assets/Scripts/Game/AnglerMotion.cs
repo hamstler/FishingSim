@@ -198,7 +198,7 @@ namespace FishingSim.Game
             private Vector3 _shown;
             private Quaternion _swing;
 
-            public float Place(Arm arm, Quaternion frame, float dt)
+            public float Place(Arm arm, Quaternion frame, float dt, float lowCarry = 0f)
             {
                 var inv = Quaternion.Inverse(frame);
                 var axis = inv * (arm.Hand.position - arm.Lower.position).normalized;
@@ -209,6 +209,10 @@ namespace FishingSim.Game
                     _axis = axis;
                     _rest = raw;
                 }
+                // Let the elbow drop below the grip, with the forearm
+                // entering from the right instead of crossing the horizon.
+                if (lowCarry > 0f)
+                    axis = Vector3.Slerp(axis, new Vector3(-.78f, .19f, .596f).normalized, lowCarry).normalized;
                 // Carry the cuff by the shortest swing from its reference,
                 // decoupling cloth roll from wrist rotation and clip changes.
                 var wrist = arm.Hand.position;
@@ -4267,7 +4271,8 @@ namespace FishingSim.Game
             _gripMiss = Vector3.zero;
             _viewLeft.Place(_left, origin, viewOrigin, armTurn);
             _viewRight.Place(_right, origin, viewOrigin, armTurn);
-            SleeveStep = _right != null ? _rightSleeve.Place(_right, cam.rotation, HandDt) : 0f;
+            SleeveStep = _right != null ? _rightSleeve.Place(_right, cam.rotation, HandDt,
+                .78f * (1f - Mathf.SmoothStep(0f, 1f, (-Rod.ArmLiftShown - 22f) / 45f))) : 0f;
             if (_left != null)
                 SleeveStep = Mathf.Max(SleeveStep, _leftSleeve.Place(_left, cam.rotation, HandDt));
             ViewContactError = -1f;

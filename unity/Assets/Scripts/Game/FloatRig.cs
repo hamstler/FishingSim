@@ -503,7 +503,7 @@ namespace FishingSim.Game
         /// length <paramref name="depth"/> is taut; water drags the hook's motion (it lags behind a drawn float), the
         /// bottom stops it. <paramref name="fish"/> = the fish's mouth in the fight (the line then runs straight to it).
         /// </summary>
-        public void Step(float dt, Vector3 eye, float depth, Vector3? fish)
+        public void Step(float dt, Vector3 eye, float depth, Vector3? fish, bool hanging = false, bool shot = true)
         {
             if (!_root.gameObject.activeSelf)
                 _root.gameObject.SetActive(true);
@@ -512,7 +512,7 @@ namespace FishingSim.Game
             dt = Mathf.Min(dt, 0.05f);
             if (!_live)
             {
-                _hookAt = eye;
+                _hookAt = hanging ? eye + Vector3.down * depth : eye;
                 _hookVel = Vector3.zero;
                 _live = true;
             }
@@ -535,19 +535,23 @@ namespace FishingSim.Game
                 // gravity on the shot and hook (in the water less its buoyancy) against a quadratic drag: about
                 // a third of a metre a second sinking in the water, the swing of a pendulum in the air
                 var g = wet ? new Vector3(0f, -4f, 0f) : new Vector3(0f, -9.81f, 0f);
-                float drag = wet ? 28f : 0.6f;
+                float drag = wet ? 28f : hanging ? 1.5f : 0.6f;
                 // (the drag taken implicitly: a fast-drawn float never makes it overshoot)
                 _hookVel = (_hookVel + g * dt) / (1f + dt * (drag * _hookVel.magnitude + (wet ? 3f : 0.2f)));
                 var next = _hookAt + _hookVel * dt;
                 // the line from the float's eye: never longer than the depth setting (it pulls the hook along)
                 var from = next - eye;
-                if (from.magnitude > depth)
+                if (hanging && !wet)
+                    next = eye + Vector3.RotateTowards(Vector3.down, from.normalized, 1.15f, 0f) * depth;
+                else if (from.magnitude > depth)
                     next = eye + from.normalized * depth;
                 float bottom = _bottomY(next.x, next.z) + 0.003f;
                 OnBottom = next.y <= bottom;
                 if (OnBottom)
                     next.y = bottom;
                 _hookVel = (next - _hookAt) / Mathf.Max(dt, 1e-4f);
+                if (hanging)
+                    _hookVel = Vector3.ClampMagnitude(_hookVel, 5f) / (1f + 2.2f * dt);
                 if (OnBottom)
                     _hookVel *= 0.5f;           // the bed holds it
                 _hookAt = next;
@@ -565,6 +569,8 @@ namespace FishingSim.Game
             _pts[2] = eye + dir * dropper;
             _pts[3] = _hookAt;
             var turn = Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > 0.95f ? Vector3.forward : Vector3.up);
+            if (_shotBulk.gameObject.activeSelf != shot) _shotBulk.gameObject.SetActive(shot);
+            if (_shotDropper.gameObject.activeSelf != shot) _shotDropper.gameObject.SetActive(shot);
             _shotBulk.SetPositionAndRotation(_pts[1], turn);
             _shotDropper.SetPositionAndRotation(_pts[2], turn);
             // the hook hangs from its eye along the line, the point turned up towards the float

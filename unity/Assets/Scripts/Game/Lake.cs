@@ -411,6 +411,19 @@ public sealed class Lake
     public float HeightAt(float x, float z)
     {
         float h = NaturalHeight(x, z);
+        // The same relief drives the mesh, footsteps and scatter. Fade at
+        // the waterline and paths, then let the existing pads flatten it.
+        if (h > .015f && h < 3.8f && !OnPier(x, z))
+        {
+            float bank = Smooth(.015f, .32f, h) * (1f - Smooth(1.7f, 3.8f, h));
+            if (bank > 0f)
+            {
+                float ridges = _noise.Get(13f * x + 117f, 13f * z - 39f);
+                float folds = _noise.Get(31f * x - 94f, 31f * z + 52f);
+                float relief = .085f + .38f * ridges + .14f * folds;
+                h += MathF.Max(-.42f * h, relief) * bank * Smooth(1.2f, 3.8f, PathDistance(x, z));
+            }
+        }
         if (h < 0f || _pads.Count == 0)
             return h;
         h = VillageGround(x, z, h);

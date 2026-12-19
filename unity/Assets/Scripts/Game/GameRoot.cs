@@ -205,11 +205,21 @@ namespace FishingSim.Game
 
             // the login screen first (an account's last fishery is guessed, so its pictures and models are made while
             // the name and password are typed); the smoke test and runs without saving play as a guest
-            var guess = GuessProfile();
+            // Only the local tackle build starts with a disposable guest.
+            bool trial = Application.version.EndsWith("-sprzet", StringComparison.Ordinal);
+            if (trial)
+            {
+                _profile.StartEquipmentTrial();
+                _day.Hour = _profile.Hour = 12f;
+                Settings.Plants = Mathf.Max(2, Settings.Plants);
+                noSave = true;
+                Debug.Log($"TRIAL guest level {_profile.Level}, balance {_profile.Money}, saves off");
+            }
+            var guess = trial ? _profile : GuessProfile();
             _guessLocation = guess.Location;
             if (noSave || Smoke.Enabled || Marketing.VideoDirector.Enabled)
             {
-                _user = "gość";
+                _user = trial ? "Test sprzętu" : "gość";
                 if ((Smoke.Enabled || Marketing.VideoDirector.Enabled) && _locations.Count > 0 && int.TryParse(Environment.GetEnvironmentVariable("FISHSIM_SMOKE_LOCATION"), out int location))
                     _profile.Location = Mathf.Clamp(location, 0, _locations.Count - 1);
                 guess = _profile;
@@ -726,7 +736,9 @@ namespace FishingSim.Game
             _panel = Panel.None;
             ShowWorld(true);
             SetCursor(true);
-            if (_profile.ClaimFreeKit())
+            if (_profile.EquipmentTrial)
+                Say($"Test sprzętu bez zapisu · {Controls.Key(Act.Shop)} sklep bez limitu · {Controls.Key(Act.Inventory)} montaż");
+            else if (_profile.ClaimFreeKit())
                 Say("Sklep dał ci darmowy zestaw startowy.");
         }
 
@@ -3012,6 +3024,7 @@ namespace FishingSim.Game
 
         private void DrawShop(float w, float h)
         {
+            if (_profile.EquipmentTrial) _atShop = true;
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
             float top = S(36), gap = S(11), pad = S(14);
@@ -3023,7 +3036,7 @@ namespace FishingSim.Game
             GUI.Label(new Rect(rail.x + pad, top + pad, rail.width - pad * 2f, S(44)), "Sklep", _title);
             var r = new Rect(catalogue.x + pad, catalogue.y + pad, catalogue.width - pad * 2f, catalogue.height - pad * 2f);
             GUI.Label(new Rect(r.x, r.y, r.width, S(45)), "Sprzęt wędkarski", _title);
-            GUI.Label(new Rect(r.x, r.y + S(53), r.width, S(31)), $"Portfel  ·  {_profile.Money:N0} zł", _text);
+            GUI.Label(new Rect(r.x, r.y + S(53), r.width, S(31)), _profile.EquipmentTrial ? "Tryb testowy  ·  zakupy bez limitu  ·  bez zapisu" : $"Portfel  ·  {_profile.Money:N0} zł", _text);
             for (int i = 0; i < ShopTabs.Length; i++)
             {
                 var row = new Rect(rail.x + pad, top + S(65 + i * 52), rail.width - pad * 2f, S(44));

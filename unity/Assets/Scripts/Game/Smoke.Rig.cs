@@ -32,6 +32,36 @@ namespace FishingSim.Game
                 _partFailed = true;
                 yield break;
             }
+            if (Rod.Profile.EquipmentTrial)
+            {
+                int balance = Rod.Profile.Money;
+                int count = Rod.Profile.BaitCount(Rod.Profile.Bait);
+                Rod.Profile.Spend(25000);
+                Rod.Profile.UseBait();
+                bool trial = balance == Rod.Profile.Money && count == Rod.Profile.BaitCount(Rod.Profile.Bait)
+                    && Rod.Profile.Level == Core.Career.MaxLevel && Profile.SavePath == null;
+                Debug.Log($"SMOKE equipment trial {trial}, balance {Rod.Profile.Money}, bait {count}");
+                ok &= trial;
+            }
+            Rod.Reset();
+            Rod.ShowRod(true);
+            float settleUntil = Time.realtimeSinceStartup + 2.4f;
+            while (Time.realtimeSinceStartup < settleUntil) yield return null;
+            yield return new WaitForEndOfFrame();
+            if (Rod.TipPoint is { } tip)
+            {
+                var eye = Rod.SmokeFloatEye;
+                var bait = Rod.SmokeRigHook;
+                Debug.Log($"SMOKE hanging: tip {tip}, float {eye}, hook {bait}, depth {Rod.FloatDepth}");
+                var screen = Player.Camera.WorldToViewportPoint(bait);
+                Debug.Log($"SMOKE hook in frame {screen:F3}: {Rod.SmokeRigModels}");
+                ok &= Rod.LineShown != null && tip.y > eye.y + .15f && eye.y > bait.y + .06f
+                    && screen.z > 0f && screen.x > 0f && screen.x < 1f && screen.y > 0f && screen.y < 1f;
+            }
+            else ok = false;
+            var ready = ScreenCapture.CaptureScreenshotAsTexture();
+            SaveFull(ready, "rig_ready");
+            Destroy(ready);
             // a spot ahead 8-20 m out with at least 1.8 m of water
             var ahead = Player.transform.forward;
             var spot = start + ahead * 12f;
