@@ -840,10 +840,10 @@ namespace FishingSim.Game
                 float ox = Mathf.Max(lake.XMin - st.x, st.x - lake.XMax, 0f), oz = Mathf.Max(lake.ZMin - st.z, st.z - lake.ZMax, 0f);
                 float outside = Mathf.Sqrt(ox * ox + oz * oz);
                 // fewer and bigger far off (the haze hides them), fewer on the lower plant settings
-                float thin = outside > 1500f ? 0.55f : outside > 300f ? 0.7f : 1f;
+                float thin = outside > 1500f ? 0.72f : outside > 300f ? 0.89f : 1f;
                 if (outside > reach || keep > share * thin)
                     continue;
-                s *= outside > 1500f ? 1.45f : outside > 300f ? 1.25f : 1f;
+                s *= outside > 1500f ? 1.22f : outside > 300f ? 1.13f : 1f;
                 int k = 0;
                 for (; k < Kinds.Length - 1; k++)
                 {
@@ -852,7 +852,7 @@ namespace FishingSim.Game
                 }
                 if (weights[k] <= 0f)
                     continue;
-                s *= 1f + 0.6f * Mathf.Clamp01((outside - 500f) / 2500f);
+                s *= 1f + 0.26f * Mathf.Clamp01((outside - 500f) / 2500f);
                 var meshes = Plants.Get(Kinds[k]);
                 var rot = Quaternion.Euler(0f, yaw, 0f);
                 var pos = new Vector3(st.x, st.y - 0.4f * s, st.z);
@@ -1146,7 +1146,7 @@ namespace FishingSim.Game
 
         private static float TrunkRadius(string kind) => kind switch
         {
-            "spruce" => 0.17f, "oak" => 0.2f, "birch" => 0.1f, "pine" => 0.18f, "willow" => 0.24f, _ => 0.15f,
+            "spruce" => 0.145f, "oak" => 0.2f, "birch" => 0.084f, "pine" => 0.145f, "willow" => 0.24f, _ => 0.15f,
         };
 
         private static float R(Random rng, float a, float b) => a + (float)rng.NextDouble() * (b - a);

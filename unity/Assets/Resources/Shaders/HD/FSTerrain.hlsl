@@ -170,6 +170,8 @@ LandNoise MakeLandNoise(UnityTexture2D t, float2 p)
     LandNoise o;
     o.big = ld_n(t, p + 913.0, 6000.0);
     o.macro = ld_n(t, p + 271.0, 2000.0);
+    // Warp the small repeating canopy fields by broad stands of trees.
+    p += float2(o.big - 0.5, o.macro - 0.5) * 146.0;
     o.mid = ld_n(t, p + 537.0, 480.0);
     o.fine = ld_n(t, p + 71.0, 120.0);
     o.tiny = ld_n(t, p + 13.0, 36.0);
@@ -181,10 +183,10 @@ LandNoise MakeLandNoise(UnityTexture2D t, float2 p)
 float3 LandCanopy(LandNoise q, out float crown)
 {
     float decid = smoothstep(0.45, 0.7, q.mid * 0.65 + q.macro * 0.35);
-    crown = smoothstep(0.28, 0.78, q.tiny * 0.7 + q.fine * 0.3);
-    float3 spruce = float3(0.026, 0.042, 0.024);
-    float3 leafy = float3(0.06, 0.08, 0.03);
-    float3 c = lerp(spruce, leafy, decid) * lerp(0.5, 1.3, crown);
+    crown = smoothstep(0.28, 0.78, q.tiny * 0.46 + q.fine * 0.34 + q.mid * 0.20);
+    float3 spruce = float3(0.022, 0.041, 0.032);
+    float3 leafy = float3(0.048, 0.072, 0.035);
+    float3 c = lerp(spruce, leafy, decid) * lerp(0.72, 1.13, crown);
     return c * lerp(0.82, 1.12, q.big);
 }
 
@@ -468,7 +470,7 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
         rough = lerp(rough, 0.95, faraway * (w[0] + w[1]));
         occl = lerp(occl, lerp(0.6, 1.0, crown), w[1] * faraway);
         float fwF = max(length(fwidth(wpos)), 1e-3);
-        farH = (crown * 1.6 * (w[1] + copse * w[0]) * LandResolved(4.5, fwF) - gully * 2.5 * w[5] * LandResolved(27.0, fwF)) * faraway;
+        farH = (crown * 0.85 * (w[1] + copse * w[0]) * LandResolved(4.5, fwF) - gully * 2.5 * w[5] * LandResolved(27.0, fwF)) * faraway;
     }
     // the ground's own swells (and the far crowns and gullies) in the lighting, through the screen-space slope
     pn = tk_bump(pn, wpos, (undulate * (1.0 - cobble) + farH) * (1.0 - snow * 0.5));
@@ -524,6 +526,13 @@ void FSLandFrag_float(float3 posWS, float3 normalWS, float4 colour, float4 uv0, 
     float rockAll = k.y + (k.z - snowLie);
     float3 waterC = float3(0.012, 0.02, 0.024);
 
+    // Exposed ribs along steep wooded slopes, broken up by gullies and ledges.
+    float ribs = smoothstep(0.12, 0.43, slope + (q.mid - 0.5)*0.18 + (streak - 0.5)*0.14);
+    float exposed = ribs * (k.x + k.w + meadow);
+    k.x *= 1.0 - ribs;
+    k.w *= 1.0 - ribs;
+    meadow *= 1.0 - ribs;
+    rockAll += exposed;
     float3 c = canopy * k.x + stoneC * rockAll + snowC * snowLie + heathC * k.w + meadowC * meadow + waterC * water;
     if (old)
         c = colour.rgb * lerp(0.8, 1.2, q.fine);
@@ -531,7 +540,7 @@ void FSLandFrag_float(float3 posWS, float3 normalWS, float4 colour, float4 uv0, 
 
     // relief only from patterns several pixels across (the screen-space slope of sub-pixel noise drew blocks)
     float fw = max(length(fwidth(p)), 1e-3);
-    float h = crown * 1.8 * (k.x + copse * meadow) * LandResolved(4.5, fw)
+    float h = crown * 0.9 * (k.x + copse * meadow) * LandResolved(4.5, fw)
         - gully * 4.0 * rockAll * LandResolved(27.0, fw)
         + (q.fine - 0.5) * 1.2 * (meadow + k.w) * LandResolved(15.0, fw);
     normal = tk_bump(n, p, h * (1.0 - water));

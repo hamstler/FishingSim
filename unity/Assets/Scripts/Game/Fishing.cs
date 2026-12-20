@@ -1935,7 +1935,7 @@ namespace FishingSim.Game
         // ------------------------------------------------------------------ tackle
         public string? Missing()
         {
-            if (_handsEmpty) return "Trzy wędki na podpórkach. Wybierz 1, 2 lub 3.";
+            if (_handsEmpty) return "Wybierz wędkę z paska lub ekwipunku.";
             if (Rod == null) return $"Brak wędki: kup ją w sklepie ({Controls.Key(Act.Shop)}).";
             if (Reel == null) return $"Brak kołowrotka ({Controls.Key(Act.Shop)}).";
             if (LineItem == null) return $"Brak żyłki ({Controls.Key(Act.Shop)}).";

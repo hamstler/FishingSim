@@ -23,6 +23,17 @@ public sealed class KeptFish
 /// </summary>
 public sealed class Profile
 {
+    public sealed class QuickGear
+    {
+        public string Rod { get; set; } = "";
+        public string Reel { get; set; } = "";
+        public string Line { get; set; } = "";
+        public string Hook { get; set; } = "";
+        public string Bait { get; set; } = "";
+        public int Part { get; set; } = -1;
+    }
+    public QuickGear?[] Belt { get; set; } = new QuickGear?[9];
+
     // Share inventory and wear dictionaries, keep equipped IDs local to each rest.
     internal Profile ForkForRod() => (Profile)MemberwiseClone();
     public const int StartMoney = 60;

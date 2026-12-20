@@ -346,7 +346,11 @@ namespace FishingSim.Game
             if (TerrainTiles)
                 Tiles(mesh, material);
             else
-                Part("Terrain", mesh, material, true).GetComponent<MeshRenderer>().receiveShadows = true;
+            {
+                var terrain = Part("Terrain", mesh, material, true);
+                terrain.gameObject.layer = Backdrop.Layer;
+                terrain.GetComponent<MeshRenderer>().receiveShadows = true;
+            }
 
             bool IsDetailed(int x, int z) => x >= 0 && x < cols && z >= 0 && z < rows && detailed[z * cols + x];
 
@@ -460,6 +464,9 @@ namespace FishingSim.Game
                 tile.RecalculateBounds();
                 var go = new GameObject("Terrain " + (k % tx) + "," + (k / tx));
                 go.transform.SetParent(root.transform, false);
+                // The backdrop mesh has a hole under the playable raster. Keep its ground
+                // visible as far as the crowns, even when props have a short cull distance.
+                go.layer = Backdrop.Layer;
                 go.AddComponent<MeshFilter>().sharedMesh = tile;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = material;

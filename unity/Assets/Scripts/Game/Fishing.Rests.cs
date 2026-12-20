@@ -9,6 +9,51 @@ namespace FishingSim.Game
         private Fishing?[]? _rests;
         private bool _parked, _occupied, _handsEmpty;
 
+        internal bool HandsEmpty => _handsEmpty;
+        internal event System.Action<int>? SlotRequested;
+        internal bool OnRest(string id)
+        {
+            if (_rests != null)
+                foreach (var r in _rests)
+                    if (r is { _occupied:true } && (id == r.Profile.Rod || id == r.Profile.Reel ||
+                        id == r.Profile.Line || id == r.Hook?.ItemId || id == r.Profile.Bait)) return true;
+            return false;
+        }
+        internal int FindRest(string id)
+        {
+            if (_rests != null && id.Length != 0)
+                for (int i = 0; i < _rests.Length; i++)
+                    if (_rests[i] is { _occupied:true } r && r.Profile.Rod == id) return i;
+            return -1;
+        }
+        internal bool FullRack => _rests?[0] is { _occupied:true } && _rests[1] is { _occupied:true } && _rests[2] is { _occupied:true };
+        internal void HoldEquipped()
+        {
+            if (FindRest(Profile.Rod) >= 0 || FullRack) return;
+            _handsEmpty = false;
+            ShowRod(true);
+            _mouseArmed = false;
+        }
+        internal int BeltIndex(string id)
+        {
+            for (int i = 0; i < 9; i++)
+                if (Profile.Belt[i]?.Rod == id) return i;
+            return -1;
+        }
+        internal void RememberRod()
+        {
+            if (_handsEmpty || Rod == null) return;
+            int index = BeltIndex(Profile.Rod);
+            if (index < 0) index = System.Array.IndexOf(Profile.Belt,null);
+            if (index < 0) return;
+            Profile.Belt[index] = new Profile.QuickGear { Rod = Profile.Rod, Reel = Profile.Reel,
+                Line = Profile.Line, Hook = SpinRod ? "" : Profile.Hook, Bait = Profile.Bait };
+        }
+        private string PickKey(int i)
+        {
+            int k = BeltIndex(_rests![i]!.Profile.Rod);
+            return Controls.Key(k < 0 ? Act.Rest : Act.Pick1+k);
+        }
         internal string? RestStatus(int i) => _rests?[i] is { _occupied: true } r
             ? r.State switch
             {
@@ -96,12 +141,13 @@ namespace FishingSim.Game
 
         internal bool ParkRod()
         {
-            if (_handsEmpty || State is not (RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
+            if (_handsEmpty || FindRest(Profile.Rod) >= 0 || State is not (RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
                 || Snagged || Rod == null) return false;
             _rests ??= new Fishing?[3];
             int i = 0;
             while (i < 3 && _rests[i] is { _occupied: true }) i++;
             if (i == 3) return false;
+            RememberRod();
             var r = _rests[i] ??= CreateRest(i);
             Vector3 forward = Flat(Player.Camera.transform.forward).normalized;
             Vector3 pos = Player.transform.position + forward * .84f + Vector3.Cross(Vector3.up,forward) * ((i-1)*1.12f);
@@ -113,9 +159,9 @@ namespace FishingSim.Game
             r.CopyRigFrom(this);
             r.SmokeNoBites = SmokeNoBites;
             r._occupied = true;
-            _handsEmpty = _rests[0] is { _occupied:true } && _rests[1] is { _occupied:true } && _rests[2] is { _occupied:true };
-            if (_handsEmpty) ShowRod(false);
-            Said?.Invoke($"Podpórka {i+1}  ·  {Controls.Key(Act.Pick1+i)} – podnieś wędkę");
+            _handsEmpty = true;
+            ShowRod(false);
+            Said?.Invoke($"Podpórka {i+1}  ·  {PickKey(i)} – podnieś wędkę");
             return true;
         }
 
@@ -166,16 +212,20 @@ namespace FishingSim.Game
                         r.TickConditions(dt);
                         r.TickWaiting(dt,false,false);
                         if (before != RodState.Bite && r.State == RodState.Bite)
-                            Said?.Invoke($"Branie! {Controls.Key(Act.Pick1+i)} – podnieś wędkę");
+                            Said?.Invoke($"Branie! {PickKey(i)} – podnieś wędkę");
                     }
                     r.UpdateVisuals(dt);
                     if (best < 0 || r.State >= _rests[best]!.State) best = i;
                 }
             if (Blocked || Cursor.lockState != CursorLockMode.Locked) return false;
-            for (int i = 0; i < 3; i++)
-                if (Controls.Down(Act.Pick1+i)) return TakeRod(i);
+            for (int i = 0; i < 9; i++)
+                if (Controls.Down(Act.Pick1+i))
+                {
+                    SlotRequested?.Invoke(i);
+                    return true;
+                }
             if (!Controls.Down(Act.Rest)) return false;
-            if (best >= 0 && State == RodState.Idle) return TakeRod(best);
+            if (best >= 0 && _handsEmpty) return TakeRod(best);
             if (!ParkRod()) Said?.Invoke("Zakończ rzut, zaczep lub hol przed odłożeniem wędki.");
             return true;
         }

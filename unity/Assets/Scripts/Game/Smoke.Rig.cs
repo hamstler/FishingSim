@@ -26,13 +26,44 @@ namespace FishingSim.Game
             for (int j = 0; j < 20; j++) yield return null;
             var ahead = Player.transform.forward;
             bool ok = true;
+            var root = FindAnyObjectByType<GameRoot>();
+            var ids = new[] { rod, "s_bologna_400", "s_barbel_360" };
+            int[] keys = { 0, 4, 8 };
+            var saved = (Profile.QuickGear?[])profile.Belt.Clone();
+            var owned = new System.Collections.Generic.HashSet<string>(profile.Owned);
             for (int i = 0; i < 3; i++)
             {
+                profile.Owned.Add(ids[i]);
+                ok &= root.BindSlot(keys[i], new Profile.QuickGear { Rod=ids[i], Reel=profile.Reel, Line=profile.Line, Hook=hook, Bait=bait });
+                Controls.Simulate(Act.Pick1 + keys[i],true);
+                yield return null;
+                Controls.Simulate(Act.Pick1 + keys[i],false);
+                yield return null;
+                ok &= Rod.RodVisible && Rod.Profile.Rod == ids[i];
                 Rod.SmokeNoBites = i != 1;
                 Rod.FloatDepth = .8f + i * .4f;
                 Rod.SmokeCast(start + ahead * (12+i) + Player.transform.right * ((i-1)*3));
                 if (i == 1) Rod.SmokeBiteNow();
-                ok &= Rod.ParkRod();
+                Controls.Simulate(Act.Rest,true);
+                yield return null;
+                Controls.Simulate(Act.Rest,false);
+                yield return null;
+                Debug.Log($"SMOKE belt key {keys[i]+1}, rod {Rod.Profile.Rod}, parked {Rod.FindRest(ids[i])}, empty {Rod.HandsEmpty}");
+                ok &= Rod.FindRest(ids[i]) == i && Rod.HandsEmpty && !Rod.RodVisible && !Rod.ParkRod()
+                    && !root.BindSlot(2, new Profile.QuickGear { Rod=ids[i] });
+                if (i == 0)
+                {
+                    bool allow = Player.ThirdPersonAllowed;
+                    Player.ThirdPersonAllowed = true;
+                    Player.SetThirdPerson(true);
+                    for (int f=0; f<12; f++) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var body = ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(body,"empty_body");
+                    Destroy(body);
+                    Player.SetThirdPerson(false);
+                    Player.ThirdPersonAllowed = allow;
+                }
             }
             ok &= !Rod.ParkRod() && Rod.Missing() != null && !Rod.RodVisible;
             Player.Place(start - ahead * 2.4f,180f);
@@ -46,11 +77,19 @@ namespace FishingSim.Game
             Debug.Log($"SMOKE rests full {ok}, {Rod.RestStatus(0)} / {Rod.RestStatus(1)} / {Rod.RestStatus(2)}");
             Player.Place(start,180f);
             Player.Look(180f,8f);
-            ok &= Rod.TakeRod(1) && Rod.State == RodState.Bite && Rod.RodVisible
+            Controls.Simulate(Act.Pick5,true);
+            yield return null;
+            Controls.Simulate(Act.Pick5,false);
+            yield return null;
+            Controls.SimulateNone();
+            ok &= Rod.Profile.Rod == ids[1] && Rod.State == RodState.Bite && Rod.RodVisible
                   && Mathf.Abs(Rod.FloatDepth - 1.2f) < .001f && Vector3.Distance(Rod.BobberPoint,start + ahead * 13f) < 3f;
-            ok &= Rod.TakeRod(0) && Mathf.Abs(Rod.FloatDepth - .8f) < .001f && Rod.RestStatus(1) == "BRANIE!";
+            root.UseSlot(0);
+            ok &= Rod.Profile.Rod == rod && Mathf.Abs(Rod.FloatDepth - .8f) < .001f && Rod.RestStatus(1) == "BRANIE!";
             Debug.Log($"SMOKE rests transfer {ok}");
             Rod.ClearRests();
+            profile.Belt = saved;
+            profile.Owned = owned;
             Rod.Reset();
             Rod.FloatDepth = 1.2f;
             profile.Rod = "s_esox_270";
@@ -77,7 +116,7 @@ namespace FishingSim.Game
                 yield return null;
             }
             ok &= Rod.State == RodState.Fight;
-            var swim = FindFirstObjectByType<Swimmers>();
+            var swim = FindAnyObjectByType<Swimmers>();
             if (swim != null)
             {
                 var (count,nearest) = swim.SmokeShoreDistance();

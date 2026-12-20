@@ -19,8 +19,8 @@ namespace FishingSim.Game
     {
         public const int Layer = 27;
         public const float Reach = 14000f;
-        private const int Sectors = 720;
-        private const int Rings = 260;
+        private const int Sectors = 960;
+        private const int Rings = 336;
         private const float Inner = 120f;
 
         private enum Kind { Forest, Hills, Pasture, Rock, Limestone, Snow, Mesa, Low }
@@ -256,7 +256,10 @@ namespace FishingSim.Game
                     float hi = MathF.Max(MathF.Max(verts[a].y, verts[b].y), MathF.Max(verts[c].y, verts[d].y));
                     if (hi - lo > 1.3f * MathF.Max(depth, radii[k] * sector))
                         continue;
-                    var p = Vector3.Lerp(Vector3.Lerp(verts[a], verts[b], u), Vector3.Lerp(verts[c], verts[d], u), v);
+                    // Match the exact diagonal of the two rendered triangles on steep ridges.
+                    var p = u + v <= 1f
+                        ? verts[a] + (verts[b]-verts[a])*u + (verts[c]-verts[a])*v
+                        : verts[d] + (verts[c]-verts[d])*(1f-u) + (verts[b]-verts[d])*(1f-v);
                     list.Add(new Vector4(p.x, p.y, p.z, extra));
                 }
             }

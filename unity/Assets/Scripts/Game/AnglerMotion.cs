@@ -4153,6 +4153,21 @@ namespace FishingSim.Game
 
         // ------------------------------------------------------------------ first person: the hands on the game's rod
 
+        private void RelaxArms()
+        {
+            void Lower(Arm? arm, float side)
+            {
+                if (arm == null) return;
+                Vector3 down = Vector3.down + transform.right * (.12f * side);
+                arm.Upper.rotation = Quaternion.FromToRotation(arm.Lower.position - arm.Upper.position,
+                    down - transform.forward * .12f) * arm.Upper.rotation;
+                arm.Lower.rotation = Quaternion.FromToRotation(arm.Hand.position - arm.Lower.position,
+                    down + transform.forward * .25f) * arm.Lower.rotation;
+            }
+            Lower(_left,-1);
+            Lower(_right,1);
+        }
+
         private void LateUpdate()
         {
             if (!FirstPerson)
@@ -4161,7 +4176,7 @@ namespace FishingSim.Game
                 {
                     // the player's world body: shown with the game's rod (not while a tool or empty hands are out), its eyes
                     // under the camera as the first-person body's (level, the feet stay on the ground)
-                    bool showWorld = Rod.RodVisible && GripArms.ShowAngler;
+                    bool showWorld = (Rod.RodVisible || Rod.HandsEmpty) && GripArms.ShowAngler;
                     if (_model.gameObject.activeSelf != showWorld)
                         _model.gameObject.SetActive(showWorld);
                     if (!showWorld)
@@ -4174,6 +4189,8 @@ namespace FishingSim.Game
                     _model.position += shiftW;
                     Gait(Mathf.Min(Time.deltaTime, 0.1f));
                     FeetOnGround(Mathf.Min(Time.deltaTime, 0.1f));
+                    if (_clipRod.gameObject.activeSelf == Rod.HandsEmpty) _clipRod.gameObject.SetActive(!Rod.HandsEmpty);
+                    if (Rod.HandsEmpty) { RelaxArms(); return; }
                     HoldRodInHand();
                 }
                 bool npc = Auto && Rod == null && this != PlayerWorld;
@@ -4194,7 +4211,7 @@ namespace FishingSim.Game
             }
             if (Rod == null || _camera == null)
                 return;
-            bool show = Rod.RodVisible && GripArms.ShowAngler;
+            bool show = (Rod.RodVisible || Rod.HandsEmpty) && GripArms.ShowAngler;
             _model.gameObject.SetActive(show);
             if (!show)
                 return;
@@ -4216,6 +4233,7 @@ namespace FishingSim.Game
             shift.y = 0f;
             _model.position += shift;
             FeetOnGround(Mathf.Min(Time.deltaTime, 0.1f));
+            if (Rod.HandsEmpty) { RelaxArms(); return; }
             if (Rod.Frame is not { } g || Rod.RodRoot is not { } root)
                 return;
             // Solve at a constant view pitch. The legs stay with the planted

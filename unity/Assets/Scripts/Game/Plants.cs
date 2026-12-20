@@ -27,7 +27,7 @@ namespace FishingSim.Game
                 return cached;
             var near = Get(kind);
             Cache.Remove(kind);
-            (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (0.22f, 1.9f, 6, 2);
+            (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (0.27f, 1.72f, 7, 3);
             try
             {
                 return FarCache[kind] = Get(kind);
@@ -64,6 +64,7 @@ namespace FishingSim.Game
             finally
             {
                 (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (1f, 1f, 12, 8);
+                _horizonCards = false;
                 Cache[kind] = near;
             }
         }
@@ -74,10 +75,10 @@ namespace FishingSim.Game
                 return cached;
             var m = kind switch
             {
-                "spruce" => new PlantMeshes(Trunk(0.1f, 0.17f, 1.4f), SpruceCrown(), new Color(0.28f, 0.19f, 0.11f), 0.7f, 1.1f, true),
+                "spruce" => new PlantMeshes(Trunk(0.065f, 0.145f, 1.4f), SpruceCrown(), new Color(0.28f, 0.19f, 0.11f), 0.7f, 1.1f, true),
                 "oak" => new PlantMeshes(Trunk(0.12f, 0.2f, 1.8f), RoundCrown(), new Color(0.28f, 0.19f, 0.11f), 0.9f, 2.3f),
-                "birch" => new PlantMeshes(Trunk(0.06f, 0.1f, 3.2f), BirchCrown(), new Color(0.86f, 0.85f, 0.8f), 1.6f, 2.6f),
-                "pine" => new PlantMeshes(Trunk(0.1f, 0.18f, 5.2f), PineCrown(), new Color(0.42f, 0.24f, 0.14f), 2.6f, 4.4f, true),
+                "birch" => new PlantMeshes(Trunk(0.036f, 0.084f, 3.2f), BirchCrown(), new Color(0.68f, 0.67f, 0.61f), 1.6f, 2.6f),
+                "pine" => new PlantMeshes(Trunk(0.039f, 0.145f, 5.2f), PineCrown(), new Color(0.30f, 0.245f, 0.19f), 2.6f, 4.4f, true),
                 "willow" => new PlantMeshes(Trunk(0.14f, 0.24f, 2.0f), WillowCrown(), new Color(0.3f, 0.22f, 0.14f), 1.0f, 2.4f),
                 "bush" => new PlantMeshes(null, BushCrown(), Color.white, 0f, 0.4f),
                 "hazel" => new PlantMeshes(null, HazelCrown(), Color.white, 0f, 0.7f),
@@ -280,7 +281,7 @@ namespace FishingSim.Game
             new Puff(new Vector3(0, 0.2f, 0), 0.75f, 1.6f), new Puff(new Vector3(0.45f, -0.5f, 0.15f), 0.6f, 1.6f),
             new Puff(new Vector3(-0.4f, -0.7f, -0.2f), 0.55f, 1.6f), new Puff(new Vector3(0.05f, 0.9f, 0.1f), 0.5f, 1.6f));
 
-        private static Mesh PineCrown() => ConiferCards(4, (-1.2f, 1.2f, 1.1f), (-0.4f, 1.5f, 1.2f), (0.4f, 1.3f, 1.1f), (1.1f, 0.8f, 1.0f));
+        private static Mesh PineCrown() => ConiferCards(4, (-1.65f, .84f, 1.1f), (-1.02f, 1.38f, 1.4f), (-.28f, 1.56f, 1.42f), (.48f, 1.32f, 1.38f), (1.24f, .78f, 1.22f));
 
         private static Mesh WillowCrown() => LeafCards(5, LeafPainter.LeafWillow, 0.9f, 30f,
             new Puff(new Vector3(0, 0.2f, 0), 1.6f, 1.2f), new Puff(new Vector3(0, -1.0f, 0), 2.0f, 1.3f),

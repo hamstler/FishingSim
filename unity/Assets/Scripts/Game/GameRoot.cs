@@ -165,6 +165,7 @@ namespace FishingSim.Game
             _rod.Day = _day;
             _rod.Profile = _profile;
             _rod.Said += Say;
+            _rod.SlotRequested += UseSlot;
             _rod.Landed += () =>
             {
                 _tournament?.AddPlayerCatch(_rod.Weight);
@@ -685,6 +686,7 @@ namespace FishingSim.Game
             var oldTurn = cam.transform.localRotation;
             var oldPlayerTurn = _player.transform.rotation;
             _rod.ShowRod(true);
+            if (_rod.BeltIndex(_profile.Rod) < 0) _rod.RememberRod();
             _day.ShowEffects(true);
             var shown = new List<GameObject>();
             var loc = _locations[index];
@@ -1932,10 +1934,8 @@ namespace FishingSim.Game
             Shadowed(new Rect(x0, y0 + S(52), S(520), S(22)), $"poziom {_profile.Level}  ·  {_profile.Money} zł  ·  siatka {_profile.Keepnet.Count}", new GUIStyle(_small!) { wordWrap = false });
             if (_profile.ActiveMeal is { } meal)
                 Shadowed(new Rect(x0, y0 + S(74), S(520), S(22)), $"{meal.Name}: {(_profile.MealUntil - _profile.Clock):0.0} godz.", new GUIStyle(_small!) { wordWrap = false });
-            for (int i = 0; i < 3; i++)
-                if (_rod.RestStatus(i) is { } status)
-                    Shadowed(new Rect(x0, y0 + S(100 + i * 24), S(430), S(24)), $"[{Controls.Key(Act.Pick1 + i)}]  {status}", _small!);
             clockPlace.Dispose();
+            if (_panel == Panel.None && _rod.State != RodState.Landed) DrawBelt(w,h,false);
 
             DrawTournamentClock(w);
             if (Boat.Aboard && _profile.HasAccessory("echosonda"))
@@ -2687,7 +2687,12 @@ namespace FishingSim.Game
             }
             // a rod's description: what it is for, its blank's colour and finish, how it bends
             if (item is RodData && area.height > S(40))
-                GUI.Label(new Rect(area.x, area.y + S(6), area.width, area.height - S(6)), item.Description, _small);
+            {
+                var clip = new Rect(area.x, area.y + S(6), area.width, area.height - S(6));
+                GUI.BeginGroup(clip);
+                GUI.Label(new Rect(0,0,clip.width,clip.height), item.Description, _small);
+                GUI.EndGroup();
+            }
         }
 
         /// <summary>How a blank bends (RodData.Action: 0 fast .. 1 parabolic).</summary>
@@ -2815,11 +2820,136 @@ namespace FishingSim.Game
             }
         }
 
+        private bool _singleSlot;
+        private GUIStyle? _slotNumber, _slotState;
+        private static readonly string[] SlotKeys = { "1","2","3","4","5","6","7","8","9" };
+        private static TackleItem? SlotItem(Profile.QuickGear slot) => slot.Part switch
+        {
+            1 => Tackle.Reel(slot.Reel), 2 => Tackle.Line(slot.Line), 3 => Tackle.Hook(slot.Hook),
+            4 => Tackle.Bait(slot.Bait), _ => Tackle.Rod(slot.Rod)
+        };
+
+        internal bool BindSlot(int index, Profile.QuickGear? gear)
+        {
+            var belt = _profile.Belt;
+            if (belt[index] is { } old && _rod.FindRest(old.Rod) >= 0) return false;
+            if (gear != null && gear.Rod.Length > 0)
+            {
+                if (_rod.FindRest(gear.Rod) >= 0) return false;
+                int previous = _rod.BeltIndex(gear.Rod);
+                if (previous >= 0) belt[previous] = null;
+            }
+            belt[index] = gear;
+            return true;
+        }
+
+        internal void UseSlot(int i)
+        {
+            if (_profile.Belt[i] is not { } gear) { Say("Pusty slot. Przypisz sprzęt w ekwipunku."); return; }
+            int rest = _rod.FindRest(gear.Rod);
+            if (rest >= 0)
+            {
+                if (_rod.TakeRod(rest)) FrameRod();
+                else Say("Najpierw zakończ rzut lub hol.");
+                return;
+            }
+            if (_rod.State != RodState.Idle || _rod.FullRack) { Say("Najpierw zwiń zestaw."); return; }
+            if (SlotItem(gear) is not { } item || !HasInventoryItem(item)) { Say("Brak sprzętu w ekwipunku."); return; }
+            if (gear.Part >= 0) { Equip(item); return; }
+            if (!_profile.Owned.Contains(gear.Line) || !_profile.Owned.Contains(gear.Reel)
+                || (item is RodData { Kind: not RodKind.Spinning } && !_profile.Owned.Contains(gear.Hook))
+                || Tackle.Bait(gear.Bait) is not { } bait || !HasInventoryItem(bait))
+            { Say("Uzupełnij zestaw w ekwipunku."); return; }
+            _rod.Reset();
+            _profile.Rod = gear.Rod;
+            _profile.Reel = gear.Reel;
+            _profile.Line = gear.Line;
+            if (gear.Hook.Length > 0) _profile.Hook = gear.Hook;
+            _profile.Bait = gear.Bait;
+            _rod.ApplyTackle();
+            _rod.HoldEquipped();
+            FrameRod();
+            Say(item.DisplayName);
+        }
+
+        private void DrawBelt(float w, float h, bool edit, bool ready = false)
+        {
+            InventoryArt();
+            float step = S(74), x = (w - 9 * step) * .5f, y = h - step - S(7);
+            int size = Mathf.Max(12, Mathf.RoundToInt(S(21)));
+            if (_slotNumber == null || _slotNumber.fontSize != size)
+            {
+                _slotNumber = new GUIStyle(_text!) { font = _fontBold, fontSize = size, alignment = TextAnchor.MiddleCenter,
+                    wordWrap = false, normal = { textColor = Color.white }, padding = new RectOffset() };
+                _slotState = new GUIStyle(_slotNumber) { fontSize = Mathf.Max(10,Mathf.RoundToInt(S(17))) };
+            }
+            if (edit)
+            {
+                float tx = x + 9 * step + S(13);
+                if (GUI.Button(new Rect(tx,y,S(218),S(30)), _singleSlot ? "Przypisz przedmiot" : "Przypisz zestaw", _inventoryAction))
+                    _singleSlot = !_singleSlot;
+                GUI.Label(new Rect(tx,y+S(32),w-tx-S(8),S(38)), "LPM – przypisz   PPM – usuń", _small);
+            }
+            for (int i = 0; i < 9; i++)
+            {
+                var cell = new Rect(x + i * step,y,step-S(4),step-S(4));
+                var gear = _profile.Belt[i];
+                int rest = gear != null ? _rod.FindRest(gear.Rod) : -1;
+                bool selected = gear != null && _rod.RodVisible && gear.Rod == _profile.Rod;
+                GUI.Box(cell, GUIContent.none, selected ? _inventorySelected : _inventoryCard);
+                if (gear != null && SlotItem(gear) is { } icon)
+                    InventoryIcon(new Rect(cell.x+S(10),y+S(4),S(52),S(47)),icon,Math.Max(0,gear.Part));
+                var key = new Rect(cell.x+S(2),y+S(1),S(24),S(25));
+                var tint = GUI.color;
+                GUI.color = new Color(.018f,.05f,.06f,.88f);
+                GUI.DrawTexture(key, White);
+                GUI.color = tint;
+                GUI.Label(key, SlotKeys[i], _slotNumber);
+                if (rest >= 0 || selected)
+                {
+                    var status = rest >= 0 ? _rod.RestStatus(rest) : "";
+                    var old = GUI.color;
+                    GUI.color = status == "BRANIE!" ? new Color(1f,.26f,.1f) : selected ? new Color(.42f,.92f,.74f) : new Color(1f,.76f,.28f);
+                    GUI.DrawTexture(new Rect(cell.x, cell.yMax-S(4),cell.width,S(4)),White);
+                    GUI.color = old;
+                    if (rest >= 0)
+                    {
+                        var band = new Rect(cell.x, cell.yMax-S(27),cell.width,S(23));
+                        GUI.color = status == "BRANIE!" ? new Color(.75f,.14f,.04f) : new Color(.025f,.075f,.08f,.94f);
+                        GUI.DrawTexture(band,White);
+                        GUI.color = old;
+                        GUI.Label(band, status == "BRANIE!" ? "BRANIE" : status == "Skubie…" ? "Skubie" :
+                            rest == 0 ? "P1" : rest == 1 ? "P2" : "P3", _slotState);
+                    }
+                }
+                var e = Event.current;
+                if (!edit || e.type != EventType.MouseDown || !cell.Contains(e.mousePosition)) continue;
+                if (e.button == 1) BindSlot(i,null);
+                else if (e.button == 0 && !_singleSlot && ready)
+                    BindSlot(i, new Profile.QuickGear { Rod = _rigDraft[0]!.ItemId, Reel = _rigDraft[1]!.ItemId,
+                        Line = _rigDraft[2]!.ItemId, Hook = _rigDraft[3]?.ItemId ?? "", Bait = _rigDraft[4]!.ItemId });
+                else if (e.button == 0 && _singleSlot && _inventoryInspect is { } part && HasInventoryItem(part))
+                {
+                    var g = new Profile.QuickGear();
+                    switch (part)
+                    {
+                        case RodData: g.Part = 0; g.Rod = part.ItemId; break;
+                        case ReelData: g.Part = 1; g.Reel = part.ItemId; break;
+                        case LineData: g.Part = 2; g.Line = part.ItemId; break;
+                        case HookData: g.Part = 3; g.Hook = part.ItemId; break;
+                        case BaitData: g.Part = 4; g.Bait = part.ItemId; break;
+                    }
+                    if (g.Part >= 0) BindSlot(i,g);
+                }
+                e.Use();
+            }
+        }
+
         private void DrawInventory(float w, float h)
         {
             InventoryArt();
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
-            float gap = S(9), y = S(106), bottom = h - S(48), height = bottom - y;
+            float gap = S(9), y = S(106), bottom = h - S(86), height = bottom - y;
             float inner = w - gap * 5f;
             var rail = new Rect(gap, y, inner * .121f, height);
             var rig = new Rect(rail.xMax + gap, y, inner * .245f, height);
@@ -2878,13 +3008,16 @@ namespace FishingSim.Game
                 && (draftSpin || _rigDraft[3] is HookData hook && HasInventoryItem(hook))
                 && _rigDraft[4] is BaitData baitForRig && HasInventoryItem(baitForRig)
                 && Core.Methods.Method.Fits(blank.Kind, baitForRig.Kind);
-            GUI.enabled = ready && idle;
+            bool parked = _rigDraft[0] is RodData chosen && _rod.FindRest(chosen.ItemId) >= 0;
+            GUI.enabled = ready && idle && !parked && !_rod.FullRack;
             _inventoryAction!.font = _fontBold;
             _inventoryAction.fontSize = _button!.fontSize;
-            if (GUI.Button(new Rect(rig.x + pad, bottom - S(50), rig.width - pad * 2f, S(38)), "Zmontuj i załóż", _inventoryAction))
+            if (GUI.Button(new Rect(rig.x + pad, bottom - S(50), rig.width - pad * 2f, S(38)), parked ? "Na podpórce" : _rod.FullRack ? "Trzy wędki w wodzie" : "Zmontuj i załóż", _inventoryAction))
             {
                 foreach (var item in _rigDraft)
                     if (item != null && !(draftSpin && item is HookData)) SetEquippedItem(item);
+                _rod.HoldEquipped();
+                _rod.RememberRod();
                 ClosePanel();
                 FrameRod();
                 Say("Zestaw zmontowany.");
@@ -3015,7 +3148,7 @@ namespace FishingSim.Game
                     }
                     GUI.enabled = true;
                 }
-                int resale = inDraftAny(selectedItem) ? 0 : _profile.ResaleValue(selectedItem);
+                int resale = inDraftAny(selectedItem) || _rod.OnRest(selectedItem.ItemId) ? 0 : _profile.ResaleValue(selectedItem);
                 GUI.enabled = _atShop;
                 bool sell = resale > 0 && GUI.Button(new Rect(detail.x + pad, bottom - S(94), detail.width - pad * 2f, S(36)),
                     _atShop ? $"Sprzedaj używany ({resale} zł)" : $"Sklep odkupi za {resale} zł · podejdź do sklepu", _button);
@@ -3037,7 +3170,8 @@ namespace FishingSim.Game
 
             string hint = !idle ? "Wyjmij zestaw z wody, aby zmienić części." :
                 !ready ? "Wybierz wszystkie części i dostępną przynętę." : _inventoryHover;
-            GUI.Label(new Rect(rail.x + pad, bottom + S(9), w - pad * 2f, S(26)), hint, _text);
+            GUI.Label(new Rect(rail.x + pad, bottom + S(6), w * .27f, S(68)), hint, _small);
+            DrawBelt(w,h,true,ready);
             DrawWorkshopNav(w);
         }
 
@@ -3464,12 +3598,19 @@ namespace FishingSim.Game
 
         private void Equip(TackleItem item)
         {
+            if (_rod.FullRack || item is RodData && _rod.FindRest(item.ItemId) >= 0 || _rod.HandsEmpty && item is not RodData)
+            {
+                Say("Sprzęt w ekwipunku. Wybierz wolną wędkę.");
+                return;
+            }
             if (!CanMount(_rod.RodItem, item))
             {
                 Say("Element w ekwipunku. Załóż odpowiednią wędkę.");
                 return;
             }
             SetEquippedItem(item);
+            _rod.HoldEquipped();
+            _rod.RememberRod();
             _rod.ApplyTackle();
             FrameRod();   // a longer or shorter rod: its tip back on the line of sight
         }

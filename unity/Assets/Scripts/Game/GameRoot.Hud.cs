@@ -501,7 +501,7 @@ namespace FishingSim.Game
             sb.Append($"{K(Act.Bail)} – kabłąk (żyłka schodzi swobodnie; {Controls.Key(Act.Cast)} zamyka), {K(Act.Clip)} – klips: zapnij z zestawem w wodzie, następny rzut zatrzyma się na tej odległości\n");
             sb.Append($"W holu: {K(Act.Cast)} – zwijanie, {K(Act.Lift)} – podnoszenie wędki, <b>kółko</b> – hamulec\n");
             sb.Append($"Spinning – automatyczne zacięcie, {K(Act.Lift)} – szarpnij lub trzymaj wysoko, {K(Act.Run)}+{K(Act.Cast)} – szybciej; zaczep: {K(Act.Lift)} szarpnij, {K(Act.Cast)} ciągnij\n");
-            sb.Append($"{K(Act.Rest)} – odłóż wędkę lub podnieś przy wolnych rękach, {K(Act.Pick1)} / {K(Act.Pick2)} / {K(Act.Pick3)} – wybierz podpórkę\n");
+            sb.Append($"{K(Act.Rest)} – odłóż wędkę lub podnieś przy wolnych rękach, {K(Act.Pick1)}–{K(Act.Pick9)} – sprzęt z paska lub wędka z podpórki\n");
             sb.Append($"{K(Act.FloatDepth)}+kółko – grunt spławika, {K(Act.ReelSpeed)}+kółko – prędkość zwijania, {K(Act.LooseFeed)} – garść zanęty, {K(Act.Sharpen)} – ostrzenie haczyka\n");
             sb.Append($"Złowiona ryba: {K(Act.Keep)} – do siatki, {K(Act.Release)} – wypuść\n");
             sb.Append($"{K(Act.Inventory)} – ekwipunek, {K(Act.Shop)} – sklep, {K(Act.Keepnet)} – siatka, {K(Act.Records)} – rekordy, {K(Act.Map)} – mapa, {K(Act.Details)} – szczegóły, <b>Esc</b> – pauza\n");

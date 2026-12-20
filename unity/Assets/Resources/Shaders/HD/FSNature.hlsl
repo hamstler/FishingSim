@@ -344,7 +344,9 @@ void FSPlantBarkFrag_float(float3 posOS, float3 posRWS, float3 normalOS, float3 
     }
     else
         normal = tk_bump(n, posRWS, l * relief);
-    baseColour = c.rgb * woodExposure * FSTintOrWhite();
+    float3 wood = c.rgb * woodExposure * FSTintOrWhite();
+    float fadeBark = smoothstep(8.0, 42.0, length(posRWS));
+    baseColour = lerp(wood, lerp(wood, FSLum(wood).xxx, 0.4) * 0.78, fadeBark);
     smoothness = 0.12;
     // the bark's furrows (dark in the photograph) hold less of the sky's light (HDRP's specular occlusion follows it)
     occlusion = lerp(0.55, 1.0, saturate(l * 2.8));
@@ -361,6 +363,7 @@ void FSBarkFrag_float(float3 posWS, float4 uv0, UnityTexture2D mainTex, UnityTex
     float dist = distance(posWS, _WorldSpaceCameraPos);
     float far = smoothstep(25.0, 160.0, dist);
     float grey = FSLum(albedo);
+    albedo = lerp(albedo, grey.xxx, 0.38 * smoothstep(14.0, 48.0, dist));
     float canopy = smoothstep(_TreeShadowReach * 0.7, _TreeShadowReach + 5.0, dist);
     float3 shaded = lerp(albedo, lerp(grey, albedo, 0.6) * 0.55, canopy);
     baseColour = lerp(shaded, lerp(grey, albedo, 0.5) * 0.4, far);
