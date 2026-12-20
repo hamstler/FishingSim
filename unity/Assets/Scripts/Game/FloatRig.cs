@@ -436,11 +436,18 @@ namespace FishingSim.Game
                 case "rosowka":
                 {
                     // a worm threaded on the shank, its ends hanging below the bend
-                    var red = Col.Lin(0.45f, 0.14f, 0.12f);
-                    Vector3[] body = { new(0f, -0.1f, 0f), new(0.05f, -0.5f, 0.02f), new(0f, -0.9f, 0.2f), new(-0.1f, -1.4f, 0.35f), new(0.05f, -1.9f, 0.2f) };
-                    float r = id == "rosowka" ? 0.11f : 0.08f;
+                    var red = Col.Lin(.68f, .22f, .135f);
+                    var band = Col.Lin(.84f, .40f, .25f);
+                    Vector3[] body = { new(0f, -.1f, 0f), new(.05f, -.5f, .02f), new(0f, -.9f, .2f),
+                        new(-.18f, -1.17f, .32f), new(-.32f, -1.46f, .34f), new(-.26f, -1.72f, .23f),
+                        new(.02f, -1.95f, .14f), new(.19f, -2.22f, .16f), new(.13f, -2.45f, .25f) };
+                    float r = id == "rosowka" ? .148f : .115f;
                     for (int i = 1; i < body.Length; i++)
-                        k.Tube(body[i - 1], body[i], r, i == body.Length - 1 ? r * 0.5f : r, 8, red, red * 0.8f, i == body.Length - 1);
+                    {
+                        var tint = i == 4 ? band : red;
+                        float tail = i == body.Length - 1 ? .35f : .95f;
+                        k.Tube(body[i - 1], body[i], r, r * tail, 10, tint, tint * .88f, i == body.Length - 1);
+                    }
                     break;
                 }
                 case "maggot":
@@ -503,7 +510,7 @@ namespace FishingSim.Game
         /// length <paramref name="depth"/> is taut; water drags the hook's motion (it lags behind a drawn float), the
         /// bottom stops it. <paramref name="fish"/> = the fish's mouth in the fight (the line then runs straight to it).
         /// </summary>
-        public void Step(float dt, Vector3 eye, float depth, Vector3? fish, bool hanging = false, bool shot = true)
+        public void Step(float dt, Vector3 eye, float depth, Vector3? fish, bool hanging = false, bool shot = true, Camera? view = null)
         {
             if (!_root.gameObject.activeSelf)
                 _root.gameObject.SetActive(true);
@@ -574,6 +581,16 @@ namespace FishingSim.Game
             _shotBulk.SetPositionAndRotation(_pts[1], turn);
             _shotDropper.SetPositionAndRotation(_pts[2], turn);
             // the hook hangs from its eye along the line, the point turned up towards the float
+            // Like the float antenna, keep a small silhouette readable in
+            // the hand. This changes neither the line nor underwater sizes.
+            float size = _hookLength;
+            if (hanging && view != null)
+            {
+                float z = Vector3.Dot(_hookAt - view.transform.position, view.transform.forward);
+                float pixel = 2f * z * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f) / Mathf.Max(1, view.scaledPixelHeight);
+                size = Mathf.Clamp(12f * pixel, _hookLength, Mathf.Max(_hookLength, .064f));
+            }
+            _hook.localScale = Vector3.one * size;
             _hook.SetPositionAndRotation(_hookAt, Quaternion.FromToRotation(Vector3.down, dir));
             _line.SetPositions(_pts, _pts.Length);
         }

@@ -3703,7 +3703,7 @@ namespace FishingSim.Game
             if (waggler || Method == FishingMethod.Bottom)
             {
                 _floatRig.Liveliness = 1f;
-                _floatRig.Step(dt, _hangEnd, waggler ? FloatDepth : .32f, null, true, waggler);
+                _floatRig.Step(dt, _hangEnd, waggler ? FloatDepth : .32f, null, true, waggler, Player.ThirdPerson ? null : Player.Camera);
             }
             else _floatRig.Hide();
         }
