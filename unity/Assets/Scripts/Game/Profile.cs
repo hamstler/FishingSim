@@ -23,6 +23,8 @@ public sealed class KeptFish
 /// </summary>
 public sealed class Profile
 {
+    // Share inventory and wear dictionaries, keep equipped IDs local to each rest.
+    internal Profile ForkForRod() => (Profile)MemberwiseClone();
     public const int StartMoney = 60;
     public const int StarterWorms = 10;
 

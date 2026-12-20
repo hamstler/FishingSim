@@ -1930,7 +1930,7 @@ namespace FishingSim.Game
                 for (int ix = x0; ix <= x1; ix++)
                 {
                     float cx = (ix + 0.5f) * spacing - centre.x, cz = (iz + 0.5f) * spacing - centre.y;
-                    int samples = cx * cx + cz * cz < dense * dense ? 3 : 1;
+                    int samples = cx * cx + cz * cz < dense * dense ? 2 : 1;
                     for (int k = 0; k < samples; k++)
                     {
                         // the second clump on its own hashes (another place in the cell, size, turn and atlas cell)
@@ -1971,16 +1971,10 @@ namespace FishingSim.Game
                             float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
                             bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
                         }
-                        if (bank)
-                        {
-                            bladeHeight *= .85f + 1.05f * patch;
-                            s *= 1.12f;
-                        }
                         m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(hx, hz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
                         float tone = (Hash(hx, hz, 7) - 0.5f) * 0.12f;
                         var lin = Col.Lin(new Color(col.R * 1.05f + tone, col.G * 1.08f + tone, col.B + tone * 0.5f));
-                        if (bank)
-                            lin = Color.Lerp(lin, Col.Lin(new Color(.37f + tone, .45f + tone, .19f + tone)), .72f);
+
                         c.Add(new Vector4(lin.r, lin.g, lin.b, 1f));
                     }
                 }

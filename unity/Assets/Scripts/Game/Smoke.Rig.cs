@@ -12,6 +12,87 @@ namespace FishingSim.Game
     /// </summary>
     public sealed partial class Smoke
     {
+        private IEnumerator RestShots()
+        {
+            var profile = Rod.Profile;
+            string rod = profile.Rod, hook = profile.Hook, bait = profile.Bait;
+            var start = Player.World.Lake.StartPoint;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour = 12f;
+            Day.Apply();
+            Player.Place(start,180f);
+            Player.Look(180f,8f);
+            Rod.Reset();
+            for (int j = 0; j < 20; j++) yield return null;
+            var ahead = Player.transform.forward;
+            bool ok = true;
+            for (int i = 0; i < 3; i++)
+            {
+                Rod.SmokeNoBites = i != 1;
+                Rod.FloatDepth = .8f + i * .4f;
+                Rod.SmokeCast(start + ahead * (12+i) + Player.transform.right * ((i-1)*3));
+                if (i == 1) Rod.SmokeBiteNow();
+                ok &= Rod.ParkRod();
+            }
+            ok &= !Rod.ParkRod() && Rod.Missing() != null && !Rod.RodVisible;
+            Player.Place(start - ahead * 2.4f,180f);
+            Player.Look(180f,14f);
+            GameRoot.HideHud = false;
+            for (int j = 0; j < 500 && Rod.RestStatus(1) != "BRANIE!"; j++) yield return null;
+            yield return new WaitForEndOfFrame();
+            var shot = ScreenCapture.CaptureScreenshotAsTexture();
+            SaveFull(shot,"three_rests");
+            Destroy(shot);
+            Debug.Log($"SMOKE rests full {ok}, {Rod.RestStatus(0)} / {Rod.RestStatus(1)} / {Rod.RestStatus(2)}");
+            Player.Place(start,180f);
+            Player.Look(180f,8f);
+            ok &= Rod.TakeRod(1) && Rod.State == RodState.Bite && Rod.RodVisible
+                  && Mathf.Abs(Rod.FloatDepth - 1.2f) < .001f && Vector3.Distance(Rod.BobberPoint,start + ahead * 13f) < 3f;
+            ok &= Rod.TakeRod(0) && Mathf.Abs(Rod.FloatDepth - .8f) < .001f && Rod.RestStatus(1) == "BRANIE!";
+            Debug.Log($"SMOKE rests transfer {ok}");
+            Rod.ClearRests();
+            Rod.Reset();
+            Rod.FloatDepth = 1.2f;
+            profile.Rod = "s_esox_270";
+            profile.Hook = "";
+            Rod.ApplyTackle();
+            ok &= Rod.Missing() != null;
+            profile.Bait = "l_spinner_headed_12_srebrna";
+            Rod.ApplyTackle();
+            ok &= Rod.Missing() == null;
+            Rod.SmokeCast(start + ahead * 15f);
+            Rod.SmokeLift = true;
+            for (int j = 0; j < 90; j++) yield return null;
+            yield return new WaitForEndOfFrame();
+            shot = ScreenCapture.CaptureScreenshotAsTexture();
+            SaveFull(shot,"spin_lift");
+            Destroy(shot);
+            Debug.Log($"SMOKE rests compatibility {ok}, lift {Rod.ArmLiftShown}, missing {Rod.Missing()}");
+            ok &= Rod.Lifting && Rod.ArmLiftShown < -40f;
+            Rod.SmokeLift = false;
+            Rod.SmokeNoBites = false;
+            for (int j = 0; j < 30 && Rod.State == RodState.Waiting; j++)
+            {
+                Rod.SmokeBiteNow();
+                yield return null;
+            }
+            ok &= Rod.State == RodState.Fight;
+            var swim = FindFirstObjectByType<Swimmers>();
+            if (swim != null)
+            {
+                var (count,nearest) = swim.SmokeShoreDistance();
+                Debug.Log($"SMOKE shoreline {count} fish, nearest {nearest:F2} m");
+                ok &= count > 0 && nearest > 4f;
+            }
+            Debug.Log($"SMOKE rests auto {Rod.State}, result {ok}");
+            _partFailed |= !ok;
+            Rod.Reset();
+            profile.Rod = rod;
+            profile.Hook = hook;
+            profile.Bait = bait;
+            Rod.ApplyTackle();
+        }
+
         private IEnumerator RigShots()
         {
             bool ok = true;

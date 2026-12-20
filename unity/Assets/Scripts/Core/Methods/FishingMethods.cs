@@ -20,11 +20,15 @@ public enum SnagResult { Stuck, Freed, Broke }
 /// <summary>Picks the method from the tackle and names things for the HUD.</summary>
 public static class Method
 {
-    /// <summary>A lure on any rod is spinning; bait on a bottom or carp rod lies on the bottom; otherwise the float.</summary>
+    /// <summary>The blank determines the method. A lure carries its own hooks.</summary>
     public static FishingMethod For(RodKind rod, BaitKind bait) =>
-        bait == BaitKind.Lure ? FishingMethod.Spinning
+        rod == RodKind.Spinning ? FishingMethod.Spinning
         : rod is RodKind.Bottom or RodKind.Carp ? FishingMethod.Bottom
         : FishingMethod.Float;
+
+    public static bool Fits(RodKind rod, BaitKind bait) =>
+        (rod == RodKind.Spinning) == (bait == BaitKind.Lure)
+        && (bait != BaitKind.Carp || rod is RodKind.Carp or RodKind.Bottom);
 
     public static string Title(this FishingMethod m) => m switch
     {

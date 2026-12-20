@@ -291,7 +291,7 @@ namespace FishingSim.Game
             Barometer.Step(Day.LastStepHours, Day.Weather);
             Groundbait.Decay(Day.LastStepHours);
             // loose feed (V; G digs): a handful of particle bait round the float
-            if (Controls.Down(Act.LooseFeed) && !Blocked && Method == FishingMethod.Float
+            if (!_parked && Controls.Down(Act.LooseFeed) && !Blocked && Method == FishingMethod.Float
                 && State is RodState.Waiting or RodState.Nibble or RodState.Bite && LooseFeedable(Profile.Bait))
             {
                 if (Profile.BaitCount(Profile.Bait) >= 3)
@@ -411,12 +411,15 @@ namespace FishingSim.Game
         /// <summary>Metres of line of <paramref name="diameterMm"/> this reel holds (for the shop and the gear panel).</summary>
         public static float CapacityFor(ReelData reel, float diameterMm) =>
             Core.Physics.SpoolCapacity.Metres(Core.Physics.SpoolCapacity.SizeFromName(reel.DisplayName, reel.LineCapacity), diameterMm);
-        private HookData? Hook => Tackle.Hook(Profile.Hook);
+        private bool SpinRod => Rod?.Kind == RodKind.Spinning;
+        private HookData? Hook => SpinRod ? null : Tackle.Hook(Profile.Hook);
         private BaitData? Bait => Tackle.Bait(Profile.Bait);
 
         private static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);
 
-        private void Start()
+        private void Start() => InitializeRig();
+
+        private void InitializeRig()
         {
             ReelSpeedSetting = PlayerPrefs.GetFloat("reel_speed", 0.4f);
             BuildRod();
@@ -1921,6 +1924,7 @@ namespace FishingSim.Game
 
         public void ShowRod(bool show)
         {
+            show &= !_handsEmpty;
             if (_rodRoot != null)
                 _rodRoot.gameObject.SetActive(show);
             if (_inRodLine != null)
@@ -1931,10 +1935,13 @@ namespace FishingSim.Game
         // ------------------------------------------------------------------ tackle
         public string? Missing()
         {
+            if (_handsEmpty) return "Trzy wędki na podpórkach. Wybierz 1, 2 lub 3.";
             if (Rod == null) return $"Brak wędki: kup ją w sklepie ({Controls.Key(Act.Shop)}).";
             if (Reel == null) return $"Brak kołowrotka ({Controls.Key(Act.Shop)}).";
             if (LineItem == null) return $"Brak żyłki ({Controls.Key(Act.Shop)}).";
-            if (Hook == null) return $"Brak haczyka ({Controls.Key(Act.Shop)}).";
+            if (Bait != null && !Core.Methods.Method.Fits(Rod.Kind, Bait.Kind))
+                return SpinRod ? "Załóż przynętę spinningową." : "Przynęta nie pasuje do tej wędki.";
+            if (!SpinRod && Hook == null) return $"Brak haczyka ({Controls.Key(Act.Shop)}).";
             if (Bait == null || (!Bait.Reusable && Profile.BaitCount(Profile.Bait) <= 0)) return $"Brak przynęty ({Controls.Key(Act.Shop)}).";
             return null;
         }
@@ -1958,8 +1965,8 @@ namespace FishingSim.Game
                     _spoolRenderer.sharedMaterial = winding;
             }
             UpdateLimits();
-            if (rod != null && bait() is { } b)
-                Method = FishingSim.Core.Methods.Method.For(rod.Kind, b.Kind);
+            if (rod != null)
+                Method = Core.Methods.Method.For(rod.Kind, bait()?.Kind ?? BaitKind.Natural);
             // the blank: ten springy joints, stiffer the more power, the whole blank working on a slow rod
             if (rod != null && (_bendModel == null || _bendFor != rod || Mathf.Abs(_bendModel.Length - _section * 10f) > 0.01f))
             {
@@ -2016,16 +2023,22 @@ namespace FishingSim.Game
         private bool _mouseArmed;
         private float _mouseQuietSince = -1f;
 
-        private void Update()
+        private void RefreshModels()
         {
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            _stateTime += dt;
             // a rod or reel model that was still loading when the tackle was put together: shown now
             if ((_waitRod != null && ModelLibrary.Settled(_waitRod)) || (_waitReel != null && ModelLibrary.Settled(_waitReel)))
             {
                 _waitRod = _waitReel = null;
                 ApplyTackle();
             }
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            _stateTime += dt;
+            RefreshModels();
+            if (UpdateRests(dt) || _handsEmpty) return;
             bool canAct = !Blocked && Cursor.lockState == CursorLockMode.Locked;
             // the click that closes a menu (F1's card, the shop, the pause menu) never reaches the rod: once the cursor
             // is captured again the mouse buttons count only after both have been up for a moment (Fable's review:
@@ -2074,7 +2087,8 @@ namespace FishingSim.Game
             // B: sharpen the hook on the hone (FishingRod.SharpenHook; needs the hone, between casts)
             if (canAct && State == RodState.Idle && Controls.Down(Act.Sharpen))
             {
-                if (!Profile.HasAccessory("oselka"))
+                if (SpinRod) Said?.Invoke("Kotwica jest częścią przynęty.");
+                else if (!Profile.HasAccessory("oselka"))
                     Said?.Invoke("Potrzebna osełka (sklep, akcesoria).");
                 else if (Profile.DullOf(Profile.Hook) <= 0.001f)
                     Said?.Invoke("Haczyk jest ostry.");
@@ -2161,7 +2175,7 @@ namespace FishingSim.Game
             _visualDt = dt;
         }
 
-        private float _visualDt;
+        private float _visualDt, _spinCarry;
 
         /// <summary>The crank turns this frame's LateUpdate will add (the reeling of the last frame kept): the angler's
         /// clip is posed in Update, before the crank turns, and read last frame's knob (one frame behind: on uneven
@@ -2185,7 +2199,7 @@ namespace FishingSim.Game
 
         /// <summary>The rod, the reel and the line drawn after the camera turned this frame (Player turns it in Update):
         /// the line inside the rod then stays in its guides and the line leaves the very tip.</summary>
-        private void LateUpdate() => UpdateVisuals(_visualDt);
+        private void LateUpdate() { if (!_handsEmpty) UpdateVisuals(_visualDt); }
 
         /// <summary>How far the rod goes up while RMB is held without a fish (degrees).</summary>
         private const float RaisedLift = 24f;
@@ -2743,9 +2757,9 @@ namespace FishingSim.Game
                     Said?.Invoke("Przynęta odczepiona.");
                 else if (result == SnagResult.Broke)
                 {
-                    Said?.Invoke("Zaczep! Żyłka pękła — przynęta i haczyk zostały na dnie.");
+                    Said?.Invoke("Zaczep! Żyłka pękła — przynęta została na dnie.");
                     Cue?.Invoke(Core.Audio.OneShot.LineSnap, 1f);
-                    Profile.Destroy(Profile.Hook);
+                    if (!SpinRod) Profile.Destroy(Profile.Hook);
                     Profile.UseBait();
                     Reset();
                     return true;
@@ -2767,7 +2781,7 @@ namespace FishingSim.Game
             if (!wasSnagged && lure.Snagged)
             {
                 Said?.Invoke("Zaczep! RMB: szarpnij, LMB: ciągnij.");
-                Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.Snag(Hook?.Stars ?? 3), HookWear.Max);
+                if (!SpinRod) Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.Snag(Hook?.Stars ?? 3), HookWear.Max);
             }
             return false;
         }
@@ -2896,7 +2910,7 @@ namespace FishingSim.Game
                     _biteTimer -= dt * ConditionPace * BaitPace * GroundbaitPace;
                 if (rmbDown && Method != FishingMethod.Spinning)
                     Said?.Invoke("Nic nie bierze.");
-                if (_biteTimer <= 0f && !SmokeNoBites)
+                if (_biteTimer <= 0f && !SmokeNoBites && !(_parked && SpinRod))
                 {
                     Species = BiteModel.Pick(SpeciesHere, Context(DepthHere), _rng);
                     if (Species == null)
@@ -2905,7 +2919,12 @@ namespace FishingSim.Game
                         return;
                     }
                     Weight = BiteModel.RollWeight(Species, Hook?.Size ?? 5f, _rng);
-                    _nibbleLeft = Method == FishingMethod.Spinning ? 0f : 0.8f + _rng.NextFloat() * 2.5f;
+                    if (Method == FishingMethod.Spinning)
+                    {
+                        StartFight(1f);
+                        return;
+                    }
+                    _nibbleLeft = 0.8f + _rng.NextFloat() * 2.5f;
                     Set(RodState.Nibble);
                 }
                 _dip = Mathf.MoveTowards(_dip, 0f, dt * 3f);
@@ -2978,7 +2997,7 @@ namespace FishingSim.Game
                 }
                 return;
             }
-            if (_stateTime > window)
+            if (_stateTime > window + (_parked ? 4f : 0f))
             {
                 Said?.Invoke(Method == FishingMethod.Float ? "Spławik wypłynął: ryba zerwała przynętę." : "Ryba odpuściła.");
                 Missed(keepBait: 0.35f);
@@ -3021,7 +3040,7 @@ namespace FishingSim.Game
             Disturbance.Add(0.3f);       // a fish thrashing on the hook frightens the others
             Fight = new FightModel(FishProfile.From(Species!, Weight), gear, _rng, Mathf.Max(to.magnitude, 2.5f), Mathf.Atan2(to.x, to.z), DragSetting)
             {
-                HookHold = hold * HookQuality.HoldFactor(Profile.BentOf(Profile.Hook)),
+                HookHold = SpinRod ? hold : hold * HookQuality.HoldFactor(Profile.BentOf(Profile.Hook)),
             };
             ShowFishModel(Species!);
             float length = Species!.LengthRef * Mathf.Pow(Mathf.Max(Weight, 0.005f), 0.33f);
@@ -3051,7 +3070,7 @@ namespace FishingSim.Game
                 {
                     Cue?.Invoke(Core.Audio.OneShot.LineSnap, 0.6f);
                     Said?.Invoke($"Haczyk {hookNow.Label} rozgiął się do końca i ryba spadła. Haczyk do wyrzucenia.");
-                    Profile.Destroy(Profile.Hook);
+                    if (!SpinRod) Profile.Destroy(Profile.Hook);
                     Profile.UseBait();
                     LoseFish();
                     return;
@@ -3101,7 +3120,7 @@ namespace FishingSim.Game
                     if (_weedTime > Structure.TangleSeconds)
                     {
                         Said?.Invoke("Ryba wplątała żyłkę w zielsko i się zerwała.");
-                        Profile.Destroy(Profile.Hook);
+                        if (!SpinRod) Profile.Destroy(Profile.Hook);
                         LoseFish();
                         return;
                     }
@@ -3139,14 +3158,14 @@ namespace FishingSim.Game
                     _lastFightSeconds = fight.Elapsed;
                     // every fish wears the line a little and blunts the hook; the fight takes some twist out
                     Profile.LineWear[Profile.Line] = Mathf.Min(Profile.WearOf(Profile.Line) + LineWear.PerFish, LineWear.Max);
-                    Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight, Hook?.Stars ?? 3), HookWear.Max);
+                    if (!SpinRod) Profile.HookDull[Profile.Hook] = Mathf.Min(Profile.DullOf(Profile.Hook) + HookWear.PerFish(Weight, Hook?.Stars ?? 3), HookWear.Max);
                     if (Hook is { } usedHook)
                     {
                         // worn out: it held this fish, but it goes to the bin
                         if (HookQuality.Worn(Profile.BentOf(Profile.Hook)))
                         {
                             Said?.Invoke($"Haczyk {usedHook.Label} jest zużyty i wygięty. Do wyrzucenia.");
-                            Profile.Destroy(Profile.Hook);
+                            if (!SpinRod) Profile.Destroy(Profile.Hook);
                         }
                     }
                     Profile.LineTwist[Profile.Line] = Mathf.Max(0f, Profile.TwistOf(Profile.Line) - LineTwist.FightRelief(fight.Elapsed));
@@ -3167,7 +3186,7 @@ namespace FishingSim.Game
                 case FightOutcome.SpooledOut:
                     Said?.Invoke("Ryba wybrała całą żyłkę ze szpuli i ją zerwała. Żyłka i haczyk stracone.");
                     Profile.Destroy(Profile.Line);
-                    Profile.Destroy(Profile.Hook);
+                    if (!SpinRod) Profile.Destroy(Profile.Hook);
                     LoseFish();
                     break;
                 case FightOutcome.HookThrown:
@@ -3355,7 +3374,7 @@ namespace FishingSim.Game
             var line = LineItem;
             var hook = Hook;
             float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
-            float hookHold = hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
+            float hookHold = SpinRod ? float.MaxValue : hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
             EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hookHold));
             LineLimit = Mathf.Min(lineHold, hookHold);
             RodLimit = rod?.MaxLoad ?? 1f;
@@ -3378,7 +3397,7 @@ namespace FishingSim.Game
             Cue?.Invoke(Core.Audio.OneShot.LineSnap, 1f);
             float line = LineItem != null ? LineWear.Strength(LineItem.Strength, Profile.WearOf(Profile.Line)) : 0f;
             float rod = Rod?.MaxLoad ?? 0f;
-            float hook = Hook != null ? HookQuality.Strength(Hook.Strength, Profile.BentOf(Profile.Hook)) : 0f;
+            float hook = SpinRod ? float.MaxValue : Hook != null ? HookQuality.Strength(Hook.Strength, Profile.BentOf(Profile.Hook)) : 0f;
             if (rod <= line && rod <= hook)
             {
                 Said?.Invoke($"Wędka pękła! ({Rod?.DisplayName})");
@@ -3389,12 +3408,12 @@ namespace FishingSim.Game
                 Said?.Invoke(Profile.BentOf(Profile.Hook) >= 0.4f
                     ? "Wygięty haczyk rozgiął się do końca. Haczyk stracony."
                     : "Haczyk się rozgiął. Haczyk stracony.");
-                Profile.Destroy(Profile.Hook);
+                if (!SpinRod) Profile.Destroy(Profile.Hook);
             }
             else
             {
-                Said?.Invoke("Żyłka pękła! Haczyk z przynętą został w rybie.");
-                Profile.Destroy(Profile.Hook);
+                Said?.Invoke(SpinRod ? "Żyłka pękła! Ryba uciekła." : "Żyłka pękła! Haczyk z przynętą został w rybie.");
+                if (!SpinRod) Profile.Destroy(Profile.Hook);
             }
             Profile.UseBait();
             LoseFish();
@@ -3506,9 +3525,9 @@ namespace FishingSim.Game
             // back with the fixed power through the preparation)
             float charge = State == RodState.Charging && _swing < 0f && _released
                 ? Mathf.SmoothStep(0f, 1f, Mathf.Max(CastPower, 0.25f) * Mathf.Clamp01(_releasedFor / 0.35f)) : 0f;
-            Lifting = (Controls.Held(Act.Lift) || SmokeLift) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
+            Lifting = !_parked && (Controls.Held(Act.Lift) || SmokeLift) && !Blocked && State is not (RodState.Charging or RodState.Flying or RodState.Landed);
             float lift = State == RodState.Charging && _swing < 0f ? -(_framed ? CastBack : CastLift) * charge
-                : Lifting ? (State == RodState.Fight ? -18f : -RaisedLift)
+                : Lifting ? (SpinRod ? -61f : State == RodState.Fight ? -18f : -RaisedLift)
                 // in the fight the rod is carried a little higher by the whole arm (smoke f: reeling in the fight the left
                 // hand's knuckles sat under the frame's edge half of each turn of the crank)
                 : State == RodState.Fight ? -FightCarry : 0f;
@@ -3558,6 +3577,11 @@ namespace FishingSim.Game
                 float carry = Mathf.SmoothStep(0f, 1f, (down - 42f) / (Player.BootsPitch - 42f));
                 float overhead = Mathf.SmoothStep(0f, 1f, (-_liftShown - 30f) / 64f);
                 ViewCarry = new Vector3(-.042f * carry, -.026f + .105f * carry, .024f) * (1f - .92f * overhead);
+                // Keep the butt near the belt when lifting a spinning rod. Move both
+                // wrist targets with the reel, preserving the angle of the blank.
+                float high = SpinRod && !_castLift ? Mathf.SmoothStep(0f,1f,(-_liftShown - 18f) / 43f) : 0f;
+                _spinCarry = Mathf.Lerp(_spinCarry, high, 1f - Mathf.Exp(-dt * 22f));
+                ViewCarry += new Vector3(.012f, -.155f, -.025f) * _spinCarry;
                 _rodRoot.localPosition += ViewCarry;
                 // Rest to one side so the hanging hook clears the hand. Align
                 // with the casting direction as the backswing develops.
@@ -3576,7 +3600,7 @@ namespace FishingSim.Game
             ApplyCastFrame();
 
             // the crank turns with the line wound in: the rotor lays 2 pi r of line a turn, 5.2 turns to one of the crank
-            bool reeling = (State == RodState.Fight || State == RodState.Waiting) && (Controls.Held(Act.Cast) && _mouseArmed || SmokeReel) && !Blocked;
+            bool reeling = !_parked && (State == RodState.Fight || State == RodState.Waiting) && (Controls.Held(Act.Cast) && _mouseArmed || SmokeReel) && !Blocked;
             Reeling = reeling;
             if (reeling)
             {
@@ -3624,7 +3648,7 @@ namespace FishingSim.Game
             if (State is RodState.Idle or RodState.Charging)
             {
                 if (RodVisible && LineItem != null && Rod != null && Reel != null && Bait != null
-                    && (Bait.Reusable || Profile.BaitCount(Profile.Bait) > 0) && (Hook != null || Method == FishingMethod.Spinning))
+                    && Core.Methods.Method.Fits(Rod.Kind, Bait.Kind) && (Bait.Reusable || Profile.BaitCount(Profile.Bait) > 0) && (Hook != null || Method == FishingMethod.Spinning))
                     HangTackle(dt);
                 else if (_hanging) ClearHanging();
                 return;

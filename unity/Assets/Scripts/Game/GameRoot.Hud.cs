@@ -337,8 +337,9 @@ namespace FishingSim.Game
                 InventoryArt();
                 var g = HudDefault(HudItem.Gear, w, h);
                 Shadowed(new Rect(g.x, g.y, g.width, S(18)), "STAN SPRZĘTU", _hudTag!);
-                float cell = (g.width - S(6) * 3f) / 4f;
-                for (int i = 0; i < 4; i++)
+                int pieces = _rod.Method == FishingSim.Core.Methods.FishingMethod.Spinning ? 3 : 4;
+                float cell = (g.width - S(6) * (pieces - 1)) / pieces;
+                for (int i = 0; i < pieces; i++)
                 {
                     var c = new Rect(g.x + i * (cell + S(6)), g.y + S(20), cell, S(42));
                     GUI.DrawTexture(c, _tile!);
@@ -499,7 +500,8 @@ namespace FishingSim.Game
             sb.Append($"{K(Act.Lift)} – zacięcie, gdy spławik zanurkuje / szczytówka się ugnie; przytrzymaj – podniesienie wędki\n");
             sb.Append($"{K(Act.Bail)} – kabłąk (żyłka schodzi swobodnie; {Controls.Key(Act.Cast)} zamyka), {K(Act.Clip)} – klips: zapnij z zestawem w wodzie, następny rzut zatrzyma się na tej odległości\n");
             sb.Append($"W holu: {K(Act.Cast)} – zwijanie, {K(Act.Lift)} – podnoszenie wędki, <b>kółko</b> – hamulec\n");
-            sb.Append($"Spinning: {K(Act.Lift)} – podszarpnięcie przynęty, {K(Act.Run)}+{K(Act.Cast)} – szybciej; zaczep: {K(Act.Lift)} szarpnij, {K(Act.Cast)} ciągnij\n");
+            sb.Append($"Spinning – automatyczne zacięcie, {K(Act.Lift)} – szarpnij lub trzymaj wysoko, {K(Act.Run)}+{K(Act.Cast)} – szybciej; zaczep: {K(Act.Lift)} szarpnij, {K(Act.Cast)} ciągnij\n");
+            sb.Append($"{K(Act.Rest)} – odłóż wędkę lub podnieś przy wolnych rękach, {K(Act.Pick1)} / {K(Act.Pick2)} / {K(Act.Pick3)} – wybierz podpórkę\n");
             sb.Append($"{K(Act.FloatDepth)}+kółko – grunt spławika, {K(Act.ReelSpeed)}+kółko – prędkość zwijania, {K(Act.LooseFeed)} – garść zanęty, {K(Act.Sharpen)} – ostrzenie haczyka\n");
             sb.Append($"Złowiona ryba: {K(Act.Keep)} – do siatki, {K(Act.Release)} – wypuść\n");
             sb.Append($"{K(Act.Inventory)} – ekwipunek, {K(Act.Shop)} – sklep, {K(Act.Keepnet)} – siatka, {K(Act.Records)} – rekordy, {K(Act.Map)} – mapa, {K(Act.Details)} – szczegóły, <b>Esc</b> – pauza\n");

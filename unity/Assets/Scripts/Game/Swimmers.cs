@@ -25,8 +25,8 @@ namespace FishingSim.Game
 
         /// <summary>A school with no fish nearer the angler than RecycleRange moves to RecycleNear..RecycleFar round them
         /// while fewer than NearTarget fish swim within VisibleRange.</summary>
-        public const float RecycleRange = 40f, RecycleNear = 8f, RecycleFar = 36f;
-        public const int NearTarget = 120;
+        public const float RecycleRange = 40f, RecycleNear = 13f, RecycleFar = 36f;
+        public const int NearTarget = 60;
 
         /// <summary>Half a fish's height (fins included) over its length until its model is measured.</summary>
         private const float DefaultHalfHeight = 0.17f;
@@ -54,11 +54,33 @@ namespace FishingSim.Game
         private float _clock;
         private Vector3 _lastWatcher;
 
+        // The steering model samples the nose and tail as well as the centre.
+        // Taper usable depth offshore so larger fish turn back earlier.
+        internal (int count, float nearest) SmokeShoreDistance()
+        {
+            float nearest = float.PositiveInfinity;
+            int count = 0;
+            if (_model != null && _lake != null)
+                foreach (var fish in _model.Agents)
+                    if (!fish.Hooked)
+                    {
+                        nearest = Mathf.Min(nearest, _lake.InsideMetres(fish.Position.X,fish.Position.Y));
+                        count++;
+                    }
+            return (count,nearest);
+        }
+
+        private static float SwimDepth(Lake lake, float x, float z)
+        {
+            float shore = lake.InsideMetres(x, z);
+            return shore <= 4f ? 0f : Mathf.Min(lake.DepthAt(x, z), (shore - 4f) * .32f);
+        }
+
         private sealed class Water : IWaterVolume
         {
             private readonly Lake _lake;
             public Water(Lake lake) => _lake = lake;
-            public float DepthAt(float x, float z) => _lake.DepthAt(x, z);
+            public float DepthAt(float x, float z) => SwimDepth(_lake, x, z);
         }
 
         public void Populate(Lake lake, IReadOnlyList<FishSpecies> species)
@@ -103,7 +125,7 @@ namespace FishingSim.Game
                         float weight = sp.MinWeight + (sp.MaxWeight - sp.MinWeight) * MathF.Pow(_rng.NextFloat(), 2.2f);
                         float length = LengthOf(sp, weight) * ViewScale;
                         var p = centre + new Vec2(_rng.Range(-1.5f, 1.5f), _rng.Range(-1.5f, 1.5f));
-                        if (lake.DepthAt(p.X, p.Y) < _model.NeedDepth(length, length * ratio) + 0.1f)
+                        if (SwimDepth(lake, p.X, p.Y) < _model.NeedDepth(length, length * ratio) + 0.1f)
                             p = centre;
                         var a = _model.Spawn(sp.SpeciesName, weight, p, school, sp.MinDepth, sp.MaxDepth, 0.35f + 0.25f * sp.Aggression,
                                              length, length * ratio);
@@ -195,7 +217,7 @@ namespace FishingSim.Game
             {
                 float ang = _rng.Range(0f, 2f * MathF.PI), r = _rng.Range(RecycleNear, RecycleFar);
                 float x = w.x + MathF.Sin(ang) * r, z = w.z + MathF.Cos(ang) * r;
-                float d = _lake!.DepthAt(x, z);
+                float d = SwimDepth(_lake!, x, z);
                 if (d < MathF.Max(sp.MinDepth, need + 0.25f) || d > sp.MaxDepth + 2f)
                     continue;
                 if (Sight(eye, new Vector3(x, -1f, z), 1f, Clarity) > MinSight * 0.5f)
@@ -245,7 +267,7 @@ namespace FishingSim.Game
                 bool near = nearPier && attempt < 50;
                 float x = near ? _rng.Range(-35f, 35f) : _rng.Range(-120f, 120f);
                 float z = near ? _rng.Range(-30f, -2f) : _rng.Range(-150f, -2f);
-                float d = _lake!.DepthAt(x, z);
+                float d = SwimDepth(_lake!, x, z);
                 if (d < need || d > sp.MaxDepth + 2f)
                     continue;
                 if (!near)

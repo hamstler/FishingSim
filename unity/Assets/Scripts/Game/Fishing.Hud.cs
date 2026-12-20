@@ -150,7 +150,7 @@ namespace FishingSim.Game
 
         /// <summary>The hook's condition, 1 sharp and straight .. 0: dullness (HookWear, 0.6 = blunt) or the fights' bend
         /// (HookQuality, 1 = worn out), whichever is worse.</summary>
-        public float HookHealth => Mathf.Clamp01(1f - Mathf.Max(Profile.DullOf(Profile.Hook) / HookWear.Max,
+        public float HookHealth => SpinRod ? 1f : Mathf.Clamp01(1f - Mathf.Max(Profile.DullOf(Profile.Hook) / HookWear.Max,
             Profile.BentOf(Profile.Hook) / HookQuality.WornOut));
 
         /// <summary>The rod has no wear in the game: what it carries now against its strength (1 unloaded .. 0 at breaking).</summary>

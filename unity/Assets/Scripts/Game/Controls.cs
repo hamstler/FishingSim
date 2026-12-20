@@ -13,7 +13,7 @@ namespace FishingSim.Game
         Cast, Lift, Bail, Clip, FloatDepth, ReelSpeed, LooseFeed, Sharpen, Details,
         Interact, Anchor, Inventory, Shop, Keepnet, Records, Map, Dig, InsectNet, LiftNet,
         Keep, Release,
-        Pause, Help,
+        Pause, Help, Rest, Pick1, Pick2, Pick3,
     }
 
     /// <summary>
@@ -75,6 +75,10 @@ namespace FishingSim.Game
             new(KeyCode.R, "Złowiona ryba: wypuść", Moment.Catch),
             new(KeyCode.Escape, "Pauza, zamknięcie okna", Moment.Play, true),
             new(KeyCode.F1, "Karta sterowania", Moment.Play, true),
+            new(KeyCode.Alpha0, "Odłóż / podnieś wędkę", Moment.Play),
+            new(KeyCode.Alpha1, "Podpórka 1", Moment.Play),
+            new(KeyCode.Alpha2, "Podpórka 2", Moment.Play),
+            new(KeyCode.Alpha3, "Podpórka 3", Moment.Play),
         };
 
         public static readonly int Count = Infos.Length;

@@ -486,6 +486,7 @@ namespace FishingSim.Game
             _tip = Tips[UnityEngine.Random.Range(0, Tips.Length)];
             ShowWorld(false);
             SetCursor(false);
+            _rod.ClearRests();
             _rod.Reset();
             yield return null;   // the loading screen shows first
             string name = _locations[index].DisplayName;
@@ -1632,6 +1633,7 @@ namespace FishingSim.Game
         private void LogOut()
         {
             SettleTournament(early: true);
+            _rod.ClearRests();
             _rod.Reset();
             _profile.Save();
             _user = null;
@@ -1930,6 +1932,9 @@ namespace FishingSim.Game
             Shadowed(new Rect(x0, y0 + S(52), S(520), S(22)), $"poziom {_profile.Level}  ·  {_profile.Money} zł  ·  siatka {_profile.Keepnet.Count}", new GUIStyle(_small!) { wordWrap = false });
             if (_profile.ActiveMeal is { } meal)
                 Shadowed(new Rect(x0, y0 + S(74), S(520), S(22)), $"{meal.Name}: {(_profile.MealUntil - _profile.Clock):0.0} godz.", new GUIStyle(_small!) { wordWrap = false });
+            for (int i = 0; i < 3; i++)
+                if (_rod.RestStatus(i) is { } status)
+                    Shadowed(new Rect(x0, y0 + S(100 + i * 24), S(430), S(24)), $"[{Controls.Key(Act.Pick1 + i)}]  {status}", _small!);
             clockPlace.Dispose();
 
             DrawTournamentClock(w);
@@ -2133,7 +2138,7 @@ namespace FishingSim.Game
             var frame = HudDefault(HudItem.Tackle, w, h);
             float tw = frame.width, x = frame.x, y = frame.y + S(4);
             Shadowed(new Rect(x, y, tw, S(22)), $"{Short(rod?.DisplayName)}  ·  {Short(reel?.DisplayName)}", style);
-            Shadowed(new Rect(x, y + S(22), tw, S(22)), line == null ? "brak żyłki" : $"{Short(line.DisplayName)} {line.Diameter:0.00} mm  ·  {(hook != null ? Short(hook.DisplayName) : "brak haczyka")}", style);
+            Shadowed(new Rect(x, y + S(22), tw, S(22)), line == null ? "brak żyłki" : $"{Short(line.DisplayName)} {line.Diameter:0.00} mm  ·  {(_rod.RodItem?.Kind == RodKind.Spinning ? "kotwica przynęty" : hook != null ? Short(hook.DisplayName) : "brak haczyka")}", style);
             Shadowed(new Rect(x, y + S(44), tw, S(22)), $"{baitText}  ·  na szpuli {_rod.SpoolLeft:0} m", style);
         }
 
@@ -2849,9 +2854,15 @@ namespace FishingSim.Game
             InventoryIcon(mainIcon, _rigDraft[0], 0);
             InventoryIcon(new Rect(mainIcon.center.x, mainIcon.center.y, stage.height * .46f, stage.height * .46f), _rigDraft[1], 1);
             float slotHeight = Mathf.Min(S(77), (bottom - stage.yMax - S(77)) / RigSlots.Length);
+            bool draftSpin = _rigDraft[0] is RodData { Kind: RodKind.Spinning };
             for (int i = 0; i < RigSlots.Length; i++)
             {
                 var row = new Rect(rig.x + pad, stage.yMax + S(11) + i * slotHeight, rig.width - pad * 2f, slotHeight - S(5));
+                if (i == 3 && draftSpin)
+                {
+                    GUI.Label(row, "Kotwica w przynęcie", _small);
+                    continue;
+                }
                 if (GUI.Button(row, GUIContent.none, _inventoryTab == i ? _inventorySelected : _inventoryCard))
                     SelectInventoryTab(i);
                 InventoryIcon(new Rect(row.x + S(4), row.y + S(3), row.height - S(6), row.height - S(6)), _rigDraft[i], i);
@@ -2861,14 +2872,19 @@ namespace FishingSim.Game
                     _rigDraft[i]?.DisplayName ?? "Wybierz element", _text);
             }
             bool idle = _rod.State == RodState.Idle && !_rod.Swinging;
-            bool ready = _rigDraft.All(item => item != null && HasInventoryItem(item));
+            bool ready = _rigDraft[0] is RodData blank && HasInventoryItem(blank)
+                && _rigDraft[1] is ReelData reel && HasInventoryItem(reel)
+                && _rigDraft[2] is LineData line && HasInventoryItem(line)
+                && (draftSpin || _rigDraft[3] is HookData hook && HasInventoryItem(hook))
+                && _rigDraft[4] is BaitData baitForRig && HasInventoryItem(baitForRig)
+                && Core.Methods.Method.Fits(blank.Kind, baitForRig.Kind);
             GUI.enabled = ready && idle;
             _inventoryAction!.font = _fontBold;
             _inventoryAction.fontSize = _button!.fontSize;
             if (GUI.Button(new Rect(rig.x + pad, bottom - S(50), rig.width - pad * 2f, S(38)), "Zmontuj i załóż", _inventoryAction))
             {
                 foreach (var item in _rigDraft)
-                    SetEquippedItem(item!);
+                    if (item != null && !(draftSpin && item is HookData)) SetEquippedItem(item);
                 ClosePanel();
                 FrameRod();
                 Say("Zestaw zmontowany.");
@@ -2984,10 +3000,19 @@ namespace FishingSim.Game
                 if (category < _rigDraft.Length)
                 {
                     bool inDraft = _rigDraft[category]?.ItemId == selectedItem.ItemId;
-                    GUI.enabled = !inDraft;
+                    bool fits = CanMount(_rigDraft[0] as RodData, selectedItem);
+                    GUI.enabled = fits && !inDraft;
                     if (GUI.Button(new Rect(detail.x + pad, bottom - S(50), detail.width - pad * 2f, S(38)),
-                        inDraft ? "W zestawie" : "Dodaj do zestawu", _inventoryAction))
+                        !fits ? "Nie pasuje do wędki" : inDraft ? "W zestawie" : "Dodaj do zestawu", _inventoryAction))
+                    {
                         _rigDraft[category] = selectedItem;
+                        if (selectedItem is RodData next)
+                        {
+                            if (next.Kind == RodKind.Spinning) _rigDraft[3] = null;
+                            else _rigDraft[3] ??= Tackle.Hook(_profile.Hook);
+                            if (_rigDraft[4] is BaitData old && !CanMount(next, old)) _rigDraft[4] = null;
+                        }
+                    }
                     GUI.enabled = true;
                 }
                 int resale = inDraftAny(selectedItem) ? 0 : _profile.ResaleValue(selectedItem);
@@ -3390,7 +3415,7 @@ namespace FishingSim.Game
             bool renew = owned && item is HookData && (Core.Methods.HookQuality.Damaged(_profile.BentOf(id)) || Core.Methods.HookWear.Blunt(_profile.DullOf(id)));
             bool locked = item.RequiredLevel > _profile.Level;
             bool idle = _rod.State == RodState.Idle && !_rod.Swinging;
-            bool equipped = id == _profile.Rod || id == _profile.Reel || id == _profile.Line || id == _profile.Hook || id == _profile.Bait;
+            bool equipped = id == _profile.Rod || id == _profile.Reel || id == _profile.Line || (id == _profile.Hook && Tackle.Rod(_profile.Rod)?.Kind != RodKind.Spinning) || id == _profile.Bait;
             var buy = new Rect(panel.x + pad, panel.yMax - S(107), panel.width - pad * 2f, S(42));
             string purchase = locked ? $"Od poziomu {item.RequiredLevel}" : renew ? $"Nowy haczyk · {item.Price:N0} zł" :
                 owned && !consumable ? "Posiadane" : consumable ? $"Kup ×{bait!.PackSize} · {item.Price:N0} zł" : $"Kup · {item.Price:N0} zł";
@@ -3417,7 +3442,7 @@ namespace FishingSim.Game
             }
             if (item is not AccessoryData)
             {
-                GUI.enabled = idle && owned && !equipped;
+                GUI.enabled = idle && owned && !equipped && CanMount(_rod.RodItem, item);
                 if (GUI.Button(new Rect(buy.x, buy.yMax + S(8), buy.width, buy.height),
                     equipped ? "W użyciu" : consumable ? $"Załóż · {_profile.BaitCount(id)} szt." : "Załóż", _button))
                 {
@@ -3430,8 +3455,20 @@ namespace FishingSim.Game
             GUI.enabled = true;
         }
 
+        private static bool CanMount(RodData? blank, TackleItem item) => blank == null || item switch
+        {
+            HookData => blank.Kind != RodKind.Spinning,
+            BaitData bait => Core.Methods.Method.Fits(blank.Kind, bait.Kind),
+            _ => true
+        };
+
         private void Equip(TackleItem item)
         {
+            if (!CanMount(_rod.RodItem, item))
+            {
+                Say("Element w ekwipunku. Załóż odpowiednią wędkę.");
+                return;
+            }
             SetEquippedItem(item);
             _rod.ApplyTackle();
             FrameRod();   // a longer or shorter rod: its tip back on the line of sight
@@ -3441,7 +3478,11 @@ namespace FishingSim.Game
         {
             switch (item)
             {
-                case RodData: _profile.Rod = item.ItemId; break;
+                case RodData blank:
+                    _profile.Rod = item.ItemId;
+                    if (Tackle.Bait(_profile.Bait) is { } old && !CanMount(blank, old))
+                        _profile.Bait = Tackle.Baits.FirstOrDefault(b => CanMount(blank, b) && HasInventoryItem(b))?.ItemId ?? "";
+                    break;
                 case ReelData: _profile.Reel = item.ItemId; break;
                 case LineData: _profile.Line = item.ItemId; break;
                 case HookData: _profile.Hook = item.ItemId; break;
