@@ -487,7 +487,8 @@ namespace FishingSim.Game
         /// <summary>How many coarser-level renderers the player's camera drew last (the smoke: must be 0).</summary>
         public int LodShownInView { get; private set; }
         private Renderer[]? _gameRodRenderers;
-        private int _gameRodCount = -1;
+        private int _renderedRigRevision = -1;
+        private Transform? _renderedRoot;
 
         private void OnEnable() => RenderPipelineManager.beginCameraRendering += OnCameraRendering;
 
@@ -566,11 +567,13 @@ namespace FishingSim.Game
             // world's body with its own rod (game round 55: two rods crossed in the side views)
             if (FirstPerson && PlayerWorld != null && Rod?.RodRoot is { } rodRoot)
             {
-                int count = rodRoot.childCount;
-                if (_gameRodRenderers == null || count != _gameRodCount)
+                // Replacement models live below the same RigFrame. Its child count
+                // stays constant even when new meshes finish loading asynchronously.
+                if (_gameRodRenderers == null || _renderedRoot != rodRoot || _renderedRigRevision != Rod.RigRevision)
                 {
                     _gameRodRenderers = rodRoot.GetComponentsInChildren<Renderer>(true);
-                    _gameRodCount = count;
+                    _renderedRoot = rodRoot;
+                    _renderedRigRevision = Rod.RigRevision;
                 }
                 foreach (var r in _gameRodRenderers)
                     if (r != null)

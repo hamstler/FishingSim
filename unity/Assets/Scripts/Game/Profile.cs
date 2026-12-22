@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using FishingSim.Compat;
 using FishingSim.Core;
+using FishingSim.Core.Methods;
 using FishingSim.Data;
 using Newtonsoft.Json;
 
@@ -30,8 +31,13 @@ public sealed class Profile
         public string Line { get; set; } = "";
         public string Hook { get; set; } = "";
         public string Bait { get; set; } = "";
+        public RigMode Mode { get; set; }
+        public string Leader { get; set; } = "";
         public int Part { get; set; } = -1;
     }
+    public Dictionary<string,QuickGear> Assemblies { get; set; } = new();
+    public RigMode Mode { get; set; }
+    public string Leader { get; set; } = "";
     public QuickGear?[] Belt { get; set; } = new QuickGear?[9];
 
     // Share inventory and wear dictionaries, keep equipped IDs local to each rest.
@@ -382,7 +388,7 @@ public sealed class Profile
     {
         if (!Owned.Contains(item.ItemId) || item is BaitData || item.Price <= 0)
             return 0;
-        if (item.ItemId == Rod || item.ItemId == Reel || item.ItemId == Line || item.ItemId == Hook)
+        if (item.ItemId == Rod || item.ItemId == Reel || item.ItemId == Line || item.ItemId == Leader || item.ItemId == Hook)
             return 0;
         float wear = item is LineData ? WearOf(item.ItemId) : item is HookData ? Math.Max(DullOf(item.ItemId) / 0.6f, BentOf(item.ItemId)) : 0f;
         return Career.ResaleValue(item.Price, wear);
@@ -418,8 +424,9 @@ public sealed class Profile
     /// <summary>When the angler cannot fish and cannot afford to, the shop gives the starter kit back.</summary>
     public bool ClaimFreeKit()
     {
+        bool needsHook = Tackle.Rod(Rod)?.Kind != RodKind.Spinning;
         bool missing = Tackle.Rod(Rod) == null || Tackle.Reel(Reel) == null || Tackle.Line(Line) == null
-                       || Tackle.Hook(Hook) == null || BaitCount(Bait) <= 0;
+                       || needsHook && Tackle.Hook(Hook) == null || BaitCount(Bait) <= 0;
         if (!missing || Money >= 40)
             return false;
         var kit = new Profile();
@@ -428,7 +435,7 @@ public sealed class Profile
         if (Tackle.Rod(Rod) == null) Rod = kit.Rod;
         if (Tackle.Reel(Reel) == null) Reel = kit.Reel;
         if (Tackle.Line(Line) == null) Line = kit.Line;
-        if (Tackle.Hook(Hook) == null) Hook = kit.Hook;
+        if (needsHook && Tackle.Hook(Hook) == null) Hook = kit.Hook;
         if (BaitCount(Bait) <= 0)
         {
             Baits["worm"] = BaitCount("worm") + StarterWorms;
@@ -484,6 +491,14 @@ public static class Tackle
     private static List<ReelData>? _reels;
     private static List<LineData>? _lines;
     private static List<HookData>? _hooks;
+    private static List<LeaderData>? _leaders;
+    public static IReadOnlyList<LeaderData> Leaders => _leaders ??= All<LeaderData>("leaders", _ => true);
+    public static LeaderData? Leader(string id)
+    {
+        if (string.IsNullOrEmpty(id) || id == "brak") return null;
+        foreach (var l in Leaders) if (l.ItemId == id) return l;
+        return null;
+    }
     private static List<BaitData>? _baits;
     private static List<AccessoryData>? _accessories;
     private static List<FishSpecies>? _species;

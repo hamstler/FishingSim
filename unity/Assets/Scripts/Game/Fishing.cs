@@ -93,7 +93,8 @@ namespace FishingSim.Game
         private bool _modelledReel;
 
         /// <summary>The line paid out from the tip to the end tackle (m): grows with the cast, shrinks as it is reeled.</summary>
-        public float LineOut => _lineLength;
+        public float LineOut => State == RodState.Fight && Fight != null ? Fight.LineOut : _lineLength;
+        private float UsedLine => State is RodState.Idle or RodState.Charging or RodState.Landed ? 0f : LineOut;
 
         /// <summary>Where the end tackle is (the smoke).</summary>
         public Vector3 BobberPoint => _bobber != null ? _bobber.position : Vector3.zero;
@@ -106,7 +107,10 @@ namespace FishingSim.Game
         private float _fillSize = -1f;
 
         /// <summary>A float of a few grams with its split shot; a filled feeder.</summary>
-        private const float FloatRigGrams = 4.5f, FeederGrams = 40f;
+        private float FloatRigGrams => Profile.Mode == RigMode.Slider ? 8f : 4.5f;
+        private float FeederGrams => Profile.Mode switch { RigMode.Ledger => 25f, RigMode.Hair => 55f, _ => 40f };
+        private LeaderData? _leader;
+        private float EndVisibility => _leader?.Visibility ?? LineItem?.Visibility ?? 1f;
 
         // ---- the conditions behind every bite (Core/Methods, as FishingRod uses them)
         /// <summary>Frightened fish: splashes and the angler's steps; every bite clock slows with it.</summary>
@@ -199,11 +203,24 @@ namespace FishingSim.Game
         public float WaterTemp => WaterTemperature.At(World.Lake.Location.WaterTemperature, Day.Hour, Day.Weather);
 
         /// <summary>Where in the water column the bait is (1 bottom .. 0 surface); null = not judged.</summary>
+        // The AI and temperature sample the same submerged point as the visible lure.
+        // Before it lands there is no position yet, so use the planned fishing depth.
+        private float DropDepth(float depth)
+        {
+            if (Lure != null && _bobber != null && State is RodState.Waiting or RodState.Nibble or RodState.Bite)
+            {
+                var p = _bobber.position;
+                return Mathf.Clamp(Waves.HeightAt(p.x,p.z,Time.time) - p.y, 0f, depth);
+            }
+            return Mathf.Max(0f,depth - Mathf.Min(.35f,depth*.8f));
+        }
+
+        internal float SmokeLayerDepth => (BaitLayerAt(DepthHere) ?? 0f) * DepthHere;
         private float? BaitLayerAt(float depth) => Method switch
         {
             FishingMethod.Bottom => 1f,
             FishingMethod.Float => depth > 0.05f ? Mathf.Clamp01(FloatDepth / depth) : 1f,
-            _ => depth > 0.05f ? Mathf.Clamp01(Mathf.Min(1.2f, depth) / depth) : 1f,
+            _ => depth > 0.05f ? Mathf.Clamp01((Profile.Mode == RigMode.DropShot ? DropDepth(depth) : Mathf.Min(1.2f, depth)) / depth) : 1f,
         };
 
         /// <summary>The temperature at the bait (the surface's, cooling below the mixed top layer).</summary>
@@ -367,7 +384,7 @@ namespace FishingSim.Game
         public float LoadKg => State == RodState.Fight && Fight != null ? Fight.Tension : BendLoad();
 
         /// <summary>Line still on the spool (m).</summary>
-        public float SpoolLeft => Mathf.Max(0f, SpoolCapacityNow - (State is RodState.Idle or RodState.Charging or RodState.Landed ? 0f : (Fight?.LineOut ?? _lineLength)));
+        public float SpoolLeft => Mathf.Max(0f, SpoolCapacityNow - UsedLine);
 
         /// <summary>Where a cast at the power held now would land, without wind (m).</summary>
         public float AimDistance => Mathf.Min(Mathf.Lerp(5f, CastReach(), Mathf.Max(CastPower, 0.08f)), ClipOn ? ClipDistance : float.MaxValue);
@@ -375,7 +392,7 @@ namespace FishingSim.Game
         /// <summary>A full-power cast's reach with this rod and end tackle (m).</summary>
         private float CastReach()
         {
-            float weight = Method == FishingMethod.Bottom ? 40f : Method == FishingMethod.Spinning ? Mathf.Max(Bait?.WeightG ?? 8f, 3f) : 4.5f;
+            float weight = Method == FishingMethod.Bottom ? FeederGrams : Method == FishingMethod.Spinning ? Mathf.Max(Bait?.WeightG ?? 8f, 3f) : FloatRigGrams;
             return (14f + 30f * Mathf.Clamp01(weight / 25f)) * (Rod?.CastMult ?? 1f);
         }
 
@@ -459,6 +476,7 @@ namespace FishingSim.Game
 
         /// <summary>The rod in the hands (its models and the built parts; the line is drawn apart).</summary>
         public Transform? RodRoot => _rodRoot;
+        internal int RigRevision { get; private set; }
 
         /// <summary>The rod's own frame (RodRig's: the rod's and reel's models hang here) and the reel's crank pivot.</summary>
         public Transform? Frame => _frame;
@@ -501,7 +519,7 @@ namespace FishingSim.Game
                     for (int i = 0; i < guides.Count && n < _inRodTwin.Length - 1; i++)
                         if (guides[i] != null)
                             _inRodTwin[n++] = guides[i].position;
-                    _inRodTwin[n++] = t;
+                    if (n == 0 || (_inRodTwin[n-1] - t).sqrMagnitude > 1e-10f) _inRodTwin[n++] = t;
                     _inRodLine.WarpTo(_inRodTwin, n);
                 }
                 else
@@ -926,6 +944,7 @@ namespace FishingSim.Game
             // a new item on the same model has its own finish: the model is made again
             if (rodId != _shownRod || (rod?.ItemId ?? "") != _shownRodItem)
             {
+                RigRevision++;
                 _shownRod = rodId;
                 _shownRodItem = rod?.ItemId ?? "";
                 foreach (Transform c in _rodModel)
@@ -986,6 +1005,7 @@ namespace FishingSim.Game
                     }
             if (reelId != _shownReel || (reel?.ItemId ?? "") != _shownReelItem)
             {
+                RigRevision++;
                 _shownReel = reelId;
                 _shownReelItem = reel?.ItemId ?? "";
                 GripLeft.SetParent(_frame, false);
@@ -1936,7 +1956,13 @@ namespace FishingSim.Game
         public string? Missing()
         {
             if (_handsEmpty) return "Wybierz wędkę z paska lub ekwipunku.";
+            if (ReelRest(Profile.Reel) >= 0) return "Kołowrotek zajęty na podpórce.";
             if (Rod == null) return $"Brak wędki: kup ją w sklepie ({Controls.Key(Act.Shop)}).";
+            if (Profile.Mode != RigMode.None && (!Core.Methods.Method.Supports(Rod.Kind,Profile.Mode)
+                || (Bait != null && !Core.Methods.Method.Accepts(Rod.Kind,Profile.Mode,Bait))
+                || (Hook != null && !Core.Methods.Method.Accepts(Rod.Kind,Profile.Mode,Hook))
+                || Profile.Leader.Length == 0 || (Profile.Mode == RigMode.DropShot && _leader == null)
+                || (_leader != null && !Profile.Owned.Contains(Profile.Leader)))) return "Sprawdź zestaw w ekwipunku.";
             if (Reel == null) return $"Brak kołowrotka ({Controls.Key(Act.Shop)}).";
             if (LineItem == null) return $"Brak żyłki ({Controls.Key(Act.Shop)}).";
             if (Bait != null && !Core.Methods.Method.Fits(Rod.Kind, Bait.Kind))
@@ -1948,6 +1974,7 @@ namespace FishingSim.Game
 
         public void ApplyTackle()
         {
+            _leader = Tackle.Leader(Profile.Leader);
             var rod = Rod;
             var line = LineItem;
             _line.Color = _inRodLine.Color = LineColour(line?.LineColor ?? DefaultLineColour);
@@ -2204,7 +2231,7 @@ namespace FishingSim.Game
         /// <summary>How far the rod goes up while RMB is held without a fish (degrees).</summary>
         private const float RaisedLift = 24f;
 
-        private float TipDistance() => _tip != null && _bobber != null ? Vector3.Distance(_tip.position, _bobber.position) : 0f;
+        private float TipDistance() => _tip != null && _bobber != null ? Vector3.Distance(LineExit, _bobber.position) : 0f;
 
         /// <summary>
         /// FishingRod.TakeUpSlack: reeling in <paramref name="amount"/> metres of line takes up the slack lying on the water
@@ -2364,7 +2391,7 @@ namespace FishingSim.Game
         {
             var rod = Rod!;
             float power = Mathf.Max(CastPower, 0.08f);
-            float weight = Method == FishingMethod.Bottom ? 40f : Method == FishingMethod.Spinning ? Mathf.Max(Bait?.WeightG ?? 8f, 3f) : 4.5f;
+            float weight = Method == FishingMethod.Bottom ? FeederGrams : Method == FishingMethod.Spinning ? Mathf.Max(Bait?.WeightG ?? 8f, 3f) : FloatRigGrams;
             float reach = CastReach();
             var dir = Flat(Player.Forward).normalized;
             var (degrees, speedFactor) = Casting.Scatter(power, _rng);     // a soft bell round the aim, wider at full power
@@ -2386,7 +2413,7 @@ namespace FishingSim.Game
             _origin = Player.transform.position;
             _hanging = false;
             _bobber.rotation = Quaternion.identity;
-            _bobber.position = _tip.position;
+            _bobber.position = LineExit;
             // a real flight: launched from the tip at LaunchDegrees, gravity, air drag by the end tackle's weight and
             // size (a light float rig slows fast, a feeder flies on), carried by the wind as Casting.WindCatch says.
             // The launch speed is the one that, without wind, lands where the cast's power aims (the old balance kept)
@@ -2493,7 +2520,7 @@ namespace FishingSim.Game
                     ? new LureMotion(FishingSim.Core.Methods.Method.FamilyOf(Bait.AffinityAs), LureTuning.From(Bait))
                     : null;
                 // the feeder empties one bait as groundbait on the bottom where it lies (with at least two left)
-                if (Method == FishingMethod.Bottom && Profile.BaitCount(Profile.Bait) >= 2)
+                if (Method == FishingMethod.Bottom && Profile.Mode is RigMode.None or RigMode.Feeder && Profile.BaitCount(Profile.Bait) >= 2)
                 {
                     Profile.UseBait();
                     Groundbait.Feed(p.x, p.z);
@@ -2638,7 +2665,7 @@ namespace FishingSim.Game
             float depth = World.Lake.DepthAt(at.x, at.z);
             var ctx = Context(depth);
             float attraction = BiteModel.Attraction(SpeciesHere, ctx);
-            float vis = LineShyness.Effective(LineItem?.Visibility ?? 1f, Clarity, Day.Light);
+            float vis = LineShyness.Effective(EndVisibility, Clarity, Day.Light);
             float season = Bait != null
                 ? BaitSeason.Pace((int)Bait.Kind, WaterTemperature.AtDepth(WaterTemp, depth * (BaitLayerAt(depth) ?? 1f)))
                 : 1f;
@@ -2668,7 +2695,7 @@ namespace FishingSim.Game
             }
             float oldAttraction = rarity > 0f ? sum / rarity : 1f;
             float attraction = BiteModel.Attraction(SpeciesHere, ctx);
-            float vis = LineShyness.Effective(LineItem?.Visibility ?? 1f, Clarity, Day.Light);
+            float vis = LineShyness.Effective(EndVisibility, Clarity, Day.Light);
             float old = 8f * 0.6f * vis / Mathf.Clamp(oldAttraction, 0.2f, 2f) / (1f + BiteBonus());
             float now = MeanWait(FishingMethod.Spinning, attraction, vis, at);
             Method = keepMethod;
@@ -2700,6 +2727,14 @@ namespace FishingSim.Game
         }
 
         /// <summary>Whether the rod, reel and line are all there (the smoke test stops fishing when one was lost).</summary>
+        internal float SmokeTipGap()
+        {
+            if (_modelGuides.Count == 0 || _modelGuides[^1].name != "RodTip" || _line.Count<2) return -1;
+            var tip = _modelGuides[^1].position;
+            var start = _line.WarpedPoint(0,Matrix4x4.identity,Vector3.zero,true);
+            return Mathf.Max(InRodGuideMissMm(null,true),Vector3.Distance(start,tip)*1000f);
+        }
+
         public bool SmokeTackleReady => Reel != null && LineItem != null && Rod != null;
 
         internal bool SmokeLineMatchesSpool =>
@@ -2721,7 +2756,7 @@ namespace FishingSim.Game
             var ctx = Context(DepthHere);
             float attraction = BiteModel.Attraction(SpeciesHere, ctx);
             // LineShyness: in clear water and good light the fish see the line better
-            float vis = LineShyness.Effective(LineItem?.Visibility ?? 1f, Clarity, Day.Light);
+            float vis = LineShyness.Effective(EndVisibility, Clarity, Day.Light);
             // uniform between half and one and a half times the mean wait (as WaitSeconds' 4..12 s round 8 s)
             _biteTimer = MeanWait(Method, attraction, vis, _bobber.position) * _rng.Range(0.5f, 1.5f);
         }
@@ -2801,7 +2836,7 @@ namespace FishingSim.Game
                 // out at the bank, at the angler, or wound up to the tip: the end tackle hanging under it is lifted out
                 // (the user's play test of 0.22: the float came in under the tip, 2-3 m out over the water, and stayed
                 // there while the reel turned on, the line standing at 5.7 m)
-                bool underTip = _tip != null && Flat(_tip.position - p).magnitude < 0.8f;
+                bool underTip = _tip != null && Flat(LineExit - p).magnitude < 0.8f;
                 if (toAngler.magnitude < 2.2f || underTip || World.Lake.HeightAt(p.x, p.z) > -0.08f)
                 {
                     Said?.Invoke("Zestaw wyjęty z wody.");
@@ -2815,7 +2850,7 @@ namespace FishingSim.Game
                 {
                     // the wound metres shorten the line from the tip; the end tackle comes in along the water by as much
                     // as keeps it on that shorter line (a little more than the metres: the line slants down from the tip)
-                    var tip = _tip.position;
+                    var tip = LineExit;
                     float drop = Mathf.Abs(p.y - tip.y);
                     float along = Mathf.Max(TipDistance() - pull, drop + 0.01f);
                     float flatNow = Flat(p - tip).magnitude;
@@ -2837,7 +2872,7 @@ namespace FishingSim.Game
             float y = Method switch
             {
                 FishingMethod.Float => surface - 0.01f - _dip * 0.21f,
-                FishingMethod.Spinning => Lure != null ? Mathf.Max(surface - Lure.Depth, -DepthHere + 0.03f) : Mathf.Max(surface - 0.5f, -DepthHere + 0.1f),
+                FishingMethod.Spinning => Lure != null ? Mathf.Max(surface - Lure.Depth, -DepthHere + (Profile.Mode == RigMode.DropShot ? Mathf.Min(.35f,DepthHere*.8f) : .03f)) : Mathf.Max(surface - 0.5f, -DepthHere + 0.1f),
                 _ => -DepthHere + 0.05f,
             };
             // a running bite slides the float away across the water before it goes under
@@ -2856,13 +2891,13 @@ namespace FishingSim.Game
             if (tipDistance > _lineLength)
             {
                 float excess = tipDistance - _lineLength;
-                var toTip = _tip != null ? Flat(_tip.position - _bobber.position) : Vector3.zero;
+                var toTip = _tip != null ? Flat(LineExit - _bobber.position) : Vector3.zero;
                 // (only while no fish is at it: a nibbling or biting fish takes line as before; drawing the float back
                 // from under a fish made the strike's line short of the fish and the hook opened, view3 r67)
                 if (_bailOpen < 0.5f && State == RodState.Waiting && toTip.sqrMagnitude > 1e-4f)
                 {
                     // in along the water by as much as puts it back on the line's length from the tip
-                    float drop = Mathf.Abs(_bobber.position.y - _tip!.position.y);
+                    float drop = Mathf.Abs(_bobber.position.y - LineExit.y);
                     float flatNow = toTip.magnitude, flatNew = Mathf.Sqrt(Mathf.Max(_lineLength * _lineLength - drop * drop, 0f));
                     var at = _bobber.position + toTip / flatNow * Mathf.Clamp(flatNow - flatNew, 0f, flatNow);
                     _bobber.position = at;
@@ -3138,7 +3173,7 @@ namespace FishingSim.Game
                 // the leap: nose up out of the water, curled, shaking its head at the top, tipping over and falling
                 // back on its side or nose first (Leap)
                 var leap = _leap.At(_jumpTime, swim);
-                float shakeYaw = _fishPose != null ? _fishPose.Leap(dt, leap.Curl, leap.Shake, _tip.position) : 0f;
+                float shakeYaw = _fishPose != null ? _fishPose.Leap(dt, leap.Curl, leap.Shake, LineExit) : 0f;
                 _fish.position = new Vector3(pos.x, surface + leap.Y, pos.z);
                 _fish.rotation = Quaternion.Euler(-leap.Pitch, fight.Heading * Mathf.Rad2Deg + shakeYaw, leap.Roll);
             }
@@ -3146,7 +3181,7 @@ namespace FishingSim.Game
             {
                 _fish.position = new Vector3(pos.x, surface + swim, pos.z);
                 _fish.rotation = Quaternion.Euler(0f, fight.Heading * Mathf.Rad2Deg, Mathf.Sin(Time.time * 9f) * 8f);
-                _fishPose?.Swim(dt, fight.Motion.Length(), fight.Stamina, fight.Bursting, _tip.position);
+                _fishPose?.Swim(dt, fight.Motion.Length(), fight.Stamina, fight.Bursting, LineExit);
             }
             if (Method != FishingMethod.Float)
                 _bobber.position = Vector3.Lerp(_bobber.position, new Vector3(pos.x, surface, pos.z) + (_origin - pos).normalized * 0.4f, 1f - Mathf.Exp(-dt * 10f));
@@ -3374,6 +3409,7 @@ namespace FishingSim.Game
             var line = LineItem;
             var hook = Hook;
             float lineHold = line != null ? LineWear.Strength(line.Strength, Profile.WearOf(Profile.Line)) : 1f;
+            if (_leader != null) lineHold = Mathf.Min(lineHold, _leader.Strength);
             float hookHold = SpinRod ? float.MaxValue : hook != null ? HookQuality.Strength(hook.Strength, Profile.BentOf(Profile.Hook)) : 1f;
             EffectiveLimit = Mathf.Min(lineHold, Mathf.Min(rod?.MaxLoad ?? 1f, hookHold));
             LineLimit = Mathf.Min(lineHold, hookHold);
@@ -3397,6 +3433,8 @@ namespace FishingSim.Game
             Cue?.Invoke(Core.Audio.OneShot.LineSnap, 1f);
             float line = LineItem != null ? LineWear.Strength(LineItem.Strength, Profile.WearOf(Profile.Line)) : 0f;
             float rod = Rod?.MaxLoad ?? 0f;
+            bool leaderFirst = _leader != null && _leader.Strength < line;
+            if (leaderFirst) line = _leader!.Strength;
             float hook = SpinRod ? float.MaxValue : Hook != null ? HookQuality.Strength(Hook.Strength, Profile.BentOf(Profile.Hook)) : 0f;
             if (rod <= line && rod <= hook)
             {
@@ -3412,7 +3450,17 @@ namespace FishingSim.Game
             }
             else
             {
-                Said?.Invoke(SpinRod ? "Żyłka pękła! Ryba uciekła." : "Żyłka pękła! Haczyk z przynętą został w rybie.");
+                if (leaderFirst)
+                {
+                    Said?.Invoke("Przypon pękł! Ryba uciekła.");
+                    if (!Profile.EquipmentTrial)
+                    {
+                        Profile.Destroy(Profile.Leader);
+                        Profile.Leader = "";
+                        _leader = null;
+                    }
+                }
+                else Said?.Invoke(SpinRod ? "Żyłka pękła! Ryba uciekła." : "Żyłka pękła! Haczyk z przynętą został w rybie.");
                 if (!SpinRod) Profile.Destroy(Profile.Hook);
             }
             Profile.UseBait();
@@ -3475,10 +3523,15 @@ namespace FishingSim.Game
             Lure = null;
             _tilt = 0f;
             _run = 0f;
-            if (State != RodState.Landed || Species == null)
-                Set(RodState.Idle);
-            else
-                Set(RodState.Idle);
+            Fight = null;
+            Species = null;
+            Weight = 0f;
+            _lineLength = 0f;
+            _ropeLive = false;
+            if (_fish != null) _fish.gameObject.SetActive(false);
+            if (_lure != null) _lure.SetActive(false);
+            _floatRig.Hide();
+            Set(RodState.Idle);
         }
 
         // ------------------------------------------------------------------ rod, line
@@ -3613,7 +3666,7 @@ namespace FishingSim.Game
             // the spool empties as the line goes out and fills as it is wound back
             float capacity = Mathf.Max(SpoolCapacityNow, 10f);
             bool outside = State is not (RodState.Idle or RodState.Charging or RodState.Landed);
-            SetSpoolFill(1f - (outside ? Mathf.Min(Fight?.LineOut ?? _lineLength, capacity) : 0f) / capacity);
+            SetSpoolFill(1f - (outside ? Mathf.Min(UsedLine, capacity) : 0f) / capacity);
             // the drag pays out line: the spool turns at the line's speed over its radius and the ratchet clicks with it
             float payOut = State == RodState.Fight && Fight != null ? Fight.PayOut : 0f;
             float radius = Mathf.Max(SpoolRadiusNow, 0.005f);
@@ -3643,7 +3696,7 @@ namespace FishingSim.Game
                     _fishSwim.Wetness = 0.18f + 0.82f * Mathf.Exp(-(_stateTime + SmokeAirSeconds) / 50f);
                 // the fish out of the water: still for a moment, then a burst of flapping, again and again
                 bool flapping = Mathf.Sin(_stateTime * 1.4f + 0.6f) > 0.45f;
-                _fishPose?.Swim(dt, flapping ? 3f : 0.1f, flapping ? 1f : 0.2f, flapping, _tip.position);
+                _fishPose?.Swim(dt, flapping ? 3f : 0.1f, flapping ? 1f : 0.2f, flapping, LineExit);
             }
             if (State is RodState.Idle or RodState.Charging)
             {

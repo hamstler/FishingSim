@@ -2619,8 +2619,9 @@ namespace FishingSim.Game
             GUI.color = previous;
         }
 
-        private void OpenInventory()
+        internal void OpenInventory()
         {
+            _assemblyRod = null;
             _rigDraft[0] = _rod.RodItem;
             _rigDraft[1] = _rod.ReelItem;
             _rigDraft[2] = _rod.LineInUse;
@@ -2826,7 +2827,7 @@ namespace FishingSim.Game
         private static TackleItem? SlotItem(Profile.QuickGear slot) => slot.Part switch
         {
             1 => Tackle.Reel(slot.Reel), 2 => Tackle.Line(slot.Line), 3 => Tackle.Hook(slot.Hook),
-            4 => Tackle.Bait(slot.Bait), _ => Tackle.Rod(slot.Rod)
+            4 => Tackle.Bait(slot.Bait), 5 => Tackle.Leader(slot.Leader), _ => Tackle.Rod(slot.Rod)
         };
 
         internal bool BindSlot(int index, Profile.QuickGear? gear)
@@ -2855,20 +2856,22 @@ namespace FishingSim.Game
             }
             if (_rod.State != RodState.Idle || _rod.FullRack) { Say("Najpierw zwiń zestaw."); return; }
             if (SlotItem(gear) is not { } item || !HasInventoryItem(item)) { Say("Brak sprzętu w ekwipunku."); return; }
+            if (gear.Part == 0 && item is RodData selected)
+            {
+                if (!_profile.Assemblies.TryGetValue(gear.Rod,out var saved))
+                {
+                    OpenInventory();
+                    BeginAssembly(selected);
+                    return;
+                }
+                gear = saved;
+            }
             if (gear.Part >= 0) { Equip(item); return; }
-            if (!_profile.Owned.Contains(gear.Line) || !_profile.Owned.Contains(gear.Reel)
+            if ((gear.Leader.Length > 0 && gear.Leader != "brak" && !_profile.Owned.Contains(gear.Leader)) || !_profile.Owned.Contains(gear.Line) || !_profile.Owned.Contains(gear.Reel)
                 || (item is RodData { Kind: not RodKind.Spinning } && !_profile.Owned.Contains(gear.Hook))
                 || Tackle.Bait(gear.Bait) is not { } bait || !HasInventoryItem(bait))
             { Say("Uzupełnij zestaw w ekwipunku."); return; }
-            _rod.Reset();
-            _profile.Rod = gear.Rod;
-            _profile.Reel = gear.Reel;
-            _profile.Line = gear.Line;
-            if (gear.Hook.Length > 0) _profile.Hook = gear.Hook;
-            _profile.Bait = gear.Bait;
-            _rod.ApplyTackle();
-            _rod.HoldEquipped();
-            FrameRod();
+            WearKit(gear);
             Say(item.DisplayName);
         }
 
@@ -2925,9 +2928,14 @@ namespace FishingSim.Game
                 var e = Event.current;
                 if (!edit || e.type != EventType.MouseDown || !cell.Contains(e.mousePosition)) continue;
                 if (e.button == 1) BindSlot(i,null);
-                else if (e.button == 0 && !_singleSlot && ready)
-                    BindSlot(i, new Profile.QuickGear { Rod = _rigDraft[0]!.ItemId, Reel = _rigDraft[1]!.ItemId,
-                        Line = _rigDraft[2]!.ItemId, Hook = _rigDraft[3]?.ItemId ?? "", Bait = _rigDraft[4]!.ItemId });
+                else if (e.button == 0 && !_singleSlot)
+                {
+                    if (_inventoryInspect is RodData pick && _profile.Assemblies.TryGetValue(pick.ItemId,out var kit))
+                        BindSlot(i,kit);
+                    else if (_inventoryInspect is RodData unbuilt && unbuilt.ItemId != _profile.Rod)
+                        BeginAssembly(unbuilt);
+                    else if (ready) BindSlot(i,CurrentGear());
+                }
                 else if (e.button == 0 && _singleSlot && _inventoryInspect is { } part && HasInventoryItem(part))
                 {
                     var g = new Profile.QuickGear();
@@ -2937,6 +2945,7 @@ namespace FishingSim.Game
                         case ReelData: g.Part = 1; g.Reel = part.ItemId; break;
                         case LineData: g.Part = 2; g.Line = part.ItemId; break;
                         case HookData: g.Part = 3; g.Hook = part.ItemId; break;
+                        case LeaderData: g.Part = 5; g.Leader = part.ItemId; break;
                         case BaitData: g.Part = 4; g.Bait = part.ItemId; break;
                     }
                     if (g.Part >= 0) BindSlot(i,g);
@@ -2948,6 +2957,7 @@ namespace FishingSim.Game
         private void DrawInventory(float w, float h)
         {
             InventoryArt();
+            if (_assemblyRod is { } editing) { DrawAssembly(w,h,editing); return; }
             GUI.DrawTexture(new Rect(0, 0, w, h), _dim!);
             float gap = S(9), y = S(106), bottom = h - S(86), height = bottom - y;
             float inner = w - gap * 5f;
@@ -3009,19 +3019,11 @@ namespace FishingSim.Game
                 && _rigDraft[4] is BaitData baitForRig && HasInventoryItem(baitForRig)
                 && Core.Methods.Method.Fits(blank.Kind, baitForRig.Kind);
             bool parked = _rigDraft[0] is RodData chosen && _rod.FindRest(chosen.ItemId) >= 0;
-            GUI.enabled = ready && idle && !parked && !_rod.FullRack;
+            GUI.enabled = idle && !parked && _rigDraft[0] != null;
             _inventoryAction!.font = _fontBold;
             _inventoryAction.fontSize = _button!.fontSize;
-            if (GUI.Button(new Rect(rig.x + pad, bottom - S(50), rig.width - pad * 2f, S(38)), parked ? "Na podpórce" : _rod.FullRack ? "Trzy wędki w wodzie" : "Zmontuj i załóż", _inventoryAction))
-            {
-                foreach (var item in _rigDraft)
-                    if (item != null && !(draftSpin && item is HookData)) SetEquippedItem(item);
-                _rod.HoldEquipped();
-                _rod.RememberRod();
-                ClosePanel();
-                FrameRod();
-                Say("Zestaw zmontowany.");
-            }
+            if (GUI.Button(new Rect(rig.x + pad, bottom - S(50), rig.width - pad * 2f, S(38)),
+                parked ? "Na podpórce" : "Złóż zestaw", _inventoryAction) && _rigDraft[0] is RodData current) BeginAssembly(current);
             GUI.enabled = true;
 
             float tabWidth = (grid.width - pad * 2f) / (ShopTabs.Length + 1);
@@ -3051,7 +3053,7 @@ namespace FishingSim.Game
                 _scroll = Vector2.zero;
             }
             IEnumerable<TackleItem> items = Tackle.Rods.Cast<TackleItem>().Concat(Tackle.Reels).Concat(Tackle.Lines)
-                .Concat(Tackle.Hooks).Concat(Tackle.Baits).Concat(Tackle.Accessories).Where(HasInventoryItem);
+                .Concat(Tackle.Hooks).Concat(Tackle.Baits).Concat(Tackle.Accessories).Concat(Tackle.Leaders.Where(l => l.ItemId != "brak")).Where(HasInventoryItem);
             string term = _inventoryQuery.Trim();
             items = items.Where(item => (_inventoryTab < 0 || EquipmentCategory(item) == _inventoryTab) &&
                 (term.Length == 0 || item.DisplayName.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0));
@@ -3080,10 +3082,16 @@ namespace FishingSim.Game
                 if (tile.yMax < _scroll.y || tile.y > _scroll.y + view.height)
                     continue;
                 var item = owned[i];
+                bool hotRod = item is RodData && hoverInView && tile.Contains(Event.current.mousePosition);
                 bool active = _inventoryInspect?.ItemId == item.ItemId
                     || _inventoryInspect != null && RodSeries(item) is { } tileSeries && RodSeries(_inventoryInspect) == tileSeries;
+                bool startRig = hotRod && Event.current.mousePosition.y > tile.yMax-S(27);
                 if (GUI.Button(tile, new GUIContent("", item.DisplayName), active ? _inventorySelected : _inventoryCard))
+                {
                     _inventoryInspect = item;
+                    if (startRig && item is RodData hot && idle && _rod.FindRest(hot.ItemId) < 0)
+                        BeginAssembly(hot);
+                }
                 if (Event.current.type == EventType.Repaint && hoverInView && tile.Contains(Event.current.mousePosition))
                     _inventoryHover = item.DisplayName;
                 float icon = tile.height - S(8);
@@ -3095,6 +3103,8 @@ namespace FishingSim.Game
                     GUI.Label(new Rect(iconX + icon + S(10), tile.y + S(9), tile.width - icon - S(64), tile.height),
                         count > 1 ? $"{SeriesTitle(item)} · {SeriesCount(item, count)}" : item.DisplayName, _text);
                 }
+                if (hotRod && idle && _rod.FindRest(item.ItemId) < 0)
+                    GUI.Box(new Rect(tile.x,tile.yMax-S(27),tile.width,S(27)),_inventoryList ? "Złóż zestaw" : "Złóż",_inventoryAction);
                 if (item is BaitData { Reusable: false })
                     GUI.Label(new Rect(tile.xMax - S(34), tile.yMax - S(21), S(32), S(19)), $"{_profile.BaitCount(item.ItemId)}", _small);
             }
@@ -3130,22 +3140,12 @@ namespace FishingSim.Game
                     detailsAt += S(44);
                 }
                 DrawItemDetails(new Rect(name.x, detailsAt, name.width, bottom - S(104) - detailsAt), selectedItem);
-                if (category < _rigDraft.Length)
+                if (selectedItem is RodData selectedRod)
                 {
-                    bool inDraft = _rigDraft[category]?.ItemId == selectedItem.ItemId;
-                    bool fits = CanMount(_rigDraft[0] as RodData, selectedItem);
-                    GUI.enabled = fits && !inDraft;
+                    bool resting = _rod.FindRest(selectedRod.ItemId) >= 0;
+                    GUI.enabled = idle && !resting;
                     if (GUI.Button(new Rect(detail.x + pad, bottom - S(50), detail.width - pad * 2f, S(38)),
-                        !fits ? "Nie pasuje do wędki" : inDraft ? "W zestawie" : "Dodaj do zestawu", _inventoryAction))
-                    {
-                        _rigDraft[category] = selectedItem;
-                        if (selectedItem is RodData next)
-                        {
-                            if (next.Kind == RodKind.Spinning) _rigDraft[3] = null;
-                            else _rigDraft[3] ??= Tackle.Hook(_profile.Hook);
-                            if (_rigDraft[4] is BaitData old && !CanMount(next, old)) _rigDraft[4] = null;
-                        }
-                    }
+                        resting ? "Na podpórce" : "Złóż zestaw", _inventoryAction)) BeginAssembly(selectedRod);
                     GUI.enabled = true;
                 }
                 int resale = inDraftAny(selectedItem) || _rod.OnRest(selectedItem.ItemId) ? 0 : _profile.ResaleValue(selectedItem);
@@ -3221,7 +3221,7 @@ namespace FishingSim.Game
                 2 => Tackle.Lines,
                 3 => Tackle.Hooks,
                 4 => Tackle.Baits,
-                _ => Tackle.Accessories,
+                _ => Tackle.Accessories.Cast<TackleItem>().Concat(Tackle.Leaders.Where(l => l.ItemId != "brak")),
             };
             // the catalogue is long (81 rods, 87 reels): a search, a filter by kind or size and the order by level and price
             var filters = _shopTab switch
@@ -3558,77 +3558,59 @@ namespace FishingSim.Game
             GUI.enabled = _atShop && idle && !locked && (!owned || consumable || renew) && _profile.Money >= item.Price;
             if (GUI.Button(buy, purchase, _accentButton))
             {
-                _profile.Spend(item.Price);
-                if (renew)
-                    _profile.RenewHook(id);
-                else if (consumable)
-                    _profile.Baits[id] = _profile.BaitCount(id) + bait!.PackSize;
-                else
-                {
-                    _profile.Owned.Add(id);
-                    if (bait != null)
-                        _profile.Baits[id] = 1;
-                    if (item is not AccessoryData)
-                        Equip(item);
-                }
+                StorePurchase(item,renew);
+                Say("Zakup w ekwipunku. Wybierz wędkę i kliknij Złóż zestaw.");
                 _sound.Play(Core.Audio.OneShot.Coins);
                 _profile.Save();
             }
-            if (item is not AccessoryData)
+            if (item is RodData blank)
             {
-                GUI.enabled = idle && owned && !equipped && CanMount(_rod.RodItem, item);
-                if (GUI.Button(new Rect(buy.x, buy.yMax + S(8), buy.width, buy.height),
-                    equipped ? "W użyciu" : consumable ? $"Załóż · {_profile.BaitCount(id)} szt." : "Załóż", _button))
+                GUI.enabled = idle && owned && _rod.FindRest(id) < 0;
+                if (GUI.Button(new Rect(buy.x, buy.yMax+S(8),buy.width,buy.height),"Złóż zestaw",_button))
                 {
-                    if (bait is { Reusable: true } && !_profile.Baits.ContainsKey(id))
-                        _profile.Baits[id] = 1;
-                    Equip(item);
-                    _profile.Save();
+                    OpenInventory();
+                    BeginAssembly(blank);
                 }
             }
             GUI.enabled = true;
         }
 
-        private static bool CanMount(RodData? blank, TackleItem item) => blank == null || item switch
+        internal void StorePurchase(TackleItem item, bool renew)
         {
-            HookData => blank.Kind != RodKind.Spinning,
-            BaitData bait => Core.Methods.Method.Fits(blank.Kind, bait.Kind),
-            _ => true
-        };
+            string id = item.ItemId;
+            var bait = item as BaitData;
+            bool consumable = bait is { Reusable:false };
+            _profile.Spend(item.Price);
+            if (renew)
+                _profile.RenewHook(id);
+            else if (consumable)
+                _profile.Baits[id] = _profile.BaitCount(id) + bait!.PackSize;
+            else
+            {
+                _profile.Owned.Add(id);
+                if (bait != null)
+                    _profile.Baits[id] = 1;
+            }
+        }
 
         private void Equip(TackleItem item)
         {
-            if (_rod.FullRack || item is RodData && _rod.FindRest(item.ItemId) >= 0 || _rod.HandsEmpty && item is not RodData)
-            {
-                Say("Sprzęt w ekwipunku. Wybierz wolną wędkę.");
-                return;
-            }
-            if (!CanMount(_rod.RodItem, item))
-            {
-                Say("Element w ekwipunku. Załóż odpowiednią wędkę.");
-                return;
-            }
-            SetEquippedItem(item);
-            _rod.HoldEquipped();
-            _rod.RememberRod();
-            _rod.ApplyTackle();
-            FrameRod();   // a longer or shorter rod: its tip back on the line of sight
-        }
-
-        private void SetEquippedItem(TackleItem item)
-        {
+            if (item is ReelData && !ReelAvailable(item.ItemId)) return;
+            if (_rod.HandsEmpty || _rod.RodItem is not { } rod || !Core.Methods.Method.Accepts(rod.Kind,_profile.Mode,item))
+            { Say("Wybierz wędkę i zgodną metodę w ekwipunku."); return; }
             switch (item)
             {
-                case RodData blank:
-                    _profile.Rod = item.ItemId;
-                    if (Tackle.Bait(_profile.Bait) is { } old && !CanMount(blank, old))
-                        _profile.Bait = Tackle.Baits.FirstOrDefault(b => CanMount(blank, b) && HasInventoryItem(b))?.ItemId ?? "";
-                    break;
                 case ReelData: _profile.Reel = item.ItemId; break;
                 case LineData: _profile.Line = item.ItemId; break;
                 case HookData: _profile.Hook = item.ItemId; break;
                 case BaitData: _profile.Bait = item.ItemId; break;
+                case LeaderData: _profile.Leader = item.ItemId; break;
+                default: return;
             }
+            _rod.ApplyTackle();
+            _profile.Assemblies[_profile.Rod] = CurrentGear();
+            _rod.RememberRod();
+            FrameRod();
         }
 
         private static string Stats(TackleItem item) => item switch
@@ -3639,6 +3621,7 @@ namespace FishingSim.Game
             HookData k => $"{k.DisplayName} · jakość {k.Stars}/5 · wytrzymałość {k.Strength:0.0} kg (rozgina się od "
                 + $"{Core.Methods.HookQuality.YieldLoad(k.Strength, k.Stars):0.0}) · trwałość "
                 + $"{Core.Methods.HookQuality.Durability(k.Stars)} · drut {k.WireMm:0.00} mm · {k.WeightG:0.00#} g",
+            LeaderData l => l.ItemId == "brak" ? "Żyłka bezpośrednio do zestawu" : $"{l.Strength:0.##} kg  ·  widoczność {l.Visibility:0.##}",
             AccessoryData a => a.Description.Length > 90 ? a.Description.Substring(0, 90) + "…" : a.Description,
             BaitData b => b.Reusable ? $"przynęta sztuczna · {b.SizeCm:0.#} cm · {b.WeightG:0.#} g" : $"{BaitKindName(b.Kind)} · paczka {b.PackSize} szt.",
             _ => "",

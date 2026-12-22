@@ -8,6 +8,9 @@ namespace FishingSim.Core.Methods;
 /// <summary>How the bait is fished: under a float, as a lure drawn through the water, or lying on the bottom.</summary>
 public enum FishingMethod { Float, Spinning, Bottom }
 
+// None preserves existing saves made before manual assembly.
+public enum RigMode { None, Fixed, Slider, Ledger, Feeder, Hair, Metal, Wobbler, Jig, DropShot, Fly }
+
 /// <summary>The kinds of lure (the bait's AffinityAs family): each runs, sinks and wants to be led its own way.</summary>
 public enum LureFamily { Spinner, Spoon, Wobbler, Softbait, Fly }
 
@@ -20,6 +23,36 @@ public enum SnagResult { Stuck, Freed, Broke }
 /// <summary>Picks the method from the tackle and names things for the HUD.</summary>
 public static class Method
 {
+    public static bool Supports(RodKind rod, RigMode mode) => rod switch
+    {
+        RodKind.Float => mode is RigMode.Fixed or RigMode.Slider,
+        RodKind.Bottom => mode is RigMode.Ledger or RigMode.Feeder,
+        RodKind.Carp => mode is RigMode.Ledger or RigMode.Hair,
+        RodKind.Spinning => mode is RigMode.Metal or RigMode.Wobbler or RigMode.Jig or RigMode.DropShot or RigMode.Fly,
+        _ => false
+    };
+
+    public static bool Accepts(RodKind rod, RigMode mode, TackleItem part)
+    {
+        if (mode != RigMode.None && !Supports(rod,mode)) return false;
+        if (part is LeaderData leader)
+            return mode != RigMode.DropShot || leader.Visibility > 0f;
+        if (part is HookData hook)
+            return rod != RodKind.Spinning && hook.Pattern != "worm_offset"
+                && (mode != RigMode.Hair || hook.Pattern is "wide_gape" or "curved_shank" or "chinu" or "iseama");
+        if (part is not BaitData bait) return part is ReelData or LineData;
+        if (!Fits(rod,bait.Kind)) return false;
+        return mode switch
+        {
+            RigMode.Metal => bait.AffinityAs is "spinner" or "spoon",
+            RigMode.Wobbler => bait.AffinityAs == "wobbler",
+            RigMode.Jig or RigMode.DropShot => bait.AffinityAs == "softbait",
+            RigMode.Fly => bait.AffinityAs == "fly",
+            RigMode.Hair => bait.Kind == BaitKind.Carp || bait.AffinityAs is "corn" or "boilie" || bait.ItemId == "corn",
+            _ => true
+        };
+    }
+
     /// <summary>The blank determines the method. A lure carries its own hooks.</summary>
     public static FishingMethod For(RodKind rod, BaitKind bait) =>
         rod == RodKind.Spinning ? FishingMethod.Spinning

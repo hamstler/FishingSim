@@ -16,9 +16,19 @@ namespace FishingSim.Game
             if (_rests != null)
                 foreach (var r in _rests)
                     if (r is { _occupied:true } && (id == r.Profile.Rod || id == r.Profile.Reel ||
-                        id == r.Profile.Line || id == r.Hook?.ItemId || id == r.Profile.Bait)) return true;
+                        id == r.Profile.Leader || id == r.Profile.Line || id == r.Hook?.ItemId || id == r.Profile.Bait)) return true;
             return false;
         }
+        // Owned is a set: one reel ID represents a single physical reel.
+        // Presets may share it. A deployed rig exclusively reserves it until pickup.
+        internal int ReelRest(string id)
+        {
+            if (_rests != null && !string.IsNullOrEmpty(id))
+                for (int i = 0; i < _rests.Length; i++)
+                    if (_rests[i] is { _occupied:true } r && r.Profile.Reel == id) return i;
+            return -1;
+        }
+
         internal int FindRest(string id)
         {
             if (_rests != null && id.Length != 0)
@@ -29,7 +39,7 @@ namespace FishingSim.Game
         internal bool FullRack => _rests?[0] is { _occupied:true } && _rests[1] is { _occupied:true } && _rests[2] is { _occupied:true };
         internal void HoldEquipped()
         {
-            if (FindRest(Profile.Rod) >= 0 || FullRack) return;
+            if (FindRest(Profile.Rod) >= 0 || ReelRest(Profile.Reel) >= 0 || FullRack) return;
             _handsEmpty = false;
             ShowRod(true);
             _mouseArmed = false;
@@ -47,7 +57,7 @@ namespace FishingSim.Game
             if (index < 0) index = System.Array.IndexOf(Profile.Belt,null);
             if (index < 0) return;
             Profile.Belt[index] = new Profile.QuickGear { Rod = Profile.Rod, Reel = Profile.Reel,
-                Line = Profile.Line, Hook = SpinRod ? "" : Profile.Hook, Bait = Profile.Bait };
+                Mode = Profile.Mode, Leader = Profile.Leader, Line = Profile.Line, Hook = SpinRod ? "" : Profile.Hook, Bait = Profile.Bait };
         }
         private string PickKey(int i)
         {
@@ -95,6 +105,8 @@ namespace FishingSim.Game
         private void CopyRigFrom(Fishing src)
         {
             if (_hanging) ClearHanging();
+            Profile.Mode = src.Profile.Mode;
+            Profile.Leader = src.Profile.Leader;
             Profile.Rod = src.Profile.Rod;
             Profile.Reel = src.Profile.Reel;
             Profile.Line = src.Profile.Line;
@@ -141,7 +153,7 @@ namespace FishingSim.Game
 
         internal bool ParkRod()
         {
-            if (_handsEmpty || FindRest(Profile.Rod) >= 0 || State is not (RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
+            if (_handsEmpty || FindRest(Profile.Rod) >= 0 || ReelRest(Profile.Reel) >= 0 || State is not (RodState.Idle or RodState.Waiting or RodState.Nibble or RodState.Bite)
                 || Snagged || Rod == null) return false;
             _rests ??= new Fishing?[3];
             int i = 0;

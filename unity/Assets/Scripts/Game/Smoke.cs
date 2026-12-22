@@ -154,6 +154,7 @@ namespace FishingSim.Game
                         case "anglers": yield return ResetForPart(); yield return SessionAnglers(); break;
                         case "gear": yield return GearCheck(); break;
                         case "rests": yield return RestShots(); break;
+                        case "assembly": yield return AssemblyReview(); break;
                         case "gearcast": yield return GearCast(); break;
                         case "lures": yield return LureCheck(); break;
                         case "hud": yield return HudCheck(); _partFailed |= _hudFailed; break;

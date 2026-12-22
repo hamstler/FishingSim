@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using FishingSim.Data;
+using FishingSim.Core.Methods;
 using UnityEngine;
 
 namespace FishingSim.Game
@@ -204,6 +205,125 @@ namespace FishingSim.Game
         /// small spinning reel and a worm, a spinning rod with a spinner, a feeder rod with a feeder reel. Pictures from the
         /// angler's eyes and from behind (key C) once the end tackle lies in the water: gearcast_&lt;n&gt;_1p/_3p.
         /// </summary>
+        private IEnumerator AssemblyReview()
+        {
+            var root = FindAnyObjectByType<GameRoot>();
+            var p = Rod.Profile;
+            var saved = p.ForkForRod();
+            var owned = new HashSet<string>(p.Owned);
+            var belt = (Profile.QuickGear?[])p.Belt.Clone();
+            var savedBaits = new Dictionary<string,int>(p.Baits);
+            var savedKits = new Dictionary<string,Profile.QuickGear>(p.Assemblies);
+            var balance = p.Money;
+            bool ok = true;
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour=12f;
+            Day.Apply();
+            var start=Player.World.Lake.StartPoint;
+            Player.Place(start,180f);
+            Player.Look(180f,8f);
+            Rod.Reset();
+            GameRoot.HideHud=false;
+            IEnumerator Capture(string name)
+            {
+                for (int j=0;j<5;j++) yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(shot,name);
+                Destroy(shot);
+            }
+
+            var blank=Tackle.Rod("s_kinu_300")!;
+            const string reel="fr_r001_hokuto_szczyt_c2500s", line="g_zylka_040_przezroczysta", hook="h_ironwood_worm_2";
+            var spin=Tackle.Rod("s_esox_270")!;
+            var soft=Tackle.Baits.First(b=>b.AffinityAs=="softbait");
+            var wob=Tackle.Baits.First(b=>b.AffinityAs=="wobbler");
+            foreach (var item in new TackleItem[] { blank, spin, Tackle.Reel(reel)!, Tackle.Line(line)!, Tackle.Hook(hook)!,
+                Tackle.Leader("przypon_wlosie")!, soft,wob })
+                root.StorePurchase(item,false);
+            ok &= p.Rod==saved.Rod && p.Reel==saved.Reel && p.Line==saved.Line && p.Hook==saved.Hook && p.Bait==saved.Bait;
+            Debug.Log($"SMOKE assembly purchase unchanged {ok}, leaders {Tackle.Leaders.Count}");
+            root.OpenInventory();
+            yield return Capture("inventory_rods");
+            root.BeginAssembly(spin);
+            ok &= !root.SaveAssembly(false);
+            yield return Capture("methods_spin");
+            root.ChooseMethod(RigMode.DropShot);
+            ok &= !root.SaveAssembly(false) && root.PickPart(reel) && root.PickPart(line) && !root.PickPart("brak")
+                && root.PickPart("przypon_wlosie") && !root.PickPart(wob.ItemId) && !root.PickPart("worm");
+            yield return Capture("drop_parts");
+            ok &= root.PickPart(soft.ItemId) && root.SaveAssembly(false) && p.Rod==saved.Rod;
+            Debug.Log($"SMOKE assembly drop shot {ok}");
+            if (p.Assemblies.TryGetValue(spin.ItemId,out var drop))
+            {
+                root.SmokeHudPanel(0);
+                root.BindSlot(7,drop);
+                root.UseSlot(7);
+                Rod.SmokeNoBites=true;
+                Rod.SmokeCast(start+Player.transform.forward*18);
+                float maxError=0f, minDepth=float.PositiveInfinity, maxDepth=0f;
+                for (int j=0;j<90;j++)
+                {
+                    Rod.SmokeReel=j>=50;
+                    yield return new WaitForEndOfFrame();
+                    var pos=Rod.BobberPoint;
+                    float actual=Mathf.Clamp(Waves.HeightAt(pos.x,pos.z,Time.time)-pos.y,0f,Rod.DepthHere);
+                    minDepth=Mathf.Min(minDepth,actual);
+                    maxDepth=Mathf.Max(maxDepth,actual);
+                    maxError=Mathf.Max(maxError,Mathf.Abs(actual-Rod.SmokeLayerDepth));
+                }
+                Rod.SmokeReel=false;
+                ok &= p.Mode==RigMode.DropShot && maxError < .001f && maxDepth-minDepth>.01f;
+                Debug.Log($"SMOKE drop layer error {maxError*1000:F3} mm, depth {minDepth:F3}..{maxDepth:F3} m, mode {p.Mode}");
+                Rod.Reset();
+            }
+            root.OpenInventory();
+            root.BeginAssembly(blank);
+            yield return Capture("methods_carp");
+            root.ChooseMethod(RigMode.Ledger);
+            ok &= !root.SaveAssembly(false) && root.PickPart(reel) && root.PickPart(line);
+            yield return Capture("leader_choice");
+            ok &= root.PickPart("brak") && !root.PickPart(hook) && root.PickPart("hak5") && root.PickPart("worm");
+            yield return Capture("carp_parts");
+            bool built=root.SaveAssembly(true);
+            ok &= built && p.Rod==blank.ItemId && p.Assemblies.Count >= 2 && Rod.Missing()==null;
+            Debug.Log($"SMOKE assembly carp {ok} saved {built}, rod {p.Rod}, missing {Rod.Missing()}");
+            if (built)
+            {
+                Rod.SmokeNoBites=true;
+                for (int k=0;k<45;k++) yield return null;
+                yield return Capture("kinu_ready");
+                // Reproduce the reported combination as well as the new compatible one.
+                p.Hook=hook;
+                p.Mode=RigMode.None;
+                Rod.ApplyTackle();
+                Rod.SmokeCast(start+Player.transform.forward*18);
+                float worst=0;
+                for (int j=0;j<90;j++)
+                {
+                    Rod.SmokeLift=j<40;
+                    yield return new WaitForEndOfFrame();
+                    float miss=Rod.SmokeTipGap();
+                    worst=Mathf.Max(worst,miss);
+                    ok &= miss>=0 && miss<1f;
+                }
+                yield return Capture("kinu_line");
+                Debug.Log($"SMOKE assembly Kinu 90 frames max gap {worst:F4} mm, ok {ok}");
+            }
+            Rod.SmokeNoBites=false;
+            Rod.SmokeLift=false;
+            Rod.Reset();
+            p.Owned=owned;
+            p.Baits=savedBaits;
+            p.Assemblies=savedKits;
+            p.Belt=belt;
+            p.Money=balance;
+            p.Rod=saved.Rod; p.Reel=saved.Reel; p.Line=saved.Line; p.Hook=saved.Hook;
+            p.Bait=saved.Bait; p.Mode=saved.Mode; p.Leader=saved.Leader;
+            Rod.ApplyTackle();
+            _partFailed |= !ok;
+        }
+
         private IEnumerator GearCast()
         {
             var sets = new[]
@@ -218,6 +338,13 @@ namespace FishingSim.Game
             Day.Hour = 11f;
             Day.Apply();
             var profile = Rod.Profile;
+            // Each run must leave the starting rig available to the following tests.
+            var before = profile.ForkForRod();
+            var ownedBefore = new HashSet<string>(profile.Owned);
+            var baitsBefore = new Dictionary<string,int>(profile.Baits);
+            bool allowThird = Player.ThirdPersonAllowed;
+            profile.Mode = RigMode.None;
+            profile.Leader = "";
             profile.Money = 100000;
             int n = 0;
             foreach (var (rodId, reelId, baitId) in sets)
@@ -319,6 +446,12 @@ namespace FishingSim.Game
                 for (int i = 0; i < 40; i++)
                     yield return null;
                 yield return new WaitForEndOfFrame();
+                int extra=0;
+                foreach (var mesh in Rod.RodRoot!.GetComponentsInChildren<Renderer>())
+                    if (mesh.enabled && !mesh.forceRenderingOff) extra++;
+                float discrepancy = Mathf.Abs(Rod.SpoolCapacity-Rod.SpoolLeft-Rod.LineOut);
+                Debug.Log($"SMOKE camera {rodId}, FPP meshes visible in TPP {extra}, spool delta {discrepancy:F4} m");
+                _partFailed |= extra != 0 || discrepancy > .001f;
                 var third = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(third, $"gearcast_{n}_3p");
                 Destroy(third);
@@ -327,6 +460,18 @@ namespace FishingSim.Game
                 for (int i = 0; i < 10; i++)
                     yield return null;
             }
+            Player.ThirdPersonAllowed = allowThird;
+            profile.Money = before.Money;
+            profile.Owned = ownedBefore;
+            profile.Baits = baitsBefore;
+            profile.Rod = before.Rod;
+            profile.Reel = before.Reel;
+            profile.Hook = before.Hook;
+            profile.Line = before.Line;
+            profile.Bait = before.Bait;
+            profile.Mode = before.Mode;
+            profile.Leader = before.Leader;
+            Rod.ApplyTackle();
         }
 
         /// <summary>

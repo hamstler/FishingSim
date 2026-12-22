@@ -72,6 +72,10 @@ namespace FishingSim.Game
             var guides = new List<Transform>();
             for (int i = 0; i < 32 && ModelLibrary.Find(model, "LineGuidePoint" + i) is { } g; i++)
                 guides.Add(g);
+            // The ceramic tip-top has a separate marker on the last bending segment.
+            if (ModelLibrary.Find(model, "RodTip") is { } tip &&
+                (guides.Count == 0 || (tip.position - guides[^1].position).sqrMagnitude > 1e-10f))
+                guides.Add(tip);
             return guides;
         }
     }

@@ -29,17 +29,27 @@ namespace FishingSim.Game
             var root = FindAnyObjectByType<GameRoot>();
             var ids = new[] { rod, "s_bologna_400", "s_barbel_360" };
             int[] keys = { 0, 4, 8 };
+            string[] reels = { profile.Reel, "fr_r001_hokuto_szczyt_1000", "fr_r028_fjordline_strzala_4000" };
             var saved = (Profile.QuickGear?[])profile.Belt.Clone();
             var owned = new System.Collections.Generic.HashSet<string>(profile.Owned);
             for (int i = 0; i < 3; i++)
             {
                 profile.Owned.Add(ids[i]);
-                ok &= root.BindSlot(keys[i], new Profile.QuickGear { Rod=ids[i], Reel=profile.Reel, Line=profile.Line, Hook=hook, Bait=bait });
+                profile.Owned.Add(reels[i]);
+                if (i == 1)
+                {
+                    root.BindSlot(6,new Profile.QuickGear { Rod=ids[i], Reel=reels[0], Line=profile.Line, Hook=hook, Bait=bait });
+                    root.UseSlot(6);
+                    bool rejected = Rod.HandsEmpty && !Rod.RodVisible && Rod.ReelRest(reels[0]) == 0;
+                    ok &= rejected;
+                    Debug.Log($"SMOKE shared reel rejected {rejected}");
+                }
+                ok &= root.BindSlot(keys[i], new Profile.QuickGear { Rod=ids[i], Reel=reels[i], Line=profile.Line, Hook=hook, Bait=bait });
                 Controls.Simulate(Act.Pick1 + keys[i],true);
                 yield return null;
                 Controls.Simulate(Act.Pick1 + keys[i],false);
                 yield return null;
-                ok &= Rod.RodVisible && Rod.Profile.Rod == ids[i];
+                ok &= Rod.RodVisible && Rod.Profile.Rod == ids[i] && profile.Reel == reels[i];
                 Rod.SmokeNoBites = i != 1;
                 Rod.FloatDepth = .8f + i * .4f;
                 Rod.SmokeCast(start + ahead * (12+i) + Player.transform.right * ((i-1)*3));
@@ -86,6 +96,7 @@ namespace FishingSim.Game
                   && Mathf.Abs(Rod.FloatDepth - 1.2f) < .001f && Vector3.Distance(Rod.BobberPoint,start + ahead * 13f) < 3f;
             root.UseSlot(0);
             ok &= Rod.Profile.Rod == rod && Mathf.Abs(Rod.FloatDepth - .8f) < .001f && Rod.RestStatus(1) == "BRANIE!";
+            ok &= profile.Reel==reels[0] && Rod.ReelRest(reels[0]) < 0 && Rod.ReelRest(reels[1]) == 1;
             Debug.Log($"SMOKE rests transfer {ok}");
             Rod.ClearRests();
             profile.Belt = saved;
@@ -126,6 +137,9 @@ namespace FishingSim.Game
             Debug.Log($"SMOKE rests auto {Rod.State}, result {ok}");
             _partFailed |= !ok;
             Rod.Reset();
+            bool reset = Rod.Fight == null && Rod.LineOut == 0f && Rod.SpoolLeft == Rod.SpoolCapacity;
+            Debug.Log($"SMOKE post fight clean {reset}");
+            _partFailed |= !reset;
             profile.Rod = rod;
             profile.Hook = hook;
             profile.Bait = bait;
