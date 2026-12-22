@@ -307,6 +307,20 @@ namespace FishingSim.Game
                     worst=Mathf.Max(worst,miss);
                     ok &= miss>=0 && miss<1f;
                 }
+                Rod.SmokeLift=true;
+                yield return new WaitForSeconds(1.2f);
+                float first=float.PositiveInfinity, sixth=float.PositiveInfinity;
+                for (int j=0;j<60;j++)
+                {
+                    yield return new WaitForEndOfFrame();
+                    first=Mathf.Min(first,Rod.SmokeExitDrop(1));
+                    sixth=Mathf.Min(sixth,Rod.SmokeExitDrop(6));
+                }
+                ok &= first>0 && sixth>0;
+                Debug.Log($"SMOKE lifted line minimum drop 60 frames first {first*1000:F2} mm, sixth {sixth*1000:F2} mm");
+                yield return Capture("kinu_lift");
+                Rod.SmokeLift=false;
+                yield return new WaitForSeconds(1f);
                 yield return Capture("kinu_line");
                 Debug.Log($"SMOKE assembly Kinu 90 frames max gap {worst:F4} mm, ok {ok}");
             }

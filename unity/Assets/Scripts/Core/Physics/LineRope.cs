@@ -130,7 +130,7 @@ public sealed class LineRope
         for (int i = 1; i < Points - 1; i++)
         {
             var p = _p[i];
-            var v = (p - _prev[i]) / dt;
+            var v = (p - _prev[i]) / MathF.Max(_previousStep, 1e-6f);
             bool under = p.Y < WaterY - 0.005f;
             bool onSurface = !under && p.Y <= WaterY + 0.01f;
             if (under)
@@ -156,27 +156,15 @@ public sealed class LineRope
             _prev[i] = p;
             _p[i] = p + v * dt;
         }
+        _previousStep = dt;
         _p[0] = _prev[0] = tip;
         _p[Points - 1] = _prev[Points - 1] = end;
         // A line's own stiffness in the air: each point eased towards its neighbours' middle (a limp rope fell from the
         // tip straight down to the water and lay flat from there, a sharp V; Codex on 0.22.1). Easing only shortens, so
         // the rope constraints below keep the length; the points on the film and in the water are left alone.
-        float dirLen = TipDirection.Length();
-        var tipDir = dirLen > 1e-4f ? TipDirection * (1f / dirLen) : new Vector3(0f, 0f, 0f);
+        // A guide pins position only. The outgoing tangent is free under gravity and tension.
         for (int pass = 0; pass < AirStiffnessPasses; pass++)
         {
-            // the line leaves the tip ring along the blank before it bends down (it hung straight down from the tip at an
-            // acute angle to the rod)
-            if (dirLen > 1e-4f)
-                for (int i = 1; i <= TipCarry && i < Points - 1; i++)
-                    if (_p[i].Y > WaterY + 0.01f)
-                    {
-                        float w = TipStiffness * (1f - (i - 1f) / TipCarry);
-                        var target = tip + tipDir * (seg * i);
-                        var moved = _p[i].Lerp(target, w);
-                        _prev[i] += moved - _p[i];
-                        _p[i] = moved;
-                    }
             for (int i = 1; i < Points - 1; i++)
                 _smooth[i] = _p[i].Y > WaterY + 0.01f ? _p[i] + ((_p[i - 1] + _p[i + 1]) * 0.5f - _p[i]) * AirStiffness : _p[i];
             for (int i = 1; i < Points - 1; i++)
@@ -238,14 +226,9 @@ public sealed class LineRope
     /// third-person shot still showed the corner at one).</summary>
     public const int AirStiffnessPasses = 4;
 
-    /// <summary>The direction the tip ring points the line (the blank's last section; zero: none). The first TipCarry
-    /// points in the air are eased towards that line by up to TipStiffness a pass.</summary>
-    public Vector3 TipDirection { get; set; }
-    public const int TipCarry = 6;
-    public const float TipStiffness = 0.25f;
     private readonly Vector3[] _smooth = new Vector3[Points];
 
-    private float _lastLength;
+    private float _lastLength, _previousStep;
     private readonly float[] _arc = new float[Points];
     private readonly Vector3[] _tmp = new Vector3[Points];
     private readonly Vector3[] _tmpPrev = new Vector3[Points];

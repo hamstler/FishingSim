@@ -2727,6 +2727,9 @@ namespace FishingSim.Game
         }
 
         /// <summary>Whether the rod, reel and line are all there (the smoke test stops fishing when one was lost).</summary>
+        internal float SmokeExitDrop(int index) => _line.Count > index
+            ? _ropePts[0].y - _ropePts[index].y : float.NegativeInfinity;
+
         internal float SmokeTipGap()
         {
             if (_modelGuides.Count == 0 || _modelGuides[^1].name != "RodTip" || _line.Count<2) return -1;
@@ -3971,7 +3974,6 @@ namespace FishingSim.Game
                 ropeLength = Mathf.Lerp(ropeLength, Mathf.Min(ropeLength, dist * 1.006f), _drawTight);
             _rope.Length = ropeLength;
             _rope.Wind = C(new Vector3(0.8f, 0f, 0.6f) * (Day != null ? Day.Wind * 3f : 0.6f));
-            _rope.TipDirection = _tip != null ? C(_tip.up) : C(Vector3.zero);
             _rope.Step(dt, C(a), C(b));
             var pts = _rope.Positions;
             for (int i = 0; i < pts.Length; i++)
