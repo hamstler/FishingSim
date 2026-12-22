@@ -470,6 +470,23 @@ namespace FishingSim.Game
                 SaveFull(third, $"gearcast_{n}_3p");
                 Destroy(third);
                 Player.SetThirdPerson(false);
+                Rod.SmokeNoBites=true;
+                float initialSlack=Rod.Slack;
+                Rod.SmokeReel=true;
+                float deadline=Time.time+12f;
+                int tightFrames=0;
+                while (Time.time<deadline && Rod.State==RodState.Waiting && tightFrames<15)
+                {
+                    yield return new WaitForEndOfFrame();
+                    tightFrames=Rod.Slack<.001f && Rod.SmokeLineBow()<.05f ? tightFrames+1 : 0;
+                }
+                Debug.Log($"SMOKE takeup {rodId} slack {initialSlack:F3} -> {Rod.Slack:F5} m, bow {Rod.SmokeLineBow():F4} m, tight frames {tightFrames}");
+                _partFailed |= tightFrames<15;
+                var tightShot=ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(tightShot,$"tight_{n}");
+                Destroy(tightShot);
+                Rod.SmokeReel=false;
+                Rod.SmokeNoBites=false;
                 Rod.Reset();
                 for (int i = 0; i < 10; i++)
                     yield return null;

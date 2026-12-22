@@ -77,7 +77,7 @@ namespace FishingSim.Game
         /// <summary>A reel model's front drag knob, when it has one as its own part (the factory reels' DragKnob): turned by DragSetting.</summary>
         private Transform? _dragKnob;
 
-        private float _lineLength, _bailOpen, _drawTight, _bitePull, _crankAngle, _spoolFill = 1f, _section = SegmentLength, _buttY = ButtY;
+        private float _lineLength, _bailOpen, _bitePull, _crankAngle, _spoolFill = 1f, _section = SegmentLength, _buttY = ButtY;
         private readonly List<Transform> _guides = new();
         private readonly Vector3[] _ropePts = new Vector3[Core.Physics.LineRope.Points];
         private readonly Vector3[] _inRod = new Vector3[32];
@@ -2231,7 +2231,8 @@ namespace FishingSim.Game
         /// <summary>How far the rod goes up while RMB is held without a fish (degrees).</summary>
         private const float RaisedLift = 24f;
 
-        private float TipDistance() => _tip != null && _bobber != null ? Vector3.Distance(LineExit, _bobber.position) : 0f;
+        private Vector3 LineAnchor => Method == FishingMethod.Float ? _bobber.TransformPoint(Vector3.down * .07f) : _bobber.position;
+        private float TipDistance() => _tip != null && _bobber != null ? Vector3.Distance(LineExit, LineAnchor) : 0f;
 
         /// <summary>
         /// FishingRod.TakeUpSlack: reeling in <paramref name="amount"/> metres of line takes up the slack lying on the water
@@ -2241,9 +2242,9 @@ namespace FishingSim.Game
         private float TakeUpSlack(float amount)
         {
             float slack = _lineLength - TipDistance();
-            if (slack > 0.005f && amount > 0f)
+            if (slack > 0f && amount > 0f)
             {
-                float take = Mathf.Min(slack - 0.005f, amount);
+                float take = Mathf.Min(slack, amount);
                 _lineLength -= take;
                 amount -= take;
             }
@@ -2854,11 +2855,11 @@ namespace FishingSim.Game
                     // the wound metres shorten the line from the tip; the end tackle comes in along the water by as much
                     // as keeps it on that shorter line (a little more than the metres: the line slants down from the tip)
                     var tip = LineExit;
-                    float drop = Mathf.Abs(p.y - tip.y);
+                    float drop = Mathf.Abs(LineAnchor.y - tip.y);
                     float along = Mathf.Max(TipDistance() - pull, drop + 0.01f);
-                    float flatNow = Flat(p - tip).magnitude;
+                    float flatNow = Flat(LineAnchor - tip).magnitude;
                     float flatNew = Mathf.Sqrt(Mathf.Max(along * along - drop * drop, 0f));
-                    p += toAngler.normalized * Mathf.Max(flatNow - flatNew, 0f);
+                    p += Flat(tip - LineAnchor).normalized * Mathf.Max(flatNow - flatNew, 0f);
                     _lineLength = Mathf.Max(_lineLength - pull, along);
                 }
                 // a spinning lure twists the line as it is drawn (a swivel takes most of it out)
@@ -2894,13 +2895,13 @@ namespace FishingSim.Game
             if (tipDistance > _lineLength)
             {
                 float excess = tipDistance - _lineLength;
-                var toTip = _tip != null ? Flat(LineExit - _bobber.position) : Vector3.zero;
+                var toTip = _tip != null ? Flat(LineExit - LineAnchor) : Vector3.zero;
                 // (only while no fish is at it: a nibbling or biting fish takes line as before; drawing the float back
                 // from under a fish made the strike's line short of the fish and the hook opened, view3 r67)
                 if (_bailOpen < 0.5f && State == RodState.Waiting && toTip.sqrMagnitude > 1e-4f)
                 {
                     // in along the water by as much as puts it back on the line's length from the tip
-                    float drop = Mathf.Abs(_bobber.position.y - LineExit.y);
+                    float drop = Mathf.Abs(LineAnchor.y - LineExit.y);
                     float flatNow = toTip.magnitude, flatNew = Mathf.Sqrt(Mathf.Max(_lineLength * _lineLength - drop * drop, 0f));
                     var at = _bobber.position + toTip / flatNow * Mathf.Clamp(flatNow - flatNew, 0f, flatNow);
                     _bobber.position = at;
@@ -3941,9 +3942,7 @@ namespace FishingSim.Game
             if (State == RodState.Fight && Method == FishingMethod.Float)
                 PlaceFloatInFight(dt);
             var a = LineExit;
-            var b = Method == FishingMethod.Float ? _bobber.TransformPoint(Vector3.down * .07f) : _bobber.position;
-            bool drawing = Reeling && !_bailManual && State is RodState.Waiting or RodState.Nibble or RodState.Bite;
-            _drawTight = Mathf.MoveTowards(_drawTight, drawing ? 1f : 0f, dt * (drawing ? 8f : 0.6f));
+            var b = LineAnchor;
             _rope.LoadedSag = float.PositiveInfinity;
             if (State == RodState.Fight && Fight is { } fight)
             {
@@ -3967,12 +3966,8 @@ namespace FishingSim.Game
                 _rope.Reset(C(a), C(b));
                 _ropeLive = true;
             }
-            // Outside a loaded fight, the rope retains the excess paid out and moves under wind and gravity.
-            float dist = Vector3.Distance(a, b);
-            float ropeLength = Mathf.Max(_lineLength, 0.05f);
-            if (_drawTight > 0f)
-                ropeLength = Mathf.Lerp(ropeLength, Mathf.Min(ropeLength, dist * 1.006f), _drawTight);
-            _rope.Length = ropeLength;
+            // The reel changes the actual paid length. Never hide slack only while the button is down.
+            _rope.Length = Mathf.Max(_lineLength, .05f);
             _rope.Wind = C(new Vector3(0.8f, 0f, 0.6f) * (Day != null ? Day.Wind * 3f : 0.6f));
             _rope.Step(dt, C(a), C(b));
             var pts = _rope.Positions;

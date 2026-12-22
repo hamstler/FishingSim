@@ -217,6 +217,23 @@ public sealed class LineRope
             }
         }
 
+        // The two endpoint constraints imply |p - lerp(tip,end,t)|² <= t(1-t)(L²-D²).
+        // Alternating projections converge too slowly as the two spheres become tangent.
+        // Remove residual bow without adding a transverse velocity when the line goes slack again.
+        float budget = (length - straight) * (length + straight);
+        for (int i = 1; i < Points - 1; i++)
+        {
+            float t = i / (float)(Points - 1);
+            var centre = tip.Lerp(end, t);
+            var offset = _p[i] - centre;
+            float radius = MathF.Sqrt(t * (1f - t) * budget);
+            float distance = offset.Length();
+            if (distance <= radius) continue;
+            var projected = centre + offset * (radius / distance);
+            projected.Y = MathF.Max(projected.Y, _bed[i]);
+            _prev[i] = projected + (_prev[i] - _p[i]) * (radius / distance);
+            _p[i] = projected;
+        }
     }
 
     /// <summary>How far a point in the air moves to its neighbours' middle per sub-step (the line's bending stiffness).</summary>
