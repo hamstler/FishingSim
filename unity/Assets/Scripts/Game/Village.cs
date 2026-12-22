@@ -51,6 +51,19 @@ namespace FishingSim.Game
             [BuildingKind.Well] = new("buildings/studnia_z_daszkiem", 3.2f, true, 0f),
         };
 
+        static Village()
+        {
+            if (System.Environment.GetEnvironmentVariable("FISHSIM_OLD_VILLAGE")=="1") return;
+            foreach (var kind in Meshy.Keys.ToArray())
+            {
+                var old=Meshy[kind];
+                if (kind==BuildingKind.Smokehouse) continue;
+                string id=old.Id+"_deski";
+                if (System.IO.File.Exists(ModelLibrary.FileOf(id)) && System.IO.File.Exists(ModelLibrary.FileOf(LodId(id))))
+                    Meshy[kind]=new Look(id,old.Size,old.ByHeight,0f,old.Sign);
+            }
+        }
+
         /// <summary>A place the angler can use: its kind, its door (where E works) and its sign.</summary>
         public readonly struct Door
         {
@@ -223,6 +236,10 @@ namespace FishingSim.Game
             var wood = "weathered_brown_planks";
             Material? surface = source.name.Replace(" (Instance)","") switch
             {
+                "Red" => Photos.Weathered(wood,new Color(1.34f,.45f,.34f),.84f,false,weathering:.38f,moss:.02f,normal:.33f),
+                "Green" => Photos.Weathered(wood,new Color(.51f,.94f,.7f),.81f,false,weathering:.4f,moss:.02f,normal:.32f),
+                "Blue" => Photos.Weathered(wood,new Color(.47f,.84f,1.12f),.81f,false,weathering:.4f,moss:.02f,normal:.32f),
+                "Distance" => Photos.Weathered(wood,Color.white,.84f,false,weathering:.25f,moss:0f,normal:.1f,vertexColour:true,grain:.25f),
                 "Oak" => Photos.Weathered(wood,new Color(.72f,.66f,.59f),.84f,false,weathering:.58f,moss:.02f,normal:.36f),
                 "Cedar" => Photos.Weathered(wood,new Color(1.08f,1.04f,.93f),.8f,false,weathering:.52f,moss:.04f,normal:.4f),
                 "Honey" => Photos.Weathered(wood,new Color(1.23f,1.13f,.95f),.79f,false,weathering:.4f,moss:.02f,normal:.4f),
@@ -259,7 +276,7 @@ namespace FishingSim.Game
             if (Place(holder, look, k) is not { } model)
                 return;
             AddFarCopy(model, look.Id);
-            Finish(model,look.Id.EndsWith("/wedzarnia_deski",System.StringComparison.Ordinal));
+            Finish(model,look.Id.EndsWith("_deski",System.StringComparison.Ordinal));
             // walls and floors measured from the model itself; the old circle only when its meshes cannot be read
             if (Walkmap.For(look.Id, k, probe => Place(probe, look, k)) is { } grid)
                 Walk.Add(holder, grid);

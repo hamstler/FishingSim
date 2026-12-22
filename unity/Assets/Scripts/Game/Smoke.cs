@@ -121,6 +121,7 @@ namespace FishingSim.Game
                         case "plants": yield return PlantShots(); break;
                         case "landing": yield return LandingChecks(); break;
                         case "reeds": yield return ReedShots(); break;
+                        case "hamlet": yield return VillageShots(benchmark:true); break;
                         case "facades": yield return VillageShots(true); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
@@ -2362,7 +2363,7 @@ namespace FishingSim.Game
         /// FISHSIM_SMOKE_VILLAGE=1: a street lamp by day and night, the rowboat's oars, the village from above and the pier
         /// at night (village_*.png).
         /// </summary>
-        private IEnumerator VillageShots(bool facades=false)
+        private IEnumerator VillageShots(bool facades=false, bool benchmark=false)
         {
             var lake = Player.World.Lake;
             Settings.Quality = 3;
@@ -2387,6 +2388,31 @@ namespace FishingSim.Game
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(tex, name);
                 Destroy(tex);
+            }
+            if (benchmark)
+            {
+                var center=lake.Location.PlazaCenter;
+                var focus=new Vector3(center.X,lake.HeightAt(center.X,center.Y)+2f,center.Y);
+                _perfRec=new PerfRecorders();
+                try
+                {
+                    foreach (var offset in new[]{new Vector3(14,12,-18),new Vector3(-29,21,34)})
+                    {
+                        string label=offset.x>0 ? "square" : "skyline";
+                        yield return Shot(label,focus+offset,focus,11f);
+                        Player.enabled=false;
+                        yield return PerfMeasure(180,45,s=>Debug.Log($"SMOKE villageperf {label} {s}"));
+                    }
+                }
+                finally
+                {
+                    Player.enabled=true;
+                    _perfRec.Dispose();
+                    _perfRec=null;
+                    GameRoot.HideHud=false;
+                    Rod.ShowRod(true);
+                }
+                yield break;
             }
             if (facades)
             {
