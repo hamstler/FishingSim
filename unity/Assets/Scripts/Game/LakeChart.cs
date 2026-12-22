@@ -166,6 +166,14 @@ namespace FishingSim.Game
                 Mark(new Rect(p.x - scale * 2, p.y - scale * 2, scale * 4, scale * 4), HouseColour);
             }
             var here = _player.transform.position;
+            var hub=lake.Location.PlazaCenter;
+            var mark=Project(hub.X,hub.Y);
+            float metres=Vector2.Distance(new Vector2(here.x,here.z),new Vector2(hub.X,hub.Y));
+            Mark(new Rect(mark.x-S(4),mark.y-S(4),S(8),S(8)),Accent);
+            var legend=new Rect(Mathf.Clamp(mark.x+S(9),chart.x,chart.xMax-S(145)),
+                Mathf.Clamp(mark.y-S(36),chart.y,chart.yMax-S(30)),S(145),S(30));
+            Mark(legend,new Color(.02f,.06f,.06f,.86f));
+            GUI.Label(legend,$"  Usługi · {metres:0} m",_text);
             var pin = Project(here.x, here.z);
             var matrix = GUI.matrix;
             GUIUtility.RotateAroundPivot(_player.transform.eulerAngles.y, pin);

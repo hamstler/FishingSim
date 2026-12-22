@@ -424,6 +424,14 @@ namespace FishingSim.Game
             GUI.DrawTexture(outer, _ringTex!);
             var centre = _minimap.ShownAt;
             float yaw = _minimap.ShownYaw, radius = _minimap.ShownRadius;
+            var plaza = _world.Lake.Location.PlazaCenter;
+            var hub = Minimap.Project(new Vector3(plaza.X,0f,plaza.Y), centre, yaw, radius, area, out _);
+            Dot(hub, S(11), Accent, true);
+            foreach (var door in _village.Doors)
+            {
+                var point = Minimap.Project(door.At, centre, yaw, radius, area, out bool nearby);
+                if (nearby) Dot(point,S(6),Color.white,true);
+            }
             // the other anglers by the water and their floats
             if (_anglers != null)
                 foreach (var (seat, flt) in _anglers.Spots)

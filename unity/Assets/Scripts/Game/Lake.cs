@@ -229,11 +229,13 @@ public sealed class Lake
     {
         if (h < 0.4f)
             return 0f;
+        float inland = -InsideMetres(x,z);
+        if (inland <= 5f) return 0f;
         var plaza = Location.PlazaCenter;
         float c = 1f - Smooth(6.5f, 7.5f, new Vector2(x, z).DistanceTo(plaza));
         foreach (var (a, b, half) in _cobbles)
             c = MathF.Max(c, 1f - Smooth(half - 0.25f, half + 0.25f, SegmentDistance(x, z, a.X, a.Y, b.X, b.Y)));
-        return c;
+        return c * Smooth(5f, 9f, inland);
     }
 
     /// <summary>Distance (m) to the nearest path or street.</summary>
@@ -536,6 +538,18 @@ public sealed class Lake
 
     private UnityEngine.Vector3 FindStart()
     {
+        // A curved bank may run parallel to Z. Follow the dry approach to the square instead.
+        if (HasBakedTerrain)
+        {
+            var plaza=Location.PlazaCenter;
+            float radius=MathF.Max(1f,MathF.Sqrt(plaza.X*plaza.X+plaza.Y*plaza.Y));
+            for (float d=1.5f; d<=9f; d+=.25f)
+            {
+                float px=plaza.X*d/radius, pz=plaza.Y*d/radius;
+                float height=HeightAt(px,pz);
+                if (height>.19f && IsWalkable(px,pz)) return new UnityEngine.Vector3(px,height,pz);
+            }
+        }
         foreach (float x in new[] { 0f, 2f, -2f, 4f, -4f, 7f, -7f, 11f, -11f })
             for (float z = -10f; z < 60f; z += 0.25f)
             {

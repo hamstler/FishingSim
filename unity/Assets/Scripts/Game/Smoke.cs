@@ -119,6 +119,7 @@ namespace FishingSim.Game
                         case "trees": yield return TreeShots(); break;
                         case "vegetation": yield return VegetationShots(); break;
                         case "plants": yield return PlantShots(); break;
+                        case "landing": yield return LandingChecks(); break;
                         case "reeds": yield return ReedShots(); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
@@ -2133,6 +2134,73 @@ namespace FishingSim.Game
         /// from the water at 18 and 45 m (the near, mid and far levels), at golden hour, along the bank, the start view over the lake, and a studio shot of the three
         /// levels side by side (reeds_*.png); logs the reed batches' instances and triangles.
         /// </summary>
+        private IEnumerator LandingChecks()
+        {
+            foreach (var path in Lake.LocationPaths)
+            {
+                var loc = Compat.DataStore.Load<Data.LocationData>(path);
+                if (loc == null) { _partFailed=true; continue; }
+                var terrain = LakeTerrain.Load(Application.streamingAssetsPath,path);
+                loc.ScaleWorld(terrain?.Scale ?? 1f);
+                var lake = new Lake(loc,terrain);
+                var start = lake.StartPoint;
+                var plaza = loc.PlazaCenter;
+                int count=0, failed=0;
+                float far=0;
+                var pending=new Queue<Vector2Int>();
+                var seen=new HashSet<Vector2Int>();
+                var origin=new Vector2Int(Mathf.RoundToInt(start.x),Mathf.RoundToInt(start.z));
+                pending.Enqueue(origin);
+                seen.Add(origin);
+                var directions=new[]{Vector2Int.up,Vector2Int.down,Vector2Int.left,Vector2Int.right};
+                while(pending.Count>0)
+                {
+                    var q=pending.Dequeue();
+                    foreach(var dir in directions)
+                    {
+                        var v=q+dir;
+                        if (v.sqrMagnitude>65*65 || seen.Contains(v) || !lake.IsWalkable(v.x,v.y,0f)) continue;
+                        if (lake.Specs.Any(b=>b.PadRadius>0 && (b.Position.X-v.x)*(b.Position.X-v.x)+(b.Position.Y-v.y)*(b.Position.Y-v.y)<.22f*b.PadRadius*b.PadRadius)) continue;
+                        seen.Add(v);
+                        pending.Enqueue(v);
+                    }
+                }
+                foreach(var spec in lake.Specs)
+                {
+                    if(!spec.IsFunctional && spec.Kind!=Data.BuildingKind.Smokehouse) continue;
+                    count++;
+                    var door=spec.DoorPoint(plaza);
+                    far=Mathf.Max(far,Vector2.Distance(new Vector2(start.x,start.z),new Vector2(door.X,door.Y)));
+                    if(!seen.Any(v=>(v.x-door.X)*(v.x-door.X)+(v.y-door.Y)*(v.y-door.Y)<4f))
+                    {
+                        Debug.Log($"SMOKE unreachable {path} {spec.Kind}");
+                        failed++;
+                    }
+                }
+                Debug.Log($"SMOKE landing {path} start {start} doors {count}, unreachable {failed}, farthest {far:F1} m");
+                _partFailed |= failed!=0 || count==0 || far>60f;
+                yield return null;
+            }
+            Day.SetWeatherNow(Core.Weather.Clear);
+            Day.Hour=11f;
+            Day.Apply();
+            var current=Player.World.Lake;
+            var hub=current.Location.PlazaCenter;
+            var at=current.StartPoint;
+            foreach(string name in new[]{"water","services","map"})
+            {
+                Player.Place(at,name=="water"?current.StartYaw:Mathf.Atan2(hub.X-at.x,hub.Y-at.z)*Mathf.Rad2Deg);
+                GameRoot.ShowMapForShot=name=="map";
+                for(int i=0;i<32;i++)yield return null;
+                yield return new WaitForEndOfFrame();
+                var pic=ScreenCapture.CaptureScreenshotAsTexture();
+                SaveFull(pic,"landing_"+name);
+                Destroy(pic);
+            }
+            GameRoot.ShowMapForShot=false;
+            Player.Place(at,current.StartYaw);
+        }
+
         private IEnumerator ReedShots()
         {
             var lake = Player.World.Lake;
@@ -2213,7 +2281,9 @@ namespace FishingSim.Game
             yield return Shot("far", Water(45f), aim + Vector3.up * 0.2f, 12f);
             yield return Shot("golden", Bank(5f), aim + Vector3.up * 0.4f, 17.3f);
             var side = new Vector3(-back.z, 0f, back.x);
-            yield return Shot("along", Bank(3f) + side * 6f, aim - side * 4f, 12f);
+            var flank = Bank(3f) + side * 6f;
+            flank.y = Mathf.Max(0f, lake.HeightAt(flank.x,flank.z)) + 1.65f;
+            yield return Shot("along", flank, aim - side * 4f, 12f);
             var startEye = start + Vector3.up * 1.65f;
             startEye.y = Mathf.Max(0f, lake.HeightAt(start.x, start.z)) + 1.65f;
             float startYaw = lake.StartYaw * Mathf.Deg2Rad;

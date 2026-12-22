@@ -397,6 +397,9 @@ namespace FishingSim.Game
         /// jointed culms with leaves and plumes in three levels (ReedNear/ReedMid/ReedFar), vertex-coloured and drawn on
         /// FS/Plant; without the model the built three-blade reed stays.
         /// </summary>
+        private static int BankGroup => RockGroup + RockIds.Length;
+        private static readonly string[] BankNames = { "Sedge", "Umbels", "LeafFall" };
+        private static readonly Mesh?[] BankMeshes = new Mesh?[3];
         private const string ReedModelId = "plants/common_reed";
 
         /// <summary>Where the reed clumps change level (m to the cell, x FoliageRange): near up to the first, mid to the second, far beyond.</summary>
@@ -591,7 +594,17 @@ namespace FishingSim.Game
             yield return ModelLibrary.Preload(TreeIds);
             yield return ModelLibrary.Preload(PlantIds);
             yield return ModelLibrary.Preload(RockIds);
-            yield return ModelLibrary.Preload(new[] { ReedModelId });
+            yield return ModelLibrary.Preload(new[] { ReedModelId, "plants/bank" });
+            if (BankMeshes[0] == null && ModelLibrary.Spawn("plants/bank") is { } bank)
+            {
+                foreach (var filter in bank.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    int index = Array.IndexOf(BankNames, filter.name);
+                    if (index >= 0) BankMeshes[index] = filter.sharedMesh;
+                }
+                bank.SetActive(false);
+                Destroy(bank);
+            }
             _reedModelled = ReedModel() != null;
             WeedBeds.Clear();
             SunkenWood.Clear();
@@ -606,7 +619,7 @@ namespace FishingSim.Game
             solids.AddRange(trunkSolids);
 
             // groups: 0..4 trunks, 5..9 crowns, 10 bush, 11 hazel, 12..14 boulders
-            var groups = new List<Item>[15 + SmallKinds.Length + RockIds.Length];
+            var groups = new List<Item>[BankGroup + BankNames.Length];
             for (int g = 0; g < groups.Length; g++)
                 groups[g] = new List<Item>();
             ShowcaseRocks.Clear();
@@ -617,7 +630,7 @@ namespace FishingSim.Game
                 var at = (Vector3)it.M.GetColumn(3);
                 if (it.Group == Reed)
                     ReedSpots.Add(at);
-                if (it.Group >= RockGroup && ShowcaseRocks.Count < 4 && it.M.lossyScale.x > 1.5f && lake.PlayDistance(at.x, at.z) < -8f && lake.ForestDensity(at.x, at.z) < -0.1f)
+                if (it.Group >= RockGroup && it.Group < BankGroup && ShowcaseRocks.Count < 4 && it.M.lossyScale.x > 1.5f && lake.PlayDistance(at.x, at.z) < -8f && lake.ForestDensity(at.x, at.z) < -0.1f)
                     ShowcaseRocks.Add(at);
             }
             for (int k = 0; k < Kinds.Length; k++)
@@ -762,6 +775,13 @@ namespace FishingSim.Game
                 {
                     AddCells(groups[RockGroup + v], rm.Mesh, null, rm.Material, 190f * Mathf.Max(FoliageRange, 0.6f) * ViewFactor, 0f, true, 32f);
                     rockCount += groups[RockGroup + v].Count;
+                }
+            for (int i = 0; i < BankNames.Length; i++)
+                if (BankMeshes[i] is { } mesh)
+                {
+                    var pack = groups[BankGroup + i];
+                    AddCells(pack, mesh, null, PlantMaterial(false), (i == 2 ? 18f : 48f) * FoliageRange, 0f, false, 12f);
+                    Debug.Log($"BANK {BankNames[i]}: {pack.Count} groups");
                 }
             Debug.Log($"ROCKS on the slopes: {rockCount}");
             for (int k = 0; k < SmallKinds.Length; k++)
@@ -1606,6 +1626,95 @@ namespace FishingSim.Game
                 items.Add(new Item(12 + rocks % 3, Matrix4x4.TRS(new Vector3(x, centre, z), Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0), scale), RockTint(gr, 0.93f)));
                 solids.Add((new Vector3(x, h, z), (scale.x + scale.z) * 0.5f * 0.85f));
                 rocks++;
+            }
+            // Sample real water edges in small colonies. Reserve the landing, paths and gaps for casts.
+            var margins = new Random(96373);
+            int colonies = 0;
+            for (int attempt = 0; attempt < 12500 && colonies < 720; attempt++)
+            {
+                float x, z;
+                if (attempt < 680)
+                {
+                    x = R(margins, -32f, 32f);
+                    z = R(margins, -32f, 32f);
+                }
+                else if (!lake.TryShorePoint(margins, out x, out z)) break;
+                if (MathF.Abs(lake.InsideMetres(x,z)) > 3.2f || x*x+z*z<49f ||
+                    lake.NoiseAt(x*4f,z*4f)<-.18f || !Clear(lake,x,z,.7f,1.8f)) continue;
+                colonies++;
+                float mix = R(margins,0f,1f);
+                for (int n=0; n<9; n++)
+                {
+                    float px=x+R(margins,-1.7f,1.7f), pz=z+R(margins,-1.7f,1.7f);
+                    if (px*px+pz*pz<42f || lake.TryBridgeDeck(px,pz,out _) || !Clear(lake,px,pz,.55f,1.6f)) continue;
+                    float y=lake.HeightAt(px,pz);
+                    if (y<-.55f || y>.95f) continue;
+                    var pt=new Vector3(px,y,pz);
+                    var rot=Quaternion.Euler(0,R(margins,0f,360f),0);
+                    float bankSize=R(margins,.62f,1.19f);
+                    int id;
+                    if (y<-.11f && mix<.53f && loc.ReedDensity>0f)
+                    {
+                        if (n>3) continue;
+                        id=Reed;
+                        bankSize*=.64f;
+                    }
+                    else if (y<-.18f) continue;
+                    else if (y<.16f && mix>.72f && (InWetland(px,pz,.18f) ||
+                        (px*px+pz*pz<900f && n%2==0))) id=BankGroup+1;
+                    else if (y<.29f && mix<.81f) id=BankGroup;
+                    else if (y>.4f && mix<.23f && n==0)
+                    {
+                        items.Add(new Item(10,Matrix4x4.TRS(pt,rot,Vector3.one*(bankSize*.58f)),LeafTint(CrownColor("bush"),-.02f)));
+                        continue;
+                    }
+                    else if (y>.045f && n%2==0)
+                    {
+                        var normal=new Vector3(lake.HeightAt(px-.1f,pz)-lake.HeightAt(px+.1f,pz),.2f,
+                            lake.HeightAt(px,pz-.1f)-lake.HeightAt(px,pz+.1f)).normalized;
+                        if (normal.y<.8f) continue;
+                        rot=Quaternion.FromToRotation(Vector3.up,normal)*rot;
+                        pt.y+=.004f;
+                        id=BankGroup+2;
+                    }
+                    else
+                    {
+                        float a=bankSize*R(margins,.04f,.16f);
+                        var sc=new Vector3(a,a*.53f,a*.82f);
+                        if (SeatBoulder(px,pz,y,sc,a*.11f,out float cy))
+                            items.Add(new Item(12+n%3,Matrix4x4.TRS(new Vector3(px,cy,pz),rot,sc),RockTint(R(margins,.28f,.47f),.95f)));
+                        continue;
+                    }
+                    if (id!=BankGroup+2) pt.y-=.036f;
+                    items.Add(new Item(id,Matrix4x4.TRS(pt,rot,Vector3.one*bankSize),Tn(Color.white,R(margins,-.15f,.02f))));
+                }
+            }
+            // Short wet-bank fans at the flanks of the landing, never in the casting corridor.
+            for (int side=-1; side<=1; side+=2)
+            {
+                var square=loc.PlazaCenter;
+                float norm=MathF.Max(1f, MathF.Sqrt(square.X*square.X+square.Y*square.Y));
+                for (int patch=0; patch<4; patch++)
+                {
+                    float along=side*(5.2f+patch*4.6f);
+                    for (float land=-9f; land<10f; land+=.38f)
+                    {
+                        float x=(along*square.Y+land*square.X)/norm;
+                        float z=(land*square.Y-along*square.X)/norm;
+                        float y=lake.HeightAt(x,z);
+                        if (y<-.045f || y>.14f || !Clear(lake,x,z,.7f,1.9f)) continue;
+                        for (int blade=0; blade<6; blade++)
+                        {
+                            float px=x+R(margins,-.73f,.73f),pz=z+R(margins,-.73f,.73f);
+                            float h=lake.HeightAt(px,pz);
+                            if (h<-.14f || h>.26f || !Clear(lake,px,pz,.45f,1.55f)) continue;
+                            int group=blade<2 && patch%2==0 ? BankGroup+1 : BankGroup;
+                            items.Add(new Item(group,Matrix4x4.TRS(new Vector3(px,h-.04f,pz),
+                                Quaternion.Euler(0,R(margins,0,360),0),Vector3.one*R(margins,.65f,1.1f)),Vector4.one));
+                        }
+                        break;
+                    }
+                }
             }
             // Low outcrops and scattered cobbles follow actual shoreline
             // samples. Their own seed leaves the existing forest unchanged.
