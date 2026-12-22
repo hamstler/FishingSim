@@ -121,6 +121,7 @@ namespace FishingSim.Game
                         case "plants": yield return PlantShots(); break;
                         case "landing": yield return LandingChecks(); break;
                         case "reeds": yield return ReedShots(); break;
+                        case "facades": yield return VillageShots(true); break;
                         case "village": yield return VillageShots(); break;
                         case "fish": yield return FishShots(); break;
                         case "lakefish": yield return LakeFishShots(); break;
@@ -2361,7 +2362,7 @@ namespace FishingSim.Game
         /// FISHSIM_SMOKE_VILLAGE=1: a street lamp by day and night, the rowboat's oars, the village from above and the pier
         /// at night (village_*.png).
         /// </summary>
-        private IEnumerator VillageShots()
+        private IEnumerator VillageShots(bool facades=false)
         {
             var lake = Player.World.Lake;
             Settings.Quality = 3;
@@ -2386,6 +2387,45 @@ namespace FishingSim.Game
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(tex, name);
                 Destroy(tex);
+            }
+            if (facades)
+            {
+                var town=FindAnyObjectByType<Village>();
+                foreach (var spec in lake.Specs.Where(b=>b.IsFunctional || b.Kind==Data.BuildingKind.Smokehouse || b.Kind==Data.BuildingKind.House).GroupBy(b=>b.Kind).Select(g=>g.First()))
+                {
+                    var holder=town.transform.Find(spec.Kind.ToString());
+                    if (holder==null) { _partFailed=true; continue; }
+                    var renderers=holder.GetComponentsInChildren<Renderer>(true);
+                    var anchor=holder.position;
+                    bool kiln=spec.Kind==Data.BuildingKind.Smokehouse;
+                    var aim=anchor+Vector3.up*(kiln ? 2.03f : 2.55f);
+                    var eye=anchor+holder.forward*(kiln ? 5.85f : 9f)+holder.right*(kiln ? 3.28f : 2.2f);
+                    eye.y=Mathf.Max(anchor.y,lake.HeightAt(eye.x,eye.z))+1.68f;
+                    var label="house_"+spec.Kind;
+                    var found=renderers.SelectMany(r=>r.sharedMaterials).Where(m=>m!=null).Distinct().ToArray();
+                    Debug.Log($"SMOKE facade {spec.Kind} {string.Join(", ",found.Select(m=>m.name+"="+m.shader.name))}");
+                    if(kiln) _partFailed |= !found.Any(m=>m.name.Contains("weathered_brown_planks"));
+                    if (spec.Kind is Data.BuildingKind.Tackle or Data.BuildingKind.FishBuyer or Data.BuildingKind.House)
+                    {
+                        var saved=renderers.Select(r=>r.sharedMaterials).ToArray();
+                        for(int j=0;j<renderers.Length;j++)
+                            renderers[j].sharedMaterials=saved[j].Select(Village.SmokeSource).ToArray();
+                        yield return Shot(label+"_original",eye,aim,11f);
+                        for(int j=0;j<renderers.Length;j++) renderers[j].sharedMaterials=saved[j];
+                    }
+                    yield return Shot(label,eye,aim,11f);
+                    if(kiln)
+                    {
+                        yield return Shot(label+"_near",anchor+holder.forward*4.3f+Vector3.up*1.7f,anchor+Vector3.up*1.71f,13f);
+                        yield return Shot(label+"_evening",eye,aim,17.4f);
+                        yield return Shot(label+"_far",anchor+holder.forward*16f+Vector3.up*3f,aim,11f);
+                    }
+                }
+                Player.enabled=true;
+                Player.Place(lake.StartPoint,lake.StartYaw);
+                GameRoot.HideHud=false;
+                Rod.ShowRod(true);
+                yield break;
             }
             // the street lamp nearest the square
             GameObject? lamp = null;

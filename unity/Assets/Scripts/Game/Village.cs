@@ -39,7 +39,8 @@ namespace FishingSim.Game
             [BuildingKind.Market] = new("buildings/targ_rybny", 9f, false, 0f, "TARG RYBNY"),
             [BuildingKind.Office] = new("buildings/gildia_wedkarzy", 12f, false, 0f, "GILDIA WĘDKARZY"),
             [BuildingKind.BusStop] = new("buildings/postoj_wozow", 5f, false, 0f),
-            [BuildingKind.Smokehouse] = new("buildings/wedzarnia", 4.2f, false, 0f),
+            [BuildingKind.Smokehouse] = new(System.IO.File.Exists(ModelLibrary.FileOf("buildings/wedzarnia_deski"))
+                ? "buildings/wedzarnia_deski" : "buildings/wedzarnia", 4.2f, false, 0f),
             [BuildingKind.House] = new("buildings/dom_mur_pruski", 12f, false, 0f),
             [BuildingKind.Cabin] = new("buildings/chata_z_bali", 9f, false, 0f),
             [BuildingKind.RedHouse] = new("buildings/czerwony_dom_skandynawski", 11f, false, 0f),
@@ -188,12 +189,77 @@ namespace FishingSim.Game
             _ => k.ToString(),
         };
 
+        // A single finish for the close scan and its distant proxy. Keep the source
+        // colour and use the same DXT5nm decoding as the other imported FS materials.
+        private static readonly Dictionary<Material, Material> Finishes = new();
+        private static Material Surface(Material source)
+        {
+            if (Finishes.TryGetValue(source,out var found)) return found;
+            Texture? Picture(params string[] slots)
+            {
+                foreach (string key in slots)
+                    if (source.HasProperty(key) && source.GetTexture(key) is { } t) return t;
+                return null;
+            }
+            if (Picture("baseColorTexture","_BaseColorMap","_BaseMap","_MainTex") is not Texture2D colour)
+                return source;
+            var normal = Picture("normalTexture","_NormalMap","_BumpMap");
+            var shader = Shader.Find("FS/LitTex");
+            if (shader == null) return source;
+            var mat = new Material(shader) { name = source.name + " | village" };
+            mat.SetTexture("_MainTex",colour);
+            mat.SetColor("_Color",new Color(1.03f,1.02f,1f));
+            if (normal != null) mat.SetTexture("_BumpMap",normal);
+            mat.SetFloat("_BumpScale",normal != null ? .32f : 0f);
+            mat.SetFloat("_Glossiness",.23f);
+            mat.SetFloat("_Cull",0f);
+            mat.SetFloat("_Cutoff",0f);
+            return Finishes[source]=HdLook.Ready(mat);
+        }
+
+        private static Material Boards(Material source)
+        {
+            // UVs in metres: separate board strips and a continuous roof.
+            var wood = "weathered_brown_planks";
+            Material? surface = source.name.Replace(" (Instance)","") switch
+            {
+                "Oak" => Photos.Weathered(wood,new Color(.72f,.66f,.59f),.84f,false,weathering:.58f,moss:.02f,normal:.36f),
+                "Cedar" => Photos.Weathered(wood,new Color(1.08f,1.04f,.93f),.8f,false,weathering:.52f,moss:.04f,normal:.4f),
+                "Honey" => Photos.Weathered(wood,new Color(1.23f,1.13f,.95f),.79f,false,weathering:.4f,moss:.02f,normal:.4f),
+                "Stone" => Photos.Weathered("stone_wall",new Color(.78f,.8f,.82f),.9f,true,.72f,.7f,.28f,normal:.68f),
+                "Slate" => Photos.Weathered("roof_slates_02",new Color(.64f,.69f,.73f),.8f,false,1f,.56f,.2f,normal:.42f),
+                _ => null
+            };
+            return surface ?? source;
+        }
+
+        internal static Material SmokeSource(Material finish)
+        {
+            foreach(var pair in Finishes) if(pair.Value==finish) return pair.Key;
+            return finish;
+        }
+
+        private static void Finish(GameObject model, bool joinery)
+        {
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var slots=renderer.sharedMaterials;
+                for (int i=0;i<slots.Length;i++)
+                {
+                    if (slots[i]==null) continue;
+                    slots[i]=joinery ? Boards(slots[i]) : Surface(slots[i]);
+                }
+                renderer.sharedMaterials=slots;
+            }
+        }
+
         private void Model(Transform holder, Look look, BuildingSpec spec)
         {
             var (w, d, k) = Fit(look);
             if (Place(holder, look, k) is not { } model)
                 return;
             AddFarCopy(model, look.Id);
+            Finish(model,look.Id.EndsWith("/wedzarnia_deski",System.StringComparison.Ordinal));
             // walls and floors measured from the model itself; the old circle only when its meshes cannot be read
             if (Walkmap.For(look.Id, k, probe => Place(probe, look, k)) is { } grid)
                 Walk.Add(holder, grid);
