@@ -3,6 +3,8 @@ import bpy, math, sys, random
 from math import pi, atan2, cos, sin, hypot
 from mathutils import Vector, Euler
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import building_surface
 out=Path(sys.argv[sys.argv.index('--')+1])
 rng=random.Random(274)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -18,24 +20,20 @@ for name,color in palette.items():
     shader.inputs['Metallic'].default_value=.62 if name in ('Iron','Copper') else 0
     mats.append(m)
 def build(far):
-    verts=[];faces=[];slots=[];tex=[]
+    verts=[];faces=[];slots=[];tex=[];ends=[]
     def box(mat,at,dim,rot=(0,0,0),grain=None):
         center=Vector(at);turn=Euler(rot).to_matrix()
         local=[Vector((x*dim[0]/2,y*dim[1]/2,z*dim[2]/2)) for z in (-1,1) for x,y in ((-1,-1),(1,-1),(1,1),(-1,1))]
         base=len(verts)
         verts.extend(tuple(center+turn@p) for p in local)
         off=rng.random()*1.8
-        stripe=(rng.randrange(12)+.5)*.15
+        stripe=rng.randrange(13)*1.8/13
         for axis,quad in [(2,(3,2,1,0)),(2,(4,5,6,7)),(1,(0,1,5,4)),(0,(1,2,6,5)),(1,(2,3,7,6)),(0,(3,0,4,7))]:
             faces.append(tuple(base+j for j in quad));slots.append(list(palette).index(mat))
-            ax=[i for i in range(3) if i!=axis]
-            if mat in ('Cedar','Oak','Honey'):
-                ax.sort(key=lambda i:dim[i],reverse=True)
-                u,v=ax
-                tex.extend((off+local[j][u],stripe+local[j][v]*.128/dim[v]) for j in quad)
-            else:
-                u,v=ax
-                tex.extend((local[j][u]+off,local[j][v]+center[v]) for j in quad)
+            coords,end=building_surface.surface(mat,axis,quad,local,dim,center,off,stripe,grain)
+            tex.extend(coords)
+            ends.append(end)
+
     # Continuous backing behind the cladding and an inset stone plinth.
     box('Stone',(0,0,.19),(3.54,3.37,.38))
     box('Soot',(0,0,1.51),(3.36,3.19,2.4))
@@ -87,6 +85,13 @@ def build(far):
     box('Copper',(.413,-1.87,1.425),(.04,.053,.213))
     for z in (1.33,1.52):box('Iron',(.413,-1.842,z),(.052,.09,.04))
     for j in range(2):box('Stone',(0,-1.92-.296*j,.152-.08*j),(1.66+.23*j,.44,.30-.16*j))
+    if not far:
+        for sign in (-1,1):
+            for j in range(10):
+                for z in (.54,2.49):
+                    box('Iron',((j-4.5)*.34,sign*1.651,z),(.021,.017,.021),(0,.785,0))
+            for z in (.39,2.63):
+                box('Iron',(sign*1.69,-1.756,z),(.047,.036,.047),(0,.785,0))
     # Masonry smoke flue with projecting cap and four open vents.
     box('Stone',(.82,.61,3.82),(.51,.52,1.69))
     box('Slate',(.82,.61,4.64),(.65,.66,.104))
@@ -97,6 +102,8 @@ def build(far):
     me.from_pydata(verts,[],faces)
     for m in mats: me.materials.append(m)
     for face,slot in zip(me.polygons,slots): face.material_index=slot
+    if not far:
+        building_surface.bake(me,faces,verts,ends,mats)
     uv=me.uv_layers.new(name='SurfaceMetres')
     for loop,val in zip(uv.data,tex):loop.uv=val
     obj=bpy.data.objects.new('Smokehouse',me)
@@ -115,7 +122,7 @@ def build(far):
     dest=out/('buildings_lod' if far else 'buildings')
     dest.mkdir(parents=True,exist_ok=True)
     if not far:bpy.ops.wm.save_as_mainfile(filepath=str(out/'smokehouse.blend'))
-    bpy.ops.export_scene.gltf(filepath=str(dest/'wedzarnia_deski.glb'),use_selection=True,export_yup=True,export_animations=False)
+    bpy.ops.export_scene.gltf(filepath=str(dest/'wedzarnia_deski.glb'),use_selection=True,export_vertex_color="ACTIVE",export_all_vertex_colors=False,export_yup=True,export_animations=False)
     bpy.data.objects.remove(obj,do_unlink=True)
 build(False)
 build(True)

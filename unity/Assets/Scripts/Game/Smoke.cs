@@ -2506,6 +2506,16 @@ namespace FishingSim.Game
                         for(int j=0;j<renderers.Length;j++) renderers[j].sharedMaterials=saved[j];
                     }
                     yield return Shot(label,eye,aim,11f);
+                    if(kiln || spec.Kind==Data.BuildingKind.Office)
+                    {
+                        var point=anchor+holder.right*(kiln ? .88f : 2.9f)+Vector3.up*1.52f;
+                        float wall=kiln ? 1.65f : 3.2f;
+                        var detail=point+holder.forward*(wall+1.55f)+holder.right*.58f;
+                        yield return Shot(label+"_dry",detail,point+holder.forward*wall,11f);
+                        Day.SetWeatherNow(Core.Weather.Rain);
+                        yield return Shot(label+"_rain",detail,point+holder.forward*wall,11f);
+                        Day.SetWeatherNow(Core.Weather.Clear);
+                    }
                     if(kiln)
                     {
                         yield return Shot(label+"_near",anchor+holder.forward*4.3f+Vector3.up*1.7f,anchor+Vector3.up*1.71f,13f);

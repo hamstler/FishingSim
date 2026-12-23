@@ -359,7 +359,7 @@ namespace FishingSim.Game
                 yield return ground.Current;
             }
             _prepareStep = "Przygotowanie materiałów";
-            yield return Photos.Prewarm("weathered_brown_planks", "white_planks_clean", "roof_slates_02", "stone_wall");
+            yield return Photos.Prewarm("weathered_brown_planks", "white_planks_clean", "roof_slates_02", "stone_wall", "medieval_wall_01");
             _prepareProgress = 0.55f;
             // the tackle in hand first, then the fishery's models (glTFast keeps each frame within its time budget)
             _prepareStep = "Wczytywanie modeli";

@@ -93,9 +93,9 @@ namespace FishingSim.Game
         /// wander, rain streaks, damp foot from the object's ground, moss on faces turned up); null without the set.
         /// </summary>
         public static Material? Weathered(string id, Color tint, float roughness = 0.85f, bool triplanar = true, float scale = 1f,
-            float weathering = 1f, float moss = 0.4f, bool twoSided = false, float normal = 1.1f, bool vertexColour = false, float grain = 0.6f)
+            float weathering = 1f, float moss = 0.4f, bool twoSided = false, float normal = 1.1f, bool vertexColour = false, float grain = 0.6f, int surface = 0)
         {
-            string key = $"{id}|{tint}|{roughness}|{triplanar}|{scale}|{weathering}|{moss}|{twoSided}|{normal}|{vertexColour}|{grain}|{Limit}";
+            string key = $"{id}|{tint}|{roughness}|{triplanar}|{scale}|{weathering}|{moss}|{twoSided}|{normal}|{vertexColour}|{grain}|{surface}|{Limit}";
             if (Mats.TryGetValue(key, out var m))
                 return m;
             var albedo = Picture(id, "diff", false);
@@ -115,7 +115,10 @@ namespace FishingSim.Game
                 m.SetFloat("_Weathering", weathering);
                 m.SetFloat("_Moss", moss);
                 m.SetFloat("_Cull", twoSided ? 0f : 2f);
-                if (vertexColour)
+                // FS/Weathered vertex mode 1 retains the original tinted props.
+                // Modes 2 and 3 use the corner occlusion exported by the joinery tools.
+                if (surface>=2) m.SetFloat("_VertexColour",surface);
+                else if (vertexColour)
                 {
                     m.SetFloat("_VertexColour", 1f);
                     m.SetFloat("_Grain", grain);

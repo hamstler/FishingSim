@@ -237,15 +237,17 @@ namespace FishingSim.Game
             var wood = "weathered_brown_planks";
             Material? surface = source.name.Replace(" (Instance)","") switch
             {
-                "Red" => Photos.Weathered(wood,new Color(1.34f,.45f,.34f),.84f,false,weathering:.38f,moss:.02f,normal:.33f),
-                "Green" => Photos.Weathered(wood,new Color(.51f,.94f,.7f),.81f,false,weathering:.4f,moss:.02f,normal:.32f),
-                "Blue" => Photos.Weathered(wood,new Color(.47f,.84f,1.12f),.81f,false,weathering:.4f,moss:.02f,normal:.32f),
+                "Red" => Photos.Weathered(wood,new Color(1.34f,.45f,.34f),.84f,false,weathering:.38f,moss:.02f,normal:.51f,surface:2),
+                "Green" => Photos.Weathered(wood,new Color(.51f,.94f,.7f),.81f,false,weathering:.4f,moss:.02f,normal:.5f,surface:2),
+                "Blue" => Photos.Weathered(wood,new Color(.47f,.84f,1.12f),.81f,false,weathering:.4f,moss:.02f,normal:.5f,surface:2),
                 "Distance" => Photos.Weathered(wood,Color.white,.84f,false,weathering:.25f,moss:0f,normal:.1f,vertexColour:true,grain:.25f),
-                "Oak" => Photos.Weathered(wood,new Color(.72f,.66f,.59f),.84f,false,weathering:.58f,moss:.02f,normal:.36f),
-                "Cedar" => Photos.Weathered(wood,new Color(1.08f,1.04f,.93f),.8f,false,weathering:.52f,moss:.04f,normal:.4f),
-                "Honey" => Photos.Weathered(wood,new Color(1.23f,1.13f,.95f),.79f,false,weathering:.4f,moss:.02f,normal:.4f),
-                "Stone" => Photos.Weathered("stone_wall",new Color(.78f,.8f,.82f),.9f,true,.72f,.7f,.28f,normal:.68f),
-                "Slate" => Photos.Weathered("roof_slates_02",new Color(.64f,.69f,.73f),.8f,false,1f,.56f,.2f,normal:.42f),
+                "Oak" => Photos.Weathered(wood,new Color(.72f,.66f,.59f),.84f,false,weathering:.58f,moss:.02f,normal:.62f,surface:2),
+                "Cedar" => Photos.Weathered(wood,new Color(1.08f,1.04f,.93f),.8f,false,weathering:.52f,moss:.04f,normal:.61f,surface:2),
+                "Honey" => Photos.Weathered(wood,new Color(1.23f,1.13f,.95f),.79f,false,weathering:.4f,moss:.02f,normal:.61f,surface:2),
+                "Plaster" => Photos.Weathered("medieval_wall_01",new Color(.89f,.92f,.97f),.92f,true,1.24f,.68f,.08f,normal:.55f,surface:3),
+                "Lime" => Photos.Weathered("white_planks_clean",new Color(.92f,.86f,.73f),.84f,false,weathering:.58f,moss:.03f,normal:.37f,surface:3),
+                "Stone" => Photos.Weathered("stone_wall",new Color(.78f,.8f,.82f),.9f,true,.72f,.7f,.28f,normal:.68f,surface:3),
+                "Slate" => Photos.Weathered("roof_slates_02",new Color(.64f,.69f,.73f),.8f,false,1f,.56f,.2f,normal:.66f,surface:3),
                 _ => null
             };
             return surface ?? source;
@@ -340,7 +342,9 @@ namespace FishingSim.Game
                 var support=new GameObject("Rod stands");
                 support.transform.SetParent(stand,false);
                 support.AddComponent<MeshFilter>().sharedMesh=rack.ToMesh("Rod stands");
-                support.AddComponent<MeshRenderer>().sharedMaterial=Materials.Lit(.22f,.13f);
+                support.AddComponent<MeshRenderer>().sharedMaterial=
+                    Photos.Weathered("weathered_brown_planks",Color.white,.81f,true,weathering:.28f,
+                        moss:0f,normal:.36f,vertexColour:true,grain:.72f) ?? Materials.Lit(.22f,.13f);
                 var rods=new[]{"esox","wierzba","picker_plus","raiden","skerry","klen"};
                 for(int j=0;j<rods.Length;j++)
                 {

@@ -3,12 +3,14 @@ import bpy, math, sys, random
 from math import pi, atan2, cos, sin, hypot
 from mathutils import Vector, Euler
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import building_surface
 out=Path(sys.argv[sys.argv.index('--')+1])
 rng=random.Random(274)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 palette={'Cedar':(.34,.18,.085),'Oak':(.21,.105,.05),'Honey':(.5,.3,.13),'Stone':(.31,.28,.23),
          'Slate':(.12,.14,.15),'Iron':(.05,.05,.045),'Soot':(.024,.017,.012),'Copper':(.46,.19,.06)}
-palette.update(Red=(.35,.055,.028),Blue=(.056,.13,.17),Green=(.055,.16,.098),Lime=(.69,.61,.45),Glass=(.032,.065,.081),Distance=(1,1,1))
+palette.update(Red=(.35,.055,.028),Blue=(.056,.13,.17),Green=(.055,.16,.098),Lime=(.69,.61,.45),Glass=(.032,.065,.081),Plaster=(.63,.53,.42),Distance=(1,1,1))
 mats=[]
 for name,color in palette.items():
     m=bpy.data.materials.new(name)
@@ -17,26 +19,25 @@ for name,color in palette.items():
     shader.inputs['Base Color'].default_value=(*color,1)
     shader.inputs['Roughness'].default_value=.79 if name not in ('Iron','Copper') else .49
     shader.inputs['Metallic'].default_value=.62 if name in ('Iron','Copper') else 0
+    if name=='Glass':
+        shader.inputs['Roughness'].default_value=.21
+        shader.inputs['Base Color'].default_value=(.024,.041,.046,1)
     mats.append(m)
 def build(i,name,spec,far):
-    verts=[];faces=[];slots=[];tex=[]
+    verts=[];faces=[];slots=[];tex=[];ends=[]
     def box(mat,at,dim,rot=(0,0,0),grain=None):
         center=Vector(at);turn=Euler(rot).to_matrix()
         local=[Vector((x*dim[0]/2,y*dim[1]/2,z*dim[2]/2)) for z in (-1,1) for x,y in ((-1,-1),(1,-1),(1,1),(-1,1))]
         base=len(verts)
         verts.extend(tuple(center+turn@p) for p in local)
         off=rng.random()*1.8
-        stripe=(rng.randrange(12)+.5)*.15
+        stripe=rng.randrange(13)*1.8/13
         for axis,quad in [(2,(3,2,1,0)),(2,(4,5,6,7)),(1,(0,1,5,4)),(0,(1,2,6,5)),(1,(2,3,7,6)),(0,(3,0,4,7))]:
             faces.append(tuple(base+j for j in quad));slots.append(list(palette).index(mat))
-            ax=[i for i in range(3) if i!=axis]
-            if mat in ('Cedar','Oak','Honey','Green','Red','Blue'):
-                ax.sort(key=lambda i:dim[i],reverse=True)
-                u,v=ax
-                tex.extend((off+local[j][u],stripe+local[j][v]*.128/dim[v]) for j in quad)
-            else:
-                u,v=ax
-                tex.extend((local[j][u]+off,local[j][v]+center[v]) for j in quad)
+            coords,end=building_surface.surface(mat,axis,quad,local,dim,center,off,stripe,grain)
+            tex.extend(coords)
+            ends.append(end)
+
 # Each span is dimensioned in metres before Village.Fit.
     w,d,h,rise,wall=spec
     a,b=w/2,d/2
@@ -53,7 +54,7 @@ def build(i,name,spec,far):
         def part(m,u,v,t,l,k,dep):
             box(m,(x+u,y+t if back else y-t,z+v) if not side else (x+side*t,y+u,z+v),
                 (l,dep,k) if not side else (dep,l,k))
-        part('Glass',0,0,.066,width,height,.084)
+        part('Glass',0,0,.046,width,height,.074)
         if far:return
         for s in (-1,1):
             part('Honey',s*width/2,0,.125,.095,height+.1,.102)
@@ -61,8 +62,13 @@ def build(i,name,spec,far):
             if not side and not stall and z<3:
                 part(paint,s*(width/2+.24),0,.085,.34,height,.09)
                 for k in (-1,1):part('Oak',s*(width/2+.24),k*.41,.14,.35,.066,.052)
-        part('Lime',0,0,.123,.048,height,.05)
-        part('Lime',0,.12,.124,width,.046,.048)
+        part('Lime',0,0,.127,.046,height,.068)
+        for t in (-1,1):
+            part('Lime',0,t*height*.166,.124,width,.04,.05)
+        part(trim,0,-height*.5-.071,.136,width+.36,.075,.29)
+        for sidePin in (-1,1):
+            part('Iron',sidePin*(width*.5-.05),height*.5,.221,.039,.039,.025)
+        part('Iron',0,-height*.5-.039,.251,width+.34,.017,.087)
     if well:
         for j in range(12):
             t=j*pi/6
@@ -109,6 +115,10 @@ def build(i,name,spec,far):
                         box('Cedar',(x,y,z),(.83,.45,.18))
                         for s in (-1,1):box('Honey',(x,y+s*.23,z+.09),(.86,.045,.086))
             if i in (1,3):
+                for edge in (-1,1):
+                    x=edge*(a-.087)
+                    beam('Oak',(x,-b,h-1.11),(x,-b-1.25,h-.78),.079)
+                box('Oak',(0,-b-1.235,h-.78),(w,.079,.08))
                 for j in range(15):
                     x=(j-7)*w/15
                     m=paint if j%2 else 'Lime'
@@ -133,9 +143,17 @@ def build(i,name,spec,far):
             for y in (-b,b):
                 box(trim,(s*a,y,h/2),(.215,.215,h))
                 if i==6:
-                    for z in (.38,3.04):
-                        beam('Oak',(s*a,y,z),(s*(a-1.55),y,z+2.42),.16)
-                        box('Oak',(s*1.52,y,z+1.23),(.15,.19,2.52))
+                    for z,limit in ((.38,3.02),(3.02,h-.07)):
+                        # Braces stop inside the corner bay, clear of the shutters.
+                        beam('Oak',(s*(a-.04),y,z),(s*(a-.88),y,limit),.16)
+                        for x in (1.52,a-.88):
+                            box('Oak',(s*x,y,(z+limit)/2),(.15,.19,limit-z))
+                        if not far:
+                            for x in (1.52,a-.88):
+                                box('Iron',(s*x,y+(.107 if y>0 else -.107),z+.12),(.04,.031,.04),(0,pi/4,0))
+            if i==6:
+                for yy in (-3.81,-1.05,1.05,3.81):
+                    box('Oak',(s*a,yy,(h+.32)/2),(.19,.16,h-.32))
             for z in ([.38,3.02] if tall else [.38]):
                 box(trim,(0,s*b,z),(w+.24,.17,.15))
                 box(trim,(s*a,0,z),(.17,d,.15))
@@ -158,8 +176,14 @@ def build(i,name,spec,far):
             if not far:
                 for z in (.65,top-.27):
                     box('Iron',(s*width*.36,-b-.257,z),(.26*width,.063,.078))
+                    for f in (.256,.376,.467):
+                        box('Copper',(s*width*f,-b-.299,z),(.024,.022,.024),(0,pi/4,0))
                 if gate:beam('Oak',(s*.082,-b-.24,.51),(s*(width/2-.14),-b-.24,top-.16),.14)
-        box('Copper',(.21,-b-.28,1.36),(.055,.105,.29))
+        box('Iron',(.21,-b-.244,1.36),(.105,.044,.36))
+        box('Copper',(.21,-b-.30,1.36),(.043,.062,.243))
+        if not far:
+            for z in (1.24,1.48):
+                box('Copper',(.21,-b-.286,z),(.052,.085,.043))
         box(trim,(0,-b-.19,top+.09),(width+.46,.26,.18))
         box('Stone',(0,-b-.46,.14),(width+.51,.89,.28))
         if i in (4,7,8,9):
@@ -175,6 +199,10 @@ def build(i,name,spec,far):
     for s in (-1,1):
         if not well:
             box(trim,(0,s*b,h-.07),(w+.38,.21,.23))
+            if not far:
+                for x in (-a+.13,a-.13):
+                    for z in (h-.12,h-.03):
+                        box('Iron',(x,s*(b+.116),z),(.046,.036,.046),(0,pi/4,0))
             box(trim,(s*a,0,h-.07),(.19,d,.2))
             count=18 if far else 36
             for j in range(count):
@@ -223,12 +251,14 @@ def build(i,name,spec,far):
         # Linear means of the shaded finishes, independent of the glTF preview tints.
         distant=dict(Cedar=(.083,.045,.022),Oak=(.032,.017,.009),Honey=(.119,.067,.028),
                      Slate=(.029,.035,.041),Stone=(.139,.119,.093),Red=(.127,.013,.008),
-                     Green=(.011,.036,.015),Blue=(.01,.028,.039),Lime=(.52,.46,.34))
+                     Green=(.011,.036,.015),Blue=(.01,.028,.039),Lime=(.52,.46,.34),Plaster=(.42,.335,.238))
         colors=[distant.get(k,v) for k,v in palette.items()]
         for j,c in enumerate(col.data):c.color=(*colors[slots[j//8*6]],1)
     else:
         for m in mats: me.materials.append(m)
         for face,slot in zip(me.polygons,slots): face.material_index=slot
+    if not far:
+        building_surface.bake(me,faces,verts,ends,mats)
     uv=me.uv_layers.new(name='SurfaceMetres')
     for loop,val in zip(uv.data,tex):loop.uv=val
     obj=bpy.data.objects.new(name,me)
@@ -257,7 +287,7 @@ plans={
  'targ_rybny':(8,5.1,3.3,1.27,'Cedar'),
  'gildia_wedkarzy':(11,7,5.59,2.38,'Stone'),
  'postoj_wozow':(4.1,2.42,2.71,1,'Cedar'),
- 'dom_mur_pruski':(10,11,5.67,3.26,'Lime'),
+ 'dom_mur_pruski':(10,11,5.67,3.26,'Plaster'),
  'chata_z_bali':(8,6,3.32,2.12,'Cedar'),
  'czerwony_dom_skandynawski':(9,8.52,5.61,2.54,'Red'),
  'kamienny_dom_lupek':(9,7.6,3.48,2.73,'Stone'),

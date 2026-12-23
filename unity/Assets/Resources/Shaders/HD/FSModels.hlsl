@@ -28,6 +28,24 @@ void FSLitTexFrag_float(float4 uv0, UnityTexture2D mainTex, float4 tint, UnityTe
 }
 
 // ---- FS/Weathered: photographed building materials, weathered --------------------------------------------------------
+float _Wetness;
+
+// Recover a local frame from the actual mapped triangle. Mirrored UV islands
+// need the determinant sign. Slivers keep their geometric normal.
+float3 wt_frame(float3 p, float2 uv, float3 n, float3 sampleN)
+{
+    float3 px=ddx(p), py=ddy(p);
+    float2 dx=ddx(uv), dy=ddy(uv);
+    float orient=sign(dx.x*dy.y-dy.x*dx.y);
+    float3 u=(px*dy.y-py*dx.y)*orient;
+    float3 v=(py*dx.x-px*dy.x)*orient;
+    u-=n*dot(n,u);
+    v-=n*dot(n,v);
+    u*=rsqrt(max(dot(u,u),1e-18));
+    v*=rsqrt(max(dot(v,v),1e-18));
+    return normalize(n*max(sampleN.z,.35)+u*sampleN.x+v*sampleN.y);
+}
+
 float3 wt_unpack(float4 t, float strength) { float3 n = t.xyz * 2.0 - 1.0; n.xy *= strength; return n; }
 
 void FSWeatheredFrag_float(float3 posOS, float3 posWS, float3 normalWS, float4 uv0, float4 colour,
@@ -61,14 +79,25 @@ void FSWeatheredFrag_float(float3 posOS, float3 posWS, float3 normalWS, float4 u
         float2 uv = uv0.xy * uvScale;
         col = FSSample(mainTex, uv).rgb;
         float3 t = wt_unpack(FSSample(normalTex, uv), normalStrength);
-        float3 tObj = normalize(cross(ln, abs(ln.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
-        float3 wT = FSObjectToWorldDir(tObj);
-        float3 T = normalize(wT - wgeo * dot(wT, wgeo));
-        float3 B = cross(wgeo, T);
-        wn = normalize(T * t.x + B * t.y + wgeo * t.z);
+        wn=wt_frame(posWS,uv,wgeo,t);
+        // Alpha marks a cut through the beam. The local end UVs are in metres.
+        if (vertexColour>1.5 && vertexColour<2.5 && colour.a<.6)
+        {
+            float2 q=uv0.xy;
+            float radius=length(q*float2(1.0,1.14));
+            float rings=radius*640.0+2.7*fs_noise2(q*21.0);
+            float resolved=1.0-smoothstep(.7,3.0,fwidth(rings));
+            col*=float3(.88,.81,.74)*(1.0+.135*resolved*sin(rings));
+        }
     }
-    if (vertexColour > 0.5)
-        col = colour.rgb * lerp(1.0, clamp(col / max(mean.rgb, 0.02), 1.0 - 0.58 * grain, 1.0 + 0.75 * grain), grain);
+    bool built=vertexColour>1.5;
+    if (built)
+        col*=clamp(colour.rgb,.34,1.0);
+    else if (vertexColour>0.5)
+        col=colour.rgb*lerp(1.0,clamp(col/max(mean.rgb,.02),1.0-.58*grain,1.0+.75*grain),grain);
+    // Dry roughness is estimated from the scan's small-scale relief and reflectance.
+    float relief=saturate(6.0*(1.0-dot(wgeo,wn)));
+    float fibre=saturate(dot(col,float3(.21,.72,.07))*4.0);
     col *= tint.rgb;
     float rough = roughIn;
     float big = fs_fbm2(posWS.xz * 0.11 + posWS.y * 0.07);
@@ -78,7 +107,9 @@ void FSWeatheredFrag_float(float3 posOS, float3 posWS, float3 normalWS, float4 u
     float along = dot(posWS.xz, normalize(float2(-wgeo.z, wgeo.x) + 1e-4));
     float streak = smoothstep(0.55, 0.85, fs_noise2(float2(along * 6.0, posWS.y * 0.35)) * 0.7 + fs_noise2(float2(along * 1.3, 3.1)) * 0.5);
     col *= 1.0 - 0.16 * streak * vertical * weathering;
-    float h = posWS.y - baseY;
+    // Exported buildings share their pivot at the foot. Keep the SRP batcher
+    // active instead of using a separate material property block per renderer.
+    float h = posWS.y - (built ? FSOrigin().y + .05 : baseY);
     if (h > -2.0 && h < dampHeight * 2.5)
     {
         float edge = dampHeight * (0.7 + 0.6 * fs_fbm2(float2(along, posWS.y) * 1.3 + posWS.xz * 0.2));
@@ -94,6 +125,15 @@ void FSWeatheredFrag_float(float3 posOS, float3 posWS, float3 normalWS, float4 u
     float3 mossCol = lerp(float3(0.22, 0.27, 0.1), float3(0.36, 0.4, 0.16), fs_noise2(posWS.xz * 13.0));
     col = lerp(col, mossCol * (0.75 + 0.5 * dot(col, 0.333)), mossy * 0.75);
     rough = lerp(rough, 0.95, mossy);
+    if (built)
+    {
+        float openSky=saturate(dot(colour.rgb,float3(.3,.4,.3))*1.6-.48);
+        float exposure=saturate(.21*vertical+.79*up+.22*streak*vertical);
+        float wet=saturate(_Wetness*exposure*openSky);
+        rough=clamp(rough+.105*relief-.085*fibre,.52,.96);
+        rough=lerp(rough,.31+.19*relief,wet);
+        col*=1.0-wet*float3(.26,.29,.31);
+    }
     baseColour = col;
     normal = wn;
     smoothness = 1.0 - rough;
