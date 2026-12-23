@@ -350,6 +350,54 @@ namespace FishingSim.Game
             return m;
         }
 
+        // A rooted tuft. Negative U distinguishes solid ribbons from the meadow atlas.
+        // Each blade has two tapered sections and a point. The shader bends the free end.
+        public static Mesh MeadowBlades()
+        {
+            var rng=new Random(41231);
+            var vertices=new List<Vector3>();
+            var normals=new List<Vector3>();
+            var uv=new List<Vector2>();
+            var indices=new List<int>();
+            for(int i=0;i<26;i++)
+            {
+                float angle=i*2.399963f+Rf(rng,-.44f,.44f);
+                var outwards=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                float radius=Mathf.Sqrt(Rf(rng,0f,1f));
+                var root=outwards*(radius*.215f);
+                float height=Rf(rng,.11f,.304f)*(1.12f-.38f*radius);
+                float bend=Rf(rng,.025f,.193f)*(.6f+radius*.55f);
+                float width=Rf(rng,.0028f,.0062f);
+                float pigment=i%9==0 ? -2.05f : -Rf(rng,.15f,1f);
+                int start=vertices.Count;
+                for(int j=0;j<=3;j++)
+                {
+                    float t=j/3f;
+                    var point=root+Vector3.up*(t*height)+outwards*(bend*t*t);
+                    var lateral=Quaternion.AngleAxis(27f*t,Vector3.up)*Vector3.Cross(outwards,Vector3.up);
+                    var normal=(Vector3.up*(.45f+t)+outwards*.66f).normalized;
+                    int first=vertices.Count;
+                    for(int e=0;e<(j==3?1:2);e++)
+                    {
+                        vertices.Add(point+lateral*((2*e-1)*width*(1-t*t)));
+                        normals.Add(normal);
+                        uv.Add(new Vector2(pigment,t));
+                    }
+                    if(first==start) continue;
+                    indices.Add(first-2);indices.Add(first);indices.Add(first-1);
+                    if(j==3) continue;
+                    indices.Add(first-1);indices.Add(first);indices.Add(first+1);
+                }
+            }
+            var mesh=new Mesh{name="Meadow blades"};
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0,uv);
+            mesh.SetTriangles(indices,0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         // ---------------------------------------------------------------- small plants (FS/Plant: vertex colour x tint)
         private static readonly Dictionary<string, Mesh> Small = new();
 

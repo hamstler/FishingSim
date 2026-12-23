@@ -2052,6 +2052,35 @@ namespace FishingSim.Game
                 var meadow = ScreenCapture.CaptureScreenshotAsTexture();
                 SaveFull(meadow, "veg_meadow_" + label);
                 Destroy(meadow);
+                // Fixed patch selected from the terrain, independent of grass placement and LOD.
+                var lake=Player.World.Lake;
+                Vector3 patch=start;
+                float score=float.NegativeInfinity;
+                for(int dz=3;dz<=25;dz++)
+                for(int dx=-20;dx<=20;dx++)
+                {
+                    float x=start.x+dx,z=start.z+dz,h=lake.HeightAt(x,z);
+                    if(h<.35f || lake.PathDistance(x,z)<3 || lake.PadDistance(x,z)<3 || lake.CobbleAt(x,z,h)>.05f) continue;
+                    var g=lake.GroundAt(x,z,h);
+                    var col=lake.ColorAt(x,z,h);
+                    if(col.G<=col.R*1.03f || col.G<col.B) continue;
+                    float candidate=1-g.Forest-g.Sand-g.Bed-g.Path-Mathf.Abs(lake.HeightAt(x,z-2)-h)-.002f*(dz+Mathf.Abs(dx));
+                    if(candidate>score){score=candidate;patch=new Vector3(x,h,z);}
+                }
+                Player.enabled=false;
+                try
+                {
+                    var eye=patch+new Vector3(0,.52f,-1.45f);
+                    Player.Place(eye-Vector3.up*(Player.Eye.y-Player.transform.position.y),0);
+                    Player.Look(0,-12);
+                    for(int i=0;i<80;i++) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var blades=ScreenCapture.CaptureScreenshotAsTexture();
+                    SaveFull(blades,"veg_detail_"+label);
+                    Destroy(blades);
+                    Debug.Log($"SMOKE meadow patch {patch} camera {Player.Eye}");
+                }
+                finally {Player.enabled=true;}
             }
             Rod.ShowRod(true);
             GameRoot.HideHud = false;

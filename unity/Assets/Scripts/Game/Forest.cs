@@ -18,12 +18,20 @@ namespace FishingSim.Game
     public sealed class Forest : MonoBehaviour
     {
         private const float Cell = 64f, TreeNearRange = 130f;
+        // Benchmark switch. Both measurements use exactly the same player and HDRP settings.
+        private static readonly bool LegacyMeadow =
+            System.Environment.GetEnvironmentVariable("FISHSIM_LEGACY_MEADOW")=="1";
+        private static readonly int BladeRangeId=Shader.PropertyToID("_FSBladeRange");
+        private static readonly int CanopyLodId=Shader.PropertyToID("_FSCanopyLod");
+        private static float BladeRange => LegacyMeadow ? 0f : Settings.Plants switch
+            { 0=>0f,1=>3.5f,2=>5f,_=>7f };
         private const float TreeModelCell = 32f;
 
         /// <summary>The far trees' last distance (m): on the 1:1 maps (kilometres across) every far tree of the whole
         /// map was drawn each frame (~25k on Lake Bled, +8 ms); beyond this the terrain's painted canopy carries the
         /// forest. The small maps never reach it.</summary>
-        private static float FarTreeRange => 900f * ViewFactor;
+        private static float FarTreeRange => ViewFactor * (LegacyMeadow ? 900f :
+            Settings.Plants switch { 0=>440f,1=>500f,2=>650f,_=>900f });
         /// <summary>Far trunks end sooner than the crowns: past ~350 m a trunk is a pixel under its crown (76 k far trunks
         /// on Limestone Gate drew for nothing).</summary>
         private static float FarTrunkRange => 320f * ViewFactor;
@@ -558,9 +566,10 @@ namespace FishingSim.Game
 
         // the meadow field
         private Batch? _grass;
+        private readonly List<Batch> _bladeCells = new();
         private Task<(List<Matrix4x4> M, List<Vector4> C)>? _grassJob;
         private Vector2 _grassCentre = new(1e9f, 1e9f);
-        private Mesh? _cards;
+        private Mesh? _cards, _bladeMesh;
 
         public bool Ready { get; private set; }
 
@@ -767,7 +776,8 @@ namespace FishingSim.Game
                 AddCells(rest, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, 0f, true);
             }
             for (int v = 0; v < 3; v++)
-                AddCells(groups[12 + v], Plants.Boulder(v), null, RockMaterial(), 900f, 0f, true);
+                AddCells(groups[12 + v], Plants.Boulder(v), null, RockMaterial(), 900f, 0f, true,
+                    LegacyMeadow ? Cell : 128f);
             // the photographed rocks on the slopes
             int rockCount = 0;
             for (int v = 0; v < RockIds.Length; v++)
@@ -803,6 +813,8 @@ namespace FishingSim.Game
             _batches.Clear();
             _farGroups.Clear();
             _grass = null;
+            _bladeCells.Clear();
+            _grassJob = null;
             _grassCentre = new Vector2(1e9f, 1e9f);
         }
 
@@ -861,7 +873,11 @@ namespace FishingSim.Game
                 float outside = Mathf.Sqrt(ox * ox + oz * oz);
                 // fewer and bigger far off (the haze hides them), fewer on the lower plant settings
                 float thin = outside > 1500f ? 0.72f : outside > 300f ? 0.89f : 1f;
-                if (outside > reach || keep > share * thin)
+                // The distant stands are outside the playable rectangle. Retain the
+                // shoreline silhouettes, progressively consolidate subpixel crowns inland.
+                float cover=LegacyMeadow ? 1f : Mathf.Lerp(1f,Settings.Plants<2 ? .42f : .58f,
+                    Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(180f,1500f,outside)));
+                if (outside > reach || keep > share * thin * cover)
                     continue;
                 s *= outside > 1500f ? 1.22f : outside > 300f ? 1.13f : 1f;
                 int k = 0;
@@ -879,6 +895,9 @@ namespace FishingSim.Game
                 var leaf = LeafTint(CrownColor(Kinds[k]), tint);
                 var crown = Matrix4x4.TRS(pos + Vector3.up * meshes.CrownLift * s, rot, Vector3.one * s);
                 leaf.w = 3f;   // FS/Foliage: a stand's horizon crown, at any distance
+                float spread=1f/Mathf.Sqrt(cover);
+                crown.SetColumn(0,crown.GetColumn(0)*spread);
+                crown.SetColumn(2,crown.GetColumn(2)*spread);
                 horizons[k].Add(new Item(5 + k, crown, leaf));
             }
             int count = 0;
@@ -2028,13 +2047,13 @@ namespace FishingSim.Game
         /// prototype's meadow was thin at the feet; ~6 k more clumps, 36 k triangles).</summary>
         private static float DenseRadius => Settings.Plants >= 2 ? 15f : 0f;
 
-        private static (List<Matrix4x4>, List<Vector4>) GrassField(Lake lake, Vector2 centre, float radius, float spacing)
+        private static (List<Matrix4x4>, List<Vector4>) GrassField(Lake lake, Vector2 centre, float radius, float spacing, float dense)
         {
             var m = new List<Matrix4x4>(12288);
             var c = new List<Vector4>(12288);
             int x0 = Mathf.FloorToInt((centre.x - radius) / spacing), x1 = Mathf.CeilToInt((centre.x + radius) / spacing);
             int z0 = Mathf.FloorToInt((centre.y - radius) / spacing), z1 = Mathf.CeilToInt((centre.y + radius) / spacing);
-            float dense = Mathf.Min(DenseRadius, radius * 0.6f);
+
             for (int iz = z0; iz <= z1; iz++)
                 for (int ix = x0; ix <= x1; ix++)
                 {
@@ -2079,6 +2098,16 @@ namespace FishingSim.Game
                             float heightFactor = 0.85f + 0.5f * lake.WetlandAt(x, z);
                             float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
                             bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
+                        }
+                        if (!LegacyMeadow)
+                        {
+                            float shade=Mathf.Clamp01(g.Forest+.28f*slope);
+                            float aspect=Mathf.Clamp((h-lake.HeightAt(x,z-.55f))*.8f,-.2f,.2f);
+                            float moisture=Mathf.Clamp01((bank ? .65f : .25f)+.28f*shade+.33f*(patch-.5f)-aspect);
+                            float cover=Mathf.Clamp01(.76f+.38f*patch+.17f*moisture-.26f*slope);
+                            if (Hash(hx,hz,31)>cover) continue;
+                            bladeHeight*=Mathf.Lerp(.78f,1.36f,.54f*moisture+.46f*patch);
+                            s*=Mathf.Lerp(.94f,1.18f,patch);
                         }
                         m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(hx, hz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
                         float tone = (Hash(hx, hz, 7) - 0.5f) * 0.12f;
@@ -2125,16 +2154,40 @@ namespace FishingSim.Game
                         list.Add(new Item(0, m[i], c[i]));
                     Fill(b, list);
                     _grass = b;
+                    _bladeCells.Clear();
+                    if (BladeRange>0f)
+                    {
+                        // Only the inner disc and a movement guard band need geometric blades.
+                        float limit=BladeRange+Mathf.Min(radius*.25f,4f)+1.5f;
+                        var cells=new Dictionary<(int,int),List<Item>>();
+                        foreach(var it in list)
+                        {
+                            Vector3 pos=it.M.GetColumn(3);
+                            if ((new Vector2(pos.x,pos.z)-_grassCentre).sqrMagnitude>limit*limit) continue;
+                            var key=(Mathf.FloorToInt(pos.x*.25f),Mathf.FloorToInt(pos.z*.25f));
+                            if(!cells.TryGetValue(key,out var cell)) cells[key]=cell=new List<Item>(128);
+                            cell.Add(it);
+                        }
+                        _bladeMesh??=Plants.MeadowBlades();
+                        foreach(var cell in cells.Values)
+                        {
+                            var blades=new Batch{Near=_bladeMesh,Mat=mat,Range=radius+4f,MaxRange=radius+4f,Shadows=false};
+                            Fill(blades,cell);
+                            blades.Box.Expand(.72f);
+                            _bladeCells.Add(blades);
+                        }
+                    }
                 }
                 _grassJob = null;
             }
             var here = new Vector2(eye.x, eye.z);
-            if ((here - _grassCentre).magnitude < radius * 0.25f)
+            if ((here - _grassCentre).magnitude < (LegacyMeadow ? radius*.25f : Mathf.Min(4f,radius*.25f)))
                 return;
             _grassCentre = here;
             var lake = _lake;
             float spacing = (Settings.Plants >= 3 ? 0.42f : 0.5f) * 0.78f;
-            _grassJob = Task.Run(() => GrassField(lake, here, radius, spacing));
+            float dense=Mathf.Min(DenseRadius,radius*.6f);
+            _grassJob = Task.Run(() => GrassField(lake, here, radius, spacing,dense));
         }
 
         // ---------------------------------------------------------------- drawing
@@ -2150,6 +2203,7 @@ namespace FishingSim.Game
             // where the crowns stop casting shadows (the bark shader shades the trunks beyond it itself)
             Shader.SetGlobalFloat(TreeShadowReachId, QualitySettings.shadows == ShadowQuality.Disable ? 0f : ShadowReach);
             Shader.SetGlobalFloat(FarTreeEndId, FarTreeRange);   // where FS/Foliage swaps the far crowns for the horizon cards
+            Shader.SetGlobalFloat(CanopyLodId,LegacyMeadow ? 0f : 1f);
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             GroundClear.Push(eye);
             UpdateGrass(eye);
@@ -2157,8 +2211,18 @@ namespace FishingSim.Game
                 DrawGroup(g, eye);
             foreach (var b in _batches)
                 Draw(b, eye);
-            if (_grass != null && !DebugNoGrass)
+            Shader.SetGlobalFloat(BladeRangeId,_bladeCells.Count==0 ? 0f : BladeRange);
+            if (_grass != null && !DebugNoGrass && GrassRadius>0)
+            {
                 Draw(_grass, eye);
+                float reach2=BladeRange*BladeRange;
+                foreach(var blades in _bladeCells)
+                {
+                    // The blend is horizontal, including on slopes or with an elevated camera.
+                    var test=new Vector3(eye.x,blades.Box.center.y,eye.z);
+                    if(blades.Box.SqrDistance(test)<reach2) Draw(blades,eye);
+                }
+            }
         }
 
         private void DrawGroup(FarGroup g, Vector3 eye)

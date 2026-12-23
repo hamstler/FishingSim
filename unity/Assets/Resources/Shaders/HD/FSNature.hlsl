@@ -109,13 +109,19 @@ void FSPlantFrag_float(float4 colour, float gloss, out float3 baseColour, out fl
 // Forest's far crowns end and its horizon crowns (tint alpha 2: a few big cards per tree) begin at _FarTreeEnd, each
 // tree at its own distance between 0.88 and 1 of it (no seam line; the two never overlap or leave a gap). 0 = unset.
 // The stands on the land round the map (tint alpha 3) are horizon crowns at any distance (FS_STAND_SWAP 0).
-float _FarTreeEnd;
+float _FarTreeEnd, _FSCanopyLod, _FSBladeRange;
 #define FS_STAND_SWAP 0.0
 
 void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
 {
     float3 origin = FSOrigin();
     float a = FSTint().a;
+    // Remote stands have no second mesh. Leaf flutter is subpixel here.
+    if (_FSCanopyLod > 0.5 && a > 2.5)
+    {
+        position = posOS;
+        return;
+    }
     float end = _FarTreeEnd * (a > 2.5 || (a > 1.1 && a < 1.5) ? FS_STAND_SWAP : 1.0);
     float swap = end * (0.88 + 0.12 * frac(sin(dot(origin.xz, float2(12.9898, 78.233))) * 43758.5453));
     float seen = distance(origin, _WorldSpaceCameraPos);
@@ -125,13 +131,18 @@ void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
         position = 0;   // folded into the crown's middle: nothing drawn
         return;
     }
+    if (_FSCanopyLod > 0.5 && seen > 175.0)
+    {
+        position = posOS;
+        return;
+    }
     float phase = origin.x * 0.31 + origin.z * 0.27;
     float h = clamp(posOS.y + 2.0, 0.0, 6.0);
     float3 bend = FSWorldToObjectDir(fs_windBend(origin, phase)) * FSObjectScale();
     float2 sway = bend.xz * 0.1 * h;
     float flutter = sin(_FoliageTime * 8.0 + dot(posWS, float3(3.1, 4.7, 2.3))) * 0.02 * _FoliageWind * fs_gust(posWS);
     position = posOS;
-    position.xz += sway + flutter;
+    position.xz += (sway + flutter) * (1.0 - _FSCanopyLod * smoothstep(90.0,175.0,seen));
     position.y += flutter * 0.5;
 }
 
@@ -173,8 +184,24 @@ void FSGrassCardVert_float(float3 posOS, float3 normalOS, float4 uv0, float4 cel
     int cell = gc_cell(origin);
     float h = cellHeight[cell], w = cellWidth[cell];
     float3 v = posOS;
-    v.y *= h / 0.5;
-    v.xz *= w;
+    bool ribbon = uv0.x < 0.0;
+    float blend = 0.0;
+    if (_FSBladeRange > 0.0)
+    {
+        float d = distance(origin.xz, _WorldSpaceCameraPos.xz);
+        blend = 1.0 - smoothstep(_FSBladeRange*.5, _FSBladeRange, d);
+    }
+    if (ribbon)
+    {
+        if (blend <= 0.0) { position=0; normal=normalOS; return; }
+        v *= blend;
+    }
+    else
+    {
+        // Keep a low photographic understorey while the solid tips emerge.
+        v.y *= (h / 0.5) * (1.0 - .31*blend);
+        v.xz *= w;
+    }
     float tip = uv0.y;
     // downwind with the gusts (world space, so every clump bends the same way whatever its turn), a little noise per
     // clump and a flutter of the blades
@@ -183,6 +210,7 @@ void FSGrassCardVert_float(float3 posOS, float3 normalOS, float4 uv0, float4 cel
     float3 flutter = float3(sin(_FoliageTime * 3.2 + origin.x * 1.7 + origin.z * 1.3 + v.x * 7.0), 0,
                             cos(_FoliageTime * 2.7 + origin.z * 1.9 + v.z * 6.0)) * 0.03 * (0.3 + _FoliageWind);
     float3 offWS = (bend + flutter) * tip * tip;
+    offWS *= ribbon ? blend : 1.0-.31*blend;
     offWS.y = -dot(offWS.xz, offWS.xz) * 0.8;
     v += FSWorldToObjectDir(offWS);
     position = v * fs_groundKeep(origin);
@@ -197,6 +225,21 @@ void FSGrassCardFrag_float(float4 uv0, UnityTexture2D cards, float4 cellHeight, 
     float3 origin = FSOrigin();
     int cell = gc_cell(origin);
     float h = cellHeight[cell], w = cellWidth[cell];
+    if (uv0.x < 0.0)
+    {
+        float tip=saturate(uv0.y);
+        float3 root=FSTint().rgb;
+        float3 pigment=lerp(float3(.57,.67,.49),float3(.94,.91,.76),saturate(-uv0.x));
+        if (uv0.x < -1.5) pigment=float3(1.31,.91,.53);
+        float variation=frac(sin(dot(origin.xz,float2(17.37,63.91)))*2323.1);
+        baseColour=root*pigment*lerp(.39,1.05,tip)*lerp(.75,1.07,variation);
+        alpha=1; clipAt=.5; emission=0;
+        occlusion=lerp(.38,1.0,tip);
+        smoothness=.135;
+        thickness=lerp(.76,.38,tip);
+        specOcclusion=occlusion*occlusion;
+        return;
+    }
     float2 corner = float2((cell % 2) * 0.5, 0.5 - (cell / 2) * 0.5);
     float4 cellBox = float4(corner + float2(0.5 * (1.0 - w) * 0.5, 0.0), 0.5 * w, 0.5 * h);
     // the meadow's colour per clump (the Built-in shader worked it out per vertex; the same for every pixel of a clump)

@@ -37,9 +37,33 @@ namespace FishingSim.Game
         private readonly StringBuilder _perfMd = new();
         private readonly FrameTiming[] _perfTiming = new FrameTiming[1];
 
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MemoryCounters
+        {
+            public uint Size, PageFaultCount;
+            public UIntPtr PeakWorkingSet, WorkingSet, PeakPaged, Paged, PeakNonPaged, NonPaged, PageFile, PeakPageFile;
+        }
+
+        [System.Runtime.InteropServices.DllImport("psapi.dll")]
+        private static extern bool GetProcessMemoryInfo(IntPtr process, ref MemoryCounters counters, uint bytes);
+#endif
+        private static string WorkingSetMiB()
+        {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            var counters=new MemoryCounters { Size=(uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryCounters>() };
+            // Current-process pseudo handle, valid without opening or closing a handle.
+            if (GetProcessMemoryInfo(new IntPtr(-1),ref counters,counters.Size) && counters.WorkingSet.ToUInt64()>0)
+                return (counters.WorkingSet.ToUInt64()/1048576).ToString();
+#endif
+            using var process=System.Diagnostics.Process.GetCurrentProcess();
+            long rss=process.WorkingSet64;
+            return rss>0 ? (rss/1048576).ToString() : "n/d";
+        }
+
         private struct PerfSample
         {
-            public float Avg, P99, Worst, Gpu, CpuMain, CpuRender;
+            public float Low1, Avg, P99, Worst, Gpu, CpuMain, CpuRender;
             public double Batches, SetPass, Draws, Tris, Casters, Skinned, GcKb;
             public int Timed;
 
@@ -116,6 +140,10 @@ namespace FishingSim.Game
             Array.Sort(times);
             s.Avg = sum / frames;
             s.P99 = times[Mathf.Min(frames - 1, (int)(frames * 0.99f))];
+            int tail=Mathf.Max(1,Mathf.CeilToInt(frames*.01f));
+            double tailMs=0;
+            for(int i=frames-tail;i<frames;i++) tailMs+=times[i];
+            s.Low1=(float)(tail*1000.0/System.Math.Max(tailMs,.001));
             s.Worst = worst;
             if (s.Timed > 0)
             {
@@ -164,8 +192,6 @@ namespace FishingSim.Game
             };
             int mapIndex = CurrentMapIndex();
             int loadedTextures = Settings.Textures, loadedPlants = Settings.Plants;
-            _perfMd.AppendLine("| Preset | Widok | klatka ms (FPS) | 99 % | najgorsza | GPU ms | CPU main | CPU render | batches | trójkąty | VRAM / budżet / w RAM (MB) |");
-            _perfMd.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
             var table = new List<string>();
             var abSections = new List<string>();
             foreach (int preset in presets.Union(abPresets).Distinct())
@@ -214,8 +240,9 @@ namespace FishingSim.Game
                         yield return PerfMeasure(frames, 20, r => s = r, () => { PerfPassesTick(passes); PerfMarkersTick(markers); });
                         string vram = VideoMemory.Query(out var local, out var nonLocal)
                             ? $"{local.CurrentUsage / 1048576.0:0} / {local.Budget / 1048576.0:0} / {nonLocal.CurrentUsage / 1048576.0:0}" : "?";
-                        PerfLog($"{Settings.QualityNames[preset]} / {view.Name}: {s}; {VideoMemory.Describe()}");
-                        table.Add($"| {Settings.QualityNames[preset]} | {view.Name} | {s.Avg:0.0} ({1000f / s.Avg:0}) | {s.P99:0.0} | {s.Worst:0.0} | {s.Gpu:0.0} | {s.CpuMain:0.0} | {s.CpuRender:0.0} | {s.Batches:0} | {s.Tris / 1e6:0.0} M | {vram} |");
+                        string rss=WorkingSetMiB();
+                        PerfLog($"{Settings.QualityNames[preset]} / {view.Name}: {s}; low1 {s.Low1:0.0} FPS, RAM {rss} MiB; {VideoMemory.Describe()}");
+                        table.Add($"| {Settings.QualityNames[preset]} | {view.Name} | {s.Avg:0.0} ({1000f / s.Avg:0}) | {s.P99:0.0} | {s.Worst:0.0} | {s.Gpu:0.0} | {s.CpuMain:0.0} | {s.CpuRender:0.0} | {s.Low1:0.0} | {rss} | {(s.Draws>0?s.Draws.ToString("0"):"n/d")} | {s.Tris / 1e6:0.0} M | {vram} |");
                         PerfPassesEnd(passes, $"{Settings.QualityNames[preset]} / {view.Name}");
                         PerfMarkersEnd(markers, $"{Settings.QualityNames[preset]} / {view.Name}");
                         PerfCensus($"{Settings.QualityNames[preset]} / {view.Name}");
@@ -257,6 +284,8 @@ namespace FishingSim.Game
                     }
                 }
             }
+            _perfMd.AppendLine("| Preset | Widok | klatka ms (FPS) | 99 % | najgorsza | GPU ms | CPU main | CPU render | 1% low FPS | RAM MiB | draws | trójkąty | VRAM / budżet / w RAM (MB) |");
+            _perfMd.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (var row in table)
                 _perfMd.AppendLine(row);
             _perfMd.AppendLine();
