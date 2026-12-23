@@ -226,9 +226,10 @@ float3 LandStone(UnityTexture2D t, LandNoise q, float3 p, float3 n, float3 heath
     float streak = LandStreak(t, p, n, 220.0, 1400.0) * 0.6 + LandStreak(t, p, n, 60.0, 420.0) * 0.4;
     gully = smoothstep(0.5, 0.72, streak) * smoothstep(0.12, 0.35, slope);
     float rib = smoothstep(0.42, 0.25, streak);
-    float beds = 0.5 + 0.5 * sin(p.y * 0.19 + q.mid * 8.0 + q.fine * 3.0);
+    float strata = p.y * .23 + dot(p.xz,float2(.025,-.014)) + q.mid*6.0 + q.fine*2.7;
+    float beds = smoothstep(-.86,.66,sin(strata) + .36*sin(strata*2.74+q.tiny*3.1));
     float3 c = lerp(float3(0.12, 0.125, 0.13), float3(0.24, 0.24, 0.235), q.macro * 0.4 + q.fine * 0.6);
-    c *= lerp(0.86, 1.1, beds) * (1.0 - 0.5 * gully) * (1.0 + 0.18 * rib);
+    c *= lerp(0.76, 1.12, beds) * (1.0 - 0.57 * gully) * (1.0 + 0.18 * rib);
     c = lerp(c, c * float3(1.05, 1.08, 0.9), smoothstep(0.55, 0.8, q.tiny) * 0.5);
     ledge = smoothstep(0.4, 0.22, slope + (q.fine - 0.5) * 0.25) * smoothstep(0.38, 0.62, q.mid * 0.5 + q.tiny * 0.5);
     return lerp(c, heath * 0.9, ledge * 0.85);
@@ -264,7 +265,10 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
     float wander = fine * 0.55 + finer * 0.45 - 0.5;
     g += float4(wander, mid - 0.5 + (finer - 0.5) * 0.5, wander, wander) * g * (1.0 - g) * 4.5;
     g = saturate(g);
-    float rock = max(smoothstep(0.30, 0.50, slope + (mid - 0.5) * 0.3),
+    // Broken outcrops on eroded slopes. Keep paths, sand and the waterline clear.
+    float exposure = smoothstep(1.6,6.0,wpos.y) * (1.0-saturate(g.x+g.y+g.w));
+    float face = slope + (mid-.5)*.24 + (fine-.5)*.11;
+    float rock = max(smoothstep(0.30-.13*exposure, 0.50-.11*exposure, face),
         smoothstep(_RockLine, _RockLine + 5.5, wpos.y + (mid - 0.5) * 8.0) * smoothstep(0.35, 0.65, fine * 0.7 + mid * 0.5));
     float snow = smoothstep(_SnowLine - 1.0, _SnowLine + 5.0, wpos.y + (mid - 0.5) * 6.0) * (1.0 - smoothstep(0.3, 0.5, slope + (fine - 0.5) * 0.2));
     float w[7];
@@ -399,6 +403,10 @@ void FSTerrainFrag_float(float3 posWS, float3 normalWS, float4 uv0, float4 uv1, 
     // rock: moss on the faces turned up, dark runnels down the steep ones
     float runnel = LandStreak(tr_noise, wpos, n, 7.0, 45.0);
     base *= lerp(1.0, 1.0 - 0.35 * smoothstep(0.55, 0.75, runnel), w[5] * smoothstep(0.25, 0.5, slope));
+    float bank = exposure * smoothstep(.045,.28,slope) * green;
+    float channel = smoothstep(.48,.75,runnel + .18*(fine-.5));
+    base *= lerp(1.0,lerp(float3(1.04,.93,.81),float3(.56,.68,.49),channel),bank);
+    occl *= 1.0 - .18 * channel * bank;
     float moss = w[5] * smoothstep(0.72, 0.92, n.y + (mid - 0.5) * 0.3) * smoothstep(0.4, 0.65, patch * 0.5 + fine * 0.5);
     base = lerp(base, float3(0.05, 0.075, 0.022) * lerp(0.7, 1.2, finer), moss * 0.8);
     rough = lerp(rough, 0.9, moss);

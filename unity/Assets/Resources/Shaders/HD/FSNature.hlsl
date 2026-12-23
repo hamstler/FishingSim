@@ -233,12 +233,11 @@ void FSGrassCardFrag_float(float4 uv0, UnityTexture2D cards, float4 cellHeight, 
     float4 cellBox = float4(corner + float2(0.5 * (1.0 - w) * 0.5, 0.0), 0.5 * w, 0.5 * h);
     // the meadow's colour per clump (the Built-in shader worked it out per vertex; the same for every pixel of a clump)
     float3 base = FSTint().rgb;
+    // Moisture and local shelter come from the scatter worker, shared across every pixel.
+    float habitat = saturate(FSTint().a);
     float macro = FSSampleLod(noiseTex, origin.xz * 0.013, 0).r;
-    float mid = FSSampleLod(noiseTex, origin.xz * 0.09 + float2(0.37, 0.11), 0).r;
-    float fine = FSSampleLod(noiseTex, origin.xz * 0.43 + float2(0.71, 0.29), 0).r;
-    float finer = FSSampleLod(noiseTex, origin.xz * 1.7 + float2(0.13, 0.57), 0).r;
-    float dry = smoothstep(0.52, 0.78, macro * 0.6 + fine * 0.25 + finer * 0.15);
-    float lush = smoothstep(0.55, 0.8, (1.0 - macro) * 0.55 + mid * 0.45);
+    float dry = 1.0 - smoothstep(0.20,0.54,habitat * .75 + (1.0-macro)*.25);
+    float lush = smoothstep(.44,.77,habitat * .72 + (1.0-macro)*.28);
     float lumBase = FSLum(base), lumMean = max(FSLum(cardMean.rgb), 0.002);
     float3 hue = base / max(lumBase, 0.002) * lumMean / max(cardMean.rgb, 0.002);
     float3 k = clamp(lumBase / lumMean, 0.65, 1.0) * lerp(1.0, clamp(hue, 0.85, 1.15), 0.3);
@@ -253,12 +252,14 @@ void FSGrassCardFrag_float(float4 uv0, UnityTexture2D cards, float4 cellHeight, 
     alpha = c.a;
     clipAt = 0.5;
     float t = smoothstep(0.0, 1.0, uv0.y);
-    baseColour = c.rgb * tintK;
-    emission = c.rgb * tintK * 0.02 * t * GetInverseCurrentExposureMultiplier();
+    float3 pigment = c.rgb * tintK;
+    float3 root = lerp(pigment,base,0.32);
+    baseColour = lerp(root * float3(.48,.44,.38), pigment * float3(.88,.85,.82),t);
+    emission = 0;
     // the clump's foot sits in the others' shade: dark ambient and no sky sheen down there
     occlusion = lerp(0.4, 1.0, t);
     smoothness = 0.12;
-    thickness = lerp(0.75, 0.45, t);
+    thickness = lerp(0.83, 0.57, t);
     specOcclusion = occlusion * occlusion;
 }
 
@@ -278,6 +279,11 @@ float3 fs_plantSway(float3 posOS, float3 origin)
 void FSPlantLeafVert_float(float3 posOS, float4 colour, out float3 position)
 {
     float3 origin = FSOrigin();
+    if (dot(origin-_WorldSpaceCameraPos,origin-_WorldSpaceCameraPos)>32400.0)
+    {
+        position=posOS;
+        return;
+    }
     float leafPhase = colour.g * 6.2832;
     float f = sin(_FoliageTime * 9.0 + leafPhase) * 0.0035 * colour.a * (0.4 + _FoliageWind) * (0.5 + 0.5 * fs_gust(origin));
     position = posOS + fs_plantSway(posOS, origin);
@@ -306,7 +312,7 @@ void FSPlantLeafFrag_float(float3 posWS, float4 uv0, float4 uv1, float4 colour, 
     float3 tint = FSTintOrWhite();
     // Subtle differences between tree crowns, coherent across the whole plant.
     float variance = frac(sin(dot(FSOrigin().xz, float2(12.9898,78.233))) * 43758.5453);
-    float3 grade = lerp(float3(0.88,0.93,0.96),float3(1.09,1.035,0.91),variance);
+    float3 grade = lerp(float3(0.82,0.93,0.91),float3(1.06,1.01,0.84),variance);
     float3 albedo = fruit ? colour.rgb : leaf.rgb * lerp(0.85, 1.12, colour.r) * tint * grade;
     if (!fruit)
     {
@@ -323,13 +329,17 @@ void FSPlantLeafFrag_float(float3 posWS, float4 uv0, float4 uv1, float4 colour, 
     // depth in the crown (Forest.CrownDepth): inner leaves in the crown's own shade
     float depth = saturate(uv1.x);
     float inner = depth * depth * (3.0 - 2.0 * depth);
-    albedo *= lerp(0.90, 0.64, inner);
+    // Retain leaf veins in bright birch foliage; transmission is strongest at thin edges.
+    float exposure = max(0.0, FSLum(albedo) - 0.095);
+    albedo *= lerp(0.88, 0.58, inner) / (1.0 + exposure * 2.8);
+    float vein = saturate((leaf.g - leaf.r)*2.5);
+    albedo *= lerp(float3(.94,.97,.89), float3(.95,1.04,.92),vein);
     float far = smoothstep(30.0, 200.0, dist);
     float grey = FSLum(albedo);
     baseColour = lerp(albedo, lerp(grey, albedo, 0.7) * 0.7, far);
     occlusion = fruit ? 1.0 : lerp(0.75, 1.0, colour.a) * lerp(1.0, 0.3, inner);
-    smoothness = 0.35;
-    thickness = fruit ? 1.0 : lerp(lerp(0.51, 0.92, inner), 0.80, far) * (1.0 - 0.25 * FSLum(translucency.rgb));
+    smoothness = lerp(.18,.28,vein);
+    thickness = fruit ? 1.0 : lerp(lerp(0.63, 0.94, inner), 0.80, far) * (1.0 - 0.25 * FSLum(translucency.rgb));
     specOcclusion = occlusion * occlusion;
 }
 

@@ -559,7 +559,7 @@ namespace FishingSim.Game
         private readonly Dictionary<(string Kind, int Limit), Material> _bark = new();
 
         // the meadow field
-        private Batch? _grass;
+        private readonly List<Batch> _grassCells = new();
         private readonly List<Batch> _bladeCells = new();
         private Task<(List<Matrix4x4> M, List<Vector4> C)>? _grassJob;
         private Vector2 _grassCentre = new(1e9f, 1e9f);
@@ -786,7 +786,7 @@ namespace FishingSim.Game
         {
             _batches.Clear();
             _farGroups.Clear();
-            _grass = null;
+            _grassCells.Clear();
             _bladeCells.Clear();
             _grassJob = null;
             _grassCentre = new Vector2(1e9f, 1e9f);
@@ -880,7 +880,7 @@ namespace FishingSim.Game
                 if (horizons[k].Count == 0)
                     continue;
                 var mat = Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial();
-                AddCells(horizons[k], Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), mat, 0f, HorizonRange, false, 1024f, tag: 1);
+                AddCells(horizons[k], Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), mat, 0f, HorizonRange, false, 512f, tag: 1);
                 count += horizons[k].Count;
             }
             Debug.Log($"FOREST far stands: {count} trees on the land round the map (of {FarStands.Count} stands)");
@@ -902,7 +902,8 @@ namespace FishingSim.Game
             }
             // far groups: factor x factor cells (at least ~128 m across), only for cells that have a far level of their own
             bool grouped = far != null && Cell < 512f && maxRange > range;
-            int factor = Mathf.Max(4, Mathf.CeilToInt(128f / Cell));
+            // Smaller groups on detailed trees keep off-screen stands out of the depth and colour passes.
+            int factor = closeModel ? 3 : Mathf.Max(2, Mathf.CeilToInt(128f / Cell));
             var groupItems = grouped ? new Dictionary<(int, int), (FarGroup G, List<Item> Items)>() : null;
             foreach (var (key, list) in cells)
             {
@@ -1917,7 +1918,7 @@ namespace FishingSim.Game
                 material.SetTexture("_BarkNormal", normal);
                 material.SetFloat("_NormalStrength", kind == "birch" || kind == "rowan" ? 1.05f : 1.45f);
             }
-            material.SetFloat("_WoodExposure", kind == "birch" ? 0.72f : 0.58f);
+            material.SetFloat("_WoodExposure", kind == "birch" ? 0.52f : 0.55f);
         }
 
         private static Texture2D? BarkPicture(string kind, bool normal = false) => kind switch
@@ -2127,6 +2128,7 @@ namespace FishingSim.Game
                             float pathEdge = Mathf.InverseLerp(1.1f, 3f, lake.PathDistance(x, z));
                             bladeHeight *= heightFactor * Mathf.Lerp(0.5f, 1f, pathEdge);
                         }
+                        float habitat=.5f;
                         if (!LegacyMeadow)
                         {
                             float shade=Mathf.Clamp01(g.Forest+.28f*slope);
@@ -2135,13 +2137,15 @@ namespace FishingSim.Game
                             float cover=Mathf.Clamp01(.76f+.38f*patch+.17f*moisture-.26f*slope);
                             if (Hash(hx,hz,31)>cover) continue;
                             bladeHeight*=Mathf.Lerp(.78f,1.36f,.54f*moisture+.46f*patch);
-                            s*=Mathf.Lerp(.94f,1.18f,patch);
+                            habitat=Mathf.Clamp01(.64f*moisture+.36f*patch);
+                            bladeHeight*=Mathf.Lerp(.72f,1.11f,Hash(hx,hz,22));
+                            s*=Mathf.Lerp(.98f,1.22f,patch);
                         }
                         m.Add(Matrix4x4.TRS(new Vector3(x, h - 0.02f, z), Quaternion.Euler(0f, Hash(hx, hz, 5) * 360f, 0f), new Vector3(s, bladeHeight, s)));
                         float tone = (Hash(hx, hz, 7) - 0.5f) * 0.12f;
                         var lin = Col.Lin(new Color(col.R * 1.05f + tone, col.G * 1.08f + tone, col.B + tone * 0.5f));
 
-                        c.Add(new Vector4(lin.r, lin.g, lin.b, 1f));
+                        c.Add(new Vector4(lin.r, lin.g, lin.b, habitat));
                     }
                 }
             return (m, c);
@@ -2153,8 +2157,8 @@ namespace FishingSim.Game
             get
             {
                 int n = 0;
-                if (_grass != null)
-                    foreach (int k in _grass.Counts)
+                foreach (var cell in _grassCells)
+                    foreach (int k in cell.Counts)
                         n += k;
                 return n;
             }
@@ -2176,12 +2180,27 @@ namespace FishingSim.Game
                 {
                     var (m, c) = _grassJob.Result;
                     _cards ??= Plants.MeadowCards();
-                    var b = new Batch { Near = _cards, Mat = mat, Range = radius + 4f, MaxRange = radius + 4f, Shadows = false };
+
                     var list = new List<Item>(m.Count);
                     for (int i = 0; i < m.Count; i++)
                         list.Add(new Item(0, m[i], c[i]));
-                    Fill(b, list);
-                    _grass = b;
+                    // Reuse the same clumps. Cull cells independently, with room for wind and tall tips.
+                    _grassCells.Clear();
+                    var tiles = new Dictionary<(int,int),List<Item>>();
+                    foreach(var item in list)
+                    {
+                        Vector3 point=item.M.GetColumn(3);
+                        var key=(Mathf.FloorToInt(point.x/10f),Mathf.FloorToInt(point.z/10f));
+                        if(!tiles.TryGetValue(key,out var tile)) tiles[key]=tile=new List<Item>(1023);
+                        tile.Add(item);
+                    }
+                    foreach(var tile in tiles.Values)
+                    {
+                        var cell=new Batch { Near=_cards, Mat=mat, Range=radius+5f, MaxRange=radius+5f, Shadows=false };
+                        Fill(cell,tile);
+                        cell.Box.Expand(1.2f);
+                        _grassCells.Add(cell);
+                    }
                     _bladeCells.Clear();
                     if (BladeRange>0f)
                     {
@@ -2240,9 +2259,9 @@ namespace FishingSim.Game
             foreach (var b in _batches)
                 Draw(b, eye);
             Shader.SetGlobalFloat(BladeRangeId,_bladeCells.Count==0 ? 0f : BladeRange);
-            if (_grass != null && !DebugNoGrass && GrassRadius>0)
+            if (_grassCells.Count>0 && !DebugNoGrass && GrassRadius>0)
             {
-                Draw(_grass, eye);
+                foreach(var cell in _grassCells) Draw(cell,eye);
                 float reach2=BladeRange*BladeRange;
                 foreach(var blades in _bladeCells)
                 {
