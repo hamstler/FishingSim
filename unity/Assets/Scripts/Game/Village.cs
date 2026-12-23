@@ -126,6 +126,7 @@ namespace FishingSim.Game
 
         /// <summary>Screen height share below which a building is drawn from its far copy (about 35 m for a house).</summary>
         private const float FullDetailScreen = 0.3f;
+        internal const float TimberDetail = .105f;
 
         /// <summary>
         /// A LODGroup with the far copy: the full Meshy buildings (0.45-1 M triangles each, every one casting into each
@@ -144,7 +145,7 @@ namespace FishingSim.Game
             far.transform.localScale = Vector3.one * s;
             far.transform.localPosition = bf.center - bl.center * s;
             var group = model.AddComponent<LODGroup>();
-            group.SetLODs(new[] { new LOD(FullDetailScreen, full), new LOD(0.002f, far.GetComponentsInChildren<Renderer>()) });
+            group.SetLODs(new[] { new LOD(id.EndsWith("_deski", System.StringComparison.Ordinal) ? TimberDetail : FullDetailScreen, full), new LOD(0.002f, far.GetComponentsInChildren<Renderer>()) });
             group.RecalculateBounds();
         }
 
@@ -277,11 +278,95 @@ namespace FishingSim.Game
                 return;
             AddFarCopy(model, look.Id);
             Finish(model,look.Id.EndsWith("_deski",System.StringComparison.Ordinal));
+            if (look.Id.EndsWith("_deski",System.StringComparison.Ordinal))
+                Merchandise(holder,model.transform,spec.Kind);
             // walls and floors measured from the model itself; the old circle only when its meshes cannot be read
             if (Walkmap.For(look.Id, k, probe => Place(probe, look, k)) is { } grid)
                 Walk.Add(holder, grid);
             else
                 Solids.Add((holder.position, Mathf.Min(w, d) * k * 0.43f));
+        }
+
+        // Counter coordinates in the same metre frame as village_build.py.
+        // Keep displays outside both building LODs and the walkable mesh.
+        private static void Merchandise(Transform holder, Transform model, BuildingKind kind)
+        {
+            float front=kind switch
+            {
+                BuildingKind.Tackle or BuildingKind.General => 2f,
+                BuildingKind.Bait => 1.75f,
+                BuildingKind.Market => 2.55f,
+                BuildingKind.FishBuyer => 2.35f,
+                _ => 0f
+            };
+            if (front==0f) return;
+            var stand=new GameObject("Merchandise").transform;
+            stand.SetParent(holder,false);
+            stand.localPosition=model.localPosition;
+            stand.localRotation=model.localRotation;
+            stand.localScale=model.localScale;
+            void Show(string id,float length,float x,float y,float z,float roll=0)
+            {
+                var item=ModelFit.Place(id,stand,length,Quaternion.Euler(0,0,roll),ModelFit.Anchor.Bottom);
+                if (item!=null) item.localPosition=new Vector3(x,y,z);
+            }
+            if (kind is BuildingKind.Tackle or BuildingKind.General)
+            {
+                // Reuse the factory rods and reels already resident for the anglers.
+                var rack=new MeshKit();
+                var oak=Col.Lin(.42f,.27f,.15f);
+                var brass=Col.Lin(.79f,.56f,.27f);
+                foreach(int side in new[]{-1,1})
+                {
+                    // Pale slats behind the dark graphite tips, clear of the counter goods.
+                    for(int slat=0;slat<6;slat++)
+                    {
+                        var ash=Col.Lin(.80f,.715f,.56f)*(1f-(slat%3)*.035f);
+                        rack.Box(new Vector3(side*2.34f,1.56f+slat*.207f,front-.24f),
+                            new Vector3(2.84f,.204f,.043f),Quaternion.identity,ash);
+                    }
+                    foreach(float x in new[]{1.14f,3.54f})
+                        rack.Box(new Vector3(side*x,2.66f,front),new Vector3(.076f,.068f,.50f),Quaternion.identity,oak);
+                    foreach(float h in new[]{1.44f,2.71f})
+                        rack.Box(new Vector3(side*2.34f,h,front-.24f),new Vector3(2.90f,.063f,.084f),Quaternion.identity,oak);
+                    foreach(float x in new[]{1.14f,3.54f})
+                    {
+                        rack.Box(new Vector3(side*x,1.94f,front+.23f),new Vector3(.087f,1.53f,.087f),Quaternion.identity,oak);
+                        rack.Box(new Vector3(side*x,1.21f,front+.18f),new Vector3(.21f,.047f,.32f),Quaternion.identity,oak);
+                        for(int j=0;j<3;j++)
+                            rack.Box(new Vector3(side*x,1.65f+j*.43f,front+.31f),new Vector3(.041f,.036f,.19f),Quaternion.identity,brass);
+                    }
+                }
+                var support=new GameObject("Rod stands");
+                support.transform.SetParent(stand,false);
+                support.AddComponent<MeshFilter>().sharedMesh=rack.ToMesh("Rod stands");
+                support.AddComponent<MeshRenderer>().sharedMaterial=Materials.Lit(.22f,.13f);
+                var rods=new[]{"esox","wierzba","picker_plus","raiden","skerry","klen"};
+                for(int j=0;j<rods.Length;j++)
+                {
+                    int side=j<3 ? -1 : 1;
+                    Show("factory/rod_"+rods[j]+"_270",2.70f,side*2.34f,1.67f+j%3*.43f,front+.33f,side*90f);
+                }
+                Show("factory/reel_r001_hokuto_szczyt_c2500s",.20f,-2.5f,1.374f,front);
+                Show("factory/reel_r009_fjordline_pstrag_c2000s",.21f,2.5f,1.374f,front);
+                Show("props/tackle_box",.47f,-1.5f,1.374f,front);
+                Show("props/groundbait_bucket",.36f,1.5f,1.374f,front);
+            }
+            else if (kind==BuildingKind.Bait)
+            {
+                for(int j=-2;j<=2;j++)
+                {
+                    if (j==0) continue;
+                    Show("props/groundbait_bucket",.34f,j,1.374f,front);
+                    Show("props/worm_tin",.15f,j+.27f,1.374f,front);
+                }
+            }
+            else
+            {
+                for(int j=-2;j<=2;j++)
+                    if (j!=0) Show("props/fish_crate_ice",.72f,j+(kind==BuildingKind.FishBuyer?.5f:0f),1.374f,front);
+            }
+            if (stand.childCount>0) Dressing.Visible(stand,26f);
         }
 
         private static GameObject? Place(Transform holder, Look look, float k)

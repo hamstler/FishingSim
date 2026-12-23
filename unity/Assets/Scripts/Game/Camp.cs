@@ -56,9 +56,7 @@ namespace FishingSim.Game
             var board = new Vector3(plaza.X - 4f, 0f, plaza.Y + 2f);
             board.y = lake.HeightAt(board.x, board.z);
             Board = board;
-            // the user's Meshy board (planks under a shingle roof, sheets pinned to it) when loaded, else the built one
-            if (Dressing.PlaceMeshy(transform, "props/notice_board", board, 180f, Quaternion.identity, 120f) == null)
-                BuiltBoard(board);
+            BuiltBoard(board,Quaternion.LookRotation(new Vector3(plaza.X-board.x,0f,plaza.Y-board.z)));
             // forest pickings round the trees inside the map
             var rng = new System.Random(lake.Location.SeedKey.Length * 7919);
             for (int tries = 0; tries < 4000 && Patches.Count < 42; tries++)
@@ -127,34 +125,74 @@ namespace FishingSim.Game
             Debug.Log($"Camp gear: {placedCount} of {gear.Length} pieces round the fire at {fire}");
         }
 
-        private void BuiltBoard(Vector3 board)
+        private void BuiltBoard(Vector3 board, Quaternion facing)
         {
             var k = new MeshKit();
             var wood = Col.Lin(0.36f, 0.27f, 0.18f);
-            k.Tube(new Vector3(-0.8f, 0f, 0f), new Vector3(-0.8f, 2.2f, 0f), 0.06f, 0.05f, 6, wood, wood, true);
-            k.Tube(new Vector3(0.8f, 0f, 0f), new Vector3(0.8f, 2.2f, 0f), 0.06f, 0.05f, 6, wood, wood, true);
-            k.Box(new Vector3(0f, 1.5f, 0f), new Vector3(1.8f, 1.1f, 0.06f), Quaternion.identity, wood);
-            k.Box(new Vector3(0f, 2.25f, 0.05f), new Vector3(2f, 0.08f, 0.4f), Quaternion.Euler(-12f, 0f, 0f), wood * 0.8f);
+            var trim=Col.Lin(.53f,.36f,.20f);
+            var dark=Col.Lin(.22f,.15f,.10f);
+            var slate=Col.Lin(.25f,.28f,.29f);
+            void Beam(float x,float y,float z,float w,float h,float d,Color c,float pitch=0)
+                => k.Box(new Vector3(x,y,z),new Vector3(w,h,d),Quaternion.Euler(pitch,0,0),c);
+            Beam(0,1.52f,-.044f,1.94f,1.21f,.075f,dark);
+            for(int j=0;j<12;j++)
+                Beam((j-5.5f)*.16f,1.52f,.01f,.157f,1.18f,.04f,wood*(.87f+.09f*(j%4)));
+            for(int side=-1;side<=1;side+=2)
+            {
+                Beam(side*1.01f,1.06f,0,.146f,2.52f,.16f,trim);
+                Beam(side*1.01f,.15f,0,.19f,.42f,.20f,slate);
+                Beam(0,2.37f,side*.205f,2.44f,.083f,.49f,slate,side*23f);
+                Beam(0,2.257f,side*.432f,2.48f,.10f,.071f,trim);
+                for(int j=0;j<3;j++)
+                    Beam(0,2.49f-.058f*j,side*(.08f+.14f*j),2.46f,.04f,.17f,slate*(1f+.12f*j),side*18f);
+            }
+            Beam(0,2.546f,0,2.51f,.076f,.12f,dark);
+            Beam(0,.92f,.015f,2.24f,.105f,.23f,trim);
+            Beam(0,2.121f,.01f,2.1f,.30f,.164f,Col.Lin(.09f,.23f,.22f));
+            // Hand-set brass lettering faces the square, front is local +Z.
+            string[] title={"01110/10001/10001/10001/10001/10001/01110",
+                "01111/10000/10000/10111/10001/10001/01110",
+                "01000/01000/01110/11000/01000/01000/01111",
+                "01110/10001/10001/10001/10001/10001/01110",
+                "01111/10000/10000/01110/00001/00001/11110",
+                "11111/00001/00010/00100/01000/10000/11111",
+                "11111/10000/10000/11110/10000/10000/11111",
+                "10001/11001/11001/10101/10011/10011/10001",
+                "11111/00100/00100/00100/00100/00100/11111",
+                "01110/10001/10001/11111/10001/10001/10001"};
+            for(int j=0;j<title.Length;j++)
+            for(int row=0;row<7;row++)
+            for(int col=0;col<5;col++)
+            {
+                if(title[j][row*6+col]!='1') continue;
+                int start=col;
+                while(col<4 && title[j][row*6+col+1]=='1') col++;
+                Beam((4.5f-j)*.171f+(2f-(start+col)*.5f)*.024f,2.12f+(3-row)*.025f,.101f,
+                    (col-start+1)*.024f,.025f,.014f,Col.Lin(.99f,.85f,.54f));
+            }
             var notes = new MeshKit();
             // yellowed sheets of different ages, each with lines of ink and a pin (one plain white was a flat colour)
             var papers = new[] { Col.Lin(0.78f, 0.72f, 0.56f), Col.Lin(0.7f, 0.62f, 0.44f), Col.Lin(0.82f, 0.78f, 0.66f), Col.Lin(0.66f, 0.6f, 0.47f), Col.Lin(0.76f, 0.68f, 0.5f) };
             var ink = Col.Lin(0.16f, 0.14f, 0.13f);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 8; i++)
             {
-                var at = new Vector3(-0.6f + i * 0.3f, 1.5f + (i % 2) * 0.2f, 0.04f);
-                var turn = Quaternion.Euler(0, 0, i * 4 - 8);
-                notes.Box(at, new Vector3(0.24f, 0.3f, 0.01f), turn, papers[i]);
+                var at = new Vector3(-.65f + i%4*.43f, 1.23f + (i/4)*.465f + (i%2)*.027f, .046f);
+                var turn = Quaternion.Euler(0, 0, (i*7)%13-6);
+                notes.Box(at, new Vector3(0.32f, 0.39f, 0.01f), turn, papers[i%papers.Length]);
+                var seal=at+turn*new Vector3(.093f,-.135f,.008f);
+                var wax=Col.Lin(.57f,.105f,.054f);
+                notes.Tube(seal,seal+Vector3.forward*.005f,.024f,.024f,10,wax,wax,true);
                 for (int line = 0; line < 7; line++)
                 {
                     float w = line == 0 ? 0.12f : 0.17f - 0.04f * ((line * 7 + i * 3) % 3) / 2f;
                     float x = line == 0 ? 0f : -0.085f + w / 2f;
                     notes.Box(at + turn * new Vector3(x, 0.1f - line * 0.03f - (line > 0 ? 0.015f : 0f), 0f), new Vector3(w, line == 0 ? 0.014f : 0.007f, 0.013f), turn, ink * (line == 0 ? 1f : 1.6f));
                 }
-                notes.Box(at + turn * new Vector3(0f, 0.13f, 0f), new Vector3(0.018f, 0.018f, 0.02f), turn, Col.Lin(0.35f, 0.3f, 0.22f));
+                notes.Box(at + turn * new Vector3(0f, 0.164f, .009f), new Vector3(0.018f, 0.018f, 0.02f), turn, Col.Lin(.76f,.19f,.08f));
             }
             // weathered planks for the board, linen-grained paper for the notes (no flat colours)
-            var boardGo = Shape(transform, "NoticeBoard", k, board, Quaternion.Euler(0f, 180f, 0f), "weathered_brown_planks");
-            Shape(boardGo.transform, "Notes", notes, board, Quaternion.Euler(0f, 180f, 0f), "rough_linen");
+            var boardGo = Shape(transform, "NoticeBoard", k, board, facing, "weathered_brown_planks");
+            Shape(boardGo.transform, "Notes", notes, board, facing, "rough_linen");
         }
 
         private static Vector3? Spot(Lake lake, Vector3 around, float minH, float radius, bool allowBuilt = false)

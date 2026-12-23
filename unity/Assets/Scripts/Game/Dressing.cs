@@ -39,7 +39,7 @@ namespace FishingSim.Game
             ["props/worm_tin"] = 0.14f, ["props/groundbait_bucket"] = 0.38f, ["props/firewood_stack"] = 1.6f, ["props/rod_rack"] = 1.6f,
             ["props/shovel"] = 1.1f, ["props/insect_net"] = 1.45f, ["props/lift_net"] = 1.2f, ["props/pitchfork"] = 1.5f,
             // the village
-            ["props/notice_board"] = 2.2f, ["props/hand_cart"] = 2.2f, ["props/wheelbarrow"] = 1.5f, ["props/milk_churn"] = 0.62f,
+            ["props/hand_cart"] = 2.2f, ["props/wheelbarrow"] = 1.5f, ["props/milk_churn"] = 0.62f,
             ["props/sawhorse"] = 1.3f, ["props/chopping_block"] = 0.55f, ["props/beehive"] = 0.9f, ["props/mailbox"] = 1.25f,
             ["props/fish_crate_ice"] = 0.65f, ["props/wicker_fish_trap"] = 0.8f, ["props/crayfish_trap"] = 0.55f, ["props/fish_drying_rack"] = 2.2f,
             ["props/net_rack"] = 3f, ["props/roadside_shrine"] = 2.4f, ["props/hand_water_pump"] = 1.3f, ["props/duck_nest_box"] = 1.9f,
@@ -337,7 +337,7 @@ namespace FishingSim.Game
         }
 
         /// <summary>Small things are drawn only near (the props' LOD rule: a crate across the lake is a few pixels).</summary>
-        private static void Visible(Transform t, float range)
+        internal static void Visible(Transform t, float range)
         {
             var lod = t.gameObject.AddComponent<LODGroup>();
             var renderers = t.GetComponentsInChildren<Renderer>();

@@ -2401,7 +2401,34 @@ namespace FishingSim.Game
                         string label=offset.x>0 ? "square" : "skyline";
                         yield return Shot(label,focus+offset,focus,11f);
                         Player.enabled=false;
-                        yield return PerfMeasure(180,45,s=>Debug.Log($"SMOKE villageperf {label} {s}"));
+                        var townRoot=FindAnyObjectByType<Village>();
+                        var groups=townRoot.GetComponentsInChildren<LODGroup>()
+                            .Where(g=>g.lodCount==2 && Mathf.Abs(g.GetLODs()[0].screenRelativeTransitionHeight-Village.TimberDetail)<.001f).ToArray();
+                        var displays=townRoot.GetComponentsInChildren<Transform>().Where(t=>t.name=="Merchandise").ToArray();
+                        void Range(float threshold)
+                        {
+                            foreach(var group in groups)
+                            {
+                                var levels=group.GetLODs();
+                                levels[0].screenRelativeTransitionHeight=threshold;
+                                group.SetLODs(levels);
+                            }
+                        }
+                        try
+                        {
+                            yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} full {s}"));
+                            Range(.30f);
+                            yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} short {s}"));
+                            Range(Village.TimberDetail);
+                            foreach(var t in displays)t.gameObject.SetActive(false);
+                            yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} bare {s}"));
+                        }
+                        finally
+                        {
+                            Range(Village.TimberDetail);
+                            foreach(var t in displays)t.gameObject.SetActive(true);
+                        }
+                        yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} repeat {s}"));
                     }
                 }
                 finally
@@ -2417,6 +2444,10 @@ namespace FishingSim.Game
             if (facades)
             {
                 var town=FindAnyObjectByType<Village>();
+                var notice=FindAnyObjectByType<Camp>().transform.Find("NoticeBoard");
+                if(notice!=null)
+                    yield return Shot("notice",notice.position+notice.forward*2.35f+Vector3.up*1.68f,notice.position+Vector3.up*1.44f,11f);
+                else _partFailed=true;
                 foreach (var spec in lake.Specs.Where(b=>b.IsFunctional || b.Kind==Data.BuildingKind.Smokehouse || b.Kind==Data.BuildingKind.House).GroupBy(b=>b.Kind).Select(g=>g.First()))
                 {
                     var holder=town.transform.Find(spec.Kind.ToString());
@@ -2428,6 +2459,12 @@ namespace FishingSim.Game
                     var eye=anchor+holder.forward*(kiln ? 5.85f : 9f)+holder.right*(kiln ? 3.28f : 2.2f);
                     eye.y=Mathf.Max(anchor.y,lake.HeightAt(eye.x,eye.z))+1.68f;
                     var label="house_"+spec.Kind;
+                    if(holder.Find("Merchandise") is { } display)
+                    {
+                        Debug.Log($"SMOKE stand {spec.Kind} {display.childCount} items");
+                        var target=display.TransformPoint(new Vector3(2.22f,1.79f,2.24f));
+                        yield return Shot("wares_"+spec.Kind,target+holder.forward*2.86f-holder.right*.34f,target,11f);
+                    }
                     var found=renderers.SelectMany(r=>r.sharedMaterials).Where(m=>m!=null).Distinct().ToArray();
                     Debug.Log($"SMOKE facade {spec.Kind} {string.Join(", ",found.Select(m=>m.name+"="+m.shader.name))}");
                     if(kiln) _partFailed |= !found.Any(m=>m.name.Contains("weathered_brown_planks"));
