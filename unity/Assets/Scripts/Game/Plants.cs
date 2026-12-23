@@ -27,7 +27,9 @@ namespace FishingSim.Game
                 return cached;
             var near = Get(kind);
             Cache.Remove(kind);
-            (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (0.27f, 1.72f, 7, 3);
+            // Keep projected leaf area nearly constant at the far level.
+            float density=Forest.LegacyMeadow ? .27f : .19f;
+            (_cardDensity, _cardScale, _trunkSides, _trunkRings) = (density, 1.72f*Mathf.Sqrt(.27f/density), 7, 3);
             try
             {
                 return FarCache[kind] = Get(kind);
@@ -359,7 +361,7 @@ namespace FishingSim.Game
             var normals=new List<Vector3>();
             var uv=new List<Vector2>();
             var indices=new List<int>();
-            for(int i=0;i<26;i++)
+            for(int i=0;i<22;i++)
             {
                 float angle=i*2.399963f+Rf(rng,-.44f,.44f);
                 var outwards=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
@@ -370,14 +372,15 @@ namespace FishingSim.Game
                 float width=Rf(rng,.0028f,.0062f);
                 float pigment=i%9==0 ? -2.05f : -Rf(rng,.15f,1f);
                 int start=vertices.Count;
-                for(int j=0;j<=3;j++)
+                int sections=height>.21f ? 3 : 2;
+                for(int j=0;j<=sections;j++)
                 {
-                    float t=j/3f;
+                    float t=(float)j/sections;
                     var point=root+Vector3.up*(t*height)+outwards*(bend*t*t);
                     var lateral=Quaternion.AngleAxis(27f*t,Vector3.up)*Vector3.Cross(outwards,Vector3.up);
                     var normal=(Vector3.up*(.45f+t)+outwards*.66f).normalized;
                     int first=vertices.Count;
-                    for(int e=0;e<(j==3?1:2);e++)
+                    for(int e=0;e<(j==sections?1:2);e++)
                     {
                         vertices.Add(point+lateral*((2*e-1)*width*(1-t*t)));
                         normals.Add(normal);
@@ -385,7 +388,7 @@ namespace FishingSim.Game
                     }
                     if(first==start) continue;
                     indices.Add(first-2);indices.Add(first);indices.Add(first-1);
-                    if(j==3) continue;
+                    if(j==sections) continue;
                     indices.Add(first-1);indices.Add(first);indices.Add(first+1);
                 }
             }

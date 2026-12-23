@@ -19,7 +19,7 @@ namespace FishingSim.Game
     {
         private const float Cell = 64f, TreeNearRange = 130f;
         // Benchmark switch. Both measurements use exactly the same player and HDRP settings.
-        private static readonly bool LegacyMeadow =
+        internal static readonly bool LegacyMeadow =
             System.Environment.GetEnvironmentVariable("FISHSIM_LEGACY_MEADOW")=="1";
         private static readonly int BladeRangeId=Shader.PropertyToID("_FSBladeRange");
         private static readonly int CanopyLodId=Shader.PropertyToID("_FSCanopyLod");
@@ -799,7 +799,7 @@ namespace FishingSim.Game
                 var (kind, range, floating) = SmallKinds[k];
                 if (15 + k == Reed && _reedModelled && ReedModel() is { } reed)
                 {
-                    AddCells(groups[Reed], reed.Near, reed.Far, ReedMaterial(), ReedNearRange * FoliageRange, range * FoliageRange, false, 10f,
+                    AddCells(groups[Reed], reed.Near, reed.Far, ReedMaterial(), ReedNearRange * FoliageRange, range * FoliageRange, false, LegacyMeadow ? 10f : 4f,
                         mid: reed.Mid, midRange: ReedMidRange * FoliageRange);
                     continue;
                 }
