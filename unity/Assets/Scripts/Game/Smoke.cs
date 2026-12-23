@@ -2422,6 +2422,14 @@ namespace FishingSim.Game
             {
                 var center=lake.Location.PlazaCenter;
                 var focus=new Vector3(center.X,lake.HeightAt(center.X,center.Y)+2f,center.Y);
+                // Static target, same lens on both sides of the former 32/40 m cell switch.
+                if (FindFirstObjectByType<Forest>() is { } grove && grove.ShowcaseTrees.TryGetValue("pine",out var oak))
+                {
+                    var aim=oak+Vector3.up*4f;
+                    var dir=Vector3.ProjectOnPlane(focus-aim,Vector3.up).normalized;
+                    foreach(int metres in new[]{12,31,33,39,41,60})
+                        yield return Shot("grove_"+metres,aim+dir*metres+Vector3.up*(metres*.26f),aim,11f);
+                }
                 _perfRec=new PerfRecorders();
                 try
                 {
@@ -2431,30 +2439,17 @@ namespace FishingSim.Game
                         yield return Shot(label,focus+offset,focus,11f);
                         Player.enabled=false;
                         var townRoot=FindAnyObjectByType<Village>();
-                        var groups=townRoot.GetComponentsInChildren<LODGroup>()
-                            .Where(g=>g.lodCount==2 && Mathf.Abs(g.GetLODs()[0].screenRelativeTransitionHeight-Village.TimberDetail)<.001f).ToArray();
+                        Debug.Log($"SMOKE fixed buildings: {townRoot.GetComponentsInChildren<LODGroup>().Count(g=>g.lodCount>1)} multi-level groups");
                         var displays=townRoot.GetComponentsInChildren<Transform>().Where(t=>t.name=="Merchandise").ToArray();
-                        void Range(float threshold)
-                        {
-                            foreach(var group in groups)
-                            {
-                                var levels=group.GetLODs();
-                                levels[0].screenRelativeTransitionHeight=threshold;
-                                group.SetLODs(levels);
-                            }
-                        }
                         try
                         {
                             yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} full {s}"));
-                            Range(.30f);
-                            yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} short {s}"));
-                            Range(Village.TimberDetail);
                             foreach(var t in displays)t.gameObject.SetActive(false);
                             yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} bare {s}"));
                         }
                         finally
                         {
-                            Range(Village.TimberDetail);
+
                             foreach(var t in displays)t.gameObject.SetActive(true);
                         }
                         yield return PerfMeasure(150,45,s=>Debug.Log($"SMOKE villageperf {label} repeat {s}"));

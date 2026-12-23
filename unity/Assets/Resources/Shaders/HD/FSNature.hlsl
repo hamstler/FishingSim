@@ -106,11 +106,8 @@ void FSPlantFrag_float(float4 colour, float gloss, out float3 baseColour, out fl
 }
 
 // ---- FS/Foliage: leaf-card crowns (atlas), darker deep inside (vertex alpha), far crowns darker and greyer ----------
-// Forest's far crowns end and its horizon crowns (tint alpha 2: a few big cards per tree) begin at _FarTreeEnd, each
-// tree at its own distance between 0.88 and 1 of it (no seam line; the two never overlap or leave a gap). 0 = unset.
-// The stands on the land round the map (tint alpha 3) are horizon crowns at any distance (FS_STAND_SWAP 0).
+// Permanent crowns. Distance only affects shading and wind animation.
 float _FarTreeEnd, _FSCanopyLod, _FSBladeRange;
-#define FS_STAND_SWAP 0.0
 
 void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
 {
@@ -122,15 +119,7 @@ void FSFoliageVert_float(float3 posOS, float3 posWS, out float3 position)
         position = posOS;
         return;
     }
-    float end = _FarTreeEnd * (a > 2.5 || (a > 1.1 && a < 1.5) ? FS_STAND_SWAP : 1.0);
-    float swap = end * (0.88 + 0.12 * frac(sin(dot(origin.xz, float2(12.9898, 78.233))) * 43758.5453));
     float seen = distance(origin, _WorldSpaceCameraPos);
-    float keep = a > 1.5 ? step(swap, seen) * step(0.5, _FarTreeEnd) : (_FarTreeEnd < 0.5 || seen < swap ? 1.0 : 0.0);
-    if (keep < 0.5)
-    {
-        position = 0;   // folded into the crown's middle: nothing drawn
-        return;
-    }
     if (_FSCanopyLod > 0.5 && seen > 175.0)
     {
         position = posOS;
@@ -157,7 +146,7 @@ void FSFoliageFrag_float(float3 posWS, float4 uv0, float4 colour, UnityTexture2D
     clipAt = lerp(0.5, 0.38, smoothstep(25.0, 110.0, dist));
     float shade = colour.a;                          // 1 on the crown's outside, 0 deep inside
     float3 tint = FSTint().rgb;
-    float3 albedo = leaf.rgb * tint * lerp(0.72, 1.0, shade);
+    float3 albedo = leaf.rgb * tint * lerp(0.62, 1.0, shade);
     float far = smoothstep(30.0, 220.0, dist);
     float grey = FSLum(albedo);
     baseColour = lerp(albedo, lerp(grey, albedo, 0.68) * 0.66, far);
@@ -315,7 +304,10 @@ void FSPlantLeafFrag_float(float3 posWS, float4 uv0, float4 uv1, float4 colour, 
     clipAt = lerp(cutoff, cutoff * 0.8, smoothstep(20.0, 90.0, dist));
     bool fruit = uv0.x > 0.99 && uv0.y > 0.97;
     float3 tint = FSTintOrWhite();
-    float3 albedo = fruit ? colour.rgb : leaf.rgb * lerp(0.85, 1.12, colour.r) * tint;
+    // Subtle differences between tree crowns, coherent across the whole plant.
+    float variance = frac(sin(dot(FSOrigin().xz, float2(12.9898,78.233))) * 43758.5453);
+    float3 grade = lerp(float3(0.88,0.93,0.96),float3(1.09,1.035,0.91),variance);
+    float3 albedo = fruit ? colour.rgb : leaf.rgb * lerp(0.85, 1.12, colour.r) * tint * grade;
     if (!fruit)
     {
         float g0 = FSLum(albedo);
@@ -331,13 +323,13 @@ void FSPlantLeafFrag_float(float3 posWS, float4 uv0, float4 uv1, float4 colour, 
     // depth in the crown (Forest.CrownDepth): inner leaves in the crown's own shade
     float depth = saturate(uv1.x);
     float inner = depth * depth * (3.0 - 2.0 * depth);
-    albedo *= lerp(1.0, 0.82, inner);
+    albedo *= lerp(0.90, 0.64, inner);
     float far = smoothstep(30.0, 200.0, dist);
     float grey = FSLum(albedo);
     baseColour = lerp(albedo, lerp(grey, albedo, 0.7) * 0.7, far);
     occlusion = fruit ? 1.0 : lerp(0.75, 1.0, colour.a) * lerp(1.0, 0.3, inner);
     smoothness = 0.35;
-    thickness = fruit ? 1.0 : lerp(lerp(0.32, 0.9, inner), 0.75, far) * (1.0 - 0.25 * FSLum(translucency.rgb));
+    thickness = fruit ? 1.0 : lerp(lerp(0.51, 0.92, inner), 0.80, far) * (1.0 - 0.25 * FSLum(translucency.rgb));
     specOcclusion = occlusion * occlusion;
 }
 

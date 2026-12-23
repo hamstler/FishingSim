@@ -59,7 +59,7 @@ namespace FishingSim.Game
                 var old=Meshy[kind];
                 if (kind==BuildingKind.Smokehouse) continue;
                 string id=old.Id+"_deski";
-                if (System.IO.File.Exists(ModelLibrary.FileOf(id)) && System.IO.File.Exists(ModelLibrary.FileOf(LodId(id))))
+                if (System.IO.File.Exists(ModelLibrary.FileOf(id)))
                     Meshy[kind]=new Look(id,old.Size,old.ByHeight,0f,old.Sign);
             }
         }
@@ -118,36 +118,7 @@ namespace FishingSim.Game
 
         /// <summary>The Meshy buildings this map's village needs (loaded before it is built).</summary>
         public static IEnumerable<string> ModelIds(Lake lake) =>
-            lake.Specs.Where(s => Meshy.ContainsKey(s.Kind)).Select(s => Meshy[s.Kind].Id).Distinct()
-                .SelectMany(id => new[] { id, LodId(id) });
-
-        /// <summary>The building's far copy: the earlier collapsed model (20-60 k triangles, 1K pictures; assets/unity_lite).</summary>
-        private static string LodId(string id) => "buildings_lod/" + id.Substring(id.IndexOf('/') + 1);
-
-        /// <summary>Screen height share below which a building is drawn from its far copy (about 35 m for a house).</summary>
-        private const float FullDetailScreen = 0.3f;
-        internal const float TimberDetail = .105f;
-
-        /// <summary>
-        /// A LODGroup with the far copy: the full Meshy buildings (0.45-1 M triangles each, every one casting into each
-        /// shadow cascade) made the land view of a village 2-3 times as slow to draw as the lake.
-        /// </summary>
-        private static void AddFarCopy(GameObject model, string id)
-        {
-            var full = model.GetComponentsInChildren<Renderer>();
-            if (full.Length == 0 || ModelLibrary.Spawn(LodId(id), model.transform) is not { } far)
-                return;
-            // the two copies come from the same scan: the far one's box laid on the full one's (each centred in its own)
-            var bf = ModelLibrary.BoundsOf(id);
-            var bl = ModelLibrary.BoundsOf(LodId(id));
-            float s = bl.size.y > 1e-4f ? bf.size.y / bl.size.y : 1f;
-            far.transform.localRotation = Quaternion.identity;
-            far.transform.localScale = Vector3.one * s;
-            far.transform.localPosition = bf.center - bl.center * s;
-            var group = model.AddComponent<LODGroup>();
-            group.SetLODs(new[] { new LOD(id.EndsWith("_deski", System.StringComparison.Ordinal) ? TimberDetail : FullDetailScreen, full), new LOD(0.002f, far.GetComponentsInChildren<Renderer>()) });
-            group.RecalculateBounds();
-        }
+            lake.Specs.Where(s => Meshy.ContainsKey(s.Kind)).Select(s => Meshy[s.Kind].Id).Distinct();
 
         public void Build(Lake lake)
         {
@@ -278,7 +249,7 @@ namespace FishingSim.Game
             var (w, d, k) = Fit(look);
             if (Place(holder, look, k) is not { } model)
                 return;
-            AddFarCopy(model, look.Id);
+
             Finish(model,look.Id.EndsWith("_deski",System.StringComparison.Ordinal));
             if (look.Id.EndsWith("_deski",System.StringComparison.Ordinal))
                 Merchandise(holder,model.transform,spec.Kind);

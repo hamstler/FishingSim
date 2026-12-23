@@ -11,7 +11,7 @@ namespace FishingSim.Game
 {
     /// <summary>
     /// The map's plants and stones as Scenery places them in the Godot game: the woods inside the map and the dense rim
-    /// forest (five kinds, near and far versions per 64 m cell), bushes, hazel round the trees, boulders by the shore and
+    /// forest (five kinds, fixed meshes per site), bushes, hazel round the trees, boulders by the shore and
     /// on the mountains, and the photographed meadow clumps following the angler (GrassField). Everything is drawn
     /// instanced from prebuilt matrix arrays (no per-frame allocation); placement runs on a worker thread.
     /// </summary>
@@ -35,13 +35,8 @@ namespace FishingSim.Game
         /// <summary>Far trunks end sooner than the crowns: past ~350 m a trunk is a pixel under its crown (76 k far trunks
         /// on Limestone Gate drew for nothing).</summary>
         private static float FarTrunkRange => 320f * ViewFactor;
-        /// <summary>
-        /// The horizon trees' last distance (m): past <see cref="FarTreeRange"/> every tree of the map is a crown of a dozen or
-        /// two big cards (Plants.GetHorizon) in 256 m cells (few draw calls), so the far shores and hills of the big maps
-        /// show their forest (the user: no trees in the distance) as the Godot design's far tree LODs did.
-        /// </summary>
+        /// <summary>Last draw distance of permanent background trees and outer woodland.</summary>
         private static float HorizonRange => Settings.View switch { 0 => 1600f, 1 => 2600f, _ => 4000f };
-        private const float HorizonCell = 256f;
         private static readonly int FarTreeEndId = Shader.PropertyToID("_FarTreeEnd");
         private static readonly float[] ModelHeights = { 4.9f, 5.1f, 5.6f, 7f, 4.8f };
         private static readonly Dictionary<string, (Mesh Mesh, Material Material)> TreeModels = new();
@@ -196,6 +191,7 @@ namespace FishingSim.Game
                     // leaves only (the conifers' needle sprays are dense already; a doubled spruce was 2.2 M triangles)
                     if (Settings.Plants >= 2 && id is not ("spruce" or "pine" or "juniper") && Environment.GetEnvironmentVariable("FISHSIM_LEAVES_SINGLE") != "1")
                         mesh = Densify(mesh);
+                    LeafParts.Add(mesh);
                     CrownDepth(mesh, id is "spruce" or "pine" or "juniper");
                     m.SetFloat("_Cutoff", LeafCutoff);
                 }
@@ -410,8 +406,8 @@ namespace FishingSim.Game
         private static readonly Mesh?[] BankMeshes = new Mesh?[3];
         private const string ReedModelId = "plants/common_reed";
 
-        /// <summary>Where the reed clumps change level (m to the cell, x FoliageRange): near up to the first, mid to the second, far beyond.</summary>
-        private const float ReedNearRange = 8f, ReedMidRange = 45f;
+        // Use the same mid-density stems for the entire draw range. The studio can inspect all three.
+
 
         /// <summary>How far the reed sways (FS/Plant's _Sway): tall culms bend further than the small plants.</summary>
         private const float ReedSway = 1.7f;
@@ -472,11 +468,9 @@ namespace FishingSim.Game
             /// <summary>A middle level drawn from Range to MidRange (then Far), or null.</summary>
             public Mesh? Mid;
             public float MidRange;
-            public float ModelRange;
-            public Vector2 CellCentre;
             public bool CloseModel;
             public bool Shadows;
-            /// <summary>1 = the stands round the map, 2 = the map trees' horizon crowns (<see cref="DebugSkip"/>).</summary>
+            /// <summary>1 = the stands round the map (<see cref="DebugSkip"/>).</summary>
             public int Tag;
             /// <summary>A thinner copy of <see cref="Near"/> that casts the shadows in its place (null = Near casts).</summary>
             public Mesh? ShadowNear;
@@ -501,7 +495,7 @@ namespace FishingSim.Game
             public Mesh Far = null!;
             public Material Mat = null!;
             public Bounds Box;
-            public float Range, MidRange, MaxRange, MinRange, ModelRange;
+            public float Range, MidRange, MaxRange, MinRange;
             public bool HasMid;
             public int Tag;
             public bool Active;
@@ -646,7 +640,7 @@ namespace FishingSim.Game
             {
                 var near = Plants.Get(Kinds[k]);
                 var far = Plants.GetFar(Kinds[k]);
-                float range = TreeNearRange * FoliageRange * ViewFactor;
+                float range = Mathf.Min(TreeNearRange * FoliageRange * ViewFactor, Mathf.Max(45f,ShadowReach));
                 var trunks = groups[k];
                 var crowns = groups[5 + k];
                 var crownMat = near.Needles ? NeedleMaterial() : LeafMaterial();
@@ -658,8 +652,6 @@ namespace FishingSim.Game
                 if (near.Trunk != null && trunks.Count == crowns.Count && (variants.Count > 0 || TryTreeModel(Kinds[k], out tree)))
                 {
                     var models = new List<Item>();
-                    var modelTrunks = new List<Item>();
-                    var modelCrowns = new List<Item>();
                     var remainingTrunks = new List<Item>();
                     var remainingCrowns = new List<Item>();
                     for (int i = 0; i < trunks.Count; i++)
@@ -676,8 +668,7 @@ namespace FishingSim.Game
                             models.Add(new Item(k, m, Vector4.one));
                             if (!ShowcaseTrees.TryGetValue(Kinds[k], out var sample) || p.sqrMagnitude < sample.sqrMagnitude)
                                 ShowcaseTrees[Kinds[k]] = p;
-                            modelTrunks.Add(trunk);
-                            modelCrowns.Add(crowns[i]);
+
                         }
                         else
                         {
@@ -687,56 +678,43 @@ namespace FishingSim.Game
                     }
                     trunks = remainingTrunks;
                     crowns = remainingCrowns;
-                    float cutoff = (Kinds[k] == "willow" ? 32f : 40f) * Mathf.Clamp(ViewFactor, .7f, 1.25f) * (Settings.Plants >= 2 ? 1f : 0.75f);
-                    if (variants.Count > 0)
+                    // Budget once by *site*, never by camera. Walking back cannot reassign any tree.
+                    if (variants.Count == 0) variants.Add(new List<(Mesh,Material)> { tree });
+                    var sites = new List<Item>[variants.Count,3];
+                    for (int v=0;v<variants.Count;v++)
+                        for(int zone=0;zone<3;zone++) sites[v,zone]=new List<Item>();
+                    foreach (var it in models)
                     {
-                        // each tree one of the kind's plant models (by its place), wood and leaves drawn as two batches
-                        var byVariant = new List<Item>[variants.Count];
-                        for (int v = 0; v < variants.Count; v++) byVariant[v] = new List<Item>();
-                        foreach (var it in models)
-                            byVariant[PickAt(it.M.GetColumn(3), variants.Count)].Add(it);
-                        for (int v = 0; v < variants.Count; v++)
-                            foreach (var (mesh, mat) in variants[v])
-                                AddCells(byVariant[v], mesh, null, mat, cutoff, cutoff, true, TreeModelCell, cutoff, true);
+                        Vector3 p=it.M.GetColumn(3);
+                        bool accessible=lake.InReach(p.x,p.z);
+                        int zone=accessible ? 0 : lake.InsideMetres(p.x,p.z)>-19f ? 1 : 2;
+                        sites[PickAt(p,variants.Count),zone].Add(it);
                     }
-                    else
-                        AddCells(models, tree.Mesh, null, tree.Material, cutoff, cutoff, true, TreeModelCell, cutoff, true);
-                    AddCells(modelTrunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTrunkRange, true, TreeModelCell, cutoff);
-                    AddCells(modelCrowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true, TreeModelCell, cutoff);
+                    for(int v=0;v<variants.Count;v++)
+                        for(int zone=0;zone<3;zone++)
+                        {
+                            var list=sites[v,zone];
+                            if(list.Count==0) continue;
+                            foreach(var (source,mat) in variants[v])
+                            {
+                                Mesh mesh=SiteMesh(source,zone);
+                                AddCells(list,mesh,mesh,mat,range,FarTreeRange,true,TreeModelCell,closeModel:true);
+                            }
+                        }
                     Debug.Log($"TREE {Kinds[k]}: {models.Count} close-range placements, first scale {(models.Count > 0 ? models[0].M.lossyScale : Vector3.zero)}, near trunk lift {near.TrunkLift}");
                 }
+                // Permanent background belt. The same geometry is also used for grouped draws.
                 if (near.Trunk != null)
-                    AddCells(trunks, near.Trunk, far.Trunk, BarkMaterial(Kinds[k]), range, FarTrunkRange, true);
-                AddCells(crowns, near.Crown, far.Crown, crownMat, range, FarTreeRange, true);
-                yield return null;
-            }
-            // the horizon: every tree's crown again as a few big cards, drawn past the far crowns' range (FS/Foliage swaps
-            // each tree at its own distance round FarTreeRange: no gap, no double tree); fewer of them on the lowest plants
-            for (int k = 0; k < Kinds.Length; k++)
-            {
-                // every second tree (every third on the low plant settings), a little bigger: past ~900 m the rim forest's
-                // 3 m grid is far finer than a pixel
-                int every = Settings.Plants <= 1 ? 4 : 3;
-                float grow = Settings.Plants <= 1 ? 1.5f : 1.4f;
-                var horizon = new List<Item>(groups[5 + k].Count / every + 1);
-                for (int i = 0; i < groups[5 + k].Count; i += every)
                 {
-                    var it = groups[5 + k][i];
-                    var t = it.Tint;
-                    t.w = 2f;   // FS/Foliage: a horizon crown
-                    var m = it.M;
-                    for (int axis = 0; axis < 3; axis++)
-                        m.SetColumn(axis, m.GetColumn(axis) * grow);
-                    horizon.Add(new Item(it.Group, m, t));
+                    var pole=far.Trunk ?? near.Trunk;
+                    AddCells(trunks,pole,pole,BarkMaterial(Kinds[k]),range,FarTrunkRange,true);
                 }
-                AddCells(horizon, Plants.GetHorizon(Kinds[k]), Plants.GetHorizon(Kinds[k]), Plants.Get(Kinds[k]).Needles ? NeedleMaterial() : LeafMaterial(),
-                    0f, HorizonRange, false, HorizonCell * 2f, minRange: FarTreeRange * 0.88f, tag: 2);
+                AddCells(crowns,far.Crown,far.Crown,crownMat,range,HorizonRange,true);
+                yield return null;
             }
             FarForest(lake);
             yield return null;
-            // shrubs: near the angler every other one is a plant model (wild rose, elder, dogwood, juniper; hazel), the rest
-            // and everything further off the built crowns
-            float shrubCut = 24f * Mathf.Clamp(ViewFactor, .7f, 1.25f);
+            // Keep each shrub on its original mesh through the full vegetation range.
             var bushModels = new List<List<(Mesh Mesh, Material Material)>>();
             foreach (var v in BushVariants)
                 if (Plant(v) is { } parts)
@@ -765,12 +743,9 @@ namespace FishingSim.Game
                     }
                     for (int v = 0; v < models.Count; v++)
                         foreach (var (mesh, mat) in models[v])
-                            AddCells(placed[v], mesh, null, mat, shrubCut, shrubCut, true, TreeModelCell, shrubCut, true);
-                    // the built crowns stay for the other half everywhere, and for the modelled half beyond shrubCut
-                    var modelled = new List<Item>();
+                            AddCells(placed[v], SiteMesh(mesh,1), null, mat, 220f * FoliageRange, 0f, true, TreeModelCell, closeModel:true);
                     var others = new List<Item>();
-                    for (int i = 0; i < keep.Count; i++) (i % 2 == 0 ? modelled : others).Add(keep[i]);
-                    AddCells(modelled, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, FarTreeRange, true, TreeModelCell, shrubCut);
+                    for (int i = 1; i < keep.Count; i+=2) others.Add(keep[i]);
                     rest = others;
                 }
                 AddCells(rest, Plants.Get(g == 10 ? "bush" : "hazel").Crown, null, LeafMaterial(), 220f * FoliageRange, 0f, true);
@@ -799,8 +774,7 @@ namespace FishingSim.Game
                 var (kind, range, floating) = SmallKinds[k];
                 if (15 + k == Reed && _reedModelled && ReedModel() is { } reed)
                 {
-                    AddCells(groups[Reed], reed.Near, reed.Far, ReedMaterial(), ReedNearRange * FoliageRange, range * FoliageRange, false, LegacyMeadow ? 10f : 4f,
-                        mid: reed.Mid, midRange: ReedMidRange * FoliageRange);
+                    AddCells(groups[Reed], reed.Mid, null, ReedMaterial(), range * FoliageRange, 0f, false, 8f);
                     continue;
                 }
                 AddCells(groups[15 + k], Plants.SmallPlant(kind), null, PlantMaterial(floating), range * FoliageRange, 0f, false, 48f);
@@ -913,7 +887,7 @@ namespace FishingSim.Game
         }
 
         private void AddCells(List<Item> items, Mesh near, Mesh? far, Material mat, float range, float maxRange,
-            bool shadows, float cellSize = Cell, float modelRange = 0f, bool closeModel = false, Mesh? mid = null, float midRange = 0f,
+            bool shadows, float cellSize = Cell, bool closeModel = false, Mesh? mid = null, float midRange = 0f,
             float minRange = 0f, int tag = 0)
         {
             float Cell = cellSize;
@@ -927,16 +901,15 @@ namespace FishingSim.Game
                 list.Add(it);
             }
             // far groups: factor x factor cells (at least ~128 m across), only for cells that have a far level of their own
-            bool grouped = far != null && !closeModel && Cell < 512f && maxRange > range;
+            bool grouped = far != null && Cell < 512f && maxRange > range;
             int factor = Mathf.Max(4, Mathf.CeilToInt(128f / Cell));
             var groupItems = grouped ? new Dictionary<(int, int), (FarGroup G, List<Item> Items)>() : null;
             foreach (var (key, list) in cells)
             {
                 var b = new Batch { Near = near, Far = far, Mat = mat, Range = range, MaxRange = far == null ? range : maxRange, Mid = mid, MidRange = midRange,
-                    Shadows = shadows, ModelRange = modelRange, CloseModel = closeModel, MinRange = minRange, Tag = tag,
+                    Shadows = shadows, CloseModel = closeModel, MinRange = minRange, Tag = tag,
                     ShadowNear = closeModel && shadows ? ShadowProxy(near) : null,
-                    MirrorNear = closeModel ? MirrorProxy(near) : null,
-                    CellCentre = new Vector2((key.Item1 + .5f) * Cell, (key.Item2 + .5f) * Cell) };
+                    MirrorNear = closeModel ? MirrorProxy(near) : null };
                 Fill(b, list);
                 _batches.Add(b);
                 if (groupItems == null)
@@ -945,7 +918,7 @@ namespace FishingSim.Game
                 if (!groupItems.TryGetValue(gk, out var entry))
                 {
                     entry = (new FarGroup { Far = far!, Mat = mat, Range = range, MidRange = mid != null ? midRange : 0f, HasMid = mid != null,
-                        MaxRange = maxRange, MinRange = minRange, ModelRange = modelRange, Tag = tag, Box = b.Box }, new List<Item>());
+                        MaxRange = maxRange, MinRange = minRange, Tag = tag, Box = b.Box }, new List<Item>());
                     groupItems[gk] = entry;
                 }
                 entry.G.Members.Add(b);
@@ -985,8 +958,8 @@ namespace FishingSim.Game
         private static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
 
         /// <summary>
-        /// Whether every cell of <paramref name="g"/> would now draw its far mesh (past the near and middle ranges and
-        /// the close models' reach, within the far range and past the horizon crowns' start): the group then draws them
+        /// Whether every cell of <paramref name="g"/> would now draw its far mesh (past the near and middle ranges,
+        /// within the visible range): the group then draws them
         /// all at once. Members whose own box is wholly inside the group's: the group's nearest and farthest points
         /// bound every member's distance.
         /// </summary>
@@ -1000,15 +973,6 @@ namespace FishingSim.Game
             var far = new Vector3(Mathf.Abs(eye.x - c.x) + e.x, Mathf.Abs(eye.y - c.y) + e.y, Mathf.Abs(eye.z - c.z) + e.z);
             if (far.magnitude >= g.MaxRange)
                 return false;
-            if (g.ModelRange > 0f)
-            {
-                // the cells' own test: the eye within ModelRange of a cell's centre hides its built tree (the close model
-                // stands there)
-                var eye2 = new Vector2(eye.x, eye.z);
-                foreach (var m in g.Members)
-                    if ((eye2 - m.CellCentre).sqrMagnitude < g.ModelRange * g.ModelRange)
-                        return false;
-            }
             return true;
         }
 
@@ -1018,8 +982,7 @@ namespace FishingSim.Game
             float reach = Mathf.Max(b.Near.bounds.extents.magnitude, b.Far != null ? b.Far.bounds.extents.magnitude : 0f);
             if (b.Mid != null)
                 reach = Mathf.Max(reach, b.Mid.bounds.extents.magnitude);
-            if (b.CloseModel)
-                reach += b.Near.bounds.center.magnitude;
+
             for (int start = 0; start < list.Count; start += 1023)
             {
                 int n = Mathf.Min(1023, list.Count - start);
@@ -1033,6 +996,13 @@ namespace FishingSim.Game
                     var p = (Vector3)it.M.GetColumn(3);
                     float s = it.M.lossyScale.magnitude * 0.6f * reach;
                     var bb = new Bounds(p, Vector3.one * s * 2f);
+                    if (b.CloseModel)
+                    {
+                        var local=b.Near.bounds;
+                        var scale=it.M.lossyScale;
+                        float lateral=new Vector2(local.extents.x*scale.x,local.extents.z*scale.z).magnitude;
+                        bb=new Bounds(it.M.MultiplyPoint3x4(local.center),new Vector3(lateral,local.extents.y*scale.y,lateral)*2f+Vector3.one*1.2f);
+                    }
                     if (first) { b.Box = bb; first = false; } else b.Box.Encapsulate(bb);
                 }
                 var props = new MaterialPropertyBlock();
@@ -1093,6 +1063,47 @@ namespace FishingSim.Game
 
         /// <summary>A copy of a model with a share (keep) of its small pieces (connected triangles under 200: the leaf
         /// cards, twigs), each grown about its middle, and every bigger piece whole; null for a model under 8000 triangles.</summary>
+        private static readonly HashSet<Mesh> LeafParts = new();
+        private static readonly Dictionary<(Mesh,int),Mesh> SiteMeshes = new();
+
+        // Leaf cards are disconnected components. Keep whole sprays and compensate coverage.
+        // On bark, weld the original triangles on a small object-space grid instead of dropping
+        // random pieces (which would cut holes in trunks). All instances share the result.
+        private static Mesh SiteMesh(Mesh source,int zone)
+        {
+            if((zone==0 && !LeafParts.Contains(source)) || !source.isReadable || source.subMeshCount!=1) return source;
+            if(SiteMeshes.TryGetValue((source,zone),out var cached)) return cached;
+            Mesh result;
+            if(LeafParts.Contains(source))
+                result=Thinned(source,zone==0 ? .54f : zone==1 ? .115f : .035f,zone==0 ? 1.22f : zone==1 ? 1.86f : 2.85f," (grove "+zone+")",true) ?? source;
+            else
+            {
+                var verts=source.vertices;
+                var tris=source.triangles;
+                var grid=new Dictionary<Vector3Int,int>();
+                int[] remap=new int[verts.Length];
+                float cells=zone==1?68f:34f;
+                for(int v=0;v<verts.Length;v++)
+                {
+                    var key=Vector3Int.RoundToInt(verts[v]*cells);
+                    if(!grid.TryGetValue(key,out var first)) grid[key]=first=v;
+                    remap[v]=first;
+                }
+                var kept=new List<int>();
+                for(int i=0;i<tris.Length;i+=3)
+                {
+                    int a=remap[tris[i]],b=remap[tris[i+1]],c=remap[tris[i+2]];
+                    if(a==b || b==c || c==a) continue;
+                    kept.Add(a);kept.Add(b);kept.Add(c);
+                }
+                if(kept.Count==0) return source;
+                result=Instantiate(source);
+                result.name=source.name+" (grove "+zone+")";
+                result.SetTriangles(kept,0,false);
+            }
+            return SiteMeshes[(source,zone)]=result;
+        }
+
         private static Mesh? Thinned(Mesh source, float keep, float grow, string suffix, bool keepBig)
         {
             Mesh? proxy = null;
@@ -1215,10 +1226,30 @@ namespace FishingSim.Game
             var solids = new List<(Vector3, float)>();
             var spots = new List<(float X, float Z, string Kind)>();
             var allTrees = new List<(float X, float Z)>();
+            // A stable minimum spacing for the densely seeded lakeside belt. Keep the
+            // original habitat samples so this does not change RNG for snags and weeds.
+            const float gap = 3.35f;
+            var occupied = new Dictionary<(int,int),List<(float x,float z)>>();
+            bool HasRoom(float x,float z,bool landmark)
+            {
+                int ix=(int)MathF.Floor(x/gap), iz=(int)MathF.Floor(z/gap);
+                if(!landmark)
+                    for(int dx=-1;dx<=1;dx++)
+                        for(int dz=-1;dz<=1;dz++)
+                            if(occupied.TryGetValue((ix+dx,iz+dz),out var neighbours))
+                                foreach(var p in neighbours)
+                                    if((p.x-x)*(p.x-x)+(p.z-z)*(p.z-z)<gap*gap) return false;
+                if(!occupied.TryGetValue((ix,iz),out var bucket)) occupied[(ix,iz)]=bucket=new();
+                bucket.Add((x,z));
+                return true;
+            }
 
-            void Plant(int k, float x, float z, float h, float s, float yaw, float tint, bool understorey)
+            void Plant(int k, float x, float z, float h, float s, float yaw, float tint, bool understorey, bool landmark=false)
             {
                 string kind = Kinds[k];
+                if(understorey) spots.Add((x,z,kind));
+                allTrees.Add((x,z));
+                if(lake.InsideMetres(x,z)>=-48f && !HasRoom(x,z,landmark)) return;
                 var meshes = Plants.Get(kind);
                 var rot = Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f);
                 var pos = new Vector3(x, h - 0.1f, z);
@@ -1229,9 +1260,6 @@ namespace FishingSim.Game
                     items.Add(new Item(k, Matrix4x4.TRS(pos + Vector3.up * meshes.TrunkLift * s, rot, scale), Tint(bark, 0f)));
                 }
                 items.Add(new Item(5 + k, Matrix4x4.TRS(pos + Vector3.up * meshes.CrownLift * s, rot, scale), LeafTint(CrownColor(kind), tint)));
-                if (understorey)
-                    spots.Add((x, z, kind));
-                allTrees.Add((x, z));
                 if (lake.PlayDistance(x, z) < 2f)
                     solids.Add((new Vector3(x, h, z), TrunkRadius(kind) * s * 1.1f));
             }
@@ -1292,7 +1320,7 @@ namespace FishingSim.Game
             foreach (var foot in LandmarkTrees)
             {
                 float pick = (float)rng.NextDouble();
-                Plant(pick < 0.65f ? 2 : 1, foot.x, foot.z, foot.y + 0.1f, R(rng, 1.15f, 1.45f), (float)rng.NextDouble() * Mathf.PI * 2f, R(rng, -0.1f, 0.1f), false);
+                Plant(pick < 0.65f ? 2 : 1, foot.x, foot.z, foot.y + 0.1f, R(rng, 1.15f, 1.45f), (float)rng.NextDouble() * Mathf.PI * 2f, R(rng, -0.1f, 0.1f), false, landmark:true);
             }
 
             // A band of trees closes the view around the lake and village.
@@ -2202,7 +2230,7 @@ namespace FishingSim.Game
             _mainCamera = cam;
             // where the crowns stop casting shadows (the bark shader shades the trunks beyond it itself)
             Shader.SetGlobalFloat(TreeShadowReachId, QualitySettings.shadows == ShadowQuality.Disable ? 0f : ShadowReach);
-            Shader.SetGlobalFloat(FarTreeEndId, FarTreeRange);   // where FS/Foliage swaps the far crowns for the horizon cards
+            Shader.SetGlobalFloat(FarTreeEndId, FarTreeRange);
             Shader.SetGlobalFloat(CanopyLodId,LegacyMeadow ? 0f : 1f);
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             GroundClear.Push(eye);
@@ -2252,9 +2280,6 @@ namespace FishingSim.Game
             if (b.Group is { Active: true })
                 return;
             if ((b.Tag & DebugSkip) != 0)
-                return;
-            if (b.ModelRange > 0f &&
-                ((new Vector2(eye.x, eye.z) - b.CellCentre).sqrMagnitude < b.ModelRange * b.ModelRange) != b.CloseModel)
                 return;
             if (!GeometryUtility.TestPlanesAABB(_planes, b.Box))
                 return;
